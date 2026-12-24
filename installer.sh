@@ -6,5 +6,5 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 ditto "$ROOT/release/aivrelon.app" "$STAGE/aivrelon.app"
 ln -s /Applications "$STAGE/Applications"
-hdiutil create -quiet -volname aivrelon -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$ROOT/release/aivrelon-mac.dmg"
+hdiutil create -quiet -volname aivrelon -srcfolder "$STAGE" -fs HFS+ -format ULMO -ov "$ROOT/release/aivrelon-mac.dmg"
 echo "Built: $ROOT/release/aivrelon-mac.dmg"
