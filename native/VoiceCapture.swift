@@ -3,114 +3,152 @@ import Darwin
 import Foundation
 import Speech
 
-final class VoiceCapture: NSObject {
-    private let audioEngine = AVAudioEngine()
-    private let request = SFSpeechAudioBufferRecognitionRequest()
-    private var task: SFSpeechRecognitionTask?
-    private var latestText = ""
-    private var finished = false
-    private let lock = NSLock()
-
-    func start() {
-        request.shouldReportPartialResults = true
-        request.taskHint = .dictation
-        DispatchQueue.global().async { [weak self] in
-            _ = readLine()
-            self?.finish()
-        }
-        requestSpeechPermission()
+/// Records until a line arrives on stdin or 30 seconds pass, then recognizes the recording
+/// in English and Russian and prints the version the recognizer is more confident about.
+/// `VoiceCapture --file speech.aiff` recognizes an audio file instead of the microphone.
+final class VoiceCapture {
+    private struct Guess {
+        let text: String
+        let confidence: Double
     }
 
-    private func requestSpeechPermission() {
-        SFSpeechRecognizer.requestAuthorization { [weak self] status in
+    private let locales = ["en-US", "ru-RU"]
+    private let audioEngine = AVAudioEngine()
+    private let lock = NSLock()
+    private var buffers: [AVAudioPCMBuffer] = []
+    private var recording = false
+    private var stopping = false
+    private var guesses: [Guess] = []
+    private var problems: [String] = []
+    private var task: SFSpeechRecognitionTask?
+
+    func start() {
+        SFSpeechRecognizer.requestAuthorization { status in
             guard status == .authorized else {
-                self?.fail("Speech recognition permission denied. Enable it in System Settings → Privacy & Security → Speech Recognition.")
+                self.fail("Speech recognition permission denied. Enable it in System Settings → Privacy & Security → Speech Recognition.")
+            }
+            if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--file" {
+                DispatchQueue.main.async { self.load(CommandLine.arguments[2]) }
                 return
             }
             AVCaptureDevice.requestAccess(for: .audio) { granted in
                 guard granted else {
-                    self?.fail("Microphone permission denied. Enable it in System Settings → Privacy & Security → Microphone.")
-                    return
+                    self.fail("Microphone permission denied. Enable it in System Settings → Privacy & Security → Microphone.")
                 }
-                DispatchQueue.main.async { self?.beginRecording() }
+                DispatchQueue.main.async { self.record() }
             }
         }
     }
 
-    private func beginRecording() {
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")), recognizer.isAvailable else {
-            fail("English (US) speech recognizer is unavailable.")
-            return
+    private func load(_ path: String) {
+        do {
+            let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)) else {
+                fail("Cannot read audio file.")
+            }
+            try file.read(into: buffer)
+            buffers = [buffer]
+            recognize(0)
+        } catch {
+            fail("Cannot read audio file: \(error.localizedDescription)")
         }
+    }
+
+    private func record() {
         let input = audioEngine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0 else {
-            fail("No microphone input is available.")
-            return
-        }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            self?.request.append(buffer)
-        }
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            guard let self else { return }
-            if let result {
-                self.latestText = result.bestTranscription.formattedString
-                if result.isFinal { self.finish() }
-            }
-            if let error, !self.isFinished() {
-                self.fail("Speech recognition failed: \(error.localizedDescription)")
-            }
+        guard format.sampleRate > 0, format.channelCount > 0 else { fail("No microphone input is available.") }
+        input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
+            self.lock.lock()
+            self.buffers.append(buffer)
+            self.lock.unlock()
         }
         do {
             audioEngine.prepare()
             try audioEngine.start()
-            fputs("RECORDING\n", stderr)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
-                self?.finish()
-            }
         } catch {
             fail("Unable to start microphone: \(error.localizedDescription)")
         }
+        recording = true
+        DispatchQueue.global().async {
+            _ = readLine()
+            DispatchQueue.main.async { self.stop() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.stop() }
     }
 
-    private func isFinished() -> Bool {
+    private func stop() {
+        guard recording, !stopping else { return }
+        stopping = true
+        audioEngine.inputNode.removeTap(onBus: 0)
+        audioEngine.stop()
+        recognize(0)
+    }
+
+    private func recognize(_ index: Int) {
+        guard index < locales.count else { return finish() }
+        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locales[index])), recognizer.isAvailable else {
+            problems.append("The \(locales[index]) recognizer is unavailable.")
+            return recognize(index + 1)
+        }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        request.taskHint = .dictation
+        request.addsPunctuation = true
+        // Speech stays on this Mac whenever the language model is installed.
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+
+        var latest: SFTranscription?
+        var done = false
+        func next(_ problem: String?) {
+            guard !done else { return }
+            done = true
+            if let latest, !latest.formattedString.isEmpty { guesses.append(guess(latest)) }
+            else if let problem { problems.append("\(locales[index]): \(problem)") }
+            task?.cancel()
+            recognize(index + 1)
+        }
+        task = recognizer.recognitionTask(with: request) { result, error in
+            DispatchQueue.main.async {
+                guard !done else { return }
+                if let result {
+                    latest = result.bestTranscription
+                    if result.isFinal { next(nil) }
+                }
+                if let error { next(error.localizedDescription) }
+            }
+        }
         lock.lock()
-        defer { lock.unlock() }
-        return finished
+        let audio = buffers
+        lock.unlock()
+        audio.forEach(request.append)
+        request.endAudio()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { next("Recognition took too long.") }
+    }
+
+    private func guess(_ transcription: SFTranscription) -> Guess {
+        let segments = transcription.segments
+        let letters = segments.reduce(0) { $0 + $1.substring.count }
+        let sum = segments.reduce(0.0) { $0 + Double($1.confidence) * Double($1.substring.count) }
+        return Guess(text: transcription.formattedString, confidence: letters == 0 ? 0 : sum / Double(letters))
     }
 
     private func finish() {
-        lock.lock()
-        if finished {
-            lock.unlock()
-            return
+        if CommandLine.arguments.count == 3 {
+            guesses.forEach { fputs("\($0.confidence) \($0.text)\n", stderr) }
+            problems.forEach { fputs($0 + "\n", stderr) }
         }
-        finished = true
-        lock.unlock()
-        audioEngine.stop()
-        audioEngine.inputNode.removeTap(onBus: 0)
-        request.endAudio()
-        task?.cancel()
-        let text = latestText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty {
-            fputs("NO_SPEECH\n", stderr)
-            Darwin.exit(3)
-        } else {
+        let best = guesses.max { ($0.confidence, $0.text.count) < ($1.confidence, $1.text.count) }
+        if let text = best?.text.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
             print(text)
             Darwin.exit(0)
         }
+        // "No speech detected" from every language is silence, not a failure.
+        if problems.contains(where: { !$0.lowercased().contains("no speech") }) { fail(problems.joined(separator: "\n")) }
+        Darwin.exit(3)
     }
 
-    private func fail(_ message: String) {
-        lock.lock()
-        if finished {
-            lock.unlock()
-            return
-        }
-        finished = true
-        lock.unlock()
-        audioEngine.stop()
-        task?.cancel()
+    private func fail(_ message: String) -> Never {
         fputs(message + "\n", stderr)
         Darwin.exit(2)
     }
@@ -118,4 +156,4 @@ final class VoiceCapture: NSObject {
 
 let capture = VoiceCapture()
 capture.start()
-RunLoop.current.run()
+RunLoop.main.run()

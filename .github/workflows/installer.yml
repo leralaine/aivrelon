@@ -37,4 +37,4 @@ jobs:
       - name: Publish
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" release/aivrelon-mac.dmg --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Download aivrelon-mac.dmg, open it and drag aivrelon to Applications."
+        run: gh release upload "$GITHUB_REF_NAME" release/aivrelon-mac.dmg --clobber || gh release create "$GITHUB_REF_NAME" release/aivrelon-mac.dmg --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Download aivrelon-mac.dmg, open it and drag aivrelon to Applications."

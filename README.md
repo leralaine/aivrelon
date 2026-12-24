@@ -174,7 +174,7 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 - RichTextFX editor with line numbers, asynchronous highlighting, Ctrl+Space completion, Tab prediction, auto-imports, import cleanup, diagnostics and quick fixes.
 - Selection-to-AI actions and AI-assisted error explanations.
 - Real local `kimi --prompt` and `claude --print --permission-mode plan` adapters, version checks, stderr reporting and cancellation.
-- Native Speech/AVFoundation voice input using `en-US`, up to 30 seconds per recording.
+- Native Speech/AVFoundation voice input in English and Russian, up to 30 seconds per recording. The language is detected automatically, and recognition runs on the Mac when its language model is installed.
 - Demo debugger with breakpoints, pause/resume, step, stop, variables and logs.
 - AI Debug Agent with a validated allowlist: inspect, set/remove demo breakpoints, pause, resume, step and stop. Model output cannot execute shell commands.
 - Live JVM probes through JCMD: heap information and class histograms. JFR can record a 60-second profile into the selected Build project directory. AI can inspect the textual output.
