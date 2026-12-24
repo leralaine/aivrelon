@@ -97,7 +97,7 @@ final class AdvancedServicesTest extends FunSuite:
     val home = Paths.get(System.getProperty("java.home"))
     val recording = Paths.get("build/aivrelon-test.jfr")
     assert(JvmDiagnostics.command(home, "abc", JvmProbe.HeapInfo, recording).isLeft)
-    assertEquals(JvmDiagnostics.command(home, "123", JvmProbe.HeapInfo, recording).map(_.take(3)), Right(Seq(home.resolve("bin/jcmd").toString, "123", "GC.heap_info")))
+    assertEquals(JvmDiagnostics.command(home, "123", JvmProbe.HeapInfo, recording).map(_.take(3)), Right(Seq(home.resolve(if PlatformTools.windows then "bin/jcmd.exe" else "bin/jcmd").toString, "123", "GC.heap_info")))
     assert(JvmDiagnostics.command(home, "123", JvmProbe.JfrStart, recording).exists(_.contains("duration=60s")))
     assert(JvmDiagnostics.command(home, "123", JvmProbe.JfrStop, recording).exists(_.contains("name=ForgeAnalysis")))
   }
