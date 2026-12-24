@@ -100,7 +100,8 @@ object CliRunner:
       workingDirectory: Path,
       timeout: Duration = 120.seconds,
       environment: Map[String, String] = Map.empty,
-      input: Option[String] = None
+      input: Option[String] = None,
+      onLine: Option[String => Unit] = None
   ): CliExecution =
     val builder = new ProcessBuilder(command.asJava)
     builder.directory(workingDirectory.toFile)
@@ -112,7 +113,12 @@ object CliRunner:
       finally stream.close()
     , executor))
     val cancelled = AtomicBoolean(false)
-    val stdout = CompletableFuture.supplyAsync(() => String(process.getInputStream.readAllBytes()), executor)
+    val stdout = CompletableFuture.supplyAsync(() => onLine match
+      case None => String(process.getInputStream.readAllBytes())
+      case Some(receive) =>
+        val reader = process.inputReader(java.nio.charset.StandardCharsets.UTF_8)
+        Iterator.continually(reader.readLine()).takeWhile(_ != null).tapEach(receive).mkString("\n")
+    , executor)
     val stderr = CompletableFuture.supplyAsync(() => String(process.getErrorStream.readAllBytes()), executor)
     val result = CompletableFuture.supplyAsync(() =>
       val completed = process.waitFor(timeout.toMillis, TimeUnit.MILLISECONDS)
