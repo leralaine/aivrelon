@@ -4,13 +4,14 @@ import java.nio.file.{Files, Path}
 import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.control.*
-import javafx.scene.input.TransferMode
+import javafx.scene.input.{KeyCombination, TransferMode}
 import javafx.scene.layout.*
 import javafx.stage.{DirectoryChooser, FileChooser, Window}
 import scala.util.{Failure, Success}
 
 /** Settings → Plugins: install, switch, inspect and remove. */
-final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit):
+/** `changed` receives the plugins every time they were read again. */
+final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, changed: Vector[InstalledPlugin] => Unit):
   import Ui.*
   private val cards = VBox(8)
   private var owner: () => Window = () => null
@@ -39,7 +40,10 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit):
     box
 
   private def reload(): Unit = InBackground(store.list) {
-    case Success(plugins) => cards.getChildren.setAll((if plugins.isEmpty then Vector(empty) else plugins.map(card))*)
+    case Success(plugins) =>
+      changed(plugins)
+      val conflicts = ActivePlugins.from(plugins).conflicts
+      cards.getChildren.setAll((if plugins.isEmpty then Vector(empty) else plugins.map(p => card(p, conflicts.getOrElse(p.folder, Vector.empty))))*)
     case Failure(error) => cards.getChildren.setAll(label("Cannot read the plugins folder: " + InBackground.message(error), "danger-text wrap"))
   }
 
@@ -48,7 +52,7 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit):
     box.getStyleClass.add("card")
     box
 
-  private def card(plugin: InstalledPlugin): Node =
+  private def card(plugin: InstalledPlugin, conflicts: Vector[String]): Node =
     val remove = button("Remove", "danger-button")(askRemove(plugin))
     val box = plugin.manifest match
       case None =>
@@ -68,10 +72,12 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit):
             check.setAccessibleText(manifest.name + " is on")
             check.setOnAction(_ =>
               store.turn(manifest.id, check.isSelected)
-              status(manifest.name + (if check.isSelected then " is on" else " is off")))
+              status(manifest.name + (if check.isSelected then " is on" else " is off"))
+              reload())
             check
         val text = Vector(manifest.description).filter(_.nonEmpty).map(label(_, "small wrap"))
-        VBox((row(title, space(), switch, remove) +: text :+ label(PluginPage.abilities(manifest), "muted small wrap"))*)
+        VBox(((row(title, space(), switch, remove) +: text :+ label(PluginPage.abilities(manifest), "muted small wrap")) ++
+          PluginPage.commands(manifest).map(label(_, "muted small wrap")) ++ conflicts.map(label(_, "small wrap danger-text")))*)
     box.setSpacing(6)
     box.getStyleClass.add("card")
     box
@@ -162,6 +168,9 @@ object PluginPage:
     def count(size: Int, one: String) = Option.when(size > 0)(s"$size $one${if size == 1 then "" else "s"}")
     val parts = count(manifest.commands.size, "command") ++ count(manifest.snippets.size, "snippet") ++ count(manifest.themes.size, "theme")
     (parts.toVector ++ ordered(manifest).map(_.meaning)).mkString(" · ")
+
+  def commands(manifest: PluginManifest): Option[String] = Option.when(manifest.commands.nonEmpty)(
+    manifest.commands.map(c => c.title + c.shortcut.fold("")(keys => s" (${KeyCombination.valueOf(keys).getDisplayText})")).mkString("Commands: ", ", ", ""))
 
   def consentText(manifest: PluginManifest): String =
     val programs = manifest.commands.collect { case PluginCommand(_, title, _, _, PluginAction.Run(command)) => s"   $title: ${command.mkString(" ")}" }

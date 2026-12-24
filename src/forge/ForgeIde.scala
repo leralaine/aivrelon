@@ -350,6 +350,13 @@ final class ForgeIde extends Application:
   private val pythonFrameworkCombo = ComboBox[PythonFramework]()
   private val projectPathInput = TextField(System.getProperty("user.dir"))
   private var customTheme: Option[ThemeDefinition] = None
+  private var active = ActivePlugins.none
+  private var pluginKeys = Vector.empty[KeyCombination]
+  private var pluginEntries = Vector.empty[MenuItem]
+  private var refreshThemeList: () => Unit = () => ()
+  private val pluginTools = HBox(5)
+  private val pluginChips = FlowPane(6, 6)
+  private val commandResults = VBox(2)
   private var themeGeneration: Option[AiRequest] = None
   private var activeBuild: Option[CliExecution] = None
   private var activeJvmProbe: Option[CliExecution] = None
@@ -368,6 +375,8 @@ final class ForgeIde extends Application:
   override def start(stage: Stage): Unit =
     systemDark = SystemTheme.isDark()
     loadPreferences()
+    val installed = Try { pluginStore.recover(); pluginStore.list }
+    installed.foreach(found => active = ActivePlugins.from(found))
     root = BorderPane()
     root.getStyleClass.addAll("root","app-root")
     if PlatformTools.mac then
@@ -416,7 +425,11 @@ final class ForgeIde extends Application:
 
     configureEditor()
     configureTerminal()
-    search.textProperty().addListener((_, _, value) => refreshFileTree(value))
+    installed.foreach(showPlugins)
+    search.textProperty().addListener((_, _, value) =>
+      refreshFileTree(value)
+      refreshCommandResults()
+    )
     fileTree.getStyleClass.add("file-tree")
     fileTree.getSelectionModel.selectedItemProperty().addListener((_, _, item) =>
       if item != null && !switching then treeFiles.get(item).filter(_ != currentFile).foreach(openFile)
@@ -467,19 +480,24 @@ final class ForgeIde extends Application:
     search.setPromptText(if PlatformTools.mac then "Search files     ⌘ K" else "Search files     Ctrl K")
     search.getStyleClass.add("search-field")
     search.setOnAction(_ =>
-      files.find(f => state.languageEnabled(f.language) && f.name.toLowerCase.contains(search.getText.toLowerCase)).foreach(openFile)
-      codeArea.requestFocus()
+      files.find(f => state.languageEnabled(f.language) && f.name.toLowerCase.contains(search.getText.toLowerCase)) match
+        case Some(file) =>
+          openFile(file)
+          codeArea.requestFocus()
+        case None => active.find(search.getText).headOption.foreach(runFound)
     )
     search.setOnKeyPressed(e => if e.getCode == KeyCode.ESCAPE then search.clear())
     def tool(title: String, key: String, action: () => Unit): Button =
       val b = navButton(title, key, false, action)
       b.getStyleClass.add("tool")
       b
+    pluginTools.setAlignment(Pos.CENTER)
+    commandResults.getStyleClass.add("command-results")
     val actions = HBox(5, performance, runs.target, tool("Run selected target", "run", () => runs.run(runCurrentFile())),
       tool("Debug", "debug", () => startDebug()),
       tool("Toggle console", "terminal", () =>
         bottomTabs.setVisible(!bottomTabs.isVisible)
-      ), tool("Configure", "settings", () => openConstructor()))
+      ), pluginTools, tool("Configure", "settings", () => openConstructor()))
     actions.setAlignment(Pos.CENTER_RIGHT)
     val top: Region =
       if PlatformTools.mac then HeaderBar(brand, search, actions)
@@ -512,6 +530,7 @@ final class ForgeIde extends Application:
       sideButton("Build", "build")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
       navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
+    navRail.getChildren.addAll(pluginButtons("sidebar", 5)*)
     val spacer = VBox()
     VBox.setVgrow(spacer, Priority.ALWAYS)
     navRail.getChildren.addAll(spacer, navButton("Modules & Settings", "settings", false, () => openConstructor()))
@@ -557,7 +576,7 @@ final class ForgeIde extends Application:
       outline.setManaged(outline.isVisible)
       outlineToggle.setText(if outline.isVisible then "⌄   Outline" else "›   Outline")
     )
-    val box = VBox(header, fileTree, outlineToggle, outline)
+    val box = VBox(header, commandResults, fileTree, outlineToggle, outline)
     VBox.setVgrow(fileTree, Priority.ALWAYS)
     VBox.setVgrow(box, Priority.ALWAYS)
     box
@@ -923,7 +942,7 @@ final class ForgeIde extends Application:
     val caret = codeArea.getCaretPosition
     val before = codeArea.getText.substring(0, caret)
     val prefix = before.reverse.takeWhile(ch => ch.isLetterOrDigit || ch == '.').reverse
-    val completions = CompletionEngine.completions(currentFile.language, prefix)
+    val completions = active.completions(currentFile.language, prefix) ++ CompletionEngine.completions(currentFile.language, prefix)
     if completions.isEmpty then return
     val list = ListView[Completion](FXCollections.observableArrayList(completions*))
     list.setCellFactory(_ => new ListCell[Completion]:
@@ -1216,7 +1235,7 @@ final class ForgeIde extends Application:
     contextInfo.setTooltip(Tooltip("Review code, database, terminal and debug access before sending"))
     val permissions = HBox(5,access.badge,spacerHBox(),contextInfo)
     permissions.setAlignment(Pos.CENTER_LEFT)
-    val body = VBox(chatScroll, cliStatus, permissions, composer)
+    val body = VBox(chatScroll, cliStatus, permissions, pluginChips, composer)
     body.getStyleClass.add("ai-body")
     VBox.setVgrow(body, Priority.ALWAYS)
     rightPanel.getChildren.addAll(header, body)
@@ -1252,8 +1271,9 @@ final class ForgeIde extends Application:
     val debug = if state.aiDebugAccess.get() then Some(formatDebugSnapshot()) else None
     AiContext.buildPrompt(userPrompt, AiContext.Parts(code, database, terminal, debug))
 
-  private def sendAiPrompt(): Unit =
-    val userPrompt = Option(aiInput.getText).getOrElse("").trim
+  private def sendAiPrompt(): Unit = sendPrompt(Option(aiInput.getText).getOrElse("").trim, typed = true)
+
+  private def sendPrompt(userPrompt: String, typed: Boolean): Unit =
     if userPrompt.isEmpty then
       setStatus("Enter a prompt for AI")
       return
@@ -1272,7 +1292,7 @@ final class ForgeIde extends Application:
         val canEdit = state.aiCodeAccess.get() && codeArea.isEditable
         val fullPrompt = Proposals.instructions(access.mode,tasks,canEdit) + "\n\n" + buildAiPrompt(userPrompt)
         selectedCode = None
-        aiInput.clear()
+        if typed then aiInput.clear()
         val pending = appendChat("pending", provider + " is responding…")
         sendButton.setDisable(true)
         stopAiButton.setDisable(false)
@@ -1648,7 +1668,131 @@ final class ForgeIde extends Application:
     scroll
 
   private lazy val pluginStore = PluginStore(PluginStore.defaultRoot, preferences)
-  private lazy val plugins = PluginPage(ui, pluginStore, setStatus)
+  private lazy val plugins = PluginPage(ui, pluginStore, setStatus, showPlugins)
+
+  /** Puts the commands, keys and themes of the switched-on plugins in place and takes away the rest. */
+  private def showPlugins(plugins: Vector[InstalledPlugin]): Unit =
+    active = ActivePlugins.from(plugins)
+    val keys = root.getScene.getAccelerators
+    pluginKeys.foreach(keys.remove)
+    pluginKeys = active.commands.flatMap(command => command.keys.map { combination =>
+      keys.put(combination, () => runPluginCommand(command))
+      combination
+    })
+    val menu = codeArea.getContextMenu.getItems
+    menu.removeAll(pluginEntries*)
+    val entries = active.in("editor-menu").map(command => Ui.item(command.title)(runPluginCommand(command)))
+    pluginEntries = if entries.isEmpty then Vector.empty else SeparatorMenuItem() +: entries
+    menu.addAll(pluginEntries*)
+    pluginTools.getChildren.setAll(pluginButtons("toolbar", 4)*)
+    pluginTools.setManaged(!pluginTools.getChildren.isEmpty)
+    pluginChips.getChildren.setAll(active.in("ai-panel").map { command =>
+      val chip = button(command.title, "chip-button", () => runPluginCommand(command))
+      chip.setMnemonicParsing(false)
+      chip.setMinWidth(0)
+      chip.setMaxWidth(260)
+      chip.setTooltip(Tooltip(command.hint))
+      chip
+    }*)
+    pluginChips.setManaged(!pluginChips.getChildren.isEmpty)
+    refreshCommandResults()
+    refreshNavigation()
+    if state.theme.get().startsWith(ActivePlugins.themePrefix) && !active.themes.exists(_.key == state.theme.get()) then state.theme.set("aivrelon")
+    else applyTheme()
+    refreshThemeList()
+
+  /** The first commands as buttons, the rest behind one more button. */
+  private def pluginButtons(place: String, limit: Int): Vector[Button] =
+    val found = active.in(place)
+    val shown = if found.size > limit then found.take(limit - 1) else found
+    val buttons = shown.map { command =>
+      val b = navButton(command.hint, "more", false, () => runPluginCommand(command))
+      b.setAccessibleText(command.title)
+      b.setGraphic(pluginMark(command))
+      b
+    }
+    val rest = found.drop(shown.size)
+    if rest.isEmpty then buttons
+    else
+      val more: Button = navButton("More plugin commands", "more", false, () => ())
+      val menu = ContextMenu(rest.map(command => Ui.item(command.title)(runPluginCommand(command)))*)
+      more.setOnAction(_ => menu.show(more, javafx.geometry.Side.BOTTOM, 0, 4))
+      buttons :+ more
+
+  private def pluginMark(command: ActiveCommand): javafx.scene.Node =
+    val image = command.icon.flatMap(path => Try(scala.util.Using.resource(Files.newInputStream(path))(
+      javafx.scene.image.Image(_, 40, 40, true, true))).toOption).filterNot(_.isError)
+    image match
+      case Some(picture) =>
+        val view = javafx.scene.image.ImageView(picture)
+        view.setFitWidth(20)
+        view.setFitHeight(20)
+        view.setPreserveRatio(true)
+        view
+      case None => label(command.title.split("\\s+").filter(_.nonEmpty).take(2).map(word => word.substring(0, word.offsetByCodePoints(0, 1))).mkString.toUpperCase, "plugin-mark")
+
+  private def refreshCommandResults(): Unit =
+    val found = active.find(search.getText).take(6)
+    commandResults.getChildren.setAll((if found.isEmpty then Vector.empty else label("Commands", "field-label") +: found.map { command =>
+      val b = button(command.title, "related-file", () => runFound(command))
+      b.setMnemonicParsing(false)
+      b.setMinWidth(0)
+      b.setMaxWidth(Double.MaxValue)
+      b.setTooltip(Tooltip(command.hint))
+      b
+    })*)
+    commandResults.setManaged(found.nonEmpty)
+
+  private def runFound(command: ActiveCommand): Unit =
+    search.clear()
+    codeArea.requestFocus()
+    runPluginCommand(command)
+
+  private def runPluginCommand(command: ActiveCommand): Unit =
+    val file = currentFile
+    val opened = openedFiles.contains(file)
+    val context = PluginContext(
+      selection = Option(codeArea.getSelectedText).getOrElse(""),
+      file = Option.when(opened)(file.name),
+      path = project.filter(_ => opened).map(_.root.resolve(file.name)),
+      saved = !project.exists(_.dirty(file)),
+      editable = opened && codeArea.isEditable,
+      language = file.language.title,
+      project = project.map(_.root),
+      aiOn = state.aiEnabled.get() && state.mode != PerformanceMode.Notepad,
+      aiReadsCode = state.aiCodeAccess.get())
+    val action = command.command.action
+    PluginCall.blocked(action, context) match
+      case Some(reason) => setStatus(command.title + ": " + reason)
+      case None => pluginAnswers(command, PluginCall.questions(action)).foreach { answers =>
+        PluginCall.fill(action, context, answers) match
+          case PluginCall.Insert(text) =>
+            if currentFile == file then
+              codeArea.replaceSelection(text.replace("\r\n", "\n"))
+              codeArea.requestFollowCaret()
+              codeArea.requestFocus()
+              setStatus(command.title + " · done")
+          case PluginCall.Run(program, directory) =>
+            runs.runPlugin(command.plugin.name + " · " + command.title, directory, program)
+          case PluginCall.Ask(text) =>
+            showAi()
+            refreshNavigation()
+            val draft = selectedCode
+            // The AI gets the selected part instead of the whole file.
+            if context.aiReadsCode && context.selection.nonEmpty then selectedCode = Some(context.selection)
+            sendPrompt(text, typed = false)
+            selectedCode = draft
+      }
+
+  private def pluginAnswers(command: ActiveCommand, questions: Vector[String]): Option[Map[String, String]] =
+    if questions.isEmpty then Some(Map.empty)
+    else
+      val inputs = questions.map(_ -> TextField())
+      val ok = ButtonType("Continue", ButtonBar.ButtonData.OK_DONE)
+      val dialog = ui.dialog(command.plugin.name, command.title, VBox(12, inputs.map((question, input) => Ui.field(question, input))*),
+        420, null, ButtonType.CANCEL, ok)
+      dialog.setOnShown(_ => inputs.head._2.requestFocus())
+      Option.when(dialog.showAndWait().orElse(ButtonType.CANCEL) == ok)(inputs.map((question, input) => question -> input.getText).toMap)
 
   private def constructorModules(): ScrollPane =
     val languages = VBox(8)
@@ -1692,10 +1836,22 @@ final class ForgeIde extends Application:
       sectionHeader("Runtime profile", "Switch without restarting"), box)
 
   private def constructorAppearance(): ScrollPane =
-    val themes = ComboBox[String](FXCollections.observableArrayList("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom"))
-    themes.setValue(state.theme.get())
+    val builtIn = Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")
+    val themes = ComboBox[String]()
+    themes.setConverter(new javafx.util.StringConverter[String]:
+      override def toString(key: String): String = active.themes.find(_.key == key).fold(key)(_.title)
+      override def fromString(text: String): String = text
+    )
+    var filling = false
+    refreshThemeList = () =>
+      filling = true
+      themes.getItems.setAll((builtIn ++ active.themes.map(_.key))*)
+      themes.setValue(state.theme.get())
+      filling = false
+    refreshThemeList()
     themes.setOnAction(_ =>
-      if themes.getValue == "Custom" && customTheme.isEmpty then
+      if filling || themes.getValue == null then ()
+      else if themes.getValue == "Custom" && customTheme.isEmpty then
         themes.setValue(state.theme.get())
         setStatus("Generate a custom theme with AI first")
       else state.theme.set(themes.getValue)
@@ -2001,7 +2157,7 @@ final class ForgeIde extends Application:
 
   /** Colours only, cheap enough to run on every slider step. */
   private def applyTheme(): Unit =
-    val custom = if state.theme.get() == "Custom" then customTheme else None
+    val custom = if state.theme.get() == "Custom" then customTheme else active.themes.find(_.key == state.theme.get()).map(_.theme)
     val name = state.theme.get() match
       case "aivrelon" => if state.mode == PerformanceMode.Full then "Graphite" else "Light"
       case "System" => if systemDark then "Graphite" else "Light"
