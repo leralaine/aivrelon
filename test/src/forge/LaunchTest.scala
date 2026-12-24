@@ -28,7 +28,8 @@ final class LaunchTest extends FunSuite:
   }
 
   test("Quoted argv stays intact and invalid configs fail before launch") {
-    assertEquals(Service.arguments(""""/a b/tool" -u 'hi world' "" x\ y""").toList,List("/a b/tool","-u","hi world","","x y"))
+    // On Windows a backslash separates folders, so it does not escape
+    assertEquals(Service.arguments(""""/a b/tool" -u 'hi world' "" x\ y""").toList,List("/a b/tool","-u","hi world","") ++ (if PlatformTools.windows then List("x\\","y") else List("x y")))
     intercept[IllegalArgumentException](Service.arguments("foo 'a"))
     intercept[IllegalArgumentException](Service("X",sys.props("user.dir"),"abc",Gate.Port,"65536").plan)
   }
