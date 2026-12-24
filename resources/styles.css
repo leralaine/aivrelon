@@ -266,3 +266,9 @@
 
 /* Profiles: Notepad trades decoration for speed */
 .performance-notepad .glass-panel { -fx-effect: none; }
+
+.command-results { -fx-padding: 8px 0 6px 0; }
+.command-results .field-label { -fx-padding: 0 16px; }
+
+/* Plugin commands without their own picture show two letters. */
+.plugin-mark { -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -forge-text; }

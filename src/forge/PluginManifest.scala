@@ -4,7 +4,6 @@ import com.google.gson.{JsonArray, JsonElement, JsonObject, JsonParser, Strictne
 import com.google.gson.stream.{JsonReader, JsonToken}
 import java.io.StringReader
 import java.nio.file.{Files, LinkOption, Path}
-import javafx.scene.input.KeyCombination
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
@@ -144,8 +143,8 @@ object PluginManifest:
     show.zipWithIndex.foreach((place, index) => if !places.contains(place) then reader.fail(s"show[$index]", unknown(place, places)))
     val shortcut = reader.optional("shortcut")
     shortcut.foreach(keys =>
-      if !keys.contains("+") || Try(KeyCombination.valueOf(keys)).isFailure then
-        reader.fail("shortcut", "Write keys with +, for example \"Shortcut+Shift+E\". Shortcut is Command on Mac and Ctrl on Windows."))
+      if !PluginShortcut.valid(keys) then
+        reader.fail("shortcut", "Write keys with + and include Shortcut, Ctrl or Alt, for example \"Shortcut+Shift+E\". Shortcut is Command on Mac and Ctrl on Windows."))
     PluginCommand(id, reader.text("title", 60), if show.isEmpty then Set("search") else show.toSet, shortcut, action)
 
   private def snippet(reader: Reader): PluginSnippet =
