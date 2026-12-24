@@ -5,6 +5,8 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 class VersionControlTest extends munit.FunSuite:
+  // Git for Windows checks files out with CRLF
+  private def text(p: Path): String = Files.readString(p).replace("\r\n","\n")
   def sandbox(body: Path => Unit): Unit =
     val root = Files.createTempDirectory("aivrelon-vcs").toRealPath()
     try body(root)
@@ -59,7 +61,7 @@ class VersionControlTest extends munit.FunSuite:
       b.pull("origin","feature/test")
       b.switchTo("main")
       b.integrate("feature/test")
-      assertEquals(Files.readString(b.root.resolve(file.getFileName)),"next\n")
+      assertEquals(text(b.root.resolve(file.getFileName)),"next\n")
       assert(b.showRevision(b.snapshot().history.head.takeWhile(_ != ' ')).contains("+next"))
     }
   }
@@ -90,7 +92,7 @@ class VersionControlTest extends munit.FunSuite:
       assert(vc.snapshot().merging)
       assertEquals(vc.snapshot().conflicts.map(_.path),Vector("a.txt"))
       vc.abortMerge()
-      assertEquals(Files.readString(file),"main\n")
+      assertEquals(text(file),"main\n")
       intercept[IllegalStateException](vc.integrate("feature"))
       Files.writeString(file,"both\n")
       vc.stage(vc.snapshot().conflicts.head,true)
@@ -115,7 +117,7 @@ class VersionControlTest extends munit.FunSuite:
       vc.commit("base")
       Files.writeString(file,"two\n")
       vc.discard(vc.snapshot().changes.head)
-      assertEquals(Files.readString(file),"one\n")
+      assertEquals(text(file),"one\n")
       Files.writeString(inner.resolve("new.txt"),"x")
       intercept[IllegalArgumentException](vc.discard(vc.snapshot().changes.head))
       assertEquals(VersionControl.locate(inner).map(_._1),Some(vc.root))

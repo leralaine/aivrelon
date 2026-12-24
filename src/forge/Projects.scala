@@ -80,7 +80,7 @@ object Project:
       override def visitFile(path: Path, attrs: BasicFileAttributes): FileVisitResult =
         val name = path.getFileName.toString
         if attrs.isRegularFile && !name.startsWith(".") then
-          language(name).foreach(l => found += ((SourceFile(root.relativize(path).toString,l,""),path)))
+          language(name).foreach(l => found += ((SourceFile(root.relativize(path).toString.replace(java.io.File.separatorChar,'/'),l,""),path)))
         if found.size >= 5000 then
           truncated = true
           FileVisitResult.TERMINATE
