@@ -174,6 +174,7 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 - RichTextFX editor with line numbers, asynchronous highlighting, Ctrl+Space completion, Tab prediction, auto-imports, import cleanup, diagnostics and quick fixes.
 - Selection-to-AI actions and AI-assisted error explanations.
 - Real local `kimi --prompt` and `claude --print --permission-mode plan` adapters, version checks, stderr reporting and cancellation.
+- App icon settings under Appearance: muted to vivid, flat to deep, and matching the current theme.
 - Native voice input in English and Russian, up to 2 minutes per recording, on macOS 26 or newer. The text appears while you speak, the language is detected automatically, and recognition runs on the Mac. Apple punctuates English; aivrelon adds Russian punctuation from pauses and conjunctions, so check commas before sending. You can also say marks aloud: "запятая", "точка", "вопросительный знак".
 - Demo debugger with breakpoints, pause/resume, step, stop, variables and logs.
 - AI Debug Agent with a validated allowlist: inspect, set/remove demo breakpoints, pause, resume, step and stop. Model output cannot execute shell commands.

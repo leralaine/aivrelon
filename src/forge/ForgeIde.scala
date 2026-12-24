@@ -320,6 +320,13 @@ final class ForgeIde extends Application:
   private val aiInput = TextArea()
   private val sendButton = Button("Send")
   private val stopAiButton = Button("Stop")
+  private val appIcon = javafx.beans.property.SimpleObjectProperty[javafx.scene.image.Image]()
+  private var iconLook: Option[AppIcon.Look] = None
+  private val iconPause = javafx.animation.PauseTransition(javafx.util.Duration.millis(400))
+  private val iconWorker = java.util.concurrent.Executors.newSingleThreadExecutor(r =>
+    val thread = Thread(r, "app-icon")
+    thread.setDaemon(true)
+    thread)
   private val aiInputHint = "Ask about your code…"
   private val voiceButton = Button("Voice")
   private val bottomTabs = TabPane()
@@ -376,7 +383,8 @@ final class ForgeIde extends Application:
     val bounds = javafx.stage.Screen.getPrimary.getVisualBounds
     val scene = Scene(root, math.min(1450, bounds.getWidth - 40), math.min(920, bounds.getHeight - 38))
     scene.getStylesheets.add(getClass.getResource("/styles.css").toExternalForm)
-    stage.getIcons.add(new javafx.scene.image.Image(getClass.getResource("/aivrelon.png").toExternalForm))
+    appIcon.addListener((_, _, image) => stage.getIcons.setAll(image))
+    if appIcon.get() != null then stage.getIcons.setAll(appIcon.get())
     stage.setTitle("aivrelon — aivrelon-demo")
     stage.setMinWidth(1100)
     stage.setMinHeight(700)
@@ -444,7 +452,9 @@ final class ForgeIde extends Application:
     projectButton.setOnShowing(_ => projectMenu())
     projectButton.getStyleClass.add("project-switch")
     projectButton.setTooltip(Tooltip(if PlatformTools.mac then "Open a project · ⌘O" else "Open a project · Ctrl+O"))
-    val logo = new javafx.scene.image.ImageView(new javafx.scene.image.Image(getClass.getResource("/aivrelon.png").toExternalForm,72,72,true,true))
+    val logo = new javafx.scene.image.ImageView()
+    logo.imageProperty().bind(appIcon)
+    logo.setSmooth(true)
     logo.setFitWidth(36)
     logo.setFitHeight(36)
     val brand = HBox(4,logo,projectButton)
@@ -1708,10 +1718,15 @@ final class ForgeIde extends Application:
       )
       val box = Ui.row(label(from, "muted small"), slider, label(to, "muted small"), value)
       val follow: Runnable = () =>
-        box.setDisable(state.mode == PerformanceMode.Notepad && (property eq state.glass) || state.theme.get() == "Contrast")
+        box.setDisable(state.mode == PerformanceMode.Notepad && (property eq state.glass) ||
+          state.theme.get() == "Contrast" && ((property eq state.glass) || (property eq state.strength)))
       follow.run()
       state.theme.addListener((_, _, _) => follow.run())
       box
+    val iconPreview = javafx.scene.image.ImageView()
+    iconPreview.setFitWidth(72)
+    iconPreview.setFitHeight(72)
+    iconPreview.imageProperty().bind(appIcon)
     val mood = TextField()
     mood.setPromptText("e.g. calm light glass with blue accents")
     val generate = button("Generate theme with AI", "", () => generateTheme(mood.getText))
@@ -1721,9 +1736,14 @@ final class ForgeIde extends Application:
       settingRow("Theme strength", level(state.strength, "Muted", "Vivid", "Theme strength")),
       settingRow("Liquid Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
       settingRow("Interface size", size),
+      sectionHeader("App icon", "Shown in the Dock, in Finder and in the window"),
+      settingRow("Preview", HBox(iconPreview)),
+      settingRow("Icon colour", level(state.iconVivid, "Muted", "Vivid", "Icon colour")),
+      settingRow("Icon depth", level(state.iconDepth, "Flat", "Deep", "Icon depth")),
+      settingRow("Match theme", linkedCheck(state.iconMatchesTheme, "Use the colours of the current theme")),
       sectionHeader("AI theme", "Validated JSON · contrast checked before applying"),
       mood, generate,
-      label("Notepad always uses flat panels. Contrast ignores both sliders to keep text sharp.", "muted small wrap")
+      label("Notepad always uses flat panels. Contrast ignores Theme strength and Liquid Glass to keep text sharp.", "muted small wrap")
     )
 
   private def constructorPermissions(): ScrollPane =
@@ -1958,6 +1978,23 @@ final class ForgeIde extends Application:
       scheduleHighlight()
       scheduleDiagnostics()
 
+  /** The preview follows at once, the Dock and the bundle when the sliders rest. */
+  private def refreshIcon(tokens: Theme.Tokens, light: Boolean): Unit =
+    val look = AppIcon.look(Option.when(state.iconMatchesTheme.get())(tokens), light, state.iconVivid.get() / 100.0, state.iconDepth.get() / 100.0)
+    if !iconLook.contains(look) then
+      val first = iconLook.isEmpty
+      iconLook = Some(look)
+      appIcon.set(AppIcon.fx(256, look))
+      iconPause.setOnFinished(_ => iconWorker.execute(() => Try {
+        AppIcon.showInDock(look)
+        // An untouched app is left as it was installed. After an update the chosen icon is put back.
+        AppIcon.bundle.foreach(app =>
+          if !first || preferences.getBoolean("icon.kept", false) && !AppIcon.hasCustomIcon(app) then
+            if AppIcon.keep(app, look) then preferences.putBoolean("icon.kept", true)
+        )
+      }))
+      iconPause.playFromStart()
+
   /** Colours only, cheap enough to run on every slider step. */
   private def applyTheme(): Unit =
     val custom = if state.theme.get() == "Custom" then customTheme else None
@@ -1970,6 +2007,7 @@ final class ForgeIde extends Application:
     val glass = if state.mode == PerformanceMode.Notepad then 0.0 else state.glass.get() / 100.0
     val tokens = Theme.Tokens(palette,accent,glass,state.strength.get() / 100.0)
     themeTokens = tokens.variables
+    refreshIcon(tokens, palette.light)
     val style = tokens.style(state.fontSize.get())
     ui.roots.foreach { target =>
       target.getStyleClass.removeIf(c => c.startsWith("theme-") || c.startsWith("performance-"))
@@ -2001,6 +2039,9 @@ final class ForgeIde extends Application:
     state.fontSize.set(preferences.get("fontSize", "13"))
     state.glass.set(preferences.getInt("glass", 75).max(0).min(100))
     state.strength.set(preferences.getInt("strength", 100).max(0).min(100))
+    state.iconVivid.set(preferences.getInt("icon.vivid", 100).max(0).min(100))
+    state.iconDepth.set(preferences.getInt("icon.depth", 0).max(0).min(100))
+    state.iconMatchesTheme.set(preferences.getBoolean("icon.theme", true))
     state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
     Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
       refreshNavigation()
@@ -2013,9 +2054,13 @@ final class ForgeIde extends Application:
     state.fontSize.addListener((_, _, _) => applyTheme())
     state.glass.addListener((_, _, _) => applyTheme())
     state.strength.addListener((_, _, _) => applyTheme())
+    state.iconVivid.addListener((_, _, _) => applyTheme())
+    state.iconDepth.addListener((_, _, _) => applyTheme())
+    state.iconMatchesTheme.addListener((_, _, _) => applyTheme())
 
   private def shutdown(): Unit =
     themeWatcher.shutdownNow()
+    iconWorker.shutdown()
     diagnosticsWatcher.shutdownNow()
     cancelAi()
     themeGeneration.foreach(_.cancel())
@@ -2048,6 +2093,9 @@ final class ForgeIde extends Application:
     preferences.put("fontSize", state.fontSize.get())
     preferences.putInt("glass", state.glass.get())
     preferences.putInt("strength", state.strength.get())
+    preferences.putInt("icon.vivid", state.iconVivid.get())
+    preferences.putInt("icon.depth", state.iconDepth.get())
+    preferences.putBoolean("icon.theme", state.iconMatchesTheme.get())
     preferences.flush()
 
   private def appendTerminal(text: String): Unit =
