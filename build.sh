@@ -1,0 +1,47 @@
+#!/bin/zsh
+set -euo pipefail
+ROOT="${0:A:h}"
+# Uses the project-local tools when present, otherwise JDK 25 and scala-cli from this Mac.
+if [[ -d "$ROOT/.tools/jdk25" ]]; then export JAVA_HOME="$ROOT/.tools/jdk25/Contents/Home"
+else export JAVA_HOME="$(/usr/libexec/java_home -v 25)"; fi
+SCALA_CLI="$ROOT/.tools/scala-cli"
+[[ -x "$SCALA_CLI" ]] || SCALA_CLI="$(command -v scala-cli)" || { echo "Install scala-cli first: https://scala-cli.virtuslab.org/install"; exit 1; }
+export PATH="$JAVA_HOME/bin:$PATH"
+cd "$ROOT"
+
+swiftc native/VoiceCapture.swift -o native/VoiceCapture -framework AVFoundation -framework Speech
+chmod +x native/VoiceCapture
+
+"$SCALA_CLI" test . --jvm system --server=false
+mkdir -p release/aivrelon-input/native release/aivrelon-input/tools
+"$SCALA_CLI" --power package . --assembly --jvm system --server=false -o release/aivrelon-input/aivrelon.jar --force
+cp native/VoiceCapture release/aivrelon-input/native/VoiceCapture
+cp -L "$SCALA_CLI" release/aivrelon-input/tools/scala-cli
+chmod +x release/aivrelon-input/tools/scala-cli
+
+if [[ -d release/aivrelon.app ]]; then
+  mv release/aivrelon.app "release/aivrelon-backup-$(date +%Y%m%d-%H%M%S).app"
+fi
+jpackage \
+  --type app-image \
+  --icon native/aivrelon.icns \
+  --name aivrelon \
+  --dest release \
+  --input release/aivrelon-input \
+  --main-jar aivrelon.jar \
+  --main-class forge.Main \
+  --mac-package-identifier aivrelon.ide.desktop \
+  --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr \
+  --java-options '-Djavafx.enablePreview=true' \
+  --java-options '--enable-native-access=ALL-UNNAMED'
+
+RUNTIME_BIN="$ROOT/release/aivrelon.app/Contents/runtime/Contents/Home/bin"
+mkdir -p "$RUNTIME_BIN"
+cp "$JAVA_HOME/bin/java" "$JAVA_HOME/bin/jcmd" "$JAVA_HOME/bin/jfr" "$RUNTIME_BIN/"
+chmod +x "$RUNTIME_BIN/java" "$RUNTIME_BIN/jcmd" "$RUNTIME_BIN/jfr"
+/usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string aivrelon uses speech recognition only after you press Voice." "$ROOT/release/aivrelon.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.developer-tools" "$ROOT/release/aivrelon.app/Contents/Info.plist"
+
+codesign --force --sign - "$ROOT/release/aivrelon.app"
+codesign --verify --deep "$ROOT/release/aivrelon.app"
+echo "Built: $ROOT/release/aivrelon.app"

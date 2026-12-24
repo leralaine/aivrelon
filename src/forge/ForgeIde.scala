@@ -1,0 +1,2072 @@
+package forge
+
+import javafx.animation.{KeyFrame, Timeline}
+import javafx.application.{Application, Platform}
+import javafx.beans.property.ReadOnlyStringWrapper
+import javafx.collections.{FXCollections, ObservableList}
+import javafx.concurrent.Task
+import javafx.event.ActionEvent
+import javafx.geometry.{Insets, Orientation, Pos}
+import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
+import javafx.scene.control.*
+import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
+import javafx.scene.layout.*
+import javafx.scene.shape.SVGPath
+import javafx.scene.paint.Color
+import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
+import javafx.util.Duration
+import org.fxmisc.richtext.CodeArea
+import org.fxmisc.richtext.LineNumberFactory
+
+import java.nio.file.{Files, Path, Paths}
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Collections
+import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
+import java.util.prefs.Preferences
+import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+import scala.concurrent.duration.*
+import scala.util.Try
+
+case class VariableRow(name: String, value: String)
+
+object Main:
+  def main(args: Array[String]): Unit = Application.launch(classOf[ForgeIde], args*)
+
+final class ForgeIde extends Application:
+  private val state = IdeState()
+  private val preferences = Preferences.userNodeForPackage(classOf[ForgeIde])
+  private val debugSession = DebugSession()
+  private val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
+  private def permissionScope: String = project.map(_.root.toString).getOrElse("aivrelon-demo")
+  private def aiIdentity: String =
+    val name = state.provider.get()
+    localModels.find(_.name == name).map(m => m.name + " · " + m.base + " · " + m.model).getOrElse(name)
+  private val ui = Ui(() => root)
+  private var themeTokens = ""
+  private lazy val access = AccessUI(preferences.node("aiPermissions"),ui,() => permissionScope,() => aiIdentity,
+    msg => appendLog("ACCESS",msg))
+  private def aiSnapshot = (permissionScope,aiIdentity,access.mode)
+  private val projectButton = MenuButton("aivrelon-demo")
+  private lazy val recent = ProjectHistory(preferences.node("projects"))
+  private var project = Option.empty[Project]
+  private var switching = false
+  private val treeFiles = mutable.Map.empty[TreeItem[String],SourceFile]
+  private def files = project.map(_.files).getOrElse(DemoData.files)
+  private def shortName(file: SourceFile) = Path.of(file.name).getFileName.toString
+  private def projectName = project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
+  private def saveFile(file: SourceFile): Boolean =
+    try
+      project.foreach(_.save(file))
+      markTabs()
+      if project.nonEmpty then vcs.refresh()
+      setStatus("Saved " + file.name)
+      true
+    catch case error: Exception =>
+      ui.error("Cannot save " + shortName(file),Option(error.getMessage).getOrElse(error.toString))
+      false
+
+  private def markTabs(): Unit =
+    editorTabs.getTabs.asScala.foreach { tab =>
+      val f = tab.getUserData.asInstanceOf[SourceFile]
+      tab.setText(shortName(f) + (if project.exists(_.dirty(f)) then " •" else ""))
+    }
+
+  private def confirmChanges(dirty: Vector[SourceFile]): Boolean =
+    if dirty.isEmpty then true
+    else
+      val save = ButtonType("Save",ButtonBar.ButtonData.OK_DONE)
+      val discard = ButtonType("Don't save",ButtonBar.ButtonData.OTHER)
+      val choice = ui.choose("Save changes before continuing?",dirty.map(_.name).mkString("\n"),Vector(ButtonType.CANCEL,discard,save))
+      choice == discard || (choice == save && dirty.forall(saveFile))
+
+  private def openProject(dir: Path, reload: Boolean = false): Unit =
+    if !reload && project.exists(_.root == dir) then
+      showSide("project")
+      return
+    projectButton.setDisable(true)
+    setStatus("Opening " + dir)
+    CompletableFuture.supplyAsync(() => Project.scan(dir)).whenComplete((loaded,error) => Platform.runLater(() =>
+      projectButton.setDisable(false)
+      if error != null then
+        setStatus("Unable to open " + dir)
+        ui.error("Cannot open this folder",dir.toString + "\nCheck folder access or remove the missing entry from Recent projects.")
+      else switchProject(Some(loaded))
+    ))
+
+  private lazy val bridge: IdeBridge = new IdeBridge:
+    def status(text: String): Unit = setStatus(text)
+    def browse(url: String): Unit = getHostServices.showDocument(url)
+    def chooseFolder(title: String): Option[Path] =
+      val chooser = DirectoryChooser()
+      chooser.setTitle(title)
+      Option(chooser.showDialog(root.getScene.getWindow)).map(_.toPath)
+    def openFolder(path: Path): Unit = openProject(path)
+    def settleEdits(): Boolean = confirmChanges(project.toVector.flatMap(_.modified))
+    def lockEditor(locked: Boolean): Unit = codeArea.setDisable(locked)
+    def reloadFiles(): Unit = reloadProject()
+    def reveal(tab: String): Unit =
+      bottomTabs.setVisible(true)
+      bottomTabs.getSelectionModel.select(if tab == "pulls" then pullsTab else gitTab)
+    def showSide(): Unit = ForgeIde.this.showSide("vcs")
+    private def source(path: Path): Option[SourceFile] = project.flatMap(p => p.paths.collectFirst { case (f,at) if at == path => f })
+    def openAt(path: Path, line: Option[Int]): Boolean = source(path).exists { f =>
+      openFile(f)
+      val opened = currentFile == f
+      if opened then line.foreach { n =>
+        val row = (n - 1).max(0).min(codeArea.getParagraphs.size() - 1)
+        codeArea.moveTo(row,0)
+        codeArea.showParagraphAtCenter(row)
+      }
+      opened
+    }
+    def buffer(path: Path): Option[String] = source(path).filter(_ == currentFile).map(_ => codeArea.getText)
+    def replace(path: Path, before: String, after: String): Either[String,Unit] =
+      if !openAt(path,None) then Left("The file is no longer available.")
+      else
+        val text = codeArea.getText
+        val start = text.indexOf(before)
+        if start < 0 then Left("The code changed since the answer was written. Ask again.")
+        else if text.indexOf(before,start + 1) >= 0 then Left("The fragment appears more than once in this file. Ask again.")
+        else
+          codeArea.replaceText(start,start + before.length,after)
+          codeArea.moveTo(start)
+          codeArea.requestFollowCaret()
+          Right(())
+    def codeAllowed: Boolean = state.aiCodeAccess.get()
+    def askAi(title: String, prompt: String)(done: String => Unit): Unit = askReviewAi(title,prompt)(done)
+
+  private def askReviewAi(title: String, prompt: String)(done: String => Unit): Unit =
+    if activeAi.nonEmpty then setStatus("Wait for a response or press Stop")
+    else
+      val provider = state.provider.get()
+      showAi()
+      providerAction(provider) match
+        case None => appendChat("error",provider + " is not available. Choose another provider in the assistant.")
+        case Some(request) =>
+          appendChat("user",title)
+          val pending = appendChat("pending",provider + " is reading the comment…")
+          def finish(): Unit =
+            activeAi = None
+            sendButton.setDisable(false)
+            stopAiButton.setDisable(true)
+            chatMessages.getChildren.remove(pending)
+          sendButton.setDisable(true)
+          stopAiButton.setDisable(false)
+          setStatus(provider + " · request running")
+          try
+            val running = request(prompt)
+            activeAi = Some(running)
+            running.result.whenComplete((result,error) => Platform.runLater(() =>
+              finish()
+              if error != null then appendChat("error",Option(error.getMessage).getOrElse(error.toString))
+              else if result.cancelled then appendChat("system","Request cancelled.")
+              else if result.timedOut then appendChat("error","No answer within the time limit.")
+              else if result.exitCode != 0 || result.stdout.isBlank then appendChat("error",s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
+              else
+                setStatus(provider + " · response received")
+                val (prose,edit) = ReviewAi.parse(result.stdout)
+                appendChat("assistant",if prose.nonEmpty then prose else if edit.nonEmpty then "Suggested a change. Review it before applying." else result.stdout.trim)
+                done(result.stdout)
+            ))
+          catch case error: Exception =>
+            finish()
+            appendChat("error",Option(error.getMessage).getOrElse(error.toString))
+
+  /** Rereads the folder after Git changed it and restores the open tabs. */
+  private def reloadProject(): Unit = project.foreach { p =>
+    val names = editorTabs.getTabs.asScala.map(_.getUserData.asInstanceOf[SourceFile].name).toVector
+    val active = currentFile.name
+    val line = codeArea.getCurrentParagraph
+    val side = sideMode
+    codeArea.setDisable(true)
+    CompletableFuture.supplyAsync(() => Project.scan(p.root)).whenComplete((loaded,error) => Platform.runLater(() =>
+      codeArea.setDisable(false)
+      if error != null then setStatus("Unable to reload " + p.root)
+      else if project.contains(p) then
+        switchProject(Some(loaded),settled = true)
+        showSide(side)
+        val byName = files.map(f => f.name -> f).toMap
+        names.flatMap(byName.get).foreach(openFile)
+        byName.get(active).foreach { f =>
+          openFile(f)
+          val row = line.min(codeArea.getParagraphs.size() - 1)
+          codeArea.moveTo(row,0)
+          codeArea.requestFollowCaret()
+        }
+    ))
+  }
+
+  private def switchProject(next: Option[Project], settled: Boolean = false): Unit =
+    if !settled && !confirmChanges(project.toVector.flatMap(_.modified)) then return
+    cancelAi()
+    switching = true
+    generation += 1
+    editorTabs.getTabs.clear()
+    openedFiles.clear()
+    selectedCode = None
+    project = next
+    access.refresh()
+    next.foreach(p => recent.touch(p.root))
+    projectPathInput.setText(next.map(_.root.toString).getOrElse(sys.props("user.dir")))
+    projectButton.setText(projectName)
+    projectButton.setTooltip(Tooltip(next.map(_.root.toString).getOrElse("Open a project")))
+    root.getScene.getWindow.asInstanceOf[Stage].setTitle("aivrelon — " + projectName)
+    currentFile = SourceFile("No file",Language.Text,"")
+    codeArea.setEditable(false)
+    updatingEditor = true
+    codeArea.clear()
+    codeArea.getUndoManager.forgetHistory()
+    updatingEditor = false
+    search.clear()
+    showSide("project")
+    refreshFileTree()
+    switching = false
+    vcs.refresh()
+    language.setText("")
+    breadcrumb.setText("")
+    updateRelated()
+    scheduleDiagnostics()
+    val enabled = files.filter(f => state.languageEnabled(f.language))
+    enabled.find(_.language != Language.Text).orElse(enabled.headOption).foreach(openFile)
+    if enabled.isEmpty then setStatus("No supported files in " + projectName)
+    else if next.exists(_.truncated) then setStatus("Showing the first 5,000 files")
+
+  private def projectMenu(): Unit =
+    val menu = projectButton.getItems
+    menu.clear()
+    def item(title: String)(doIt: => Unit): MenuItem =
+      val it = MenuItem(title)
+      it.setOnAction(_ => doIt)
+      menu.add(it)
+      it
+    item(if PlatformTools.mac then "Open folder…    ⌘O" else "Open folder…    Ctrl+O")(chooseProject())
+    item(if PlatformTools.mac then "Save file           ⌘S" else "Save file           Ctrl+S")(saveFile(currentFile)).setDisable(project.isEmpty || editorTabs.getTabs.isEmpty)
+    item("Clone repository…")(vcs.cloneDialog())
+    item("Reload folder")(project.foreach(p => openProject(p.root,true))).setDisable(project.isEmpty)
+    menu.add(SeparatorMenuItem())
+    item("Recent projects")(()).setDisable(true)
+    val paths = recent.entries
+    if paths.isEmpty then item("No recent folders")(()).setDisable(true)
+    paths.foreach { dir =>
+      val name = Option(dir.getFileName).fold("/ ")(_.toString)
+      item((if project.exists(_.root == dir) then "✓  " else "") + name + "    ·    " + dir.toString.replace(sys.props("user.home"),"~"))(openProject(dir))
+    }
+    menu.add(SeparatorMenuItem())
+    item("Clear recent projects")(recent.clear()).setDisable(paths.isEmpty)
+    item("aivrelon-demo")(switchProject(None)).setDisable(project.isEmpty)
+
+  private def chooseProject(): Unit =
+    if !projectButton.isDisabled then
+      val chooser = DirectoryChooser()
+      chooser.setTitle("Open project folder")
+      Option(chooser.showDialog(root.getScene.getWindow)).foreach(dir => openProject(dir.toPath))
+
+  private var currentFile = DemoData.files.head
+  private var updatingEditor = false
+  private var generation = 0L
+  private var diagnostics = Vector.empty[Diagnostic]
+  private var selectedCode = Option.empty[String]
+  private var sideMode = "project"
+  private var activeAi: Option[AiRequest] = None
+  private var activeVoice: Option[CliExecution] = None
+  private var debugTimeline: Timeline = scala.compiletime.uninitialized
+  private lazy val docks = Docks(root, sideContent, rightPanel, bottomTabs, preferences)
+  private lazy val runs = RunPanel(ui, preferences, () => showRuns(), setStatus, dir => recent.touch(dir))
+  private lazy val servicesTab = Tab("Services",runs.pane)
+  private lazy val vcs: GitPanel = GitPanel(ui,() => project.map(_.root),preferences.node("vcs"),bridge)
+  private lazy val reviews = PullPanel(ui,vcs,bridge)
+  private lazy val pullsTab = Tab("Pull requests",reviews.pane)
+  private lazy val gitTab = Tab("Git",vcs.console)
+
+  private def showRuns(): Unit =
+    bottomTabs.setVisible(true)
+    bottomTabs.getSelectionModel.select(servicesTab)
+    docks.reveal()
+
+  private var settingsStage: Stage = scala.compiletime.uninitialized
+  private var completionPopup: Popup = scala.compiletime.uninitialized
+  private var predicted = Option.empty[String]
+  private var systemDark = false
+  private val themeWatcher = Executors.newSingleThreadScheduledExecutor(r =>
+    val thread = new Thread(r, "forge-system-theme")
+    thread.setDaemon(true)
+    thread
+  )
+
+  private var root = BorderPane()
+  private val search = TextField()
+  private val cursor = Label()
+  private val language = Label()
+  private val welcome = VBox(14)
+  private val related = VBox(6)
+  private val diagnosticSummary = Button()
+  private val workspace = BorderPane()
+  private val outline = VBox(1)
+  private val outlineToggle = Button("⌄   Outline")
+  private val navRail = VBox()
+  private val sideContent = VBox()
+  private val fileTree = TreeView[String]()
+  private val editorTabs = TabPane()
+  private val codeArea = CodeArea()
+  private val breadcrumb = Label()
+  private val predictionLabel = Label()
+  private val rightPanel = VBox()
+  private val providerCombo = ComboBox[String]()
+  private val cliStatus = Label("CLI not checked")
+  private val chatMessages = VBox()
+  private val chatScroll = ScrollPane()
+  private val aiInput = TextArea()
+  private val sendButton = Button("Send")
+  private val stopAiButton = Button("Stop")
+  private val voiceButton = Button("Voice")
+  private val bottomTabs = TabPane()
+  private val terminalOutput = TextArea()
+  private val terminalInput = TextField()
+  private val debugOutput = TextArea()
+  private val debugStateLabel = Label("IDLE")
+  private val debugPauseButton = Button("Pause")
+  private val debugStepButton = Button("Step")
+  private val debugStopButton = Button("Stop")
+  private val variableRows = FXCollections.observableArrayList[VariableRow]()
+  private val problemsList = ListView[String]()
+  private val logsOutput = TextArea()
+  private val metricsLabel = Label()
+  private val statusLabel = Label()
+  private val sqlInput = TextField("SELECT * FROM builds LIMIT 4")
+  private val sqlOutput = TextArea()
+  private val dbTableCombo = ComboBox[String]()
+  private val buildToolCombo = ComboBox[BuildTool]()
+  private val buildTaskCombo = ComboBox[BuildTask]()
+  private val pythonFrameworkCombo = ComboBox[PythonFramework]()
+  private val projectPathInput = TextField(System.getProperty("user.dir"))
+  private var customTheme: Option[ThemeDefinition] = None
+  private var themeGeneration: Option[AiRequest] = None
+  private var activeBuild: Option[CliExecution] = None
+  private var activeJvmProbe: Option[CliExecution] = None
+  private var activeDownload: Option[CliExecution] = None
+  private var downloadRunning = false
+  private var downloadCancelled = false
+  private val memoryHistory = MemoryHistory()
+  private val targetPidInput = TextField()
+  private val jvmDiagnosticsOutput = TextArea()
+  private val diagnosticsWatcher = Executors.newSingleThreadScheduledExecutor(r =>
+    val thread = new Thread(r, "forge-memory-monitor")
+    thread.setDaemon(true)
+    thread
+  )
+
+  override def start(stage: Stage): Unit =
+    systemDark = SystemTheme.isDark()
+    loadPreferences()
+    root = BorderPane()
+    root.getStyleClass.addAll("root","app-root")
+    if PlatformTools.mac then
+      stage.initStyle(StageStyle.EXTENDED)
+      HeaderBar.setPrefButtonHeight(stage, 52)
+    root.setTop(createTopBar())
+    root.setLeft(createWorkspaceNavigation())
+    root.setCenter(workspace)
+    workspace.setCenter(createEditor())
+    createAiPanel()
+    workspace.setRight(docks.assistant)
+    root.setBottom(createBottomPanel())
+    val bounds = javafx.stage.Screen.getPrimary.getVisualBounds
+    val scene = Scene(root, math.min(1450, bounds.getWidth - 40), math.min(920, bounds.getHeight - 38))
+    scene.getStylesheets.add(getClass.getResource("/styles.css").toExternalForm)
+    stage.getIcons.add(new javafx.scene.image.Image(getClass.getResource("/aivrelon.png").toExternalForm))
+    stage.setTitle("aivrelon — aivrelon-demo")
+    stage.setMinWidth(1100)
+    stage.setMinHeight(700)
+    scene.getAccelerators.put(KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN), () =>
+      search.requestFocus()
+      search.selectAll()
+    )
+    stage.setScene(scene)
+    scene.getAccelerators.put(KeyCodeCombination(KeyCode.O,KeyCombination.SHORTCUT_DOWN), () => chooseProject())
+    scene.getAccelerators.put(KeyCodeCombination(KeyCode.S,KeyCombination.SHORTCUT_DOWN), () =>
+      if project.nonEmpty && !editorTabs.getTabs.isEmpty then saveFile(currentFile)
+      else setStatus("Open a project folder to save files")
+    )
+    stage.setOnCloseRequest(e =>
+      if confirmChanges(project.toVector.flatMap(_.modified)) then shutdown()
+      else e.consume()
+    )
+    applyTheme()
+    stage.show()
+    stage.focusedProperty().addListener((_, _, focused) => if focused && project.nonEmpty then vcs.refresh())
+    themeWatcher.scheduleWithFixedDelay(() =>
+      val dark = SystemTheme.isDark()
+      if dark != systemDark && state.theme.get() == "System" then Platform.runLater(() =>
+        systemDark = dark
+        applyAppearance()
+      )
+    , 15, 15, TimeUnit.SECONDS)
+    diagnosticsWatcher.scheduleWithFixedDelay(() => memoryHistory.record(), 0, 2, TimeUnit.SECONDS)
+
+    configureEditor()
+    configureTerminal()
+    search.textProperty().addListener((_, _, value) => refreshFileTree(value))
+    fileTree.getStyleClass.add("file-tree")
+    fileTree.getSelectionModel.selectedItemProperty().addListener((_, _, item) =>
+      if item != null && !switching then treeFiles.get(item).filter(_ != currentFile).foreach(openFile)
+    )
+    refreshFileTree()
+    refreshNavigation()
+    refreshAiVisibility()
+    applyAppearance()
+    val available = files.filter(f => state.languageEnabled(f.language))
+    available.headOption.foreach(openFile)
+    if state.mode == PerformanceMode.Full then
+      available.slice(1,3).foreach(openFile)
+      available.headOption.foreach(openFile)
+    renderDebug()
+    updateMetrics()
+    Platform.runLater(() =>
+      appendTerminal("aivrelon shell · type 'help' · JVM " + System.getProperty("java.version"))
+      appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
+      setStatus("Ready · " + currentFile.name)
+    )
+
+  override def stop(): Unit = shutdown()
+
+  private def icon(key: String): SVGPath = Ui.icon(key)
+
+  private def fileIcon(file: SourceFile): Label =
+    val mark = label(file.language.title.take(1), "file-icon")
+    mark.setStyle("-fx-background-color: " + file.language.color)
+    mark.setMinSize(16,16)
+    mark
+
+  private def createTopBar(): Region =
+    projectButton.setOnShowing(_ => projectMenu())
+    projectButton.getStyleClass.add("project-switch")
+    projectButton.setTooltip(Tooltip(if PlatformTools.mac then "Open a project · ⌘O" else "Open a project · Ctrl+O"))
+    val logo = new javafx.scene.image.ImageView(new javafx.scene.image.Image(getClass.getResource("/aivrelon.png").toExternalForm,72,72,true,true))
+    logo.setFitWidth(36)
+    logo.setFitHeight(36)
+    val brand = HBox(4,logo,projectButton)
+    brand.setAlignment(Pos.CENTER_LEFT)
+    val performance = ComboBox[String](FXCollections.observableArrayList(PerformanceMode.values.map(_.title)*))
+    performance.setValue(state.mode.title)
+    performance.valueProperty().bindBidirectional(state.performance)
+    performance.getStyleClass.add("mode-select")
+    search.textProperty().addListener((_, _, _) => if sideMode != "project" then showSide("project"))
+    search.setPromptText(if PlatformTools.mac then "Search files     ⌘ K" else "Search files     Ctrl K")
+    search.getStyleClass.add("search-field")
+    search.setOnAction(_ =>
+      files.find(f => state.languageEnabled(f.language) && f.name.toLowerCase.contains(search.getText.toLowerCase)).foreach(openFile)
+      codeArea.requestFocus()
+    )
+    search.setOnKeyPressed(e => if e.getCode == KeyCode.ESCAPE then search.clear())
+    def tool(title: String, key: String, action: () => Unit): Button =
+      val b = navButton(title, key, false, action)
+      b.getStyleClass.add("tool")
+      b
+    val actions = HBox(5, performance, runs.target, tool("Run selected target", "run", () => runs.run(runCurrentFile())),
+      tool("Debug", "debug", () => startDebug()),
+      tool("Toggle console", "terminal", () =>
+        bottomTabs.setVisible(!bottomTabs.isVisible)
+      ), tool("Configure", "settings", () => openConstructor()))
+    actions.setAlignment(Pos.CENTER_RIGHT)
+    val top: Region =
+      if PlatformTools.mac then HeaderBar(brand, search, actions)
+      else
+        val bar = HBox(10,brand,spacerHBox(),search,spacerHBox(),actions)
+        bar.setAlignment(Pos.CENTER_LEFT)
+        bar
+    top.getStyleClass.add("topbar")
+    top
+
+  private def createWorkspaceNavigation(): HBox =
+    navRail.getStyleClass.add("nav-rail")
+    navRail.setAlignment(Pos.TOP_CENTER)
+    sideContent.getStyleClass.addAll("side-content", "glass-panel")
+    val container = HBox(navRail, sideContent, docks.projectGrip)
+    container.getStyleClass.add("workspace-navigation")
+    container
+
+  private def refreshNavigation(): Unit =
+    navRail.getChildren.clear()
+    sideButtons.clear()
+    navRail.getChildren.add(navButton("Search files", "search", false, () => search.requestFocus()))
+    sideButton("Project", "project")
+    sideButton("Source control", "vcs")
+    if state.databaseEnabled.get() && state.mode != PerformanceMode.Notepad then
+      sideButton("Database", "database")
+    if state.dockerEnabled.get() && state.mode != PerformanceMode.Notepad then
+      sideButton("Docker", "docker")
+    if state.mode != PerformanceMode.Notepad then
+      sideButton("Build", "build")
+    if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
+      navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
+    val spacer = VBox()
+    VBox.setVgrow(spacer, Priority.ALWAYS)
+    navRail.getChildren.addAll(spacer, navButton("Modules & Settings", "settings", false, () => openConstructor()))
+    if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get()) then showSide("project")
+    else showSide(sideMode)
+
+  private val sideButtons = mutable.Map.empty[String,Button]
+  private def sideButton(tooltip: String, key: String): Unit =
+    val b = navButton(tooltip, key, false, () => showSide(key))
+    sideButtons(key) = b
+    navRail.getChildren.add(b)
+
+  private def navButton(tooltip: String, glyph: String, selected: Boolean, action: () => Unit): Button =
+    val result = button("", if selected then "nav-button selected" else "nav-button", action)
+    result.setGraphic(icon(glyph))
+    result.setTooltip(Tooltip(UiText(tooltip)))
+    result.setAccessibleText(UiText(tooltip))
+    result
+
+  private def showSide(mode: String): Unit =
+    sideMode = mode
+    sideButtons.foreach((key,b) =>
+      b.getStyleClass.remove("selected")
+      if key == mode then b.getStyleClass.add("selected")
+    )
+    sideContent.getChildren.clear()
+    mode match
+      case "vcs" =>
+        sideContent.getChildren.add(vcs.side)
+        vcs.refresh()
+      case "database" => sideContent.getChildren.add(databaseView())
+      case "docker" => sideContent.getChildren.add(dockerView())
+      case "build" => sideContent.getChildren.add(buildView())
+      case _ => sideContent.getChildren.add(projectView())
+
+  private def projectView(): VBox =
+    val header = Ui.paneHeader("Project",Ui.iconButton("Open folder","folder")(chooseProject()),
+      Ui.iconButton("Reload folder","refresh")(project.foreach(p => openProject(p.root,true))))
+    outlineToggle.getStyleClass.setAll("button", "outline-toggle")
+    outlineToggle.setMaxWidth(Double.MaxValue)
+    outlineToggle.setOnAction(_ =>
+      outline.setVisible(!outline.isVisible)
+      outline.setManaged(outline.isVisible)
+      outlineToggle.setText(if outline.isVisible then "⌄   Outline" else "›   Outline")
+    )
+    val box = VBox(header, fileTree, outlineToggle, outline)
+    VBox.setVgrow(fileTree, Priority.ALWAYS)
+    VBox.setVgrow(box, Priority.ALWAYS)
+    box
+
+  private def refreshFileTree(filter: String = search.getText): Unit =
+    treeFiles.clear()
+    val rootItem = TreeItem(projectName, icon("folder"))
+    rootItem.setExpanded(true)
+    val folders = mutable.Map("" -> rootItem)
+    files.filter(f => state.languageEnabled(f.language) && f.name.toLowerCase.contains(filter.toLowerCase)).foreach { file =>
+      val pieces = if project.isEmpty then List("src",file.name) else file.name.replace(java.io.File.separatorChar,'/').split("/").toList
+      var parent = rootItem
+      var key = ""
+      pieces.init.foreach { folder =>
+        key += "/" + folder
+        parent = folders.getOrElseUpdate(key, {
+          val node = TreeItem(folder,icon("folder"))
+          node.setExpanded(filter.nonEmpty || project.isEmpty)
+          parent.getChildren.add(node)
+          node
+        })
+      }
+      val leaf = TreeItem(pieces.last,fileIcon(file))
+      parent.getChildren.add(leaf)
+      treeFiles(leaf) = file
+    }
+    fileTree.setRoot(rootItem)
+    selectCurrent()
+
+  private def selectCurrent(): Unit =
+    treeFiles.find(_._2 == currentFile).foreach { case (leaf,_) =>
+      var parent = leaf.getParent
+      while parent != null do
+        parent.setExpanded(true)
+        parent = parent.getParent
+      fileTree.getSelectionModel.select(leaf)
+    }
+
+  private def databaseView(): VBox =
+    dbTableCombo.setItems(FXCollections.observableArrayList(DemoData.dbTables.keys.toSeq.sorted*))
+    if dbTableCombo.getValue == null then dbTableCombo.setValue("builds")
+    dbTableCombo.setOnAction(_ =>
+      sqlInput.setText(s"SELECT * FROM ${dbTableCombo.getValue} LIMIT 10")
+      executeSql()
+    )
+    val run = button("Run Query", "primary-button", () => executeSql())
+    sqlInput.setOnAction(_ => executeSql())
+    sqlOutput.setEditable(false)
+    sqlOutput.getStyleClass.add("code-output")
+    sqlOutput.setPrefRowCount(12)
+    val info = label("Supports SHOW TABLES and SELECT * … LIMIT n", "muted small wrap")
+    dbTableCombo.setMaxWidth(Double.MaxValue)
+    val body = VBox(label("Demo PostgreSQL · read-only", "muted small wrap"), Ui.field("Table",dbTableCombo), Ui.field("Query",sqlInput), run, sqlOutput, info)
+    body.getStyleClass.add("side-view")
+    VBox.setVgrow(body, Priority.ALWAYS)
+    val box = VBox(Ui.paneHeader("Database"), body)
+    VBox.setVgrow(box, Priority.ALWAYS)
+    VBox.setVgrow(sqlOutput, Priority.ALWAYS)
+    executeSql()
+    box
+
+  private def executeSql(): Unit =
+    val result = DemoSql.execute(sqlInput.getText, DemoData.dbTables)
+    sqlOutput.setText(result)
+    appendLog("SQL", sqlInput.getText + " → " + result.linesIterator.toSeq.lastOption.getOrElse("ok"))
+
+  private def dockerView(): VBox =
+    val list = VBox(8)
+    DemoData.containers.foreach(container =>
+      val name = label(container.name, "row-title")
+      val image = label(container.image + "  ·  " + container.port, "muted tiny wrap")
+      val status = Label(if container.running then "Running" else "Stopped")
+      status.getStyleClass.addAll("status-pill", if container.running then "success" else "neutral")
+      val toggle = button(if container.running then "Stop" else "Start", "", () => ())
+      toggle.setOnAction(_ =>
+        container.running = !container.running
+        appendLog("DOCKER", container.name + (if container.running then " started" else " stopped"))
+        appendTerminal((if container.running then "started " else "stopped ") + container.name)
+        showSide("docker")
+      )
+      val logs = button("Logs", "link-button", () => showContainerLogs(container))
+      val actions = HBox(6, toggle, logs)
+      actions.setAlignment(Pos.CENTER_RIGHT)
+      val row = VBox(6, HBox(8, name, status), image, actions)
+      row.getStyleClass.add("card")
+      list.getChildren.add(row)
+    )
+    val scroll = ScrollPane(list)
+    scroll.setFitToWidth(true)
+    scroll.getStyleClass.add("plain-scroll")
+    val body = VBox(label("Demo engine · 3 containers", "muted small wrap"), scroll)
+    body.getStyleClass.add("side-view")
+    VBox.setVgrow(body, Priority.ALWAYS)
+    val box = VBox(Ui.paneHeader("Docker"), body)
+    VBox.setVgrow(box, Priority.ALWAYS)
+    VBox.setVgrow(scroll, Priority.ALWAYS)
+    box
+
+  private def buildView(): VBox =
+    buildToolCombo.setItems(FXCollections.observableArrayList(BuildTool.values*))
+    if buildToolCombo.getValue == null then buildToolCombo.setValue(BuildTool.Maven)
+    buildTaskCombo.setItems(FXCollections.observableArrayList(BuildTask.values*))
+    if buildTaskCombo.getValue == null then buildTaskCombo.setValue(BuildTask.Build)
+    pythonFrameworkCombo.setItems(FXCollections.observableArrayList(PythonFramework.values*))
+    if pythonFrameworkCombo.getValue == null then pythonFrameworkCombo.setValue(PythonFramework.FastAPI)
+    pythonFrameworkCombo.visibleProperty().bind(buildToolCombo.valueProperty().isEqualTo(BuildTool.Python))
+    pythonFrameworkCombo.managedProperty().bind(pythonFrameworkCombo.visibleProperty())
+    val browse = button("Browse", "", () =>
+      val chooser = DirectoryChooser()
+      chooser.setTitle("Select project directory")
+      val directory = chooser.showDialog(root.getScene.getWindow)
+      if directory != null then projectPathInput.setText(directory.getAbsolutePath)
+    )
+    val pathRow = HBox(6, projectPathInput, browse)
+    HBox.setHgrow(projectPathInput, Priority.ALWAYS)
+    val run = button("Run task", "primary-button", () => runBuildTask())
+    val stop = button("Stop", "", () =>
+      activeBuild.foreach(_.cancel())
+      activeBuild = None
+    )
+    val actions = HBox(6, run, stop)
+    val descriptor = label("Real CLI execution. A matching project descriptor is required.\nPython Run uses the selected Django, Flask or FastAPI profile.", "muted small wrap")
+    Seq(buildToolCombo,buildTaskCombo,pythonFrameworkCombo).foreach(_.setMaxWidth(Double.MaxValue))
+    val framework = Ui.field("Framework",pythonFrameworkCombo)
+    framework.visibleProperty().bind(pythonFrameworkCombo.visibleProperty())
+    framework.managedProperty().bind(framework.visibleProperty())
+    val body = VBox(Ui.field("Project directory", pathRow), Ui.field("Tool",buildToolCombo), Ui.field("Task",buildTaskCombo), framework, actions, descriptor)
+    body.getStyleClass.add("side-view")
+    val box = VBox(Ui.paneHeader("Build"), body)
+    box
+
+  private def runBuildTask(): Unit =
+    if activeBuild.nonEmpty then
+      setStatus("A build task is already running")
+      return
+    val tool = buildToolCombo.getValue
+    val task = buildTaskCombo.getValue
+    val project = Paths.get(projectPathInput.getText).toAbsolutePath.normalize()
+    BuildService.locate(tool) match
+      case None => appendTerminal(tool.displayName + " CLI not found in PATH or standard user directories")
+      case Some(executable) =>
+        if tool == BuildTool.Python && task == BuildTask.Clean then appendTerminal("Clean is not supported for Python; use Build or Test")
+        else if !BuildService.descriptorExists(tool, project) then appendTerminal(s"Missing ${tool.descriptor} (or supported alternative) in $project")
+        else
+          val command = if tool == BuildTool.Python && task == BuildTask.Run then pythonFrameworkCombo.getValue.runCommand(executable)
+            else BuildService.command(tool, task, executable)
+          bottomTabs.setVisible(true)
+          bottomTabs.getSelectionModel.select(0)
+          recent.touch(project)
+          appendTerminal(s"$tool $task in $project")
+          try
+            val execution = CliRunner.start(command, project, 120.seconds)
+            activeBuild = Some(execution)
+            execution.result.whenComplete((result, error) => Platform.runLater(() =>
+              activeBuild = None
+              if error != null then appendTerminal(error.getMessage)
+              else appendTerminal(result.combinedOutput + s"\n${tool.displayName} finished · exit ${result.exitCode}")
+            ))
+          catch case error: Exception => appendTerminal(error.getMessage)
+
+  private def showContainerLogs(container: Container): Unit =
+    bottomTabs.setVisible(true)
+    bottomTabs.getSelectionModel.select(3)
+    appendLog("DOCKER", s"${container.name}: ${if container.running then "healthy · accepting connections" else "no active process"}")
+
+  private def createEditor(): VBox =
+    editorTabs.getStyleClass.add("editor-tabs")
+    editorTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS)
+    breadcrumb.getStyleClass.add("breadcrumb")
+    predictionLabel.getStyleClass.add("prediction")
+    predictionLabel.setVisible(false)
+    val predictionBar = HBox(10, breadcrumb, spacerHBox(), predictionLabel)
+    predictionBar.visibleProperty().bind(predictionLabel.visibleProperty())
+    predictionBar.managedProperty().bind(predictionBar.visibleProperty())
+    predictionBar.setAlignment(Pos.CENTER_LEFT)
+    predictionBar.getStyleClass.add("prediction-bar")
+    codeArea.getStyleClass.add("code-area")
+    val numbers = LineNumberFactory.get(codeArea)
+    codeArea.setParagraphGraphicFactory(i =>
+      val node = numbers.apply(i)
+      node.setStyle("")
+      node
+    )
+    val scroller = new org.fxmisc.flowless.VirtualizedScrollPane[CodeArea](codeArea)
+    val editorShell = VBox(predictionBar, scroller)
+    editorShell.getStyleClass.add("editor-shell")
+    VBox.setVgrow(scroller, Priority.ALWAYS)
+    val box = VBox(editorTabs, editorShell)
+    VBox.setVgrow(editorShell, Priority.ALWAYS)
+    box.getStyleClass.add("editor-workspace")
+    box
+
+  private def configureEditor(): Unit =
+    editorTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
+      if !switching && tab != null && tab.getUserData != currentFile then openFile(tab.getUserData.asInstanceOf[SourceFile])
+    )
+    codeArea.caretPositionProperty().addListener((_, _, _) => updateCursor())
+    codeArea.textProperty().addListener((_, _, text) =>
+      if !updatingEditor then currentFile.code = text
+      if !updatingEditor && project.nonEmpty then markTabs()
+      if !updatingEditor then
+        generation += 1
+        updatePrediction()
+        scheduleHighlight()
+        scheduleDiagnostics()
+    )
+    codeArea.caretPositionProperty().addListener((_, _, _) => updatePrediction())
+    codeArea.addEventHandler(KeyEvent.KEY_PRESSED, event =>
+      if event.getCode == KeyCode.SPACE && event.isControlDown then
+        showCompletions()
+        event.consume()
+      else if event.getCode == KeyCode.TAB && predicted.nonEmpty then
+        codeArea.insertText(codeArea.getCaretPosition, predicted.get)
+        predicted = None
+        predictionLabel.setVisible(false)
+        event.consume()
+      else if event.getCode == KeyCode.ESCAPE then
+        predicted = None
+        predictionLabel.setVisible(false)
+        if completionPopup != null then completionPopup.hide()
+    )
+    val menu = ContextMenu()
+    val runEntry = MenuItem()
+    val runSeparator = SeparatorMenuItem()
+    runEntry.setOnAction(_ => runCurrentFile())
+    menu.setOnShowing(_ =>
+      val enabled = state.languageEnabled(currentFile.language) && EntryPoint.runnable(currentFile)
+      runEntry.setText("▶  Run " + currentFile.name)
+      runEntry.setVisible(enabled)
+      runSeparator.setVisible(enabled)
+    )
+    menu.getItems.addAll(runEntry,runSeparator)
+    val sendSelection = MenuItem("Ask AI about selection")
+    sendSelection.setOnAction(_ => sendSelectionToAi())
+    val autoImport = MenuItem("Auto Import")
+    autoImport.setOnAction(_ => transformCode(ImportTools.autoImport(currentFile.language, _)))
+    val organize = MenuItem("Organize Imports")
+    organize.setOnAction(_ => transformCode(ImportTools.organize(currentFile.language, _)))
+    val removeUnused = MenuItem("Remove Unused Imports")
+    removeUnused.setOnAction(_ => transformCode(ImportTools.removeUnused(currentFile.language, _)))
+    val quickFix = MenuItem("Quick Fix")
+    quickFix.setOnAction(_ => applyQuickFix())
+    val breakpoint = MenuItem("Toggle breakpoint on current line")
+    breakpoint.setOnAction(_ => toggleBreakpoint())
+    menu.getItems.addAll(sendSelection, SeparatorMenuItem(), autoImport, organize, removeUnused, SeparatorMenuItem(), quickFix, breakpoint)
+    codeArea.setContextMenu(menu)
+
+  private def openFile(file: SourceFile): Unit =
+    if !state.languageEnabled(file.language) && !editorTabs.getTabs.asScala.exists(_.getUserData == file) then return
+    try project.foreach(_.load(file))
+    catch case e: Exception =>
+      setStatus("Cannot open " + file.name + " · " + e.getMessage)
+      selectCurrent()
+      return
+    if file == currentFile && openedFiles.contains(file) then return
+    codeArea.setEditable(true)
+    currentFile = file
+    openedFiles += file
+    val tab = editorTabs.getTabs.asScala.find(_.getUserData == file).getOrElse {
+      val created = Tab(shortName(file))
+      created.setUserData(file)
+      created.setTooltip(Tooltip(file.name))
+      created.setOnCloseRequest(e =>
+        if !confirmChanges(Vector(file).filter(f => project.exists(_.dirty(f)))) then e.consume()
+      )
+      created.setGraphic(fileIcon(file))
+      created.setOnClosed(_ =>
+        openedFiles -= file
+        project.foreach(_.release(file))
+        editorTabs.getTabs.forEach(t => t.setClosable(editorTabs.getTabs.size > 1))
+      )
+      editorTabs.getTabs.add(created)
+      editorTabs.getTabs.forEach(t => t.setClosable(editorTabs.getTabs.size > 1))
+      created
+    }
+    editorTabs.getSelectionModel.select(tab)
+    selectCurrent()
+    generation += 1
+    updatingEditor = true
+    codeArea.replaceText(file.code)
+    updatingEditor = false
+    codeArea.moveTo(0)
+    codeArea.requestFollowCaret()
+    codeArea.getUndoManager.forgetHistory()
+    language.setText(file.language.title)
+    updateCursor()
+    updateRelated()
+    breadcrumb.setText(s"$projectName  /  ${file.name}     ${file.language.title}")
+    selectedCode = None
+    scheduleHighlight()
+    scheduleDiagnostics()
+    setStatus("Opened " + file.name)
+
+  private val declaration = """\b(?:class|struct|record|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
+
+  private def refreshOutline(): Unit =
+    outline.getChildren.clear()
+    if state.mode != PerformanceMode.Notepad then
+      codeArea.getText.linesIterator.zipWithIndex.flatMap { case (line, index) =>
+        declaration.findFirstMatchIn(line).map(m => (m.group(1), index))
+      }.take(5).foreach { case (name, index) =>
+        val jump = button(name, "related-file", () =>
+          codeArea.moveTo(index, 0)
+          codeArea.requestFollowCaret()
+          codeArea.requestFocus()
+        )
+        jump.setGraphic(label("ƒ", "symbol"))
+        outline.getChildren.add(jump)
+      }
+    outlineToggle.setVisible(!outline.getChildren.isEmpty)
+    outlineToggle.setManaged(outlineToggle.isVisible)
+
+  private def updateCursor(): Unit =
+    cursor.setText(s"Ln ${codeArea.getCurrentParagraph + 1}, Col ${codeArea.getCaretColumn + 1}")
+
+  private def updateRelated(): Unit =
+    related.getChildren.clear()
+    related.getChildren.add(label("Project files", "row-title"))
+    files.filter(f => f != currentFile && state.languageEnabled(f.language)).take(3).foreach(f =>
+      val item = button(shortName(f), "related-file", () => openFile(f))
+      item.setGraphic(fileIcon(f))
+      related.getChildren.add(item)
+    )
+
+  private def transformCode(transform: String => String): Unit =
+    val updated = transform(codeArea.getText)
+    codeArea.replaceText(updated)
+    appendLog("EDITOR", currentFile.name + " transformed")
+    setStatus("Code updated")
+
+  private def scheduleHighlight(): Unit =
+    val ticket = generation
+    if state.mode == PerformanceMode.Notepad then
+      codeArea.clearStyle(0, codeArea.getLength)
+    else SyntaxHighlighter.applyAsync(codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans))
+
+  private def scheduleDiagnostics(): Unit =
+    refreshOutline()
+    val ticket = generation
+    val text = codeArea.getText
+    if state.mode == PerformanceMode.Notepad then
+      diagnostics = Vector.empty
+      problemsList.getItems.clear()
+    else
+      CompletableFuture.supplyAsync(() => DiagnosticsEngine.analyze(text)).thenAccept(found => Platform.runLater(() =>
+        if ticket == generation then
+          diagnostics = found
+          diagnosticSummary.setText(if found.isEmpty then "✓    No issues detected" else s"⚠    ${found.size} issues found")
+          problemsList.getItems.setAll(found.map(d => s"Line ${d.line}: ${d.message} — ${d.suggestion}")*)
+          var line = 0
+          while line < codeArea.getParagraphs.size() do
+            codeArea.setParagraphStyle(line, Collections.emptyList())
+            line += 1
+          found.foreach(d => if d.line <= codeArea.getParagraphs.size() then codeArea.setParagraphStyle(d.line - 1, Collections.singleton("has-error")))
+      ))
+
+  private def updatePrediction(): Unit =
+    predicted = if state.mode == PerformanceMode.Notepad then None else CompletionEngine.predict(currentFile.language, codeArea.getText.substring(0, codeArea.getCaretPosition))
+    predictionLabel.setText(predicted.map(text => "TAB  " + text.replace("\n", "↵").take(46)).getOrElse(""))
+    predictionLabel.setVisible(predicted.nonEmpty)
+
+  private def showCompletions(): Unit =
+    val caret = codeArea.getCaretPosition
+    val before = codeArea.getText.substring(0, caret)
+    val prefix = before.reverse.takeWhile(ch => ch.isLetterOrDigit || ch == '.').reverse
+    val completions = CompletionEngine.completions(currentFile.language, prefix)
+    if completions.isEmpty then return
+    val list = ListView[Completion](FXCollections.observableArrayList(completions*))
+    list.setCellFactory(_ => new ListCell[Completion]:
+      override protected def updateItem(item: Completion, empty: Boolean): Unit =
+        super.updateItem(item, empty)
+        if empty || item == null then setText(null) else setText(item.label + "   ·   " + item.detail)
+    )
+    list.getStyleClass.add("completion-popup")
+    list.getStylesheets.setAll(root.getScene.getStylesheets)
+    list.setStyle(themeTokens)
+    list.setPrefSize(400, Math.min(260, 32 * completions.size + 14))
+    list.setOnMouseClicked(_ => insertCompletion(list.getSelectionModel.getSelectedItem, prefix.length))
+    list.setOnKeyPressed(event =>
+      if event.getCode == KeyCode.ENTER then insertCompletion(list.getSelectionModel.getSelectedItem, prefix.length)
+      if event.getCode == KeyCode.ESCAPE then completionPopup.hide()
+    )
+    completionPopup = Popup()
+    completionPopup.getContent.add(list)
+    completionPopup.setAutoHide(true)
+    val bounds = codeArea.localToScreen(codeArea.getBoundsInLocal)
+    completionPopup.show(codeArea, bounds.getMinX + 90, bounds.getMinY + 100)
+    Platform.runLater(() => list.requestFocus())
+
+  private def insertCompletion(completion: Completion, prefixLength: Int): Unit =
+    if completion != null then
+      val end = codeArea.getCaretPosition
+      codeArea.replaceText(end - prefixLength, end, completion.insert)
+      completionPopup.hide()
+      codeArea.requestFocus()
+      setStatus("Completion: " + completion.label)
+
+  private def applyQuickFix(): Unit =
+    diagnostics.find(_.fixedCode.nonEmpty) match
+      case Some(diagnostic) =>
+        codeArea.replaceText(diagnostic.fixedCode.get)
+        appendLog("FIX", s"Line ${diagnostic.line}: ${diagnostic.suggestion}")
+        setStatus("Quick fix applied")
+      case None => setStatus("No fixes needed")
+
+  private def sendSelectionToAi(): Unit =
+    if !state.aiCodeAccess.get() then
+      setStatus("Enable code access under Context permissions")
+      return
+    val selected = codeArea.getSelectedText
+    if selected == null || selected.trim.isEmpty then
+      setStatus("Select a code fragment first")
+    else
+      selectedCode = Some(selected)
+      aiInput.setText("Analyze the selected code. What can be improved?")
+      showAi()
+      aiInput.requestFocus()
+      setStatus(s"Selection added to context · ${selected.linesIterator.size} lines")
+
+  private def askAiAboutError(): Unit =
+    diagnostics.headOption match
+      case None => setStatus("No errors found")
+      case Some(error) =>
+        selectedCode = Some(codeArea.getText)
+        aiInput.setText(s"How can I fix the error on line ${error.line}: ${error.message}? Explain and provide a patch without changing unrelated code.")
+        showAi()
+        sendAiPrompt()
+
+  private def runAiDebugAgent(inspectOnly: Boolean = false): Unit =
+    if !state.aiDebugAccess.get() then
+      setStatus("Enable debugger access under Context permissions")
+      return
+    if activeAi.nonEmpty then
+      setStatus("Wait for the active AI request or press Stop")
+      return
+    val provider = state.provider.get()
+    val snapshot = aiSnapshot
+    providerAction(provider) match
+      case None => appendChat("error", provider + " CLI was not found in PATH or the standard user directory")
+      case Some(requestModel) =>
+        showAi()
+        val request = if inspectOnly then "Analyze the live JVM evidence; inspection only" else "Inspect the debugger and choose one safe debug action"
+        appendChat("user", request)
+        val pending = appendChat("pending", provider + " is inspecting debug evidence…")
+        sendButton.setDisable(true)
+        stopAiButton.setDisable(false)
+        setStatus("AI Debug Agent is running")
+        val prompt = AiDebugAgent.prompt(formatDebugSnapshot(), memoryHistory.summary,
+          if state.aiTerminalAccess.get() then terminalOutput.getText else "", jvmDiagnosticsOutput.getText, inspectOnly)
+        try
+          val execution = requestModel(prompt)
+          activeAi = Some(execution)
+          execution.result.whenComplete((result, error) => Platform.runLater(() =>
+            activeAi = None
+            sendButton.setDisable(false)
+            stopAiButton.setDisable(true)
+            chatMessages.getChildren.remove(pending)
+            if error != null then appendChat("error", Option(error.getMessage).getOrElse(error.toString))
+            else if result.cancelled then appendChat("system", "AI Debug Agent cancelled; CLI process stopped")
+            else if result.timedOut then appendChat("error", "AI Debug Agent timed out after 120 seconds")
+            else if result.exitCode != 0 || result.stdout.trim.isEmpty then appendChat("error", s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
+            else AiDebugAgent.parse(result.stdout) match
+              case Left(reason) => appendChat("assistant", result.stdout.trim + "\n\nNo debug action applied: " + reason)
+              case Right(action) if inspectOnly && action != DebugAgentAction.Inspect =>
+                appendChat("assistant", result.stdout.trim + "\n\nNo debug action applied: JVM analysis is inspection-only")
+              case Right(action) =>
+                val outcome =
+                  if snapshot != aiSnapshot || !state.aiDebugAccess.get() then "Permissions changed. Action skipped."
+                  else if action == DebugAgentAction.Inspect || access.permit("Debug " + action, "Debugger · " + action) then applyDebugAgentAction(action)
+                  else "Debugger action skipped."
+                appendChat("assistant", result.stdout.trim + "\n\n" + outcome)
+                setStatus(outcome)
+          ))
+        catch case error: Exception =>
+          activeAi = None
+          sendButton.setDisable(false)
+          stopAiButton.setDisable(true)
+          chatMessages.getChildren.remove(pending)
+          appendChat("error", "Unable to start AI Debug Agent: " + Option(error.getMessage).getOrElse(error.toString))
+
+  private def applyDebugAgentAction(action: DebugAgentAction): String =
+    val outcome = action match
+      case DebugAgentAction.Inspect => "Inspection completed; debugger state unchanged"
+      case DebugAgentAction.SetBreakpoint(line) =>
+        debugSession.setBreakpoint(line, enabled = true)
+        s"AI set a demo breakpoint at line $line"
+      case DebugAgentAction.RemoveBreakpoint(line) =>
+        debugSession.setBreakpoint(line, enabled = false)
+        s"AI removed the demo breakpoint at line $line"
+      case DebugAgentAction.Pause =>
+        debugSession.pause()
+        "AI paused the demo debugger"
+      case DebugAgentAction.Resume =>
+        debugSession.resume()
+        "AI resumed the demo debugger"
+      case DebugAgentAction.Step =>
+        debugSession.step()
+        "AI stepped the demo debugger"
+      case DebugAgentAction.Stop =>
+        debugSession.stop()
+        if debugTimeline != null then debugTimeline.stop()
+        "AI stopped the demo debugger"
+    renderDebug()
+    outcome
+
+  private lazy val localStore = preferences.node("localModels")
+  private lazy val localModels = mutable.ArrayBuffer.from(LocalAI.load(localStore))
+  private lazy val choices = FXCollections.observableArrayList((CliKind.values.map(_.displayName).toVector ++ localModels.map(_.name))*)
+  private def providerAction(name: String): Option[String => AiRequest] =
+    localModels.find(_.name == name).map(m => (text: String) => LocalAI.prompt(m,text): AiRequest).orElse {
+      CliKind.values.find(_.displayName == name).flatMap(kind =>
+        CliLocator.locate(kind,refresh = true).map(path => (text: String) => CliRunner.prompt(kind,path,text): AiRequest)
+      )
+    }
+
+  private def localSettings(parent: javafx.stage.Window): Unit =
+    if activeAi.nonEmpty || themeGeneration.nonEmpty then return
+    var dialog: Stage = null
+    val profiles = ComboBox[String]()
+    profiles.getItems.setAll((Vector("+ New profile") ++ localModels.map(_.name))*)
+    val name = TextField()
+    name.setPromptText("Profile name")
+    val base = TextField()
+    val model = ComboBox[String]()
+    model.setEditable(true)
+    model.setMaxWidth(Double.MaxValue)
+    model.setPromptText("Model ID")
+    val message = label("Only loopback addresses are accepted. Start your server separately.", "muted small wrap")
+    def refresh(selected: String): Unit =
+      val profile = localModels.find(_.name == selected).getOrElse(LocalModel("","http://127.0.0.1:11434/v1",""))
+      name.setText(profile.name)
+      base.setText(profile.base)
+      model.getItems.clear()
+      model.setValue(profile.model)
+      model.getEditor.setText(profile.model)
+    profiles.setOnAction(_ => refresh(profiles.getValue))
+    profiles.setValue(localModels.find(_.name == state.provider.get()).orElse(localModels.headOption).map(_.name).getOrElse("+ New profile"))
+    refresh(profiles.getValue)
+    val load = button("Load models","", () => ())
+    load.setOnAction(_ =>
+      val address = base.getText.trim
+      message.setText("Connecting…")
+      load.setDisable(true)
+      CompletableFuture.supplyAsync(() => LocalAI.models(address)).whenComplete((ids,error) => Platform.runLater(() =>
+        load.setDisable(false)
+        if address == base.getText.trim then
+          if error != null then message.setText(Option(error.getCause).getOrElse(error).getMessage)
+          else
+            val before = model.getEditor.getText
+            model.getItems.setAll(ids*)
+            model.setValue(ids.find(_ == before).orElse(ids.headOption).getOrElse(before))
+            model.getEditor.setText(model.getValue)
+            message.setText(if ids.isEmpty then "No models loaded" else "Connected · " + ids.size + " models")
+      ))
+    )
+    def persist(updated: Vector[LocalModel], chosen: String): Unit =
+      LocalAI.save(localStore,updated)
+      localModels.clear()
+      localModels ++= updated
+      choices.setAll((CliKind.values.map(_.displayName).toVector ++ updated.map(_.name))*)
+      state.provider.set(chosen)
+      preferences.put("provider",chosen)
+      preferences.putBoolean("codexAdapter",true)
+      dialog.close()
+    val save = button("Save & use", "primary-button", () =>
+      try
+        val m = LocalModel(name.getText.trim,base.getText.trim.stripSuffix("/"),model.getEditor.getText.trim)
+        m.validate()
+        val rest = localModels.toVector.filterNot(_.name == profiles.getValue)
+        require(!rest.exists(_.name.equalsIgnoreCase(m.name)) && m.name != "+ New profile","Choose a unique profile name")
+        persist(rest :+ m,m.name)
+      catch case e: Exception => message.setText(e.getMessage)
+    )
+    val remove = button("Remove","",() =>
+      if localModels.exists(_.name == profiles.getValue) then
+        if ui.confirm("Remove this profile?",profiles.getValue,"Remove",dialog,danger = true) then
+          val remaining = localModels.toVector.filterNot(_.name == profiles.getValue)
+          persist(remaining,if profiles.getValue == state.provider.get() then "ChatGPT" else state.provider.get())
+    )
+    val buttons = HBox(8,remove,spacerHBox(),button("Cancel","",() => dialog.close()),save)
+    val row = HBox(8,base,load)
+    HBox.setHgrow(base,Priority.ALWAYS)
+    profiles.setMaxWidth(Double.MaxValue)
+    val space = Region()
+    VBox.setVgrow(space,Priority.ALWAYS)
+    val content = VBox(12,label("Local AI","window-title"),Ui.field("Profile",profiles),Ui.field("Name in AI Assistant",name),
+      Ui.field("OpenAI-compatible base URL",row),Ui.field("Model ID",model),message,space,buttons)
+    dialog = ui.window("Local AI",content,520,460,parent)
+    dialog.show()
+
+  private def createAiPanel(): VBox =
+    if !choices.contains(state.provider.get()) then state.provider.set("ChatGPT")
+    providerCombo.setItems(choices)
+    providerCombo.setValue(state.provider.get())
+    providerCombo.valueProperty().bindBidirectional(state.provider)
+    state.provider.addListener((_, _, value) =>
+      cliStatus.setText("")
+      if value != null then preferences.put("provider", value)
+    )
+    providerCombo.setTooltip(Tooltip("Choose an AI provider · Configure models under Local AI"))
+    providerCombo.getStyleClass.add("provider-select")
+    providerCombo.setMaxWidth(120)
+    val check = button("Local AI…", "link-button", () => localSettings(root.getScene.getWindow))
+    check.disableProperty().bind(sendButton.disableProperty())
+    val header = Ui.paneHeader("AI Assistant", providerCombo, Ui.iconButton("Hide assistant", "close")(toggleAi()))
+    cliStatus.getStyleClass.addAll("muted", "tiny", "wrap")
+    chatMessages.getStyleClass.add("chat-messages")
+    chatScroll.setContent(chatMessages)
+    chatScroll.setFitToWidth(true)
+    chatScroll.getStyleClass.add("chat-scroll")
+    VBox.setVgrow(chatScroll, Priority.ALWAYS)
+    aiInput.setPromptText("Ask about your code…")
+    aiInput.setWrapText(true)
+    aiInput.setPrefRowCount(2)
+    aiInput.getStyleClass.add("ai-input")
+    providerCombo.disableProperty().bind(sendButton.disableProperty())
+    sendButton.getStyleClass.add("primary-button")
+    sendButton.setOnAction(_ => sendAiPrompt())
+    stopAiButton.setDisable(true)
+    stopAiButton.setOnAction(_ => cancelAi())
+    voiceButton.setManaged(PlatformTools.mac)
+    voiceButton.setVisible(PlatformTools.mac)
+    voiceButton.setOnAction(_ => toggleVoice())
+    sendButton.setGraphic(icon("send"))
+    sendButton.setText("")
+    sendButton.setAccessibleText("Send")
+    stopAiButton.visibleProperty().bind(stopAiButton.disableProperty().not())
+    stopAiButton.managedProperty().bind(stopAiButton.visibleProperty())
+    val actions = HBox(6, voiceButton, check, spacerHBox(), stopAiButton, sendButton)
+    actions.setAlignment(Pos.CENTER_LEFT)
+    val quick = VBox(9, HBox(7,
+      button("Explain this code", "chip-button", () => setQuickPrompt("Explain the active file architecture and identify weaknesses.")),
+      button("Find bugs", "chip-button", () => setQuickPrompt("Review the active file and find likely bugs."))), HBox(7,
+      button("Fix error", "chip-button", () => askAiAboutError()),
+      button("Analyze DB", "chip-button", () => setQuickPrompt("Analyze the database snapshot: anomalies, statuses and useful follow-up queries.")))
+    )
+    val star = icon("ai")
+    star.setScaleX(1.7)
+    star.setScaleY(1.7)
+    VBox.setMargin(star, Insets(12, 0, 10, 10))
+    welcome.getStyleClass.add("welcome")
+    welcome.getChildren.addAll(star, label("How can I help you today?", "greeting"), quick)
+    diagnosticSummary.setMaxWidth(Double.MaxValue)
+    diagnosticSummary.getStyleClass.add("summary")
+    diagnosticSummary.setOnAction(_ =>
+      bottomTabs.setVisible(true)
+      bottomTabs.getSelectionModel.select(2)
+    )
+    chatMessages.getChildren.addAll(welcome, diagnosticSummary, related)
+    val composer = VBox(4, aiInput, actions)
+    composer.getStyleClass.add("composer")
+    cliStatus.setText("")
+    cliStatus.managedProperty().bind(cliStatus.textProperty().isNotEmpty)
+    rightPanel.getStyleClass.addAll("ai-panel", "glass-panel")
+    val contextInfo = button("Context", "link-button", () => openConstructor())
+    contextInfo.setTooltip(Tooltip("Review code, database, terminal and debug access before sending"))
+    val permissions = HBox(5,access.badge,spacerHBox(),contextInfo)
+    permissions.setAlignment(Pos.CENTER_LEFT)
+    val body = VBox(chatScroll, cliStatus, permissions, composer)
+    body.getStyleClass.add("ai-body")
+    VBox.setVgrow(body, Priority.ALWAYS)
+    rightPanel.getChildren.addAll(header, body)
+    rightPanel
+
+  private def setQuickPrompt(text: String): Unit =
+    aiInput.setText(text)
+    aiInput.requestFocus()
+
+  private def toggleAi(): Unit =
+    rightPanel.setVisible(!rightPanel.isVisible)
+    rightPanel.setManaged(rightPanel.isVisible)
+    refreshNavigation()
+
+  private def showAi(): Unit =
+    if !state.aiEnabled.get() then state.aiEnabled.set(true)
+    if state.mode == PerformanceMode.Notepad then state.performance.set(PerformanceMode.Balanced.title)
+    rightPanel.setVisible(true)
+    rightPanel.setManaged(true)
+
+  private def refreshAiVisibility(): Unit =
+    val visible = state.aiEnabled.get() && state.mode != PerformanceMode.Notepad
+    rightPanel.setVisible(visible)
+    rightPanel.setManaged(visible)
+    if !visible then cancelAi()
+
+  private def buildAiPrompt(userPrompt: String): String =
+    val code = if state.aiCodeAccess.get() then selectedCode.orElse(Some(codeArea.getText)) else None
+    val database = if state.aiDatabaseAccess.get() && state.databaseEnabled.get() then
+      Some(DemoData.dbTables.map((name, rows) => s"TABLE $name\n" + rows.map(r => Seq(r.id, r.name, r.status, r.value).mkString(" | ")).mkString("\n")).mkString("\n\n"))
+    else None
+    val terminal = if state.aiTerminalAccess.get() then Some(terminalOutput.getText.takeRight(12000)) else None
+    val debug = if state.aiDebugAccess.get() then Some(formatDebugSnapshot()) else None
+    AiContext.buildPrompt(userPrompt, AiContext.Parts(code, database, terminal, debug))
+
+  private def sendAiPrompt(): Unit =
+    val userPrompt = Option(aiInput.getText).getOrElse("").trim
+    if userPrompt.isEmpty then
+      setStatus("Enter a prompt for AI")
+      return
+    if activeAi.nonEmpty then
+      setStatus("Wait for a response or press Stop")
+      return
+    val provider = state.provider.get()
+    val snapshot = aiSnapshot
+    providerAction(provider) match
+      case None => appendChat("error", s"${provider} CLI was not found. Checked PATH and the standard user directory.")
+      case Some(requestModel) =>
+        appendChat("user", userPrompt)
+        val originalFile = currentFile
+        val originalText = currentFile.code
+        val tasks = if access.mode == AccessMode.Plan then Vector.empty else project.toVector.flatMap(p => Proposals.tasks(p.root) ++ access.customTasks)
+        val canEdit = state.aiCodeAccess.get() && codeArea.isEditable
+        val fullPrompt = Proposals.instructions(access.mode,tasks,canEdit) + "\n\n" + buildAiPrompt(userPrompt)
+        selectedCode = None
+        aiInput.clear()
+        val pending = appendChat("pending", provider + " is responding…")
+        sendButton.setDisable(true)
+        stopAiButton.setDisable(false)
+        setStatus(provider + " · request running")
+        appendLog("AI", provider + " · prompt started")
+        try
+          val execution = requestModel(fullPrompt)
+          activeAi = Some(execution)
+          execution.result.whenComplete((result, throwable) => Platform.runLater(() =>
+            activeAi = None
+            sendButton.setDisable(false)
+            stopAiButton.setDisable(true)
+            chatMessages.getChildren.remove(pending)
+            if throwable != null then appendChat("error", throwable.getMessage)
+            else if result.cancelled then appendChat("system", "Request cancelled.")
+            else if result.timedOut then appendChat("error", "120-second timeout. CLI process stopped.")
+            else if result.exitCode == 0 && result.stdout.trim.nonEmpty then
+              setStatus(provider + " · response received")
+              val proposal = Proposals.parse(result.stdout,tasks,canEdit)
+              if snapshot != aiSnapshot || access.mode == AccessMode.Plan || proposal.isEmpty then
+                appendChat("assistant",result.stdout.trim)
+                if proposal.nonEmpty then appendChat("system","No action taken.")
+              else proposal.get match
+                case Proposal.Run(task) =>
+                  appendChat("assistant","Requested command\n" + task.display)
+                  if project.exists(p => (Proposals.tasks(p.root) ++ access.customTasks).contains(task)) && access.permit(task.identity,task.display + "\n\nArguments\n" + task.identity.stripPrefix("Run ")) then
+                    runs.runAi(project.get.root,task)
+                    appendChat("system","See Services for command status and output.")
+                  else appendChat("system","Command denied.")
+                case Proposal.Edit(before,after) =>
+                  val start = originalText.indexOf(before)
+                  if !state.aiCodeAccess.get() || originalFile != currentFile || currentFile.code != originalText ||
+                     start < 0 || originalText.lastIndexOf(before) != start then
+                    appendChat("system","Edit skipped. The selection changed or the match is not unique.")
+                  else
+                    val detail = "Edit " + currentFile.name + "\n\nBefore\n" + before + "\n\nAfter\n" + after
+                    val fingerprint = java.security.MessageDigest.getInstance("SHA-256").digest(detail.getBytes("UTF-8"))
+                    val key = "Edit " + currentFile.name + " · " + java.util.HexFormat.of().formatHex(fingerprint)
+                    if access.permit(key,detail) then
+                      codeArea.replaceText(start,start + before.length,after)
+                      appendChat("system","Edited " + currentFile.name + " in memory. Review before saving.")
+                    else appendChat("system","Edit denied.")
+            else appendChat("error", s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
+            appendLog("AI", provider + " · request finished")
+          ))
+        catch case error: Exception =>
+          activeAi = None
+          sendButton.setDisable(false)
+          stopAiButton.setDisable(true)
+          chatMessages.getChildren.remove(pending)
+          appendChat("error", "Unable to start CLI: " + error.getMessage)
+
+  private def cancelAi(): Unit =
+    activeAi.foreach(_.cancel())
+    activeAi = None
+    if sendButton != null then sendButton.setDisable(false)
+    if stopAiButton != null then stopAiButton.setDisable(true)
+
+  private def checkCliVersions(): Unit =
+    cliStatus.setText("Local AI providers")
+    CliKind.values.toSeq.foreach(kind =>
+      CliLocator.locate(kind, refresh = true) match
+        case None =>
+          appendLog("CLI", kind.displayName + " not found")
+          cliStatus.setText(cliStatus.getText + s"\n${kind.displayName}: not found")
+        case Some(executable) =>
+          try
+            val command = if kind == CliKind.ChatGPT then Seq(executable, "login", "status") else kind.versionCommand(executable)
+            val execution = CliRunner.start(command, Paths.get(System.getProperty("user.dir")), 10.seconds)
+            execution.result.whenComplete((result, error) => Platform.runLater(() =>
+              val text = if error != null then error.getMessage else result.combinedOutput
+              cliStatus.setText(cliStatus.getText.linesIterator.filterNot(_.startsWith(kind.displayName + ":")).mkString("\n") + s"\n${kind.displayName}: $text")
+              appendLog("CLI", kind.displayName + " · " + executable + " · " + text)
+            ))
+          catch case error: Exception => cliStatus.setText(kind.displayName + ": " + error.getMessage)
+    )
+
+  private def toggleVoice(): Unit =
+    if activeVoice.nonEmpty then
+      activeVoice.foreach(execution =>
+        Try(execution.process.getOutputStream.write("\n".getBytes))
+        Try(execution.process.getOutputStream.flush())
+      )
+      voiceButton.setText("Processing…")
+      voiceButton.setDisable(true)
+    else
+      val helper = nativeHelper()
+      if !Files.isExecutable(helper) then
+        appendChat("error", "VoiceCapture is not built or not found. Run ./build.sh and check macOS microphone and speech permissions.")
+      else
+        try
+          val execution = CliRunner.start(Seq(helper.toString), Paths.get(System.getProperty("user.dir")), 40.seconds)
+          activeVoice = Some(execution)
+          voiceButton.setText("Stop recording")
+          setStatus("Voice input · speak for up to 30 seconds")
+          execution.result.whenComplete((result, error) => Platform.runLater(() =>
+            activeVoice = None
+            voiceButton.setText("Voice")
+            voiceButton.setDisable(false)
+            if error != null then appendChat("error", error.getMessage)
+            else if result.exitCode == 0 && result.stdout.trim.nonEmpty then
+              aiInput.setText((aiInput.getText + " " + result.stdout.trim).trim)
+              setStatus("Speech recognized · review the text and press Send")
+            else appendChat("error", if result.stderr.trim.nonEmpty then result.stderr.trim else "No speech recognized")
+          ))
+        catch case error: Exception => appendChat("error", "Voice helper: " + error.getMessage)
+
+  private def appendChat(role: String, text: String): VBox =
+    chatMessages.getChildren.removeAll(welcome, diagnosticSummary, related)
+    val title = label(role match
+      case "user" => "YOU"
+      case "assistant" => state.provider.get().toUpperCase
+      case "error" => "ERROR"
+      case "pending" => "CLI"
+      case _ => "AIVRELON"
+    , "chat-role")
+    val content = Label(UiText(text))
+    content.setWrapText(true)
+    content.getStyleClass.add("chat-text")
+    val bubble = VBox(4, title, content)
+    bubble.getStyleClass.addAll("chat-bubble", role)
+    chatMessages.getChildren.add(bubble)
+    Platform.runLater(() => chatScroll.setVvalue(1.0))
+    bubble
+
+  private def createBottomPanel(): VBox =
+    terminalOutput.setEditable(false)
+    terminalOutput.getStyleClass.add("terminal-output")
+    terminalInput.setPromptText("help · java -version · kimi --version · docker ps")
+    terminalInput.getStyleClass.add("terminal-input")
+    val terminalBox = VBox(terminalOutput, terminalInput)
+    VBox.setVgrow(terminalOutput, Priority.ALWAYS)
+
+    debugOutput.setEditable(false)
+    debugOutput.getStyleClass.add("terminal-output")
+    val debugToolbar = HBox(6, debugStateLabel, spacerHBox(), debugPauseButton, debugStepButton, debugStopButton, button("Breakpoint", "", () => toggleBreakpoint()), button("AI Debug Agent", "primary-button", () => runAiDebugAgent()))
+    debugToolbar.setAlignment(Pos.CENTER_LEFT)
+    debugPauseButton.setOnAction(_ => pauseOrResumeDebug())
+    debugStepButton.setOnAction(_ => stepDebug())
+    debugStopButton.setOnAction(_ => stopDebug())
+    val variables = TableView[VariableRow](variableRows)
+    variables.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY)
+    variables.setPlaceholder(label("Variables appear while debugging", "muted"))
+    variables.getColumns.add(stringColumn("Variable", _.name))
+    variables.getColumns.add(stringColumn("Value", _.value))
+    val debugSplit = SplitPane(debugOutput, variables)
+    debugSplit.setOrientation(Orientation.HORIZONTAL)
+    debugSplit.setDividerPositions(0.62)
+    val debugBox = VBox(debugToolbar, debugSplit)
+    debugBox.getStyleClass.add("tool-view")
+    VBox.setVgrow(debugSplit, Priority.ALWAYS)
+
+    problemsList.getStyleClass.add("problems-list")
+    val fix = button("Quick Fix", "primary-button", () => applyQuickFix())
+    val ask = button("Ask AI", "", () => askAiAboutError())
+    val problemToolbar = HBox(6, fix, ask)
+    val problemBox = VBox(problemToolbar, problemsList)
+    problemBox.getStyleClass.add("tool-view")
+    problemsList.setPlaceholder(label("No problems found", "muted"))
+    VBox.setVgrow(problemsList, Priority.ALWAYS)
+
+    logsOutput.setEditable(false)
+    logsOutput.getStyleClass.add("terminal-output")
+    metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
+    metricsLabel.setPadding(Insets(12))
+
+    bottomTabs.getTabs.addAll(Tab("Terminal", terminalBox), Tab("Debug", debugBox), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,gitTab,pullsTab)
+    bottomTabs.getTabs.forEach(_.setClosable(false))
+    bottomTabs.getStyleClass.add("bottom-tabs")
+    bottomTabs.getSelectionModel.selectedItemProperty().addListener((_,_,tab) =>
+      if tab == servicesTab || tab == gitTab then docks.reveal()
+      if tab == pullsTab then docks.reveal(330)
+      reviews.shown(tab == pullsTab)
+    )
+    statusLabel.textProperty().bind(state.status)
+    statusLabel.getStyleClass.add("status-label")
+    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), cursor, label("    Spaces  4      UTF-8      LF   ", "small"), language)
+    status.setAlignment(Pos.CENTER_LEFT)
+    status.getStyleClass.add("statusbar")
+    bottomTabs.managedProperty().bind(bottomTabs.visibleProperty())
+    VBox(status)
+
+  private def createJvmDiagnosticsView(): VBox =
+    jvmDiagnosticsOutput.setEditable(false)
+    jvmDiagnosticsOutput.getStyleClass.add("terminal-output")
+    targetPidInput.setPromptText("Target JVM PID")
+    targetPidInput.setPrefWidth(150)
+    val pidRow = HBox(8, label("Live JVM", "small"), targetPidInput)
+    pidRow.setAlignment(Pos.CENTER_LEFT)
+    val probes = FlowPane(6, 6, JvmProbe.values.map(probe => button(probe.title, "", () => runJvmProbe(probe)))*)
+    val analyze = button("Analyze JVM output with AI", "primary-button", () => runAiDebugAgent(inspectOnly = true))
+    val note = label("Real JCMD/JFR diagnostics for a JVM owned by your user. JFR records for 60 seconds into the Build project directory. Heap growth is a hint, not proof of a leak. Demo breakpoints are separate.", "muted tiny wrap")
+    val toolbar = VBox(6, pidRow, probes, analyze, note)
+    val box = VBox(toolbar, jvmDiagnosticsOutput)
+    box.getStyleClass.add("tool-view")
+    VBox.setVgrow(jvmDiagnosticsOutput, Priority.ALWAYS)
+    box
+
+  private def runJvmProbe(probe: JvmProbe): Unit =
+    if activeJvmProbe.nonEmpty then
+      setStatus("Another JVM probe is already running")
+      return
+    val recording = resolveUserPath(projectPathInput.getText).toAbsolutePath.normalize().resolve("aivrelon-analysis.jfr")
+    JvmDiagnostics.command(Paths.get(System.getProperty("java.home")), targetPidInput.getText, probe, recording) match
+      case Left(reason) => setStatus(reason)
+      case Right(command) =>
+        try
+          if probe == JvmProbe.JfrStart then Files.createDirectories(recording.getParent)
+          bottomTabs.setVisible(true)
+          bottomTabs.getSelectionModel.select(5)
+          jvmDiagnosticsOutput.setText(s"Running ${probe.title} for PID ${targetPidInput.getText.trim}…\n")
+          val execution = CliRunner.start(command, Paths.get(System.getProperty("user.dir")), 30.seconds)
+          activeJvmProbe = Some(execution)
+          execution.result.whenComplete((result, error) => Platform.runLater(() =>
+            activeJvmProbe = None
+            if error != null then jvmDiagnosticsOutput.setText(Option(error.getMessage).getOrElse(error.toString))
+            else
+              val output = result.combinedOutput.linesIterator.toSeq.takeRight(400).mkString("\n")
+              jvmDiagnosticsOutput.setText(output + s"\n\n${probe.title} · exit ${result.exitCode}" + (if result.timedOut then " · timed out" else ""))
+          ))
+        catch case error: Exception =>
+          activeJvmProbe = None
+          jvmDiagnosticsOutput.setText(Option(error.getMessage).getOrElse(error.toString))
+
+  private def configureTerminal(): Unit =
+    terminalInput.setOnAction(_ =>
+      val command = terminalInput.getText.trim
+      terminalInput.clear()
+      if command.nonEmpty then
+        appendTerminal("❯ " + command)
+        executeTerminal(command)
+    )
+
+  private def executeTerminal(command: String): Unit = TerminalParser.parse(command) match
+    case TerminalCommand.Help => appendTerminal("help clear pwd ls date java -version\nkimi --version claude --version docker ps db tables run debug ai status")
+    case TerminalCommand.Clear => terminalOutput.clear()
+    case TerminalCommand.Pwd => appendTerminal(System.getProperty("user.dir"))
+    case TerminalCommand.Ls => appendTerminal(files.filter(f => state.languageEnabled(f.language)).map(_.name).mkString("  "))
+    case TerminalCommand.Date => appendTerminal(LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
+    case TerminalCommand.JavaVersion =>
+      val java = Paths.get(System.getProperty("java.home"), "bin", "java").toString
+      runTerminalProcess(Seq(java, "-version"))
+    case TerminalCommand.CliVersion(kind) => CliLocator.locate(kind, refresh = true) match
+      case Some(executable) => runTerminalProcess(kind.versionCommand(executable))
+      case None => appendTerminal(kind.displayName + ": command not found")
+    case TerminalCommand.DockerPs => appendTerminal(DemoData.containers.map(c => f"${c.name}%-20s ${c.image}%-28s ${if c.running then "Up" else "Exited"}").mkString("\n"))
+    case TerminalCommand.DbTables => appendTerminal(DemoData.dbTables.keys.toSeq.sorted.mkString("\n"))
+    case TerminalCommand.Run => runCurrentFile()
+    case TerminalCommand.Debug => startDebug()
+    case TerminalCommand.AiStatus => appendTerminal(CliKind.values.toSeq.map(k => k.displayName + ": " + CliLocator.locate(k).getOrElse("not found")).mkString("\n"))
+    case TerminalCommand.Unknown(input) => appendTerminal(s"aivrelon: command not supported: $input\nType 'help' for available commands.")
+
+  private def runTerminalProcess(command: Seq[String]): Unit =
+    appendLog("PROCESS", command.head)
+    try
+      val execution = CliRunner.start(command, Paths.get(System.getProperty("user.dir")), 10.seconds)
+      execution.result.whenComplete((result, error) => Platform.runLater(() =>
+        if error != null then appendTerminal(error.getMessage)
+        else appendTerminal(result.combinedOutput)
+      ))
+    catch case error: Exception => appendTerminal(error.getMessage)
+
+  private def runCurrentFile(): Unit =
+    if !state.languageEnabled(currentFile.language) then
+      setStatus("Language module disabled: " + currentFile.language.title)
+      return
+    if !EntryPoint.runnable(currentFile) then
+      setStatus("No main entry point in " + currentFile.name)
+      return
+    runs.runFile(currentFile)
+
+  private def startDebug(): Unit =
+    bottomTabs.setVisible(true)
+    bottomTabs.getSelectionModel.select(1)
+    debugSession.start()
+    if debugTimeline != null then debugTimeline.stop()
+    debugTimeline = Timeline(KeyFrame(Duration.millis(850), _ =>
+      debugSession.tick()
+      renderDebug()
+      if debugSession.snapshot.state == DebugState.Finished then debugTimeline.stop()
+    ))
+    debugTimeline.setCycleCount(Timeline.INDEFINITE)
+    debugTimeline.play()
+    renderDebug()
+    setStatus("Debug session running")
+
+  private def pauseOrResumeDebug(): Unit =
+    debugSession.snapshot.state match
+      case DebugState.Running => debugSession.pause()
+      case DebugState.Paused => debugSession.resume()
+      case _ => ()
+    renderDebug()
+
+  private def stepDebug(): Unit =
+    debugSession.step()
+    renderDebug()
+
+  private def stopDebug(): Unit =
+    debugSession.stop()
+    if debugTimeline != null then debugTimeline.stop()
+    renderDebug()
+
+  private def toggleBreakpoint(): Unit =
+    debugSession.toggleBreakpoint(codeArea.getCurrentParagraph + 1)
+    renderDebug()
+
+  private def renderDebug(): Unit =
+    val snapshot = debugSession.snapshot
+    debugStateLabel.setText(snapshot.state.toString.toUpperCase + "  ·  main.swift:" + snapshot.line)
+    debugOutput.setText(snapshot.logs.map(log => s"${log.time}  ${log.level.padTo(5, ' ')}  ${log.message}").mkString("\n"))
+    debugOutput.positionCaret(debugOutput.getLength)
+    variableRows.setAll(snapshot.variables.toSeq.sortBy(_._1).map(VariableRow(_, _))*)
+    debugPauseButton.setText(if snapshot.state == DebugState.Paused then "Resume" else "Pause")
+    debugPauseButton.setDisable(snapshot.state != DebugState.Running && snapshot.state != DebugState.Paused)
+    debugStepButton.setDisable(snapshot.state != DebugState.Paused)
+    debugStopButton.setDisable(snapshot.state != DebugState.Running && snapshot.state != DebugState.Paused)
+    appendLog("DEBUG", snapshot.state.toString + " · line " + snapshot.line)
+
+  private def formatDebugSnapshot(): String =
+    val snapshot = debugSession.snapshot
+    s"state=${snapshot.state}; line=${snapshot.line}; variables=${snapshot.variables}; breakpoints=${snapshot.breakpoints}\n" +
+      snapshot.logs.takeRight(20).map(log => s"${log.time} ${log.level} ${log.message}").mkString("\n")
+
+  private def openConstructor(): Unit =
+    val body = BorderPane()
+    val tabs = TabPane()
+    tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE)
+    tabs.getTabs.addAll(
+      Tab("Modules", constructorModules()),
+      Tab("Performance", constructorPerformance()),
+      Tab("Appearance", constructorAppearance()),
+      Tab("AI Access", constructorPermissions())
+    )
+    if PlatformTools.mac then tabs.getTabs.add(Tab("Downloads", constructorDownloads()))
+    val close = button("Done", "primary-button", () => settingsStage.close())
+    val footer = HBox(label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), close)
+    footer.setAlignment(Pos.CENTER_LEFT)
+    footer.getStyleClass.add("window-footer")
+    body.setCenter(tabs)
+    body.setBottom(footer)
+    body.getStyleClass.add("flush")
+    BorderPane.setMargin(tabs, Insets(8,16,0,16))
+    settingsStage = ui.window("Configure",body,820,680,root.getScene.getWindow)
+    settingsStage.show()
+
+  private def page(nodes: javafx.scene.Node*): ScrollPane =
+    val content = VBox(nodes*)
+    content.getStyleClass.add("page")
+    val scroll = ScrollPane(content)
+    scroll.setFitToWidth(true)
+    scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER)
+    scroll
+
+  private def constructorModules(): ScrollPane =
+    val languages = VBox(8)
+    Language.values.foreach(language =>
+      val check = CheckBox()
+      check.setAccessibleText(language.title)
+      check.setSelected(state.languageEnabled(language))
+      check.setOnAction(_ =>
+        state.languages(language).set(check.isSelected)
+        refreshFileTree()
+      )
+      languages.getChildren.add(moduleRow(language.title, "Syntax · completion · diagnostics · demo runner", check, language.color))
+    )
+    val integrations = VBox(8,
+      moduleRow("Database", "Demo tables · SQL console · AI context", linkedCheck(state.databaseEnabled, ""), "#68d5db"),
+      moduleRow("Docker", "Containers · logs · lifecycle controls", linkedCheck(state.dockerEnabled, ""), "#72a7ff"),
+      moduleRow("AI Assistant", "ChatGPT via Codex · Kimi · Claude · voice", linkedCheck(state.aiEnabled, ""), "#c6f45d")
+    )
+    page(
+      sectionHeader("Languages", "Enable only what you need"), languages, sectionHeader("Integrations", "Every module is independent"), integrations)
+
+  private def constructorPerformance(): ScrollPane =
+    val group = ToggleGroup()
+    val box = VBox(12)
+    PerformanceMode.values.foreach(mode =>
+      val radio = RadioButton(mode.title)
+      radio.setToggleGroup(group)
+      radio.setSelected(state.mode == mode)
+      radio.setOnAction(_ => state.performance.set(mode.title))
+      val detail = label(mode.subtitle, "muted small wrap")
+      val extras = label(mode match
+        case PerformanceMode.Notepad => "No highlighting, prediction, AI/DB/Docker or glass effects"
+        case PerformanceMode.Balanced => "Async highlighting · completion · enabled modules"
+        case PerformanceMode.Full => "Diagnostics · metrics · debug inspector · full Liquid Glass"
+      , "small wrap")
+      val row = VBox(6, radio, detail, extras)
+      row.getStyleClass.add("card")
+      box.getChildren.add(row)
+    )
+    page(
+      sectionHeader("Runtime profile", "Switch without restarting"), box)
+
+  private def constructorAppearance(): ScrollPane =
+    val themes = ComboBox[String](FXCollections.observableArrayList("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom"))
+    themes.setValue(state.theme.get())
+    themes.setOnAction(_ =>
+      if themes.getValue == "Custom" && customTheme.isEmpty then
+        themes.setValue(state.theme.get())
+        setStatus("Generate a custom theme with AI first")
+      else state.theme.set(themes.getValue)
+    )
+    val accents = ComboBox[String](FXCollections.observableArrayList(Theme.accents.map(_._1)*))
+    accents.setValue(state.accent.get())
+    accents.setOnAction(_ => state.accent.set(accents.getValue))
+    val size = Slider(12, 16, state.fontSize.get().toDouble)
+    size.setMajorTickUnit(1)
+    size.setSnapToTicks(true)
+    size.setShowTickLabels(true)
+    size.valueProperty().addListener((_, _, value) => state.fontSize.set(value.intValue().toString))
+    def level(property: javafx.beans.property.SimpleIntegerProperty, from: String, to: String, name: String): HBox =
+      val slider = Slider(0, 100, property.get())
+      slider.setPrefWidth(230)
+      slider.setBlockIncrement(5)
+      slider.setAccessibleText(name)
+      val value = label(property.get().toString + "%", "small")
+      value.setMinWidth(40)
+      value.setAlignment(Pos.CENTER_RIGHT)
+      slider.valueProperty().addListener((_, _, v) =>
+        property.set(v.doubleValue().round.toInt)
+        value.setText(property.get().toString + "%")
+      )
+      val box = Ui.row(label(from, "muted small"), slider, label(to, "muted small"), value)
+      val follow: Runnable = () =>
+        box.setDisable(state.mode == PerformanceMode.Notepad && (property eq state.glass) || state.theme.get() == "Contrast")
+      follow.run()
+      state.theme.addListener((_, _, _) => follow.run())
+      box
+    val mood = TextField()
+    mood.setPromptText("e.g. calm light glass with blue accents")
+    val generate = button("Generate theme with AI", "", () => generateTheme(mood.getText))
+    page(
+      sectionHeader("Theme", "Applied to every window"),
+      settingRow("Theme", themes), settingRow("Accent", accents),
+      settingRow("Theme strength", level(state.strength, "Muted", "Vivid", "Theme strength")),
+      settingRow("Liquid Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
+      settingRow("Interface size", size),
+      sectionHeader("AI theme", "Validated JSON · contrast checked before applying"),
+      mood, generate,
+      label("Notepad always uses flat panels. Contrast ignores both sliders to keep text sharp.", "muted small wrap")
+    )
+
+  private def constructorPermissions(): ScrollPane =
+    val providers = ComboBox[String](choices)
+    providers.disableProperty().bind(sendButton.disableProperty())
+    providers.setValue(state.provider.get())
+    providers.valueProperty().bindBidirectional(state.provider)
+    page(
+      sectionHeader("AI actions", "Per-project access and remembered approvals"),
+      button("Action permissions…","primary-button",() => access.settings(settingsStage)),
+      sectionHeader("Provider", "Local models and installed CLIs"), settingRow("Active adapter", providers),
+      button("Local AI…", "", () => localSettings(settingsStage)),
+      button("Check AI providers", "", () => checkCliVersions()),
+      sectionHeader("Read-only context", "Every data type can be disabled"),
+      linkedCheck(state.aiCodeAccess, "Active file and selected code"),
+      linkedCheck(state.aiDatabaseAccess, "Demo database snapshot"),
+      linkedCheck(state.aiTerminalAccess, "Recent terminal output"),
+      linkedCheck(state.aiDebugAccess, "Debugger state and logs"),
+      label("Context switches control what aivrelon sends. External providers also have their own settings. Commands run with your user permissions.", "muted small wrap")
+    )
+
+  private def constructorDownloads(): ScrollPane =
+    val resources = ComboBox[InstallResource](FXCollections.observableArrayList(InstallResource.values*))
+    resources.setValue(InstallResource.Jdk25)
+    resources.setMaxWidth(Double.MaxValue)
+    val target = TextField(Paths.get(System.getProperty("user.home"), "ForgeSDKs").toString)
+    val browse = button("Browse", "", () =>
+      val chooser = DirectoryChooser()
+      chooser.setTitle("Select installation directory")
+      val directory = chooser.showDialog(root.getScene.getWindow)
+      if directory != null then target.setText(directory.getAbsolutePath)
+    )
+    val targetRow = HBox(6, target, browse)
+    HBox.setHgrow(target, Priority.ALWAYS)
+    val install = button("Install", "primary-button", () => startResourceInstall(resources.getValue, target.getText))
+    val cancel = button("Cancel download", "", () => cancelDownload())
+    val coordinates = TextField()
+    coordinates.setPromptText("org.apache.commons:commons-lang3:3.20.0")
+    val library = button("Resolve library", "", () => startLibraryDownload(coordinates.getText, target.getText))
+    page(
+      sectionHeader("Download center", "SDKs and libraries stay inside your chosen directory"),
+      label("Language or SDK", "small"), resources,
+      label("Installation directory", "small"), targetRow,
+      HBox(8, install, cancel),
+      label("JDK 25/21 · Go · Kotlin · Python via uv · Rust via rustup\nXcode opens Apple's official system installer when required.", "muted small wrap"),
+      sectionHeader("Maven library", "group:artifact:version · transitive dependencies included"),
+      coordinates, library,
+      label("No system Java or shell PATH is changed. Maven artifacts use an isolated Coursier cache in the selected directory. Progress and exact CLI errors appear in Terminal.", "muted small wrap")
+    )
+
+  private def resolveUserPath(raw: String): Path =
+    val value = Option(raw).getOrElse("").trim
+    if value == "~" then Paths.get(System.getProperty("user.home"))
+    else if value.startsWith("~/") then Paths.get(System.getProperty("user.home"), value.drop(2))
+    else Paths.get(value)
+
+  private def scalaCliPath(): Option[Path] =
+    val sourcePath = Try(Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI)).toOption
+    val candidates = Seq(
+      sys.env.get("AIVRELON_HOME").map(path => Paths.get(path, ".tools", "scala-cli")),
+      Some(Paths.get(System.getProperty("user.dir"), ".tools", "scala-cli")),
+      sourcePath.map(path => (if Files.isDirectory(path) then path else path.getParent).resolve("tools/scala-cli"))
+    ).flatten
+    candidates.find(Files.isExecutable(_))
+
+  private def startResourceInstall(resource: InstallResource, rawTarget: String): Unit =
+    if downloadRunning then
+      setStatus("Another download is already running")
+      return
+    if resource == InstallResource.XcodeTools && DownloadService.xcodeToolchainInstalled then
+      setStatus("Xcode Swift / C++ toolchain is already installed")
+      appendTerminal("Xcode toolchain found: /usr/bin/swiftc")
+      return
+    DownloadService.prepareTarget(resolveUserPath(rawTarget)) match
+      case Left(reason) => setStatus(reason)
+      case Right(target) =>
+        try
+          if resource != InstallResource.XcodeTools then Files.createDirectories(DownloadService.resourceDirectory(resource, target))
+          DownloadService.steps(resource, target, scalaCliPath().getOrElse(Paths.get("scala-cli"))) match
+            case Left(reason) => setStatus(reason)
+            case Right(steps) =>
+              downloadRunning = true
+              downloadCancelled = false
+              bottomTabs.setVisible(true)
+              bottomTabs.getSelectionModel.select(0)
+              appendTerminal(s"Installing ${resource.title} into $target")
+              setStatus("Downloading " + resource.title + "…")
+              runDownloadSteps(steps, 0, target, DownloadService.environment(resource, target), resource.title + " installed")
+        catch case error: Exception => setStatus(Option(error.getMessage).getOrElse(error.toString))
+
+  private def startLibraryDownload(value: String, rawTarget: String): Unit =
+    if downloadRunning then
+      setStatus("Another download is already running")
+      return
+    DownloadService.prepareTarget(resolveUserPath(rawTarget)) match
+      case Left(reason) => setStatus(reason)
+      case Right(target) => scalaCliPath() match
+        case None => setStatus("Scala CLI was not found in the application bundle")
+        case Some(scalaCli) => DownloadService.libraryCommand(scalaCli, value) match
+          case Left(reason) => setStatus(reason)
+          case Right(command) =>
+            downloadRunning = true
+            downloadCancelled = false
+            bottomTabs.setVisible(true)
+            bottomTabs.getSelectionModel.select(0)
+            appendTerminal(s"Resolving ${value.trim} into ${target.resolve("maven-cache")}")
+            setStatus("Resolving Maven library…")
+            val environment = DownloadService.libraryEnvironment(target) + ("JAVA_HOME" -> System.getProperty("java.home"))
+            runDownloadSteps(Vector(command), 0, target, environment, "Maven library and transitive dependencies are ready")
+
+  private def runDownloadSteps(
+      steps: Vector[Seq[String]],
+      index: Int,
+      workingDirectory: Path,
+      environment: Map[String, String],
+      successMessage: String
+  ): Unit =
+    if downloadCancelled || index >= steps.size then
+      downloadRunning = false
+      activeDownload = None
+      if !downloadCancelled then setStatus(successMessage)
+      return
+    try
+      val execution = CliRunner.start(steps(index), workingDirectory, 30.minutes, environment)
+      activeDownload = Some(execution)
+      appendTerminal("❯ " + steps(index).head + " [step " + (index + 1) + "/" + steps.size + "]")
+      execution.result.whenComplete((result, error) => Platform.runLater(() =>
+        activeDownload = None
+        if error != null then
+          downloadRunning = false
+          setStatus(Option(error.getMessage).getOrElse(error.toString))
+        else if result.cancelled || downloadCancelled then
+          downloadRunning = false
+          setStatus("Download cancelled; process stopped")
+        else if result.timedOut then
+          downloadRunning = false
+          appendTerminal("Download timed out after 30 minutes")
+          setStatus("Download timed out")
+        else if result.exitCode != 0 then
+          downloadRunning = false
+          appendTerminal(result.combinedOutput + s"\nDownload failed · exit ${result.exitCode}")
+          setStatus("Download failed · exit " + result.exitCode)
+        else
+          if result.combinedOutput.nonEmpty then appendTerminal(result.combinedOutput)
+          if index + 1 == steps.size then
+            downloadRunning = false
+            setStatus(successMessage)
+          else runDownloadSteps(steps, index + 1, workingDirectory, environment, successMessage)
+      ))
+    catch case error: Exception =>
+      downloadRunning = false
+      activeDownload = None
+      setStatus(Option(error.getMessage).getOrElse(error.toString))
+
+  private def cancelDownload(): Unit =
+    if downloadRunning then
+      downloadCancelled = true
+      activeDownload.foreach(_.cancel())
+      setStatus("Cancelling download…")
+
+  private def generateTheme(mood: String): Unit =
+    if mood == null || mood.trim.isEmpty then
+      setStatus("Describe the desired theme first")
+      return
+    if themeGeneration.nonEmpty || activeAi.nonEmpty then
+      setStatus("Another AI request is already running")
+      return
+    val snapshot = aiSnapshot
+    providerAction(state.provider.get()) match
+      case None => setStatus("Choose an available AI provider")
+      case Some(requestModel) =>
+        setStatus("Generating a validated theme…")
+        try
+          val execution = requestModel(ThemeContract.generatorPrompt(mood))
+          themeGeneration = Some(execution)
+          execution.result.whenComplete((result, error) => Platform.runLater(() =>
+            themeGeneration = None
+            if error != null then setStatus(error.getMessage)
+            else if result.exitCode != 0 then setStatus(result.combinedOutput)
+            else ThemeContract.parse(result.stdout) match
+              case Left(reason) => setStatus("Theme rejected: " + reason)
+              case Right(theme) if snapshot != aiSnapshot || !access.permit("Apply theme " + theme.serialized,theme.serialized) =>
+                setStatus("Theme not applied. Review AI permissions.")
+              case Right(theme) =>
+                customTheme = Some(theme)
+                state.theme.set("Custom")
+                applyAppearance()
+                setStatus("Applied AI theme: " + theme.name)
+          ))
+        catch case error: Exception => setStatus(error.getMessage)
+
+  private def linkedCheck(property: javafx.beans.property.SimpleBooleanProperty, title: String): CheckBox =
+    val check = CheckBox(title)
+    check.setSelected(property.get())
+    check.setOnAction(_ => property.set(check.isSelected))
+    check
+
+  private def moduleRow(title: String, subtitle: String, control: Control, color: String): HBox =
+    val icon = squircle(title.take(1), "module-squircle", "module-glyph")
+    icon.setStyle("-forge-module-color: " + color)
+    val text = VBox(2, label(title, "row-title"), label(subtitle, "muted small"))
+    val box = HBox(12, icon, text, spacerHBox(), control)
+    box.setAlignment(Pos.CENTER_LEFT)
+    box.getStyleClass.add("card")
+    box
+
+  private def settingRow(title: String, control: Region): HBox =
+    val box = HBox(16, label(title, "row-title"), spacerHBox(), control)
+    box.setAlignment(Pos.CENTER_LEFT)
+    box.getStyleClass.add("card")
+    box
+
+  private def applyAppearance(): Unit =
+    val full = state.mode == PerformanceMode.Full
+    val footer = root.getBottom.asInstanceOf[VBox]
+    if full && !footer.getChildren.contains(docks.console) then
+      workspace.setBottom(null)
+      footer.getChildren.add(0, docks.console)
+    else if !full && workspace.getBottom == null then
+      footer.getChildren.remove(docks.console)
+      workspace.setBottom(docks.console)
+    diagnosticSummary.setManaged(full)
+    diagnosticSummary.setVisible(full)
+    related.setManaged(full)
+    related.setVisible(related.isManaged)
+    generation += 1
+    applyTheme()
+    updateMetrics()
+    refreshAiVisibility()
+    refreshNavigation()
+    if codeArea != null then
+      scheduleHighlight()
+      scheduleDiagnostics()
+
+  /** Colours only, cheap enough to run on every slider step. */
+  private def applyTheme(): Unit =
+    val custom = if state.theme.get() == "Custom" then customTheme else None
+    val name = state.theme.get() match
+      case "aivrelon" => if state.mode == PerformanceMode.Full then "Graphite" else "Light"
+      case "System" => if systemDark then "Graphite" else "Light"
+      case other => other
+    val palette = custom.map(Theme.custom).getOrElse(Theme.palettes.getOrElse(name,Theme.palettes("Graphite")))
+    val accent = custom.map(_.accent).getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(),"#9b8afb"))
+    val glass = if state.mode == PerformanceMode.Notepad then 0.0 else state.glass.get() / 100.0
+    val tokens = Theme.Tokens(palette,accent,glass,state.strength.get() / 100.0)
+    themeTokens = tokens.variables
+    val style = tokens.style(state.fontSize.get())
+    ui.roots.foreach { target =>
+      target.getStyleClass.removeIf(c => c.startsWith("theme-") || c.startsWith("performance-"))
+      target.getStyleClass.addAll(if palette.light then "theme-light" else "theme-dark",
+        "performance-" + state.mode.title.toLowerCase.replace(" ", "-"))
+      target.setStyle(style)
+    }
+
+  private def updateMetrics(): Unit =
+    metricsLabel.setText(s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/8\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode != PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode != PerformanceMode.Notepad}")
+
+  private def loadPreferences(): Unit =
+    Language.values.foreach(language => state.languages(language).set(preferences.getBoolean("lang." + language.title, true)))
+    state.databaseEnabled.set(preferences.getBoolean("database", true))
+    state.dockerEnabled.set(preferences.getBoolean("docker", true))
+    state.aiEnabled.set(preferences.getBoolean("ai", true))
+    state.aiCodeAccess.set(preferences.getBoolean("ai.code", true))
+    state.aiDatabaseAccess.set(preferences.getBoolean("ai.database", true))
+    state.aiTerminalAccess.set(preferences.getBoolean("ai.terminal", true))
+    state.aiDebugAccess.set(preferences.getBoolean("ai.debug", true))
+    state.provider.set(if preferences.getBoolean("codexAdapter", false) then preferences.get("provider", "ChatGPT") else "ChatGPT")
+    state.performance.set(preferences.get("performance", PerformanceMode.Balanced.title))
+    state.theme.set(preferences.get("theme", "System"))
+    customTheme = ThemeContract.parse(preferences.get("customTheme", "")).toOption
+    if state.theme.get() == "Custom" && customTheme.isEmpty then state.theme.set("Graphite")
+    if state.theme.get() == "Luma" then state.theme.set("aivrelon")
+    if !preferences.getBoolean("aivrelonDesign", preferences.getBoolean("lumaDesign", false)) && state.theme.get() != "Custom" then state.theme.set("aivrelon")
+    state.accent.set(preferences.get("accent", "Violet"))
+    state.fontSize.set(preferences.get("fontSize", "13"))
+    state.glass.set(preferences.getInt("glass", 75).max(0).min(100))
+    state.strength.set(preferences.getInt("strength", 100).max(0).min(100))
+    state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
+    Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
+      refreshNavigation()
+      refreshAiVisibility()
+      updateMetrics()
+    ))
+    state.performance.addListener((_, _, _) => applyAppearance())
+    state.theme.addListener((_, _, _) => applyAppearance())
+    state.accent.addListener((_, _, _) => applyTheme())
+    state.fontSize.addListener((_, _, _) => applyTheme())
+    state.glass.addListener((_, _, _) => applyTheme())
+    state.strength.addListener((_, _, _) => applyTheme())
+
+  private def shutdown(): Unit =
+    themeWatcher.shutdownNow()
+    diagnosticsWatcher.shutdownNow()
+    cancelAi()
+    themeGeneration.foreach(_.cancel())
+    themeGeneration = None
+    activeBuild.foreach(_.cancel())
+    activeBuild = None
+    activeDownload.foreach(_.cancel())
+    activeDownload = None
+    activeJvmProbe.foreach(_.cancel())
+    activeJvmProbe = None
+    activeVoice.foreach(_.cancel())
+    activeVoice = None
+    runs.close()
+    if debugTimeline != null then debugTimeline.stop()
+    Language.values.foreach(language => preferences.putBoolean("lang." + language.title, state.languageEnabled(language)))
+    preferences.putBoolean("database", state.databaseEnabled.get())
+    preferences.putBoolean("docker", state.dockerEnabled.get())
+    preferences.putBoolean("ai", state.aiEnabled.get())
+    preferences.putBoolean("ai.code", state.aiCodeAccess.get())
+    preferences.putBoolean("ai.database", state.aiDatabaseAccess.get())
+    preferences.putBoolean("ai.terminal", state.aiTerminalAccess.get())
+    preferences.putBoolean("ai.debug", state.aiDebugAccess.get())
+    preferences.putBoolean("codexAdapter", true)
+    preferences.put("provider", state.provider.get())
+    preferences.putBoolean("aivrelonDesign", true)
+    preferences.put("performance", state.performance.get())
+    preferences.put("theme", state.theme.get())
+    customTheme.foreach(theme => preferences.put("customTheme", theme.serialized))
+    preferences.put("accent", state.accent.get())
+    preferences.put("fontSize", state.fontSize.get())
+    preferences.putInt("glass", state.glass.get())
+    preferences.putInt("strength", state.strength.get())
+    preferences.flush()
+
+  private def appendTerminal(text: String): Unit =
+    val updated = (terminalOutput.getText + (if terminalOutput.getText.isEmpty then "" else "\n") + text).linesIterator.toSeq.takeRight(300).mkString("\n")
+    terminalOutput.setText(updated)
+    terminalOutput.positionCaret(updated.length)
+
+  private def nativeHelper(): Path =
+    val sourcePath = Try(Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI)).toOption
+    val candidates = Seq(
+      sys.env.get("AIVRELON_HOME").map(Paths.get(_)),
+      Some(Paths.get(System.getProperty("user.dir"))),
+      sourcePath.map(path => if Files.isDirectory(path) then path else path.getParent)
+    ).flatten.flatMap(base => Seq(base.resolve("native/VoiceCapture"), base.resolve("../native/VoiceCapture").normalize()))
+    candidates.find(path => Files.isExecutable(path)).orElse(candidates.headOption).getOrElse(Paths.get("native/VoiceCapture"))
+
+  private def appendLog(level: String, message: String): Unit =
+    val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+    val updated = (logsOutput.getText + s"$time  $level  $message\n").linesIterator.toSeq.takeRight(300).mkString("\n")
+    logsOutput.setText(updated)
+
+  private def setStatus(text: String): Unit = state.status.set(UiText(text))
+
+  private def sectionHeader(title: String, subtitle: String): VBox = VBox(2, label(title, "section-title"), label(subtitle, "muted small wrap"))
+  private def label(text: String, classes: String): Label = Ui.label(text,classes)
+  private def button(text: String, classes: String, action: () => Unit): Button = Ui.button(text,classes)(action())
+  private def spacerHBox(): HBox =
+    val result = HBox()
+    HBox.setHgrow(result, Priority.ALWAYS)
+    result
+  private def stringColumn(title: String, value: VariableRow => String): TableColumn[VariableRow, String] =
+    val column = TableColumn[VariableRow, String](title)
+    column.setCellValueFactory(data => ReadOnlyStringWrapper(value(data.getValue)))
+    column
+  private def squircle(glyph: String, shapeClass: String, glyphClass: String): StackPane =
+    val shape = SVGPath()
+    shape.setContent("M14 0 C4 0 0 4 0 14 L0 30 C0 40 4 44 14 44 L30 44 C40 44 44 40 44 30 L44 14 C44 4 40 0 30 0 Z")
+    shape.getStyleClass.add(shapeClass)
+    val text = label(glyph, glyphClass)
+    val pane = StackPane(shape, text)
+    pane.setPrefSize(44, 44)
+    pane.setMaxSize(44, 44)
+    pane

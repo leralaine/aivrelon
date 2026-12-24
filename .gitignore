@@ -1,0 +1,7 @@
+.scala-build/
+.bsp/
+release/
+.tools/
+native/VoiceCapture
+__pycache__/
+.DS_Store

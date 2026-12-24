@@ -1,0 +1,90 @@
+package forge
+
+import java.nio.file.*
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.prefs.Preferences
+import scala.collection.mutable
+import scala.util.Try
+
+final class ProjectHistory(prefs: Preferences):
+  def entries: Vector[Path] = Vector.tabulate(10)(i => prefs.get("recent." + i,""))
+    .filter(_.nonEmpty).flatMap(raw => Try(Path.of(raw)).toOption).distinct
+  private def save(paths: Vector[Path]): Unit =
+    (0 until 10).foreach { i =>
+      val key = "recent." + i
+      if i < paths.size then prefs.put(key,paths(i).toString) else prefs.remove(key)
+    }
+    prefs.flush()
+  def touch(dir: Path): Unit =
+    if Files.isDirectory(dir) then save((dir.toRealPath() +: entries).distinct.take(10))
+  def forget(path: Path): Unit = save(entries.filterNot(_ == path))
+  def clear(): Unit = save(Vector.empty)
+
+final class Project(val root: Path, val files: Vector[SourceFile], val paths: Map[SourceFile,Path], val truncated: Boolean):
+  private val saved = mutable.Map.empty[SourceFile,String]
+  private def checked(file: SourceFile): Path =
+    val path = paths(file)
+    require(path.toRealPath() == path && path.startsWith(root) && Files.isRegularFile(path), "File moved or replaced")
+    require(Files.size(path) <= 1024 * 1024, "File exceeds 1 MiB")
+    path
+  def load(file: SourceFile): Unit =
+    if !saved.contains(file) then
+      val content = Files.readString(checked(file))
+      require(!content.contains(0.toChar), "Binary file")
+      saved(file) = content
+      file.code = content.replace("\r\n","\n")
+  def dirty(file: SourceFile): Boolean =
+    saved.get(file).exists(_.replace("\r\n","\n") != file.code)
+  def modified: Vector[SourceFile] = saved.keysIterator.filter(dirty).toVector
+  def save(file: SourceFile): Unit =
+    if dirty(file) then
+      val path = checked(file)
+      val original = saved(file)
+      require(Files.readString(path) == original, "File changed outside aivrelon. Copy your edits before reopening.")
+      val updated = if original.contains("\r\n") then file.code.replace("\n","\r\n") else file.code
+      val temp = Files.createTempFile(path.getParent,".aivrelon-", ".tmp")
+      try
+        if !PlatformTools.windows then Files.setPosixFilePermissions(temp,Files.getPosixFilePermissions(path))
+        Files.writeString(temp,updated)
+        Files.move(temp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+        saved(file) = updated
+      finally Files.deleteIfExists(temp)
+  def release(file: SourceFile): Unit =
+    saved.remove(file)
+    file.code = ""
+
+object Project:
+  private val ignored = Set("node_modules","target","build","out","dist","__pycache__","vendor","Pods","DerivedData")
+  private val text = Set("md","txt","json","xml","yml","yaml","properties","toml","scala","sbt","gradle","sql","css","html","js","ts","tsx","jsx","sh","rs","conf","ini","csv","vue","rb","php","c","h","hpp","cs","dart","proto","graphql","lock")
+  private def language(name: String): Option[Language] =
+    val ext = name.split("\\.").last.toLowerCase
+    Language.values.find(l => l != Language.Text && l.extension == ext).orElse {
+      if ext == "kts" then Some(Language.Kotlin)
+      else if Set("cc","cxx").contains(ext) then Some(Language.Cpp)
+      else if text.contains(ext) || Set("Dockerfile","Makefile","LICENSE","README").contains(name) then Some(Language.Text)
+      else None
+    }
+  def scan(folder: Path): Project =
+    val root = folder.toRealPath()
+    require(Files.isDirectory(root) && Files.isReadable(root),"Cannot open directory")
+    val found = mutable.ArrayBuffer.empty[(SourceFile,Path)]
+    var truncated = false
+    Files.walkFileTree(root,new SimpleFileVisitor[Path] {
+      override def preVisitDirectory(path: Path, attrs: BasicFileAttributes): FileVisitResult =
+        val n = path.getFileName
+        if path != root && (n.toString.startsWith(".") || ignored(n.toString)) then FileVisitResult.SKIP_SUBTREE
+        else FileVisitResult.CONTINUE
+      override def visitFileFailed(path: Path, e: java.io.IOException): FileVisitResult =
+        if path == root then throw e
+        FileVisitResult.CONTINUE
+      override def visitFile(path: Path, attrs: BasicFileAttributes): FileVisitResult =
+        val name = path.getFileName.toString
+        if attrs.isRegularFile && !name.startsWith(".") then
+          language(name).foreach(l => found += ((SourceFile(root.relativize(path).toString,l,""),path)))
+        if found.size >= 5000 then
+          truncated = true
+          FileVisitResult.TERMINATE
+        else FileVisitResult.CONTINUE
+    })
+    new Project(root,found.iterator.map(_._1).toVector.sortBy(_.name),found.toMap,truncated)
+
