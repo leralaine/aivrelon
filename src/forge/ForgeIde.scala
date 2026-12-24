@@ -1624,7 +1624,8 @@ final class ForgeIde extends Application:
       Tab("Modules", constructorModules()),
       Tab("Performance", constructorPerformance()),
       Tab("Appearance", constructorAppearance()),
-      Tab("AI Access", constructorPermissions())
+      Tab("AI Access", constructorPermissions()),
+      Tab("Plugins", page(plugins.build(() => settingsStage)))
     )
     if PlatformTools.mac then tabs.getTabs.add(Tab("Downloads", constructorDownloads()))
     val close = button("Done", "primary-button", () => settingsStage.close())
@@ -1645,6 +1646,9 @@ final class ForgeIde extends Application:
     scroll.setFitToWidth(true)
     scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER)
     scroll
+
+  private lazy val pluginStore = PluginStore(PluginStore.defaultRoot, preferences)
+  private lazy val plugins = PluginPage(ui, pluginStore, setStatus)
 
   private def constructorModules(): ScrollPane =
     val languages = VBox(8)
