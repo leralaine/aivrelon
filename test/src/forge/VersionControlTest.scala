@@ -8,7 +8,7 @@ class VersionControlTest extends munit.FunSuite:
   def sandbox(body: Path => Unit): Unit =
     val root = Files.createTempDirectory("aivrelon-vcs").toRealPath()
     try body(root)
-    finally Using.resource(Files.walk(root))(_.iterator.asScala.toVector.reverse.foreach(p => Files.deleteIfExists(p)))
+    finally Using.resource(Files.walk(root))(_.iterator.asScala.toVector.reverse.foreach { p => p.toFile.setWritable(true); Files.deleteIfExists(p) })
 
   test("GitHub links and private credentials") {
     assertEquals(VersionControl.source("owner/example"),"https://github.com/owner/example.git")
