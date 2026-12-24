@@ -1,0 +1,104 @@
+package forge
+
+import munit.FunSuite
+
+final class ServicesTest extends FunSuite:
+  test("ChatGPT uses bundled Codex without exposing the prompt in process arguments") {
+    val bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+    assertEquals(CliLocator.findExecutable(CliKind.ChatGPT, "/usr/bin", "/home/test", _ == bundled), Some(bundled))
+    val command = CliKind.ChatGPT.promptCommand(bundled, "private input")
+    assertEquals(command.take(2), Seq(bundled, "exec"))
+    assert(command.contains("read-only") && command.contains("--ephemeral"))
+    assertEquals(command.last, "-")
+    assert(!command.contains("private input"))
+    assertEquals(TerminalParser.parse("codex --version"), TerminalCommand.CliVersion(CliKind.ChatGPT))
+  }
+
+  test("CLI receives UTF-8 multiline prompts through standard input") {
+    val text = "Привет, aivrelon!\n" + ("abc" * 50000)
+    val run = CliRunner.start(Seq("/bin/cat"), java.nio.file.Paths.get("."), input = Some(text))
+    assertEquals(run.result.get(10, java.util.concurrent.TimeUnit.SECONDS).stdout, text)
+  }
+
+  test("CliLocator finds commands in PATH and user standard directories") {
+    val path = "/opt/tools:/usr/bin"
+    val found = CliLocator.findExecutable(CliKind.Kimi, path, "/home/test", _ == "/opt/tools/kimi")
+    assertEquals(found, Some("/opt/tools/kimi"))
+    val fallback = CliLocator.findExecutable(CliKind.Claude, "", "/home/test", _.endsWith(".local/bin/claude"))
+    assertEquals(fallback, Some("/home/test/.local/bin/claude"))
+  }
+
+  test("Kimi and Claude use real non-interactive CLI contracts") {
+    assertEquals(CliKind.Kimi.promptCommand("kimi", "hello"), Seq("kimi", "--plan", "--prompt", "hello", "--output-format", "text"))
+    assert(CliKind.Claude.promptCommand("claude", "hello").contains("--print"))
+    assert(CliKind.Claude.promptCommand("claude", "hello").contains("plan"))
+  }
+
+  test("AI prompt includes only supplied context") {
+    val prompt = AiContext.buildPrompt("Inspect", AiContext.Parts(activeCode = Some("val x = 1"), terminal = None))
+    assert(prompt.contains("val x = 1"))
+    assert(!prompt.contains("TERMINAL OUTPUT"))
+  }
+
+  test("Debug state machine supports pause, step and stop") {
+    val session = DebugSession()
+    session.start()
+    session.tick()
+    session.pause()
+    val before = session.snapshot
+    session.step()
+    assertEquals(session.snapshot.eventIndex, before.eventIndex + 1)
+    assertEquals(session.snapshot.state, DebugState.Paused)
+    session.stop()
+    assertEquals(session.snapshot.state, DebugState.Stopped)
+  }
+
+  test("Breakpoint pauses execution on its line") {
+    val session = DebugSession()
+    session.toggleBreakpoint(9)
+    session.start()
+    session.tick()
+    session.tick()
+    session.tick()
+    assertEquals(session.snapshot.state, DebugState.Paused)
+    assertEquals(session.snapshot.line, 9)
+  }
+
+  test("Terminal parser routes real CLI version commands") {
+    assertEquals(TerminalParser.parse("kimi --version"), TerminalCommand.CliVersion(CliKind.Kimi))
+    assertEquals(TerminalParser.parse("claude --version"), TerminalCommand.CliVersion(CliKind.Claude))
+    assert(TerminalParser.parse("rm -rf /").isInstanceOf[TerminalCommand.Unknown])
+  }
+
+  test("Demo SQL applies LIMIT and reports unsupported input") {
+    val result = DemoSql.execute("SELECT * FROM builds LIMIT 2", DemoData.dbTables)
+    assert(result.contains("2 row(s)"))
+    assert(result.contains("1042"))
+    assert(!result.contains("1040"))
+    assert(DemoSql.execute("DROP TABLE builds", DemoData.dbTables).startsWith("ERROR"))
+  }
+
+
+  test("Completion and prediction are language aware") {
+    assert(CompletionEngine.completions(Language.Java, "sou").exists(_.label == "sout"))
+    assert(CompletionEngine.completions(Language.Go, "if e").exists(_.label == "if err"))
+    assertEquals(CompletionEngine.predict(Language.Java, "System.out."), Some("println(\"\");"))
+  }
+
+  test("Import tools add known imports and remove only unused symbols") {
+    val javaCode = "package demo;\nimport java.util.Optional;\nimport java.util.List;\nclass A { List<String> xs; }"
+    val cleaned = ImportTools.removeUnused(Language.Java, javaCode)
+    assert(cleaned.contains("java.util.List"))
+    assert(!cleaned.contains("java.util.Optional"))
+    val withImport = ImportTools.autoImport(Language.Java, "class A { List<String> xs; }")
+    assert(withImport.contains("import java.util.List"))
+    val go = ImportTools.autoImport(Language.Go, "package main\nfunc main() { fmt.Println(\"ok\") }")
+    assert(go.contains("\"fmt\""))
+  }
+
+  test("Diagnostics produce a deterministic quick fix") {
+    val code = "func main() {\n    println(\"hello\")\n"
+    val found = DiagnosticsEngine.analyze(code)
+    assert(found.nonEmpty)
+    assert(found.head.fixedCode.exists(_.contains("func main() {}")))
+  }

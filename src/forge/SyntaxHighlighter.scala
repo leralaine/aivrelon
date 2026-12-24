@@ -1,0 +1,69 @@
+package forge
+
+import javafx.application.Platform
+import org.fxmisc.richtext.model.StyleSpans
+import java.util.Collection
+import java.util.concurrent.{CompletableFuture, ConcurrentHashMap}
+import java.util.regex.Pattern
+import scala.jdk.CollectionConverters.*
+
+object SyntaxHighlighter:
+  private val keywords = Pattern.compile(
+    "\\b(" +
+      "import|package|struct|class|record|interface|enum|fun|func|val|var|let|const|auto|" +
+      "public|private|internal|final|static|override|data|sealed|return|if|else|for|while|" +
+      "guard|throws|throw|try|catch|new|this|self|true|false|null|nil|def|type|go|defer|" +
+      "fn|impl|match|use|pub|mod|crate|mut|where|async|await|move|dyn|box|" +
+      "def|from|as|lambda|yield|with|elif|except|finally|pass|raise|global|nonlocal|is|in|not|and|or" +
+      ")\\b"
+  )
+  private val strings = Pattern.compile("(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')")
+  private val comments = Pattern.compile("(//[^\\n]*|/\\*[\\s\\S]*?\\*/|#include)")
+  private val numbers = Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\b")
+  private val types = Pattern.compile("\\b[A-Z][A-Za-z0-9_]*\\b")
+  private val calls = Pattern.compile("\\b[a-zA-Z_][a-zA-Z0-9_]*(?=\\()")
+  private val cache = new ConcurrentHashMap[String, StyleSpans[Collection[String]]]()
+
+  def clear(): Unit = cache.clear()
+
+  def compute(code: String): StyleSpans[Collection[String]] =
+    cache.computeIfAbsent(code, source => {
+      val spans = new org.fxmisc.richtext.model.StyleSpansBuilder[Collection[String]]()
+      val marks = Array.fill(source.length)(0)
+      def mark(pattern: Pattern, bit: Int): Unit =
+        val matcher = pattern.matcher(source)
+        while matcher.find() do
+          var i = matcher.start()
+          while i < matcher.end() do
+            marks(i) = marks(i) | bit
+            i += 1
+      mark(comments, 1)
+      mark(strings, 2)
+      mark(keywords, 4)
+      mark(numbers, 8)
+      mark(types, 16)
+      mark(calls, 32)
+      if source.isEmpty then spans.add(java.util.Collections.emptyList(), 0)
+      else
+        var start = 0
+        var i = 1
+        while i <= source.length do
+          if i == source.length || marks(i) != marks(start) then
+            val styles = new java.util.ArrayList[String]()
+            if (marks(start) & 1) != 0 then styles.add("comment")
+            if (marks(start) & 2) != 0 then styles.add("string")
+            if (marks(start) & 4) != 0 then styles.add("keyword")
+            if (marks(start) & 8) != 0 then styles.add("number")
+            if styles.isEmpty then
+              if (marks(start) & 32) != 0 then styles.add("call")
+              else if (marks(start) & 16) != 0 then styles.add("type-name")
+            spans.add(styles, i - start)
+            start = i
+          i += 1
+      spans.create()
+    })
+
+  def applyAsync(code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit): Unit =
+    CompletableFuture.supplyAsync(() => compute(code)).thenAccept(spans =>
+      Platform.runLater(() => if generation == current() then apply(spans))
+    )

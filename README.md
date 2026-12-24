@@ -1,0 +1,163 @@
+# aivrelon
+
+aivrelon is a native, modular desktop IDE prototype built with Scala 3, JDK 25 and JavaFX 25. It does not use Electron, Chromium or Node.js at runtime.
+
+## Workspace
+
+Select aivrelon under Configure → Appearance to follow the workspace profile.
+Balanced uses lavender panels and a console below the editor. Full IDE uses
+an indigo workspace with a full-width console and diagnostics in the assistant.
+Use the profile selector in the toolbar to switch. Press ⌘K to filter files,
+Enter to open the first result and Escape to clear the filter. ContentView.kt
+is an editable Compose sample in the demo workspace. The window uses JavaFX 25
+preview APIs for the integrated macOS title bar.
+
+## Projects
+
+Click the project name to open a folder, return to aivrelon-demo or choose one of
+the ten most recently opened or run folders. The keyboard shortcuts for Open,
+Save and Search are Cmd+O, Cmd+S and Cmd+K on macOS and Ctrl+O, Ctrl+S and
+Ctrl+K on Windows and Linux. Reload folder refreshes the tree.
+The editor supports UTF-8 files up to 1 MiB. The tree lists up to 5,000 supported
+files and skips links, hidden paths and common build output folders.
+A change on disk blocks saving over someone else's work.
+
+## Source control
+
+Open the branch icon in the left rail. aivrelon uses the Git installed on this
+computer. A folder inside a repository works too.
+
+- Stage files with + and unstage them with −. Commit records the staged files.
+  With nothing staged the button becomes Commit all.
+- Fetch, Pull and Push use the current branch. Pull merges; it never rebases.
+- The branch menu creates, switches, merges and deletes branches.
+- A conflicted merge pauses. Fix the files, stage them and commit, or abort the merge.
+- The Git tab shows history and the diff of the selected change or commit.
+
+Clone repository in the project menu accepts an address, or lists the
+repositories of a signed-in account.
+
+## Pull requests
+
+The Pull requests tab works with GitHub, GitLab (including self-managed servers
+with gitlab in the name) and Bitbucket Cloud. Bitbucket Data Center is not supported.
+Select a comment to open its file at that line. Reply from the same panel.
+
+- Analyze explains the comment and the code.
+- Fix as suggested proposes the change the reviewer asked for.
+- Find a better fix compares the suggestion with alternatives.
+
+A proposed edit opens for review first. Apply to editor changes only the buffer,
+and nothing is saved, committed or sent until you do it. The comment and the code
+around it are sent to the AI provider you selected.
+
+Sign in with an access token created on the service's website. Git's credential
+helper stores it (the keychain on macOS). aivrelon does not write it to its preferences.
+
+## Appearance
+
+Theme strength moves from muted to vivid. Liquid Glass moves from flat panels to
+translucent ones. Notepad always uses flat panels, and Contrast ignores both sliders.
+The glass is drawn with translucency, highlights and shadows. JavaFX cannot blur
+the content behind a panel.
+
+## AI control
+
+Local AI connects to a running local OpenAI-compatible server. Set the base URL,
+load the models or enter the exact ID manually, then choose Save & use.
+The Qwen 4 profile is a preset. The app does not load model weights or start a server.
+Context controls are separate from permissions for actions.
+
+The access button above the composer changes the mode for the active folder.
+Plan only is the default. Ask every time ignores remembered permissions.
+Partial automation permits an exact action once, in this project or across
+all projects for that provider. Revoke saved decisions under Action permissions.
+Full automation allows the available actions for that project without asking.
+Only use it for trusted projects and providers. Test scripts run as the current user.
+The controls apply to actions executed by aivrelon. External tools and model servers
+have their own permissions.
+
+Use Available commands to inspect commands and add a trusted executable with
+exact arguments. Command arguments are stored and shared with the model, so keep
+credentials out of them. The model may propose one structured action per chat
+response. Ordinary text and unrecognized commands are never executed.
+Edits affect only the current buffer. Review and save explicitly.
+Command output appears under Services. It is not automatically sent back to the model.
+
+## Run files and services
+
+Drag the edges of the project pane, AI assistant or console to resize them.
+Double-click a divider to restore the default. Sizes persist across restarts.
+
+Choose Current file in the toolbar or right-click inside a file with a recognized
+entry point. aivrelon runs a temporary copy of the current buffer using a local Swift,
+C++, Java, Kotlin, Go, Rust or Python toolchain. Standalone files need their
+compiler or interpreter installed. For project dependencies use Services.
+
+Open Services → Edit services. Give each service a name, working directory and
+command such as ./gradlew bootRun or python3 -u server.py. Use quotes for spaces.
+Commands use argument arrays. Shell pipelines, variable expansion and shell aliases
+are unavailable. Commands are stored in local preferences, so keep secrets out of them.
+Only run trusted programs. Processes run with your normal account permissions.
+
+Choose a service next to Run to launch it independently. Select In group for
+the services you want to launch together, reorder them with the arrows, and set
+Before next for each step. Start group runs the checked rows from top to bottom.
+
+- No wait proceeds when the process starts.
+- Log contains waits for a matching line of standard output or error.
+- Local TCP port waits for a new listener on 127.0.0.1. An occupied port fails the step.
+- Exit code 0 waits for successful completion, useful for a preparation task.
+
+A failed readiness check prevents subsequent steps from starting. A timeout
+stops that process. Earlier services stay active. Use Stop selected or Stop all
+to end processes. Use foreground services so aivrelon can track their lifetimes.
+There is one saved startup group. Services can also be launched separately.
+Each process has its own output in Services.
+
+## Run
+
+Install JDK 25, set `JAVA_HOME`, install [scala-cli](https://scala-cli.virtuslab.org/install)
+and Git for Windows. Then start the app from the source:
+
+```bat
+run.cmd
+```
+
+## Build
+
+```bat
+build.cmd
+```
+
+The build runs the unit tests and creates `release\aivrelon\aivrelon.exe` with
+Java included. `build.cmd` was written on a Mac and has not been run on Windows yet.
+
+This is the Windows x64 version. Voice input and the SDK Download Center work only
+in the Mac version.
+
+## Included
+
+- Independent Swift, C++, Java, Kotlin, Go, Rust, Python, Database, Docker and AI modules.
+- Notepad, Balanced and Full IDE profiles with instant switching and saved preferences.
+- iOS-inspired Liquid Glass, System/Graphite/Light/Ocean/Rose/Forest/Contrast themes, eight accents and adjustable UI size. Balanced and Notepad use simplified styling.
+- RichTextFX editor with line numbers, asynchronous highlighting, Ctrl+Space completion, Tab prediction, auto-imports, import cleanup, diagnostics and quick fixes.
+- Selection-to-AI actions and AI-assisted error explanations.
+- Real local `kimi --prompt` and `claude --print --permission-mode plan` adapters, version checks, stderr reporting and cancellation.
+- Native Speech/AVFoundation voice input using `en-US`, up to 30 seconds per recording.
+- Demo debugger with breakpoints, pause/resume, step, stop, variables and logs.
+- AI Debug Agent with a validated allowlist: inspect, set/remove demo breakpoints, pause, resume, step and stop. Model output cannot execute shell commands.
+- Live JVM probes through JCMD: heap information and class histograms. JFR can record a 60-second profile into the selected Build project directory. AI can inspect the textual output.
+- Real heap sampling and trend hints for aivrelon itself. A growing heap is reported as a hint, never as proof of a leak.
+- Maven, Gradle, CMake, Cargo and Python build commands with project descriptor checks. Python includes Django, Flask, FastAPI and pytest profiles/snippets.
+- Download Center for JDK 25/21, Go, Kotlin, Python via `uv`, Rust via `rustup`, Apple's Xcode installer and Maven coordinates with transitive dependencies. SDKs and Maven caches stay in the chosen directory.
+- AI theme generation through a strict JSON contract with HEX and contrast validation; only validated Custom themes are applied and saved.
+- English-only system UI and diagnostics.
+
+## Prototype boundaries
+
+The breakpoint and variable debugger remains a demonstration. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database and Docker use local demo data. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they do not turn the demo breakpoint session into a real debugger.
+
+ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input requires macOS microphone and speech-recognition permissions and still needs an on-device recording check.
+
+The specification and acceptance criteria are in `SPEC.md`.
