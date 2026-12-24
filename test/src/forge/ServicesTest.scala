@@ -4,6 +4,7 @@ import munit.FunSuite
 
 final class ServicesTest extends FunSuite:
   test("ChatGPT uses bundled Codex without exposing the prompt in process arguments") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     assertEquals(CliLocator.findExecutable(CliKind.ChatGPT, "/usr/bin", "/home/test", _ == bundled), Some(bundled))
     val command = CliKind.ChatGPT.promptCommand(bundled, "private input")
@@ -15,12 +16,14 @@ final class ServicesTest extends FunSuite:
   }
 
   test("CLI receives UTF-8 multiline prompts through standard input") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val text = "Привет, aivrelon!\n" + ("abc" * 50000)
     val run = CliRunner.start(Seq("/bin/cat"), java.nio.file.Paths.get("."), input = Some(text))
     assertEquals(run.result.get(10, java.util.concurrent.TimeUnit.SECONDS).stdout, text)
   }
 
   test("CliLocator finds commands in PATH and user standard directories") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val path = "/opt/tools:/usr/bin"
     val found = CliLocator.findExecutable(CliKind.Kimi, path, "/home/test", _ == "/opt/tools/kimi")
     assertEquals(found, Some("/opt/tools/kimi"))

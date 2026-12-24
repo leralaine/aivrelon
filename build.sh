@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="${0:A:h}"
 # Uses the project-local tools when present, otherwise JDK 25 and scala-cli from this Mac.
 if [[ -d "$ROOT/.tools/jdk25" ]]; then export JAVA_HOME="$ROOT/.tools/jdk25/Contents/Home"
-else export JAVA_HOME="$(/usr/libexec/java_home -v 25)"; fi
+else export JAVA_HOME="${JAVA_HOME:-$(/usr/libexec/java_home -v 25)}"; fi
 SCALA_CLI="$ROOT/.tools/scala-cli"
 [[ -x "$SCALA_CLI" ]] || SCALA_CLI="$(command -v scala-cli)" || { echo "Install scala-cli first: https://scala-cli.virtuslab.org/install"; exit 1; }
 export PATH="$JAVA_HOME/bin:$PATH"
@@ -19,14 +19,15 @@ cp native/VoiceCapture release/aivrelon-input/native/VoiceCapture
 cp -L "$SCALA_CLI" release/aivrelon-input/tools/scala-cli
 chmod +x release/aivrelon-input/tools/scala-cli
 
-if [[ -d release/aivrelon.app ]]; then
-  mv release/aivrelon.app "release/aivrelon-backup-$(date +%Y%m%d-%H%M%S).app"
-fi
+# Build beside the current app and replace it only when everything succeeded.
+STAGE="release/staging"
+rm -rf "$STAGE"
 jpackage \
   --type app-image \
   --icon native/aivrelon.icns \
   --name aivrelon \
-  --dest release \
+  --app-version "${AIVRELON_VERSION:-1.0.0}" \
+  --dest "$STAGE" \
   --input release/aivrelon-input \
   --main-jar aivrelon.jar \
   --main-class forge.Main \
@@ -35,13 +36,18 @@ jpackage \
   --java-options '-Djavafx.enablePreview=true' \
   --java-options '--enable-native-access=ALL-UNNAMED'
 
-RUNTIME_BIN="$ROOT/release/aivrelon.app/Contents/runtime/Contents/Home/bin"
+RUNTIME_BIN="$ROOT/$STAGE/aivrelon.app/Contents/runtime/Contents/Home/bin"
 mkdir -p "$RUNTIME_BIN"
 cp "$JAVA_HOME/bin/java" "$JAVA_HOME/bin/jcmd" "$JAVA_HOME/bin/jfr" "$RUNTIME_BIN/"
 chmod +x "$RUNTIME_BIN/java" "$RUNTIME_BIN/jcmd" "$RUNTIME_BIN/jfr"
-/usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string aivrelon uses speech recognition only after you press Voice." "$ROOT/release/aivrelon.app/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.developer-tools" "$ROOT/release/aivrelon.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string aivrelon uses speech recognition only after you press Voice." "$ROOT/$STAGE/aivrelon.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.developer-tools" "$ROOT/$STAGE/aivrelon.app/Contents/Info.plist"
 
-codesign --force --sign - "$ROOT/release/aivrelon.app"
-codesign --verify --deep "$ROOT/release/aivrelon.app"
+codesign --force --deep --sign - "$ROOT/$STAGE/aivrelon.app"
+codesign --verify --deep --strict "$ROOT/$STAGE/aivrelon.app"
+if [[ -d release/aivrelon.app ]]; then
+  mv release/aivrelon.app "release/aivrelon-backup-$(date +%Y%m%d-%H%M%S).app"
+fi
+mv "$STAGE/aivrelon.app" release/aivrelon.app
+rmdir "$STAGE"
 echo "Built: $ROOT/release/aivrelon.app"

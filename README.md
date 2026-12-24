@@ -2,6 +2,31 @@
 
 aivrelon is a native, modular desktop IDE prototype built with Scala 3, JDK 25 and JavaFX 25. It does not use Electron, Chromium or Node.js at runtime.
 
+## Установка
+
+**[Скачать aivrelon для Mac](https://github.com/leralaine/aivrelon-mac/releases/latest/download/aivrelon-mac.dmg)**
+
+1. Откройте скачанный файл `aivrelon-mac.dmg`.
+2. Перетащите aivrelon на папку Applications («Программы»). Можно выбрать и любую другую папку.
+3. Откройте aivrelon из «Программ» как обычное приложение.
+
+При первом запуске macOS сообщит, что не может проверить разработчика: у программы нет
+платной подписи Apple. Если вы доверяете тому, кто дал вам ссылку, закройте сообщение,
+откройте «Системные настройки» → «Конфиденциальность и безопасность» и нажмите
+«Всё равно открыть». Это нужно один раз.
+
+Нужен Mac с процессором Apple (M1 или новее). Java уже внутри. Чтобы удалить программу,
+перетащите её в корзину.
+
+Ссылка работает, если вы вошли в GitHub и вам открыли доступ к этому репозиторию.
+
+### Install
+
+Download [aivrelon-mac.dmg](https://github.com/leralaine/aivrelon-mac/releases/latest/download/aivrelon-mac.dmg),
+open it and drag aivrelon to Applications or any other folder. The app is not signed with
+a paid Apple certificate. If you trust the person who gave you the link, allow it once under
+System Settings → Privacy & Security → Open Anyway. Needs Apple silicon and GitHub access to this repository.
+
 ## Workspace
 
 Select aivrelon under Configure → Appearance to follow the workspace profile.
@@ -135,7 +160,11 @@ scala-cli placed in `.tools` take priority.
 
 The build runs unit tests, compiles the native Swift voice helper, bundles Scala CLI for Maven dependency resolution and creates a macOS `.app` with `jpackage`. It does not change the system Java installation.
 
+`./installer.sh` then packs the app into `release/aivrelon-mac.dmg`.
+
 `portable.py` packs the same build for Windows and Linux. It needs runtimes in `.tools/portable`, which are not in this repository.
+
+Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the installer.
 
 ## Included
 

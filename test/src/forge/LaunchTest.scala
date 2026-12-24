@@ -45,6 +45,7 @@ final class LaunchTest extends FunSuite:
   }
 
   test("No-wait overlaps live services, log barrier starts next only on match") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     check { (r,q) =>
       r.start(Vector(Service("first",sys.props("user.dir"),"/bin/sleep 20").plan,
         Service("second",sys.props("user.dir"),"python3 -u -c 'import time; time.sleep(.25); print(42); time.sleep(20)'",Gate.Output,"42").plan,
@@ -62,6 +63,7 @@ final class LaunchTest extends FunSuite:
   }
 
   test("Failed prerequisite skips remaining steps") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     check { (r,q) =>
       r.start(Vector(Service("one",sys.props("user.dir"),"/usr/bin/false",Gate.Success).plan,Service("two",sys.props("user.dir"),"/bin/echo not-run").plan))
       waitUntil(q.contains("two:Skipped:"))
@@ -70,6 +72,7 @@ final class LaunchTest extends FunSuite:
   }
 
   test("Timeout terminates pending service and skips next") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     check { (r,q) =>
       r.start(Vector(Service("slow",sys.props("user.dir"),"/bin/sleep 20",Gate.Output,"ready",1).plan,Service("two",sys.props("user.dir"),"/bin/echo nope").plan))
       waitUntil(r.active.isEmpty)
@@ -79,6 +82,7 @@ final class LaunchTest extends FunSuite:
   }
 
   test("TCP readiness uses a newly opened local port") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val server = new ServerSocket(0,1,java.net.InetAddress.getByName("127.0.0.1"))
     val port = server.getLocalPort
     val plan = Service("web",sys.props("user.dir"),s"python3 -u -m http.server $port --bind 127.0.0.1",Gate.Port,port.toString,10).plan
