@@ -30,8 +30,9 @@ jobs:
       - name: Install and start
         shell: pwsh
         run: |
-          $dir = "$env:RUNNER_TEMP\chosen folder"
-          $p = Start-Process release\aivrelon-setup.exe -ArgumentList '/quiet','/norestart',"INSTALLDIR=`"$dir`"" -Wait -PassThru
+          $dir = "$env:RUNNER_TEMP\chosen"
+          $p = Start-Process release\aivrelon-setup.exe -ArgumentList '/quiet','/norestart',"INSTALLDIR=`"$dir`"" -PassThru
+          if (-not $p.WaitForExit(240000)) { throw 'Setup is waiting for something' }
           if ($p.ExitCode) { throw "Setup failed: $($p.ExitCode)" }
           $exe = Get-ChildItem $dir,"$env:LOCALAPPDATA" -Recurse -Filter aivrelon.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           "Installed to $($exe.FullName)"
