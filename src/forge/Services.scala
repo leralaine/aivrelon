@@ -50,7 +50,7 @@ object CliLocator:
     if refresh then cache.remove(kind)
     cache.computeIfAbsent(kind, _ => findExecutable(
       kind,
-      sys.env.getOrElse("PATH", ""),
+      Option(System.getenv("PATH")).getOrElse(""),
       sys.props("user.home"),
       path => Files.isExecutable(Paths.get(path))
     ))

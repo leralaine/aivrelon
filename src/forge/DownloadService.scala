@@ -80,6 +80,6 @@ object DownloadService:
     Files.isExecutable(Paths.get("/usr/bin/swiftc")) || Files.isDirectory(Paths.get("/Library/Developer/CommandLineTools"))
 
   def locateExecutable(name: String): Option[String] =
-    (sys.env.getOrElse("PATH", "").split(java.io.File.pathSeparator).toSeq.filter(_.nonEmpty).map(dir => Paths.get(dir, name)) ++
+    (Option(System.getenv("PATH")).getOrElse("").split(java.io.File.pathSeparator).toSeq.filter(_.nonEmpty).map(dir => Paths.get(dir, name)) ++
       Seq(Paths.get("/opt/homebrew/bin", name), Paths.get(sys.props("user.home"), ".local", "bin", name)))
       .find(Files.isExecutable(_)).map(_.toString)
