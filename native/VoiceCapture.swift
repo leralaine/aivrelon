@@ -47,7 +47,7 @@ final class VoiceCapture {
                 fail("Cannot read audio file.")
             }
             try file.read(into: buffer)
-            buffers = [buffer]
+            buffers = [mono(buffer)]
             recognize(0)
         } catch {
             fail("Cannot read audio file: \(error.localizedDescription)")
@@ -60,7 +60,7 @@ final class VoiceCapture {
         guard format.sampleRate > 0, format.channelCount > 0 else { fail("No microphone input is available.") }
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
             self.lock.lock()
-            self.buffers.append(buffer)
+            self.buffers.append(self.mono(buffer))
             self.lock.unlock()
         }
         do {
@@ -75,6 +75,23 @@ final class VoiceCapture {
             DispatchQueue.main.async { self.stop() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { self.stop() }
+    }
+
+    /// Built-in Mac microphones deliver three channels, and the recognizer hears silence in those.
+    private func mono(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        let channels = Int(buffer.format.channelCount)
+        guard channels > 1, let source = buffer.floatChannelData,
+              let format = AVAudioFormat(standardFormatWithSampleRate: buffer.format.sampleRate, channels: 1),
+              let result = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+              let target = result.floatChannelData else { return buffer }
+        result.frameLength = buffer.frameLength
+        let step = buffer.stride
+        for frame in 0..<Int(buffer.frameLength) {
+            var sum: Float = 0
+            for channel in 0..<channels { sum += source[channel][frame * step] }
+            target[0][frame] = sum / Float(channels)
+        }
+        return result
     }
 
     private func stop() {

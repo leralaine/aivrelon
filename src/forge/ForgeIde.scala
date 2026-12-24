@@ -320,6 +320,7 @@ final class ForgeIde extends Application:
   private val aiInput = TextArea()
   private val sendButton = Button("Send")
   private val stopAiButton = Button("Stop")
+  private val aiInputHint = "Ask about your code…"
   private val voiceButton = Button("Voice")
   private val bottomTabs = TabPane()
   private val terminalOutput = TextArea()
@@ -1158,7 +1159,7 @@ final class ForgeIde extends Application:
     chatScroll.setFitToWidth(true)
     chatScroll.getStyleClass.add("chat-scroll")
     VBox.setVgrow(chatScroll, Priority.ALWAYS)
-    aiInput.setPromptText("Ask about your code…")
+    aiInput.setPromptText(aiInputHint)
     aiInput.setWrapText(true)
     aiInput.setPrefRowCount(2)
     aiInput.getStyleClass.add("ai-input")
@@ -1346,6 +1347,7 @@ final class ForgeIde extends Application:
         Try(execution.process.getOutputStream.flush())
       )
       voiceButton.setText("Processing…")
+      aiInput.setPromptText("Recognizing speech…")
       voiceButton.setDisable(true)
     else
       val helper = nativeHelper()
@@ -1356,11 +1358,13 @@ final class ForgeIde extends Application:
           val execution = CliRunner.start(Seq(helper.toString), Paths.get(System.getProperty("user.dir")), 90.seconds)
           activeVoice = Some(execution)
           voiceButton.setText("Stop recording")
+          aiInput.setPromptText("Listening… Speak, then press Stop recording")
           setStatus("Listening · speak English or Russian for up to 30 seconds")
           execution.result.whenComplete((result, error) => Platform.runLater(() =>
             activeVoice = None
             voiceButton.setText("Voice")
             voiceButton.setDisable(false)
+            aiInput.setPromptText(aiInputHint)
             if error != null then appendChat("error", error.getMessage)
             else if result.exitCode == 0 && result.stdout.trim.nonEmpty then
               aiInput.setText((aiInput.getText + " " + result.stdout.trim).trim)
