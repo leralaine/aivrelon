@@ -1355,24 +1355,38 @@ final class ForgeIde extends Application:
         appendChat("error", "VoiceCapture is not built or not found. Run ./build.sh and check macOS microphone and speech permissions.")
       else
         try
-          val execution = CliRunner.start(Seq(helper.toString), Paths.get(System.getProperty("user.dir")), 90.seconds)
+          val written = aiInput.getText
+          var heard = ""
+          def show(text: String): Unit =
+            heard = text
+            aiInput.setText((written.stripTrailing + " " + text).trim)
+            aiInput.positionCaret(aiInput.getLength)
+          val execution = CliRunner.start(Seq(helper.toString), Paths.get(System.getProperty("user.dir")), 5.minutes,
+            onLine = Some(line => Dictation.parse(line).foreach(event => Platform.runLater(() => event match
+              case DictationEvent.Ready =>
+                aiInput.setPromptText("Listening… Speak, then press Stop recording")
+                setStatus("Listening · speak English or Russian for up to 2 minutes")
+              case DictationEvent.Loading => setStatus("macOS is installing its speech model · this happens once")
+              case DictationEvent.Heard(text, _) => show(text)
+            ))))
           activeVoice = Some(execution)
+          aiInput.setEditable(false)
+          sendButton.setDisable(true)
           voiceButton.setText("Stop recording")
-          aiInput.setPromptText("Listening… Speak, then press Stop recording")
-          setStatus("Listening · speak English or Russian for up to 30 seconds")
+          aiInput.setPromptText("Starting the microphone…")
           execution.result.whenComplete((result, error) => Platform.runLater(() =>
             activeVoice = None
             voiceButton.setText("Voice")
             voiceButton.setDisable(false)
+            sendButton.setDisable(activeAi.nonEmpty)
+            aiInput.setEditable(true)
             aiInput.setPromptText(aiInputHint)
             if error != null then appendChat("error", error.getMessage)
-            else if result.exitCode == 0 && result.stdout.trim.nonEmpty then
-              aiInput.setText((aiInput.getText + " " + result.stdout.trim).trim)
-              setStatus("Speech recognized · review the text and press Send")
+            else if result.exitCode == 0 && heard.nonEmpty then setStatus("Speech recognized · review the text and press Send")
             else appendChat("error",
               if result.exitCode == 3 then "No speech heard. Check the microphone, then try again."
               else if result.stderr.trim.nonEmpty then result.stderr.trim
-              else "macOS stopped voice input. Allow aivrelon under System Settings → Privacy & Security → Microphone and Speech Recognition.")
+              else "macOS stopped voice input. Allow aivrelon under System Settings → Privacy & Security → Microphone.")
           ))
         catch case error: Exception => appendChat("error", "Voice helper: " + error.getMessage)
 

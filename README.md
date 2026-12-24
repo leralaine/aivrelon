@@ -174,7 +174,7 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 - RichTextFX editor with line numbers, asynchronous highlighting, Ctrl+Space completion, Tab prediction, auto-imports, import cleanup, diagnostics and quick fixes.
 - Selection-to-AI actions and AI-assisted error explanations.
 - Real local `kimi --prompt` and `claude --print --permission-mode plan` adapters, version checks, stderr reporting and cancellation.
-- Native Speech/AVFoundation voice input in English and Russian, up to 30 seconds per recording. The language is detected automatically, and recognition runs on the Mac when its language model is installed.
+- Native voice input in English and Russian, up to 2 minutes per recording, on macOS 26 or newer. The text appears while you speak, the language is detected automatically, and recognition runs on the Mac. Apple punctuates English; aivrelon adds Russian punctuation from pauses and conjunctions, so check commas before sending. You can also say marks aloud: "запятая", "точка", "вопросительный знак".
 - Demo debugger with breakpoints, pause/resume, step, stop, variables and logs.
 - AI Debug Agent with a validated allowlist: inspect, set/remove demo breakpoints, pause, resume, step and stop. Model output cannot execute shell commands.
 - Live JVM probes through JCMD: heap information and class histograms. JFR can record a 60-second profile into the selected Build project directory. AI can inspect the textual output.
@@ -188,6 +188,6 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 
 The breakpoint and variable debugger remains a demonstration. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database and Docker use local demo data. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they do not turn the demo breakpoint session into a real debugger.
 
-ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input requires macOS microphone and speech-recognition permissions and still needs an on-device recording check.
+ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input requires the macOS microphone permission.
 
 The specification and acceptance criteria are in `SPEC.md`.

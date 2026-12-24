@@ -9,7 +9,7 @@ SCALA_CLI="$ROOT/.tools/scala-cli"
 export PATH="$JAVA_HOME/bin:$PATH"
 cd "$ROOT"
 
-swiftc native/VoiceCapture.swift -o native/VoiceCapture -framework AVFoundation -framework Speech
+swiftc -O -parse-as-library -swift-version 5 native/VoiceCapture.swift -o native/VoiceCapture -framework AVFoundation -framework Speech
 chmod +x native/VoiceCapture
 
 "$SCALA_CLI" test . --jvm system --server=false
