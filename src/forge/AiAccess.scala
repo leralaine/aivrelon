@@ -63,7 +63,7 @@ object PlatformTools:
   val mac = System.getProperty("os.name").startsWith("Mac")
   def executableNames(name: String): Seq[String] =
     if windows && !name.toLowerCase.endsWith(".exe") then Seq(name+".exe",name) else Seq(name)
-  val search = (sys.env.getOrElse("PATH","").split(java.io.File.pathSeparator).toVector ++
+  val search = (Option(System.getenv("PATH")).getOrElse("").split(java.io.File.pathSeparator).toVector ++
     (if windows then Vector.empty else Vector("/opt/homebrew/bin","/usr/local/bin","/usr/bin","/bin",
       sys.props("user.home") + "/.cargo/bin",sys.props("user.home") + "/.sdkman/candidates/kotlin/current/bin",
       "/Applications/IntelliJ IDEA.app/Contents/plugins/Kotlin/kotlinc/bin"))).filter(s => s.nonEmpty && Try(Path.of(s).isAbsolute).getOrElse(false)).distinct

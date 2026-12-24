@@ -28,7 +28,7 @@ enum BuildTask(val title: String):
   case Run extends BuildTask("Run")
 
 object BuildService:
-  def locate(tool: BuildTool, pathValue: String = sys.env.getOrElse("PATH", "")): Option[String] =
+  def locate(tool: BuildTool, pathValue: String = Option(System.getenv("PATH")).getOrElse("")): Option[String] =
     val standard = Seq(
       Paths.get("/opt/homebrew/bin", tool.executable),
       Paths.get(sys.props("user.home"), ".cargo", "bin", tool.executable)
