@@ -6,9 +6,16 @@ if not defined JAVA_HOME (echo Install JDK 25 and set JAVA_HOME & exit /b 1)
 if not exist "%JAVA_HOME%\bin\jpackage.exe" (echo JAVA_HOME must point to a full JDK 25 & exit /b 1)
 
 call scala-cli test . --jvm system --server=false || exit /b 1
+if not defined AIVRELON_VERSION set AIVRELON_VERSION=1.0.0
 if not exist release\input mkdir release\input
 call scala-cli --power package . --assembly --jvm system --server=false -o release\input\aivrelon.jar --force || exit /b 1
 if exist release\aivrelon (echo Move or delete release\aivrelon, then build again & exit /b 1)
-"%JAVA_HOME%\bin\jpackage.exe" --type app-image --name aivrelon --dest release --input release\input --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr --java-options "--enable-native-access=ALL-UNNAMED" || exit /b 1
+"%JAVA_HOME%\bin\jpackage.exe" --type app-image --name aivrelon --app-version %AIVRELON_VERSION% --icon native\aivrelon.ico --dest release --input release\input --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr --java-options "--enable-native-access=ALL-UNNAMED" || exit /b 1
 for %%f in (java jcmd jfr) do copy /y "%JAVA_HOME%\bin\%%f.exe" release\aivrelon\runtime\bin\ >nul
 echo Built: %cd%\release\aivrelon\aivrelon.exe
+
+rem The setup program needs WiX Toolset 3 (https://wixtoolset.org). Skipped when it is missing.
+where candle >nul 2>nul || (echo WiX 3 not found, setup program skipped & exit /b 0)
+"%JAVA_HOME%\bin\jpackage.exe" --type exe --name aivrelon --app-version %AIVRELON_VERSION% --vendor aivrelon --description "aivrelon IDE" --app-image release\aivrelon --dest release\setup --win-per-user-install --win-dir-chooser --win-menu --win-shortcut --win-upgrade-uuid 6f0c3b1e-52a7-4c1b-9b83-7d1f0a6e4c25 || exit /b 1
+move /y release\setup\aivrelon-%AIVRELON_VERSION%.exe release\aivrelon-setup.exe >nul
+echo Built: %cd%\release\aivrelon-setup.exe

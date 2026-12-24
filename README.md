@@ -2,6 +2,30 @@
 
 aivrelon is a native, modular desktop IDE prototype built with Scala 3, JDK 25 and JavaFX 25. It does not use Electron, Chromium or Node.js at runtime.
 
+## Установка
+
+**[Скачать aivrelon для Windows](https://github.com/leralaine/aivrelon-windows/releases/latest/download/aivrelon-setup.exe)**
+
+1. Откройте скачанный файл `aivrelon-setup.exe`.
+2. В окне установки выберите папку и нажмите Install.
+3. Запустите aivrelon с рабочего стола или из меню «Пуск».
+
+Windows может показать синее окно «Система Windows защитила ваш компьютер»: у программы нет
+платной подписи издателя. Если вы доверяете тому, кто дал вам ссылку, нажмите «Подробнее» →
+«Выполнить в любом случае».
+
+Нужна 64-разрядная Windows 10 или 11. Java уже внутри. Удалить программу можно в
+«Параметры» → «Приложения».
+
+Ссылка работает, если вы вошли в GitHub и вам открыли доступ к этому репозиторию.
+
+### Install
+
+Download [aivrelon-setup.exe](https://github.com/leralaine/aivrelon-windows/releases/latest/download/aivrelon-setup.exe),
+run it and choose a folder. The setup is not signed with a paid certificate. If you trust the
+person who gave you the link, choose More info → Run anyway. Needs 64-bit Windows 10 or 11
+and GitHub access to this repository.
+
 ## Workspace
 
 Select aivrelon under Configure → Appearance to follow the workspace profile.
@@ -131,10 +155,13 @@ build.cmd
 ```
 
 The build runs the unit tests and creates `release\aivrelon\aivrelon.exe` with
-Java included. `build.cmd` was written on a Mac and has not been run on Windows yet.
+Java included. With WiX Toolset 3 it
+also creates `release\aivrelon-setup.exe`.
 
 This is the Windows x64 version. Voice input and the SDK Download Center work only
 in the Mac version.
+
+Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the installer.
 
 ## Included
 

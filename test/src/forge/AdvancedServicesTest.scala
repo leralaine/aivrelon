@@ -55,6 +55,7 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("Maven coordinates and isolated cache are validated") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val scalaCli = Paths.get("/opt/tools/scala-cli")
     val command = DownloadService.libraryCommand(scalaCli, "org.apache.commons:commons-lang3:3.20.0")
     assert(command.exists(_.contains("--dep")))
@@ -64,6 +65,7 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("SDK steps stay scoped to the selected target and Rust is isolated") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val target = Paths.get("/tmp/aivrelon-sdk")
     val rustSteps = DownloadService.steps(InstallResource.RustSdk, target, Paths.get("scala-cli"))
     assert(rustSteps.exists(_.exists(_.contains("--no-modify-path"))))
@@ -101,6 +103,7 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("CLI runner passes explicit environment and returns real output") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val execution = CliRunner.start(
       Seq("/bin/sh", "-c", "printf '%s' \"$AIVRELON_TEST_VALUE\""),
       Paths.get(System.getProperty("user.dir")),
@@ -113,6 +116,7 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("CLI cancellation is observable") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
     val execution = CliRunner.start(Seq("/bin/sleep", "5"), Paths.get(System.getProperty("user.dir")), 10.seconds)
     execution.cancel()
     val result = execution.result.get(5, TimeUnit.SECONDS)
