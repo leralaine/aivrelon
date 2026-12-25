@@ -10,7 +10,7 @@ import CodeServer.{child, count, items, objects, word}
 /** A program that runs to its end. The text comes back whole; `stop` ends it with everything it started. */
 final class ToolRun(command: Vector[String], folder: Path, input: Option[String] = None, minutes: Int = 10, environment: Map[String, String] = Map.empty):
   private val builder = ProcessBuilder((PlatformTools.program(PlatformTools.inside(folder, command.head)).getOrElse(throw IllegalArgumentException(command.head + " was not found")) +: command.tail)*).directory(folder.toFile)
-  builder.environment().put("PATH", PlatformTools.search.mkString(java.io.File.pathSeparator))
+  PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
   (Map("NO_COLOR" -> "1", "FORCE_COLOR" -> "0") ++ environment).foreach((name, value) => builder.environment().put(name, value))
   private val process = builder.start()
   @volatile private var ended = false
