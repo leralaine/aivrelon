@@ -2870,16 +2870,34 @@ final class ForgeIde extends Application:
       box.setValue(now)
       box.setOnAction(_ => take(box.getValue))
       box
-    val needs = Map(Language.Python -> Need.python, Language.Java -> Need.java, Language.Kotlin -> Need.kotlin, Language.Scala -> Need.scala, Language.CSharp -> Need.dotnet, Language.JavaScript -> Need.node, Language.TypeScript -> Need.node,
-      Language.Swift -> Need.swift, Language.Cpp -> Need.cpp, Language.Go -> Need.go, Language.Rust -> Need.rust)
-    val languages = Language.values.toVector.sortBy(_.title.toLowerCase).map(language => SetupEntry(language.title,
-      needs.get(language).fold("Colours and hints")(need => if need.found() then need.title + " is on this computer" else need.title + " was not found on this computer. You can read and write, but not run"),
-      check(state.languages(language)), rare = !needs.contains(language), words = "language " + language.extension))
+    def directionCard(direction: Direction): javafx.scene.Node =
+      val boxes = direction.languages.map { language =>
+        val box = linkedCheck(state.languages(language), language.title)
+        // The same language stands in several directions, so every box follows the one setting.
+        state.languages(language).addListener(javafx.beans.value.WeakChangeListener[java.lang.Boolean]({
+          val follow: javafx.beans.value.ChangeListener[java.lang.Boolean] = (_, _, on) => box.setSelected(on)
+          box.getProperties.put("follow", follow)
+          follow
+        }))
+        val line = HBox(2, box)
+        line.setAlignment(Pos.CENTER_LEFT)
+        Ecosystem.all.get(language).foreach { kit =>
+          val more = button("Tools…", "link-button", () => setup.tools(kit))
+          more.setAccessibleText("Tools for " + language.title)
+          line.getChildren.add(more)
+        }
+        line
+      }
+      val card = VBox(6, label(direction.title, "row-title"), label(direction.hint, "muted small wrap"), FlowPane(14, 4, boxes*))
+      card.getStyleClass.add("card")
+      card
+    val languages = Direction.all.map(direction => SetupEntry(direction.title, direction.hint, () => directionCard(direction), whole = true,
+      words = "language " + direction.languages.map(language => language.title + " " + language.extension).mkString(" ")))
     val tabHints = Map("Terminal" -> "Commands and their answers", "Debug" -> "Stop at a line and look at the values", "Problems" -> "Mistakes in the code", "Logs" -> "What aivrelon and plugins do", "Metrics" -> "How much memory aivrelon takes",
       "JVM" -> "A look into a running Java or Kotlin program", "Services" -> "Programs you started", "Tests" -> "Tests of JavaScript and .NET projects", "Git" -> "History and output of Git", "Pull requests" -> "Changes that wait for a review")
     def permission(title: String, hint: String, property: javafx.beans.property.SimpleBooleanProperty, rare: Boolean = false) = SetupEntry(title, hint, check(property), rare, "ai access privacy")
     Vector(
-      SetupSection("Languages", "project", "Which languages do you write in?", languages :+
+      SetupSection("Languages", "project", "What do you make? Tick the languages, and Tools… brings what they need", languages :+
         SetupEntry("Not sure?", "A preset picks languages and tools for a kind of work", action("Presets…") { Option(otherWindow).flatten.foreach(_.close()); setup.presets() })),
       SetupSection("Look", "settings", "How should it look?", Vector(
         SetupEntry("Theme", "Light, dark or colourful", () => themeChoice(), words = "dark light colour color"),
