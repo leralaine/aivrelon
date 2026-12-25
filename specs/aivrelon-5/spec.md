@@ -1,6 +1,6 @@
 # aivrelon-5: Linux, прежде всего Arch
 
-Статус: план, ждёт утверждения
+Статус: утверждена 25.12.2026
 Ветка: `aivrelon-5`, после `aivrelon-4`
 
 ## 1. Цель
@@ -77,9 +77,9 @@ aivrelon и Plugin Studio ставятся на Arch и системы на ег
 - **Обновления Arch.** Система меняется каждый день, поэтому своя Java внутри и проверка на свежем Arch обязательны.
 - **Проверка на настоящем компьютере.** Серверы GitHub не покажут, как всё выглядит на экране. Понадобится виртуальная машина; UTM на этом Mac есть, но Arch для обычных процессоров в ней будет медленным.
 
-## 10. Нужно решить
+## 10. Решения
 
-1. **Репозиторий:** отдельный приватный `aivrelon-linux` (предлагаю, как для Mac и Windows) или всё в одном? Один общий проще поддерживать: сейчас одинаковый код приходится копировать. Но это перестройка уже сделанного.
-2. **Есть ли у вас или знакомых компьютер с Arch?** Проверка на нём надёжнее виртуальной машины.
+1. **Репозитории отдельные.** Для Linux будет свой приватный `aivrelon-linux`, а `aivrelon-mac` и `aivrelon-windows` остаются как есть.
+2. **Проверяем на виртуальной машине** на этом Mac. Компьютера с Arch под рукой нет.
 
 Источники: [правила пакетов Java в Arch](https://wiki.archlinux.org/title/Java_package_guidelines), [сборка пакетов](https://wiki.archlinux.org/title/Creating_packages), [jpackage](https://docs.oracle.com/en/java/javase/25/jpackage/packaging-overview.html), [JavaFX и Wayland](https://bugs.openjdk.org/browse/JDK-8326710), [обсуждение Wayland в 2026](http://www.mail-archive.com/openjfx-dev@openjdk.org/msg29207.html).
