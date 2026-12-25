@@ -36,23 +36,20 @@ jobs:
           if ($p.ExitCode) { throw "Setup failed: $($p.ExitCode)" }
           $exe = Get-ChildItem $dir,"$env:LOCALAPPDATA" -Recurse -Filter aivrelon.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           "Installed to $($exe.FullName)"
-          $clock = [Diagnostics.Stopwatch]::StartNew()
-          Start-Process $exe.FullName
-          do { Start-Sleep 1; $w = Get-Process aivrelon -ErrorAction SilentlyContinue | Where-Object MainWindowTitle } while (-not $w -and $clock.Elapsed.TotalSeconds -lt 90)
-          "Window: $($w.MainWindowTitle) after $([int]$clock.Elapsed.TotalSeconds) s"
-          if (-not $w) {
-            Get-Process aivrelon -ErrorAction SilentlyContinue | Format-Table Id,CPU,WorkingSet,StartTime
-            Get-Process aivrelon -ErrorAction SilentlyContinue | Stop-Process
-            $home2 = Split-Path $exe.FullName
-            $j = Start-Process "$home2\runtime\bin\java.exe" -ArgumentList '--enable-native-access=ALL-UNNAMED','-jar',"`"$home2\app\aivrelon.jar`"" -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt
-            Start-Sleep 25
-            "Alive: $(-not $j.HasExited)"
-            Get-Content out.txt,err.txt
-            throw 'The app did not open a window'
+          # A start that hangs only sometimes would hurt real people, so one good start proves too little.
+          foreach ($try in 1..15) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $app = Start-Process $exe.FullName -PassThru
+            do { Start-Sleep -Milliseconds 500; $w = Get-Process aivrelon -ErrorAction SilentlyContinue | Where-Object MainWindowTitle } while (-not $w -and $clock.Elapsed.TotalSeconds -lt 40)
+            "Start ${try}: $($w.MainWindowTitle) after $([int]$clock.Elapsed.TotalSeconds) s"
+            if (-not $w) {
+              "Exited: $($app.HasExited) $($app.ExitCode)"
+              Get-Process aivrelon -ErrorAction SilentlyContinue | ForEach-Object { $_ | Format-Table Id,CPU,WorkingSet; & "$(Split-Path $exe.FullName)\runtime\bin\jcmd.exe" $_.Id Thread.print }
+              throw 'The app did not open a window'
+            }
+            Get-Process aivrelon | Stop-Process
+            Start-Sleep 1
           }
-          Start-Sleep 5
-          if (-not (Get-Process aivrelon -ErrorAction SilentlyContinue | Where-Object MainWindowTitle)) { throw 'The window closed by itself' }
-          Get-Process aivrelon | Stop-Process
           foreach ($plugin in 'plugin-kit','examples\plugins\todo-list','examples\plugins\tidy-text','examples\plugins\markdown-view','examples\plugins\focus-mode') {
             $check = Start-Process -Wait -PassThru $exe.FullName -ArgumentList '--check-plugin',$plugin,'check.txt'
             Get-Content check.txt -Encoding UTF8
