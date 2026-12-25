@@ -17,7 +17,7 @@ object SyntaxHighlighter:
       "def|from|as|lambda|yield|with|elif|except|finally|pass|raise|global|nonlocal|is|in|not|and|or" +
       ")\\b"
   )
-  private val strings = Pattern.compile("(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')")
+  private val strings = Pattern.compile("(\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^'\\\\]*+(?:\\\\.[^'\\\\]*+)*+')")
   private val comments = Pattern.compile("(//[^\\n]*|/\\*[\\s\\S]*?\\*/|#include)")
   private val numbers = Pattern.compile("\\b(\\d+(?:\\.\\d+)?)\\b")
   private val types = Pattern.compile("\\b[A-Z][A-Za-z0-9_]*\\b")
