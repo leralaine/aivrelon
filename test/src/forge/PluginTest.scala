@@ -25,11 +25,11 @@ class PluginTest extends munit.FunSuite:
   private val store = FunFixture[(Path, PluginStore)](
     _ =>
       val dir = Files.createTempDirectory("aivrelon-plugins-").toRealPath()
-      (dir, PluginStore(dir.resolve("installed"), Preferences.userRoot().node("aivrelon-test-" + java.util.UUID.randomUUID())))
+      (dir, PluginStore(dir.resolve("installed"), Preferences.userRoot().node("aivrelon-plugin-test-" + java.util.UUID.randomUUID())))
     ,
     (dir, _) =>
       Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete)
-      Preferences.userRoot().childrenNames().filter(_.startsWith("aivrelon-test-")).foreach(name => Preferences.userRoot().node(name).removeNode())
+      Preferences.userRoot().childrenNames().filter(_.startsWith("aivrelon-plugin-test-")).foreach(name => Preferences.userRoot().node(name).removeNode())
   )
   private def folder(dir: Path, name: String, json: String, files: (String, String)*): Path =
     val result = Files.createDirectories(dir.resolve(name))
