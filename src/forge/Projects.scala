@@ -71,6 +71,22 @@ object Project:
       else if text.contains(ext) || added(ext) || Set("Dockerfile","Makefile","LICENSE","README").contains(name) then Some(Language.Text)
       else None
     }
+  /** Makes an empty file and returns its path inside the project. Nothing outside the project and nothing that exists is touched. */
+  def create(root: Path, name: String): Either[String, String] =
+    val parts = name.trim.split("/", -1).toVector
+    if parts.exists(part => part.isBlank || part.startsWith(".") || part.endsWith(".") || part.exists(char => char < ' ' || "\\:*?\"<>|".contains(char))) then
+      Left("Use a simple name, for example src/Main.java.")
+    else
+      val target = parts.foldLeft(root)(_.resolve(_))
+      val existing = Iterator.iterate(target.getParent)(_.getParent).find(Files.exists(_)).get
+      if !existing.toRealPath().startsWith(root.toRealPath()) then Left("This folder is outside the project.")
+      else if Files.exists(target, LinkOption.NOFOLLOW_LINKS) then Left(s"\"$name\" exists already.")
+      else Try {
+        Files.createDirectories(target.getParent)
+        Files.createFile(target)
+        parts.mkString("/")
+      }.toEither.left.map(error => "The file cannot be created: " + error.getMessage)
+
   def scan(folder: Path): Project =
     val root = folder.toRealPath()
     require(Files.isDirectory(root) && Files.isReadable(root),"Cannot open directory")
