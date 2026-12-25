@@ -107,6 +107,11 @@ class PresetsTest extends munit.FunSuite:
     assertEquals(ToolRun(Vector(name), at).result().output.trim, "here")
     assertEquals((PlatformTools.inside(at, "git"), PlatformTools.inside(at, at.toString)), ("git", at.toString))
   }
+  test("a program gets one variable with the folders, however it was spelled") {
+    val environment = java.util.HashMap[String, String](java.util.Map.of("Path", "old", "HOME", "h"))
+    PlatformTools.putPath(environment, "new")
+    assertEquals(environment, java.util.HashMap[String, String](java.util.Map.of("PATH", "new", "HOME", "h")): java.util.Map[String, String])
+  }
   test("a helper that keeps the output open is not waited for") {
     val at = folder()
     val name = if PlatformTools.windows then "leave.cmd" else "leave.sh"
