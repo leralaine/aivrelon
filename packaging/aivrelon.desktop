@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=aivrelon
+Comment=Code editor and IDE
+Exec=aivrelon %f
+Icon=aivrelon
+Terminal=false
+Categories=Development;IDE;TextEditor;
+MimeType=application/x-aivrelon-plugin;
+StartupWMClass=forge.ForgeIde
