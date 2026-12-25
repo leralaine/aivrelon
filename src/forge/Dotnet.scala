@@ -148,5 +148,6 @@ object Dotnet:
       Vector("dotnet", "new", "sln", "-o", name),
       Vector("dotnet", "new", "classlib", "-o", s"$name/src/$name"),
       Vector("dotnet", "new", "xunit", "-o", s"$name/test/$name.Tests"),
-      Vector("dotnet", "add", s"$name/test/$name.Tests", "reference", s"$name/src/$name"),
-      Vector("dotnet", "sln", name, "add", s"$name/src/$name", s"$name/test/$name.Tests")), inside = false, "MyLibrary"))
+      // The reference comes last: newer versions add referenced projects themselves and stumble over a second time.
+      Vector("dotnet", "sln", name, "add", s"$name/src/$name", s"$name/test/$name.Tests"),
+      Vector("dotnet", "add", s"$name/test/$name.Tests", "reference", s"$name/src/$name")), inside = false, "MyLibrary"))
