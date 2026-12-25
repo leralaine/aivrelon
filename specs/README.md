@@ -32,5 +32,6 @@
 | [aivrelon-20](aivrelon-20/spec.md) | Анализатор кода | Влито |
 | [aivrelon-21](aivrelon-21/spec.md) | Языки по направлениям и их инструменты | Влито |
 | [aivrelon-22](aivrelon-22/spec.md) | Голос на Windows и Linux | Влито |
+| [aivrelon-23](aivrelon-23/spec.md) | Меню файлов в дереве проекта | В ветке main-0a7kos, не влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

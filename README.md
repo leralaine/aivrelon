@@ -61,6 +61,19 @@ The editor supports UTF-8 files up to 1 MiB. The tree lists up to 5,000 supporte
 files and skips links, hidden paths and common build output folders.
 A change on disk blocks saving over someone else's work.
 
+## Files in the project tree
+
+Right-click a file, a folder or the empty space below them, as in IntelliJ IDEA:
+
+- **New** — a file, a Java, Kotlin, Scala or C# type with its package, a directory or a package.
+- **Cut, Copy, Paste, Duplicate**, also with files copied in Finder or Explorer.
+- **Copy Path / Reference** — the absolute path, the path in the project, the file name, the path on the class path and the qualified name.
+- **Rename** (Shift+F6) and **Move** (F6). For Java, Kotlin and Scala aivrelon offers to update the package, the imports and the other places that name the class. It compares words, so look at the list it shows.
+- **Delete** puts the file in the Trash of the computer.
+- **Reveal in Finder / Show in Explorer**, **Open in Terminal**, **Reload from Disk**.
+
+The demo project exists only in memory. On the first change of a file aivrelon offers to save it as a folder in your home folder.
+
 ## Imports
 
 A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Configure → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
