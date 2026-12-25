@@ -122,6 +122,19 @@ class PresetsTest extends munit.FunSuite:
     assert(result.output.contains("said"), result.all)
     assert(System.nanoTime() - started < 25_000_000_000L)
   }
+  test("a Scala program is recognised and run") {
+    val root = folder()
+    Files.writeString(root.resolve("project.scala"), "//> using scala 3\n")
+    val path = root.resolve("Main.scala")
+    val text = "@main def run(): Unit = println(1)\n"
+    Files.writeString(path, text)
+    val file = SourceFile("Main.scala", Language.Scala, text)
+    assert(EntryPoint.runnable(file) && !EntryPoint.runnable(SourceFile("A.scala", Language.Scala, "class A")))
+    assertEquals(InPlace.of(file, path, root), Some(root -> Vector(Vector(ScalaHome.name, "run", ".", "--server=false"))))
+    Files.writeString(root.resolve("build.sbt"), "")
+    assertEquals(InPlace.of(file, path, root).map(_._2), Some(Vector(Vector("sbt", "run"))))
+    assertEquals((Language.of("sc"), Language.of("sbt")), (Some(Language.Scala), Some(Language.Scala)))
+  }
   /** `here` needs nothing from the internet. The rest runs where downloads are allowed. */
   private def real(starter: Starter, runs: String, says: String, checks: Vector[String] = Vector.empty): Unit =
     val parent = folder()
@@ -161,6 +174,9 @@ class PresetsTest extends munit.FunSuite:
     python("Data analysis", "analysis.py", "chart.png")
     python("Machine learning", "train.py", "accuracy")
     python("FastAPI service", "main.py", "")
+    if there(ScalaHome.name) then
+      real(starter("Scala program"), "src/Main.scala", "Hello, world", Vector(ScalaHome.name, "test", ".", "--server=false"))
+      real(starter("Scala web service"), "src/Main.scala", "", Vector(ScalaHome.name, "compile", ".", "--server=false"))
     if there("cargo") then
       real(starter("Rust program"), "src/main.rs", "Hello, world!")
       real(starter("Rust web service"), "src/main.rs", "", Vector("cargo", "check"))

@@ -377,7 +377,7 @@ final class ForgeIde extends Application:
   /** The window for a new project; it opens as soon as it is ready. */
   private def createProject(): Unit =
     val folder = project.flatMap(open => Option(open.root.getParent)).getOrElse(Path.of(sys.props("user.home")))
-    val programs = Vector("dotnet" -> Need.dotnet, "npx" -> Need.node, "npm" -> Need.node, PythonHome.name -> Need.python, "gradle" -> Need.gradle, "go" -> Need.go, "cargo" -> Need.rust, "cmake" -> Need.cmake, "swift" -> Need.swift)
+    val programs = Vector("dotnet" -> Need.dotnet, "npx" -> Need.node, "npm" -> Need.node, PythonHome.name -> Need.python, "gradle" -> Need.gradle, "scala-cli" -> Need.scala, "go" -> Need.go, "cargo" -> Need.rust, "cmake" -> Need.cmake, "swift" -> Need.swift)
     NewProject.open(ui, Starter.all, state.starter.get(), folder, programs.toMap.view.mapValues(need => need.title -> need.site).toMap.get, url => getHostServices.showDocument(url)) { (starter, parent, made) =>
       val name = made.getFileName.toString
       runs.runTool("New project " + name, if starter.inside then made else parent, starter.commands(name))(ok =>
@@ -2668,7 +2668,7 @@ final class ForgeIde extends Application:
       box.setValue(now)
       box.setOnAction(_ => take(box.getValue))
       box
-    val needs = Map(Language.Python -> Need.python, Language.Java -> Need.java, Language.Kotlin -> Need.kotlin, Language.CSharp -> Need.dotnet, Language.JavaScript -> Need.node, Language.TypeScript -> Need.node,
+    val needs = Map(Language.Python -> Need.python, Language.Java -> Need.java, Language.Kotlin -> Need.kotlin, Language.Scala -> Need.scala, Language.CSharp -> Need.dotnet, Language.JavaScript -> Need.node, Language.TypeScript -> Need.node,
       Language.Swift -> Need.swift, Language.Cpp -> Need.cpp, Language.Go -> Need.go, Language.Rust -> Need.rust)
     val languages = Language.values.toVector.sortBy(_.title.toLowerCase).map(language => SetupEntry(language.title,
       needs.get(language).fold("Colours and hints")(need => if need.found() then need.title + " is on this computer" else need.title + " was not found on this computer. You can read and write, but not run"),
