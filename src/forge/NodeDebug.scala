@@ -24,7 +24,7 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
   private val process =
     val node = PlatformTools.program("node").getOrElse(throw IllegalArgumentException("Node.js was not found"))
     val builder = ProcessBuilder((Vector(node, "--inspect-brk=127.0.0.1:0") ++ arguments)*).directory(folder.toFile)
-    builder.environment().put("PATH", PlatformTools.search.mkString(java.io.File.pathSeparator))
+    PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
     builder.environment().put("NO_COLOR", "1")
     builder.start()
   process.getOutputStream.close()
