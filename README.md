@@ -202,7 +202,7 @@ The build runs unit tests, compiles the native Swift voice helper, bundles Scala
 
 `./installer.sh` then packs the app into `release/aivrelon-mac.dmg`.
 
-`portable.py` packs the same build for Windows and Linux. It needs runtimes in `.tools/portable`, which are not in this repository.
+`portable.py` packs the same build for Windows. It needs runtimes in `.tools/portable`, which are not in this repository. The Linux package for Arch is built in the private `aivrelon-linux` repository.
 
 Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the installer.
 
