@@ -120,7 +120,25 @@ enum JvmProbe(val title: String):
   case JfrStop extends JvmProbe("Stop JFR")
   case JfrSummary extends JvmProbe("JFR summary")
 
+/** A Java program that runs on this computer. */
+case class JvmProgram(pid: String, start: String):
+  /** `app.Main`, `tool.jar` or a long path are shown by their last part. */
+  def name: String =
+    val words = start.split(" ")
+    // `java File.java` names the launcher of the JDK first and the file after it.
+    val main = if words.head.endsWith(".SourceLauncher") && words.length > 1 then words(1) else words.head
+    if main.isEmpty || main == "Unknown" then "Java"
+    else if main.endsWith(".jar") || main.endsWith(".java") then main.substring(main.lastIndexOf('/').max(main.lastIndexOf('\\')) + 1)
+    else main.substring(main.lastIndexOf('.') + 1)
+
 object JvmDiagnostics:
+  def jcmdIn(javaHome: Path): Path = javaHome.resolve(if PlatformTools.windows then "bin/jcmd.exe" else "bin/jcmd")
+
+  /** The answer of `jcmd -l`, without the asking program and aivrelon itself. */
+  def programs(listed: String, own: Long): Vector[JvmProgram] =
+    listed.linesIterator.map(_.trim.split(" ", 2)).collect { case Array(pid, rest @ _*) if pid.matches("[1-9][0-9]*") => JvmProgram(pid, rest.mkString(" ")) }
+      .filterNot(program => program.pid == own.toString || program.start.startsWith("jdk.jcmd/") || program.start.startsWith("sun.tools.jcmd")).toVector
+
   def command(javaHome: Path, pid: String, probe: JvmProbe, recording: Path): Either[String, Seq[String]] =
     if pid == null || !pid.trim.matches("[1-9][0-9]*") then Left("Enter a positive numeric JVM PID")
     else

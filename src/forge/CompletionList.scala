@@ -56,11 +56,13 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
   private def fill(): Unit =
     val typed = prefix.toLowerCase
     val fitting = CompletionList.order(all, typed)
-    if fitting.isEmpty || fitting.size == 1 && fitting.head.label == prefix then hide()
+    if fitting.isEmpty || fitting.size == 1 && fitting.head.insert == prefix then hide()
     else
       list.getItems.setAll(FXCollections.observableArrayList(fitting.take(200)*))
       list.setPrefHeight(27 * fitting.size.min(9) + 12)
-      list.getSelectionModel.select(0)
+      // A guess from three letters is not chosen beforehand, so that Enter stays a new line. Tab or the arrows take it.
+      if typed.length < 4 && typed.nonEmpty && CompletionEngine.rank(fitting.head.label, typed).contains(CompletionEngine.guess) then list.getSelectionModel.clearSelection()
+      else list.getSelectionModel.select(0)
       list.scrollTo(0)
   private def take(): Unit = Option(list.getSelectionModel.getSelectedItem).foreach { item =>
     hide()
@@ -78,7 +80,11 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
       case KeyCode.UP => { go(now - 1); event.consume() }
       case KeyCode.PAGE_DOWN => { go((now + 8).min(size - 1)); event.consume() }
       case KeyCode.PAGE_UP => { go((now - 8).max(0)); event.consume() }
-      case KeyCode.ENTER | KeyCode.TAB if !event.isShortcutDown && !event.isAltDown => { take(); event.consume() }
+      case KeyCode.ENTER if now < 0 => hide()
+      case KeyCode.ENTER | KeyCode.TAB if !event.isShortcutDown && !event.isAltDown =>
+        if now < 0 then list.getSelectionModel.select(0)
+        take()
+        event.consume()
       case KeyCode.ESCAPE => { refused = start; hide(); event.consume() }
       case _ => ())
   area.plainTextChanges().subscribe(change => if showing && !changing then
@@ -87,11 +93,18 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
       if area.getCaretPosition < start || !prefix.forall(char => char.isLetterOrDigit || char == '_' || char == '$') then hide() else fill()))
 
 object CompletionList:
-  /** Words that start with the typed letters come first, then those that have them inside. */
+  /** The list for what is typed. Names with the same fit keep the order they came in. */
   def order(words: Vector[Completion], typed: String): Vector[Completion] =
     if typed.isEmpty then words
     else
-      val small = typed.toLowerCase
-      val (begin, rest) = words.partition(_.label.toLowerCase.startsWith(small))
-      val same = begin.partition(_.label == typed)
-      same._1 ++ same._2 ++ (if typed.length < 2 then Vector.empty else rest.filter(_.label.toLowerCase.contains(small)))
+      val all = words.flatMap(word => CompletionEngine.rank(word.label, typed).map(word -> _))
+      // Guesses at a typo are shown only when nothing fits as it was typed.
+      val sure = all.filter(_._2 < CompletionEngine.guess)
+      (if sure.isEmpty then all else sure).sortBy((word, fit) => fit match
+        case 2 => (1, 0)
+        // Among guesses, a name with the same letters and length is the likelier one.
+        case CompletionEngine.guess =>
+          val name = word.label.toLowerCase
+          (fit, typed.toLowerCase.diff(name.take(typed.length + 1)).length * 100 + (name.length - typed.length).abs)
+        case other => (other, 0)
+      ).map(_._1)

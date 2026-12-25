@@ -188,6 +188,14 @@ run.cmd
 
 ## Build
 
+One command fetches JDK 25 and Scala CLI into `.tools` when the computer has none, and builds:
+
+```bat
+setup.cmd
+```
+
+With both already installed:
+
 ```bat
 build.cmd
 ```

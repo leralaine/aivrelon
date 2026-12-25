@@ -14,6 +14,7 @@ object SyntaxHighlighter:
       "public|private|internal|final|static|override|data|sealed|return|if|else|for|while|" +
       "guard|throws|throw|try|catch|new|this|self|true|false|null|nil|def|type|go|defer|" +
       "fn|impl|match|use|pub|mod|crate|mut|where|async|await|move|dyn|box|" +
+      "object|trait|given|using|extends|extension|then|implicit|lazy|derives|opaque|inline|export|end|with|case|match|" +
       "def|from|as|lambda|yield|with|elif|except|finally|pass|raise|global|nonlocal|is|in|not|and|or" +
       ")\\b"
   )
