@@ -949,13 +949,15 @@ final class ForgeIde extends Application:
     pluginEvent("opened")
 
   private val declaration = """\b(?:class|struct|record|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
+  private val webDeclaration = """^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|async\s+|declare\s+)*(?:(?:class|function\s*\*?|interface|enum|type)\s+([\w$]+)|(?:const|let|var)\s+([\w$]+)[^=]*=\s*(?:async\s*)?(?:\([^)]*\)\s*(?::[^=]+)?=>|\w+\s*=>|function\b|\(\s*$|(?:React\.)?(?:memo|forwardRef)\b))""".r
 
   private def refreshOutline(): Unit =
     outline.getChildren.clear()
     if state.mode != PerformanceMode.Notepad then
       codeArea.getText.linesIterator.zipWithIndex.flatMap { case (line, index) =>
-        declaration.findFirstMatchIn(line).map(m => (m.group(1), index))
-      }.take(5).foreach { case (name, index) =>
+        (if WebKind.of(currentFile.name).nonEmpty then webDeclaration else declaration).findFirstMatchIn(line)
+          .map(m => (Option(m.group(1)).getOrElse(m.group(2)), index))
+      }.take(if WebKind.of(currentFile.name).nonEmpty then 12 else 5).foreach { case (name, index) =>
         val jump = button(name, "related-file", () =>
           codeArea.moveTo(index, 0)
           codeArea.requestFollowCaret()
@@ -992,18 +994,23 @@ final class ForgeIde extends Application:
     val ticket = generation
     if state.mode == PerformanceMode.Notepad then
       codeArea.clearStyle(0, codeArea.getLength)
-    else SyntaxHighlighter.applyAsync(codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans),
+    else SyntaxHighlighter.applyAsync(currentFile.name, currentFile.language, codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans),
       moduleSyntax.get(currentFile.name.split('.').last.toLowerCase))
 
   private def scheduleDiagnostics(): Unit =
     refreshOutline()
     val ticket = generation
     val text = codeArea.getText
+    val (name, kind) = (currentFile.name, currentFile.language)
     if state.mode == PerformanceMode.Notepad then
       diagnostics = Vector.empty
       problemsList.getItems.clear()
     else
-      CompletableFuture.supplyAsync(() => DiagnosticsEngine.analyze(text)).thenAccept(found => Platform.runLater(() =>
+      CompletableFuture.supplyAsync(() =>
+        // Plain words in a page may hold any bracket or quote.
+        if kind == Language.Html then Vector.empty
+        else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
+        else DiagnosticsEngine.analyze(text)).thenAccept(found => Platform.runLater(() =>
         if ticket == generation then
           diagnostics = found
           diagnosticSummary.setText(if found.isEmpty then "✓    No issues detected" else s"⚠    ${found.size} issues found")
@@ -1683,7 +1690,9 @@ final class ForgeIde extends Application:
         item("Add Missing Imports")(inEditor(imports.addMissing())),
         item("Remove Unused Imports")(inEditor(imports.removeUnused())),
         item("Expand Star Imports")(inEditor(imports.expandStars())),
-        item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())), Line,
+        item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())),
+        item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
+        item("Open All Blocks")(inEditor(imports.openBlocks())), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
         item("Rename in This File…", "Shift+F6")(inEditor(renameInFile())),
@@ -1835,15 +1844,17 @@ final class ForgeIde extends Application:
     if result._2 > 0 then replaceEditorText(result._1)
     codeArea.requestFocus()
     setStatus(if result._2 == 0 then "Nothing to change" else s"$what ${result._2} place${if result._2 == 1 then "" else "s"}, Undo brings them back")
-  private def commentLines(): Unit = TextTools.commentMark(currentFile.name, currentFile.language) match
-    case None => setStatus("This kind of file has no line comments")
-    case Some(mark) =>
+  private def commentLines(): Unit =
+    val mark = TextTools.commentMark(currentFile.name, currentFile.language)
+    val pair = TextTools.commentPair(currentFile.name)
+    if mark.isEmpty && pair.isEmpty then setStatus("This kind of file has no line comments")
+    else
       val selection = codeArea.getSelection
       val lines = codeArea.getText.split("\n", -1).toVector
       val first = codeArea.offsetToPosition(selection.getStart, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
       // A selection that ends at the start of a line does not mean that line.
       val last = codeArea.offsetToPosition((selection.getEnd - (if selection.getLength > 0 then 1 else 0)).max(selection.getStart), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
-      replaceEditorText((lines.take(first) ++ TextTools.toggleComment(lines.slice(first, last + 1), mark) ++ lines.drop(last + 1)).mkString("\n"))
+      replaceEditorText((lines.take(first) ++ mark.fold(TextTools.toggleComment(lines.slice(first, last + 1), pair.get))(TextTools.toggleComment(lines.slice(first, last + 1), _)) ++ lines.drop(last + 1)).mkString("\n"))
       if selection.getLength > 0 then codeArea.selectRange(first, 0, last, codeArea.getParagraphLength(last))
 
   /** Only the part that differs is replaced, so the cursor stays and one Undo brings everything back. */
@@ -2414,7 +2425,7 @@ final class ForgeIde extends Application:
         state.languages(language).set(check.isSelected)
         refreshFileTree()
       )
-      languages.getChildren.add(moduleRow(language.title, "Syntax · completion · diagnostics · demo runner", check, language.color))
+      languages.getChildren.add(moduleRow(language.title, "Syntax · completion · diagnostics", check, language.color))
     )
     val integrations = VBox(8,
       moduleRow("Database", "Demo tables · SQL console · AI context", linkedCheck(state.databaseEnabled, ""), "#68d5db"),
@@ -2833,7 +2844,7 @@ final class ForgeIde extends Application:
     }
 
   private def updateMetrics(): Unit =
-    metricsLabel.setText(s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/8\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode != PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode != PerformanceMode.Notepad}")
+    metricsLabel.setText(s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/${Language.values.length}\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode != PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode != PerformanceMode.Notepad}")
 
   private def loadPreferences(): Unit =
     Language.values.foreach(language => state.languages(language).set(preferences.getBoolean("lang." + language.title, true)))

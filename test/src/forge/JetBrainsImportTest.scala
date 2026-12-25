@@ -97,7 +97,7 @@ class JetBrainsImportTest extends munit.FunSuite:
     assertEquals(fori.fields, Vector(SnippetField("FROM", "0"), SnippetField("I", ""), SnippetField("TO", "")))
     assertEquals(fori.description, "Loop with an index")
     assertEquals((price.text, price.fields, price.languages.size), ("$5 EUR", Vector.empty, Language.values.length))
-    assertEquals((clog.text, clog.languages), ("console.log()", Vector(Language.Text)))
+    assertEquals((clog.text, clog.languages), ("console.log()", Vector(Language.JavaScript)))
   }
   dir.test("External tools become commands, unless they need something unknown") { dir =>
     def tool(name: String, parameters: String) = s"""<tool name="$name"><exec><option name="COMMAND" value="git"/><option name="PARAMETERS" value="$parameters"/></exec></tool>"""

@@ -5,14 +5,17 @@ import scala.util.matching.Regex
 
 /** Code without what is written in comments and strings. Everything keeps its place. */
 object CodeText:
-  def mask(language: Language, code: String): String =
+  /** The name tells .ts from .tsx. */
+  def mask(file: String, language: Language, code: String): String = WebKind.of(file).fold(mask(language, code))(WebCode.mask(_, code))
+  def mask(language: Language, code: String): String = WebKind.of(language).fold(plain(language, code))(WebCode.mask(_, code))
+  private def plain(language: Language, code: String): String =
     val out = code.toCharArray
     val hash = language == Language.Python
     def blank(from: Int, until: Int): Unit = (from until until.min(out.length)).foreach(i => if out(i) != '\n' then out(i) = ' ')
     def close(mark: String, from: Int): Int = code.indexOf(mark, from) match { case -1 => code.length; case at => at + mark.length }
     def lineEnd(from: Int): Int = code.indexOf('\n', from) match { case -1 => code.length; case at => at }
     /** The end of a string that ends in its line. */
-    def plain(quote: Char, from: Int): Int =
+    def quoted(quote: Char, from: Int): Int =
       var i = from
       while i < code.length && code(i) != quote && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
       (i + 1).min(code.length)
@@ -23,9 +26,9 @@ object CodeText:
         case '/' if !hash && code.startsWith("//", i) => lineEnd(i)
         case '/' if !hash && code.startsWith("/*", i) => close("*/", i + 2)
         case quote @ ('"' | '\'') if code.startsWith(quote.toString * 3, i) && (hash || quote == '"') => close(quote.toString * 3, i + 3)
-        case '"' => plain('"', i + 1)
+        case '"' => quoted('"', i + 1)
         // In Rust 'a may be a lifetime, which has no second quote.
-        case '\'' if language != Language.Rust || code.slice(i + 1, i + 4).contains('\'') => plain('\'', i + 1)
+        case '\'' if language != Language.Rust || code.slice(i + 1, i + 4).contains('\'') => quoted('\'', i + 1)
         case '`' if language == Language.Go => close("`", i + 1)
         case _ => -1
       if end > i then
@@ -58,7 +61,8 @@ object Imports:
     case Language.Rust => text.matches("(pub(\\([a-z]+\\))?\\s+)?(use|extern crate)\\s.*")
     case Language.Python => text.matches("(import|from)\\s.*")
     case Language.Cpp => text.matches("#\\s*(include|import)\\b.*") || text.matches("import\\s+[<\"\\w].*;")
-    case Language.Text => false
+    case Language.JavaScript | Language.TypeScript => text.matches("import\\b\\s*[\\w$*{\"'].*")
+    case Language.Text | Language.Html | Language.Css | Language.Json => false
 
   /** The imports at the top. An import further down, inside of a function for example, does not belong to them. */
   def block(language: Language, code: String): Option[ImportBlock] =
@@ -77,7 +81,7 @@ object Imports:
       else if language == Language.Rust && !text(from).contains(';') && from + 1 < lines.length then lines.indices.drop(from).find(text(_).contains(';')).getOrElse(from)
       else from
     def begins(index: Int) = masked(index).headOption.exists(!_.isWhitespace) && starts(language, lines(index).trim)
-    val first = lines.indices.find(begins).filter(from => masked.take(from).forall(text => text.isBlank || text.matches("(?s)\\s*(package\\b.*|#.*|@.*|pub\\s+mod.*|mod\\s.*|'''|\"\"\")")))
+    val first = lines.indices.find(begins).filter(from => masked.take(from).forall(text => text.isBlank || text.trim == ";" || text.matches("(?s)\\s*(package\\b.*|#.*|@.*|pub\\s+mod.*|mod\\s.*|'''|\"\"\")")))
     first.map { from =>
       var last = finish(from)
       var count = 1
@@ -104,7 +108,7 @@ object Imports:
             // A comment between the imports belongs to one of them, so such a block stays in its order.
             if parsed.exists((text, item) => item.isEmpty || text.contains("//")) then code
             else (lines.take(found.first) ++ write(language, parsed.flatMap(_._2), limits) ++ lines.drop(found.last + 1)).mkString("\n")
-          case Language.Text => code
+          case Language.Text | Language.Html | Language.Css | Language.Json => code
           case _ =>
             // Only imports of one line can change places, and only with their neighbours.
             val result = Vector.newBuilder[String]
@@ -113,11 +117,14 @@ object Imports:
               result ++= group.distinct.sortBy(text => text.trim.stripSuffix(";"))
               group = Vector.empty
             var open = 0
+            val web = language == Language.JavaScript || language == Language.TypeScript
             inside.zip(CodeText.mask(language, inside.mkString("\n")).split("\n", -1)).foreach { (text, masked) =>
               val before = open
               open += masked.count("({".contains(_)) - masked.count(")}".contains(_))
               val listed = language == Language.Go && before == 1 && open == 1 && text.trim.nonEmpty && !text.trim.startsWith("//")
-              if listed || before == 0 && open == 0 && starts(language, text.trim) && !text.trim.endsWith("\\") && !(language == Language.Python && text.contains("__future__")) then group :+= text
+              if listed || before == 0 && open == 0 && starts(language, text.trim) && !text.trim.endsWith("\\") && !(language == Language.Python && text.contains("__future__")) &&
+                // An import without a name runs the file, so its place matters.
+                !(web && !text.contains(" from ")) then group :+= text
               else
                 flush()
                 result += text

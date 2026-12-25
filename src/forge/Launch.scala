@@ -14,7 +14,10 @@ object EntryPoint:
     val text = noise.replaceAllIn(raw, " ")
     def has(pattern: String) = pattern.r.findFirstIn(text).isDefined
     f.language match
-      case Language.Text => false
+      case Language.Text | Language.Html | Language.Css | Language.Json => false
+      // Node.js runs these. Code for a browser and tags need the project's own scripts.
+      case Language.JavaScript | Language.TypeScript => !Set("jsx", "tsx")(f.name.split('.').last) && raw.trim.nonEmpty && !f.name.endsWith(".d.ts") &&
+        !has("""\b(?:document|window)\s*\.""") && !(f.name.endsWith(".js") && has("""<[A-Za-z][^>]*/>|</[A-Za-z]"""))
       case Language.Java => has("""\bvoid\s+main\s*\(\s*(?:(?:final\s+)?(?:java\.lang\.)?String\s*(?:\[\s*\]|\.\.\.)\s*\w+)?\s*\)\s*(?:throws\s+[\w., ]+)?\s*\{""")
       case Language.Kotlin => has("""\bfun\s+main\s*\(\s*(?:\w+\s*:\s*Array\s*<\s*String\s*>)?\s*\)\s*(?::\s*Unit\s*)?[={]""")
       case Language.Go => has("""(?m)^\s*package\s+main\b""") && has("""\bfunc\s+main\s*\(\s*\)\s*\{""")
@@ -28,7 +31,8 @@ object EntryPoint:
     val n = Path.of(f.name).getFileName.toString
     val run = Seq(if PlatformTools.windows then "./program.exe" else "./program")
     f.language match
-      case Language.Text => throw IllegalArgumentException("No standalone runner")
+      case Language.JavaScript | Language.TypeScript => List(Seq("node", n))
+      case Language.Text | Language.Html | Language.Css | Language.Json => throw IllegalArgumentException("No standalone runner")
       case Language.Swift => List(Seq("swiftc") ++ (if f.code.contains("@main") then Seq("-parse-as-library") else Nil) ++ Seq(n,"-o",run.head.stripPrefix("./")), run)
       case Language.Cpp => List(Seq("c++","-std=c++17",n,"-o",run.head.stripPrefix("./")), run)
       case Language.Java =>

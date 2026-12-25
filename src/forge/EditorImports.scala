@@ -51,7 +51,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     at > block.first && at <= block.last || at == block.first && area.getCaretColumn > 0
   private def fold(): Unit =
     stale = false
-    folded = Imports.block(language, area.getText).filter(found => found.lines > 1 && found.last < area.getParagraphs.size && !(found.first to found.last).exists(errors))
+    folded = Option.when(language != Language.Text)(Imports.block(language, area.getText)).flatten.filter(found => found.lines > 1 && found.last < area.getParagraphs.size && !(found.first to found.last).exists(errors))
     folded.foreach { found =>
       foldedFrom = area.getAbsolutePosition(found.first, 0)
       foldedUntil = area.getAbsolutePosition(found.last, area.getParagraphLength(found.last))
@@ -74,29 +74,77 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
           if folded.isEmpty then ide.status("There is an error in the imports, so they stay open")
         case _ => ide.status("There is nothing to fold")
   /** Opens the imports when this line, counted from 0, is one of them. */
-  def reveal(line: Int): Unit = if folded.exists(block => line >= block.first && line <= block.last) then open()
+  def reveal(line: Int): Unit =
+    blocks.filter((first, last) => line > first && line <= last).keys.toVector.foreach(openBlock)
+    if folded.exists(block => line >= block.first && line <= block.last) then open()
 
   def showErrors(lines: Set[Int]): Unit =
     errors = lines
+    blocks = blocks.filterNot((first, last) => (first to last).exists(errors))
     if folded.exists(block => (block.first to block.last).exists(errors)) then open(keep = false) else paint()
+
+  // Other blocks of code
+
+  /** Folded blocks: the line that stays visible and the last hidden one. */
+  private var blocks = Map.empty[Int, Int]
+  /** What could be folded, for the marks beside the numbers. */
+  private var foldable = Map.empty[Int, Int]
+  private def hidden(line: Int): Boolean = blocks.exists((first, last) => line > first && line <= last)
+  private val measure = PauseTransition(Duration.millis(250))
+  measure.setOnFinished(_ => look(area.getText, file))
+  private def look(text: String, item: SourceFile): Unit =
+    if state.mode == PerformanceMode.Notepad then marks(Map.empty)
+    else CompletableFuture.supplyAsync(() => Folds.of(item.name, item.language, text)).thenAccept(found => Platform.runLater(() =>
+      if (item eq file) && area.getText == text then marks(found)))
+  private def marks(found: Map[Int, Int]): Unit =
+    val before = foldable
+    foldable = found
+    (before.keySet ++ found.keySet).filter(line => before.contains(line) != found.contains(line) && line < area.getParagraphs.size).foreach(area.recreateParagraphGraphic)
+  private def foldBlock(first: Int, last: Int): Unit =
+    if folded.exists(block => first <= block.last && last >= block.first) then open()
+    if (first to last).exists(errors) then ide.status("There is an error in this block, so it stays open")
+    else
+      val at = area.getCurrentParagraph
+      if at > first && at <= last then area.moveTo(first, area.getParagraphLength(first))
+      blocks += first -> last
+      paint()
+  private def openBlock(first: Int): Unit =
+    blocks -= first
+    paint()
+  def openBlocks(): Unit = if blocks.nonEmpty then
+    blocks = Map.empty
+    paint()
+  /** The block that starts in the line of the cursor, or the smallest one around it. */
+  def toggleBlock(): Unit =
+    val at = area.getCurrentParagraph
+    foldable = Folds.of(file.name, language, area.getText)
+    if blocks.contains(at) then openBlock(at)
+    else foldable.get(at).map(at -> _).orElse(foldable.filter((first, last) => first < at && last + 1 >= at).maxByOption(_._1)) match
+      case Some((first, last)) => foldBlock(first, last)
+      case None => ide.status("There is no block to fold here")
 
   private var head = -1
   private def paint(): Unit =
     val count = area.getParagraphs.size
     var line = 0
+    val redraw = mutable.Set.empty[Int]
     while line < count do
       val styles = Vector.newBuilder[String]
       if errors(line) then styles += "has-error"
+      if hidden(line) then styles += "collapse"
+      else if blocks.contains(line) then styles += "block-folded"
       folded.foreach { block =>
         if line == block.first then styles += "imports-folded"
         else if line > block.first && line <= block.last then styles += "collapse"
       }
-      val wanted: Styles[String] = styles.result().asJava
+      val wanted: Styles[String] = styles.result().distinct.asJava
       val present = area.getParagraph(line).getParagraphStyle
-      if present.size != wanted.size || !present.containsAll(wanted) then area.setParagraphStyle(line, wanted)
+      if present.size != wanted.size || !present.containsAll(wanted) then
+        area.setParagraphStyle(line, wanted)
+        if present.contains("block-folded") != wanted.contains("block-folded") then redraw += line
       line += 1
     val now = folded.fold(-1)(_.first)
-    Vector(head, now).distinct.filter(index => index >= 0 && index < count).foreach(area.recreateParagraphGraphic)
+    (redraw.toVector ++ Vector(head, now)).distinct.filter(index => index >= 0 && index < count).foreach(area.recreateParagraphGraphic)
     head = now
 
   private val numbers = LineNumberFactory.get(area)
@@ -105,7 +153,19 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     val number = numbers.apply(line)
     number.setStyle("")
     folded.filter(_.first == line) match
-      case None => number
+      case None =>
+        number match
+          case plain: Label => plain.getGraphic match
+            case mark: Label =>
+              val closed = blocks.contains(line)
+              mark.setText(if closed then "›" else if foldable.contains(line) then "⌄" else "")
+              mark.getStyleClass.setAll("fold-mark")
+              mark.setOnMouseClicked(event =>
+                event.consume()
+                if closed then openBlock(line) else foldable.get(line).foreach(foldBlock(line, _)))
+            case _ =>
+          case _ =>
+        number
       case Some(block) =>
         number match
           // The area has its own small mark here. Its place stays, so that the numbers stand in one column.
@@ -131,6 +191,9 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     pending = Set.empty
     hideQuestion()
     folded = None
+    blocks = Map.empty
+    foldable = Map.empty
+    look(area.getText, file)
     errors = Set.empty
     head = -1
     learnShown()
@@ -185,7 +248,11 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   pause.setOnFinished(_ => look())
 
   area.plainTextChanges().subscribe { change =>
-    if ide.loading then folded = None
+    if ide.loading then
+      folded = None
+      blocks = Map.empty
+    else follow(change.getPosition, change.getRemoved, change.getInserted)
+    if ide.loading then ()
     else if folded.nonEmpty && !busy && change.getPosition <= foldedUntil then
       if change.getPosition + change.getRemoved.length >= foldedFrom then open()
       else
@@ -206,8 +273,31 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
           pending ++= wanted
           pause.playFromStart()
   }
+  /** Folded blocks move with the lines above them and open when their text changes. */
+  private def follow(at: Int, removed: String, inserted: String): Unit =
+    measure.playFromStart()
+    if blocks.nonEmpty then
+      val line = area.offsetToPosition(at.min(area.getLength), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
+      val (gone, come) = (removed.count(_ == '\n'), inserted.count(_ == '\n'))
+      val before = blocks
+      blocks = blocks.flatMap { (first, last) =>
+        if line > last then Some(first -> last)
+        else if line + gone < first || line + gone == first && gone + come == 0 then Some((first + come - gone) -> (last + come - gone))
+        else None
+      }
+      if before.size != blocks.size then Platform.runLater(() => paint())
+  /** Writes the end tag when > finishes a start tag. */
+  area.addEventHandler(javafx.scene.input.KeyEvent.KEY_TYPED, event =>
+    if event.getCharacter == ">" && !event.isShortcutDown && awake then
+      val at = area.getCaretPosition
+      WebKind.of(file.name).flatMap(WebCode.closing(_, area.getText, at)).foreach { tag =>
+        area.insertText(at, tag)
+        area.moveTo(at)
+      })
   // At once: the area may already be on its way to show the cursor, and it cannot show a folded line.
-  area.caretPositionProperty().addListener((_, _, _) => if !busy && !stale && !ide.loading && folded.exists(caretInside) then open())
+  area.caretPositionProperty().addListener((_, _, _) => 
+    if !busy && !ide.loading && hidden(area.getCurrentParagraph) then reveal(area.getCurrentParagraph)
+    if !busy && !stale && !ide.loading && folded.exists(caretInside) then open())
   area.currentParagraphProperty().addListener((_, before, now) => if before != now && !busy then hideQuestion())
   private def word(char: Char): Boolean = char.isLetterOrDigit || char == '_'
 

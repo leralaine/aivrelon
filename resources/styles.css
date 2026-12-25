@@ -222,6 +222,9 @@
 .code-area .has-error { -fx-background-color: rgba(255, 98, 104, 0.16); }
 .code-area .paragraph-box .imports-folded .text { -fx-fill: transparent; }
 .fold-chip { -fx-background-color: -forge-code-line; -fx-background-radius: 6px; -fx-text-fill: -forge-code-muted; -fx-font-family: "Menlo"; -fx-font-size: 12px; -fx-padding: 1px 8px; -fx-cursor: hand; }
+.code-area .paragraph-box .block-folded { -fx-background-color: -forge-code-line; }
+.fold-mark { -fx-text-fill: -forge-code-muted; -fx-font-size: 12px; -fx-min-width: 12px; -fx-alignment: center; -fx-cursor: hand; }
+.fold-mark:hover { -fx-text-fill: -forge-code-text; }
 .fold-chip:hover { -fx-text-fill: -forge-code-text; }
 .import-question { -fx-text-fill: -forge-text-soft; -fx-font-size: 12px; -fx-padding: 4px 8px 0 8px; }
 
