@@ -64,15 +64,13 @@ case class PluginProblem(field: String, message: String):
 
 object PluginManifest:
   val fileName = "plugin.json"
-  val api = 1
-  val places: Vector[String] = Vector("editor-menu", "toolbar", "sidebar", "ai-panel", "search")
-  val placeholders: Vector[String] = Vector("selection", "file", "fileName", "language", "project")
+  val api: Int = PluginFormat.api
+  val places: Vector[String] = PluginFormat.places
+  val placeholders: Vector[String] = PluginFormat.placeholders.map(_._1).filterNot(_.startsWith("input:"))
   /** What a script can hear about besides its own commands and panel. */
-  val events: Vector[String] = Vector("opened", "changed", "saved", "selection")
+  val events: Vector[String] = PluginFormat.passive
   private val maxBytes = 256 * 1024
-  private val fields = Vector("id", "name", "version", "api", "description", "author", "commands", "snippets", "themes",
-    "main", "runtime", "events", "jar", "class", "icon", "permissions")
-  private val idPattern = "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?".r
+  private val idPattern = PluginFormat.idPattern.r
   private val reserved = Set("con", "prn", "aux", "nul") ++ (1 to 9).flatMap(n => Seq("com" + n, "lpt" + n))
 
   /** Reads the plugin in this folder. Every mistake is reported at once. */
@@ -88,14 +86,15 @@ object PluginManifest:
     strict(json).left.map(message => Vector(PluginProblem("", message))).flatMap { root =>
       val problems = mutable.ArrayBuffer.empty[PluginProblem]
       val reader = Reader(root, "", problems)
-      reader.only(fields)
+      reader.only(PluginFormat.manifest.keys)
+      reader.optional("$schema")
       reader.number("api").foreach(found =>
         if found != api then reader.fail("api", s"This version of aivrelon supports api $api, the plugin asks for $found."))
       val id = reader.text("id")
       if id.nonEmpty && (!idPattern.matches(id) || reserved(id)) then
         reader.fail("id", "Use 1-64 lowercase Latin letters, digits and hyphens, for example \"my-plugin\".")
       val version = reader.text("version")
-      if version.nonEmpty && !version.matches("\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}") then reader.fail("version", "Use three numbers, for example \"1.0.0\".")
+      if version.nonEmpty && !version.matches(PluginFormat.versionPattern) then reader.fail("version", "Use three numbers, for example \"1.0.0\".")
       def file(key: String): Option[String] = reader.optional(key).map { name =>
         if !exists(name) then reader.fail(key, s"The plugin folder has no file \"$name\".")
         name
@@ -136,7 +135,7 @@ object PluginManifest:
     }
 
   private def command(reader: Reader, script: Boolean): PluginCommand =
-    reader.only(Vector("id", "title", "show", "shortcut", "ask", "insert", "run"))
+    reader.only(PluginFormat.command.keys)
     val id = reader.text("id")
     if id.nonEmpty && !idPattern.matches(id) then reader.fail("id", "Use lowercase Latin letters, digits and hyphens.")
     val actions = Vector("ask", "insert", "run").filter(reader.has)
@@ -163,7 +162,7 @@ object PluginManifest:
     PluginCommand(id, reader.text("title", 60), if show.isEmpty then Set("search") else show.toSet, shortcut, action)
 
   private def snippet(reader: Reader): PluginSnippet =
-    reader.only(Vector("name", "languages", "text"))
+    reader.only(PluginFormat.snippet.keys)
     val languages = reader.texts("languages").zipWithIndex.flatMap { (name, index) =>
       val known = Language.values.find(_.title.equalsIgnoreCase(name))
       if known.isEmpty then reader.fail(s"languages[$index]", unknown(name, Language.values.map(_.title).toVector))
@@ -172,7 +171,7 @@ object PluginManifest:
     PluginSnippet(reader.text("name", 60), if reader.has("languages") then languages else Language.values.toVector, reader.text("text", 20000))
 
   private def theme(reader: Reader): ThemeDefinition =
-    val keys = Vector("id", "name", "base", "background", "panel", "text", "muted", "accent", "codeBackground")
+    val keys = PluginFormat.theme.keys
     reader.only(keys)
     val before = reader.count
     val Vector(id, name, base, background, panel, text, muted, accent, code) = keys.map(reader.text(_)): @unchecked

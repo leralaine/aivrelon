@@ -20,13 +20,13 @@ enum PanelItem:
 case class PluginPanel(title: String, items: Vector[PanelItem])
 
 object PluginPanel:
-  val types: Vector[String] = Vector("text", "button", "field", "list", "table", "switch", "slider")
+  val types: Vector[String] = PluginFormat.items.map(_.name)
   val styles: Vector[String] = Vector("normal", "title", "muted", "code", "warning")
 
   def parse(json: JsonObject): Either[Vector[PluginProblem], PluginPanel] =
     val problems = mutable.ArrayBuffer.empty[PluginProblem]
     val reader = PluginManifest.Reader(json, "", problems)
-    reader.only(Vector("do", "id", "title", "items", "show"))
+    reader.only(PluginFormat.actions.map(_._1).find(_.name == "panel").get.keys)
     val items = reader.objects("items").map(item)
     val ids = items.collect {
       case PanelItem.Button(id, _, _) => id
@@ -40,33 +40,27 @@ object PluginPanel:
     if problems.isEmpty then Right(panel) else Left(problems.toVector.distinct)
 
   private def item(reader: PluginManifest.Reader): PanelItem =
-    def known(keys: String*): Unit = reader.only("type" +: keys.toVector)
-    reader.text("type") match
+    val kind = reader.text("type")
+    PluginFormat.items.find(_.name == kind).foreach(shape => reader.only(shape.keys))
+    kind match
       case "text" =>
-        known("text", "style")
         val style = reader.optional("style").getOrElse("normal")
         reader.oneOf("style", style, styles)
         PanelItem.Text(reader.plain("text", 10000), style)
       case "button" =>
-        known("id", "text", "primary")
         PanelItem.Button(reader.text("id", 100), reader.text("text", 100), reader.flag("primary"))
       case "field" =>
-        known("id", "label", "value")
         PanelItem.Field(reader.text("id", 100), reader.text("label", 100), reader.plain("value", 10000))
       case "list" =>
-        known("id", "rows")
         PanelItem.Rows(reader.text("id", 100), reader.objects("rows", 500).map { row =>
           row.only(Vector("id", "text"))
           (row.text("id", 1000), row.text("text", 1000))
         })
       case "table" =>
-        known("columns", "rows")
         PanelItem.Table(reader.texts("columns", 20), reader.tables("rows", 500))
       case "switch" =>
-        known("id", "label", "on")
         PanelItem.Switch(reader.text("id", 100), reader.text("label", 100), reader.flag("on"))
       case "slider" =>
-        known("id", "label", "min", "max", "value")
         val min = reader.decimal("min", 0)
         val max = reader.decimal("max", 100)
         if min >= max then reader.fail("max", "It must be greater than \"min\".")

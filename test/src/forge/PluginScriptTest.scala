@@ -60,6 +60,8 @@ class PluginScriptTest extends munit.FunSuite:
         def result = CompletableFuture[CliResult]()
         def cancel() = said.add("cancelled"))
     def panelChanged(plugin: PluginManifest, show: Boolean) = said.add(s"panel $show ${scripts.panel(plugin.id).fold("gone")(_.title)}")
+    def refused(plugin: PluginManifest, reason: String, answered: Boolean) = said.add((if answered then "log " else "message ") + reason)
+    def restarted(plugin: PluginManifest, reason: String) = said.add("message it stopped")
     def gaveUp(plugin: PluginManifest, reason: String) = said.add("off " + reason)
   private object Fake:
     val start = """import json, sys, time

@@ -32,7 +32,9 @@ import scala.util.Try
 case class VariableRow(name: String, value: String)
 
 object Main:
-  def main(args: Array[String]): Unit = Application.launch(classOf[ForgeIde], args*)
+  def main(args: Array[String]): Unit =
+    if args.headOption.contains("--check-plugin") then System.exit(PluginCheck.main(args.toVector.tail))
+    else Application.launch(classOf[ForgeIde], args*)
 
 final class ForgeIde extends Application:
   private val state = IdeState()
@@ -1791,6 +1793,12 @@ final class ForgeIde extends Application:
         sideButtons.remove(key)
         refreshNavigation()
       if show then showSide(key)
+    def refused(plugin: PluginManifest, reason: String, answered: Boolean): Unit =
+      log(plugin, reason)
+      if !answered then message(plugin, reason)
+    def restarted(plugin: PluginManifest, reason: String): Unit =
+      log(plugin, reason)
+      message(plugin, "it stopped and was started again")
     def gaveUp(plugin: PluginManifest, reason: String): Unit =
       pluginStore.turn(plugin.id, false)
       appendLog("PLUGIN", plugin.name + " · switched off · " + reason)
