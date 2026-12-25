@@ -97,14 +97,8 @@ final class SetupWindow(ui: Ui, ide: SetupWindow.Ide):
         val needs = Preset.needs(chosen.toVector)
         if needs.nonEmpty then
           shown += label("Programs for this work", "field-label")
-          needs.foreach { need =>
-            shown += (if need.found() then label(need.title + " is on this computer", "small wrap")
-              else
-                val site = button("Get it", "link-button")(ide.browse(need.site))
-                site.setAccessibleText("Get " + need.title)
-                row(label(need.title + " was not found", "small wrap"), site))
-          }
-          shown += label("aivrelon installs nothing by itself.", "muted small wrap")
+          shown += programs(needs)
+          shown += label("Nothing is downloaded before you say so.", "muted small wrap")
         shown += label("Accounts, AI and the look of the program stay as they are.", "muted small wrap")
       result.getChildren.setAll(shown.result()*)
     def list(group: String): Unit =
@@ -151,6 +145,64 @@ final class SetupWindow(ui: Ui, ide: SetupWindow.Ide):
     stage = ui.window("Presets", body, 900, 640)
     groups.getSelectionModel.select(chosen.headOption.fold(Preset.groups.head)(_.group))
     show()
+    stage.show()
+
+  /** The programs of a kind of work: which are here, and one button that brings the ticked ones. */
+  private def programs(needs: Vector[Need]): Node =
+    val system = AiSetup.here
+    val ticks = scala.collection.mutable.LinkedHashSet.empty[String]
+    val answer = label("", "muted small wrap")
+    val install = button("Download and install ticked", "primary-button")(())
+    install.setDisable(true)
+    install.setOnAction(_ => bring(Installer.commands(ticks.toVector, system, PlatformTools.program), answer))
+    var offered = false
+    val lines = needs.map { need =>
+      if need.found() then label("✓  " + need.title + " is on this computer", "small wrap")
+      else
+        val site = button("Where to get it", "link-button")(ide.browse(need.site))
+        site.setAccessibleText("Where to get " + need.title)
+        if Installer.can(need.title, system, PlatformTools.program) then
+          offered = true
+          val tick = CheckBox(need.title)
+          tick.setOnAction(_ =>
+            if tick.isSelected then ticks += need.title else ticks -= need.title
+            install.setDisable(ticks.isEmpty))
+          row(tick, site)
+        else row(label("✗  " + need.title + ": get it from its site", "small wrap"), site)
+    }
+    val box = VBox(8, lines*)
+    if offered then box.getChildren.addAll(install, answer)
+    box
+
+  /** Shows what will run and runs it only after a yes. */
+  private def bring(commands: Vector[String], answer: Label): Unit =
+    val go = ButtonType("Download and install", ButtonBar.ButtonData.OK_DONE)
+    val text = "A terminal opens and runs these commands. They download from the package manager of your system and may ask for your password:\n\n" + commands.mkString("\n")
+    if ui.choose("Download and install?", text, Vector(go, ButtonType.CANCEL)) == go then
+      answer.setText(AiSetup.openTerminal(commands.mkString("\n"), "Done. Close this window and start aivrelon again.").fold(identity,
+        _ => "Watch the terminal. When it is done, start aivrelon again so that it finds the programs."))
+
+  /** What comes with a language, and the programs it needs. */
+  def tools(kit: Ecosystem): Unit =
+    var stage: Stage = null
+    val current = ide.current
+    val next = kit.add(current)
+    val shown = Vector.newBuilder[Node]
+    shown += label("Tools for " + kit.language.title, "window-title")
+    val added = current.changes(next).filter(_.on).map(_.text)
+    shown += label("Added to your window", "field-label")
+    shown += label(if added.isEmpty then "Everything of this is on already." else added.mkString(", "), "small wrap")
+    shown += label("Programs on this computer", "field-label")
+    shown += programs(kit.needs)
+    shown += label("Nothing is downloaded before you say so. Nothing you have now is put away.", "muted small wrap")
+    val content = VBox(8, shown.result()*)
+    val page = scroll(content)
+    VBox.setVgrow(page, Priority.ALWAYS)
+    val body = VBox(14, page, row(space(), button("Cancel")(stage.close()), button("Add these tools", "primary-button") {
+      ide.take(next)
+      stage.close()
+    }))
+    stage = ui.window("Tools for " + kit.language.title, body, 520, 520)
     stage.show()
 
   def detailed(first: String = ""): Unit =
