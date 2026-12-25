@@ -40,8 +40,7 @@ object AiSetup:
     "(?i)not (logged|signed) in|please (run )?.{0,20}(login|log in|sign in)|unauthorized|\\b401\\b|authentication|invalid api key|/login".r.findFirstIn(output).nonEmpty
 
   /** The script and the command that shows it in a terminal of the system. */
-  def terminal(command: String, system: System, find: String => Option[String], folder: Path): Either[String, (Path, Vector[String])] =
-    val done = "Done. Close this window and press Check again in aivrelon."
+  def terminal(command: String, system: System, find: String => Option[String], folder: Path, done: String = "Done. Close this window and press Check again in aivrelon."): Either[String, (Path, Vector[String])] =
     system match
       case System.Windows =>
         val script = Files.createTempFile(folder, "aivrelon-ai-", ".cmd")
@@ -58,7 +57,7 @@ object AiSetup:
             .iterator.flatMap((name, flag) => find(name).map(at => Vector(at) ++ Option(flag).filter(_.nonEmpty) :+ script.toString)).nextOption()
             .map(script -> _).toRight("No terminal program was found. Run this yourself: " + command)
 
-  def openTerminal(command: String): Either[String, Unit] =
-    Try(terminal(command, here, PlatformTools.program, Path.of(java.lang.System.getProperty("java.io.tmpdir")))).toEither.left.map(_.getMessage).flatten.flatMap { (_, start) =>
+  def openTerminal(command: String, done: String = "Done. Close this window and press Check again in aivrelon."): Either[String, Unit] =
+    Try(terminal(command, here, PlatformTools.program, Path.of(java.lang.System.getProperty("java.io.tmpdir")), done)).toEither.left.map(_.getMessage).flatten.flatMap { (_, start) =>
       Try(ProcessBuilder(start*).start()).toEither.left.map(_.getMessage).map(_ => ())
     }
