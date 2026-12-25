@@ -260,7 +260,7 @@ final class ClassIndex(found: Map[String, Vector[String]], seen: Set[String] = S
   def classes(owner: String): Set[String] = packages.getOrElse(owner, Set.empty)
   /** Classes whose name fits what was typed. Those in `own`, the project itself, come first. */
   def matching(typed: String, limit: Int, own: Set[String] = Set.empty): Vector[(String, String)] =
-    found.keysIterator.flatMap(name => CompletionList.rank(name, typed).map(name -> _)).toVector
+    found.keysIterator.flatMap(name => CompletionEngine.rank(name, typed).map(name -> _)).toVector
       .sortBy((name, fit) => (!own(name), fit, name.length, name)).take(limit).flatMap((name, _) => likely(find(name), Vector.empty).map(name -> _))
   def builtIn(language: Language, name: String): Boolean =
     find(name).exists(_ == "java.lang." + name) || language == Language.Kotlin && ClassIndex.kotlin(name)
