@@ -6,7 +6,7 @@
 - `done.md` — что уже сделано и как проверено.
 
 Каждый коммит в ветке начинается с её названия, дальше — что сделано. Названия коммитов только на английском: `aivrelon-1: Install plugins and add the Plugins page`.
-Ветка называется одинаково в репозиториях для Mac и Windows. Спецификации лежат в репозитории для Mac.
+Ветка называется одинаково в репозиториях для Mac, Windows и Linux. Спецификации лежат в репозитории для Mac.
 
 | Фича | О чём | Состояние |
 |---|---|---|
@@ -14,10 +14,11 @@
 | [aivrelon-2](aivrelon-2/spec.md) | Меню в верхней строке Mac | Готово и выпущено в версии 1.2.0 |
 | [aivrelon-3](aivrelon-3/spec.md) | Тема светлее и темнее | Готово и выпущено в версии 1.2.0 |
 | [aivrelon-4](aivrelon-4/spec.md) | Плагины JetBrains | Готово и выпущено в версии 1.3.0 |
-| [aivrelon-5](aivrelon-5/spec.md) | Linux, прежде всего Arch | План утверждён, делаем последней |
-| [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | План, следующая |
-| [aivrelon-7](aivrelon-7/spec.md) | .NET | План |
-| [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | План |
-| [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | План |
+| [aivrelon-5](aivrelon-5/spec.md) | Linux, прежде всего Arch | Слито в main, не выпущено; глазами на Linux не проверено |
+| [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | Слито в main, не выпущено |
+| [aivrelon-7](aivrelon-7/spec.md) | .NET | Слито в main, не выпущено |
+| [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | Слито в main, не выпущено |
+| [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | Слито в main, не выпущено |
+| [aivrelon-10](aivrelon-10/spec.md) | Любой ИИ в Plugin Studio | Слито в main, не выпущено |
 
-Очередь: 4 → 6 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
+Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

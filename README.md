@@ -27,6 +27,18 @@ open it and drag aivrelon to Applications or any other folder. The app is not si
 a paid Apple certificate. If you trust the person who gave you the link, allow it once under
 System Settings → Privacy & Security → Open Anyway. Needs Apple silicon and GitHub access to this repository.
 
+## First start and My setup
+
+The first start shows files and the editor, nothing more, and a small window with three ways to go on:
+
+- **Choose a preset.** Pick a language and what you do: Python for data or for a backend, Kotlin for Android, React, Unity and so on, 31 in all. Several presets add up. You see what comes and what goes before you agree, and the last preset can be undone.
+- **Set it up in detail.** Languages, look, editor, panels, plugins, AI, accounts, Docker, build and keys, with simple questions, a search and a small picture of your window.
+- **Keep it simple.**
+
+Everything is there later too: **Configure → My setup** and **Presets**, or type "setup" in the search. A preset never turns on AI and never installs programs. If something is missing, it says so and shows where to get it. If you used aivrelon before, nothing changes until you ask.
+
+**New Project** also makes small projects in Python, Java, Kotlin, Go, Rust, C++ and Swift. Programs of a project run in its own folder, Python with the packages from its `.venv`.
+
 ## Workspace
 
 Select aivrelon under Configure → Appearance to follow the workspace profile.
@@ -48,6 +60,24 @@ Ctrl+K on Windows and Linux. Reload folder refreshes the tree.
 The editor supports UTF-8 files up to 1 MiB. The tree lists up to 5,000 supported
 files and skips links, hidden paths and common build output folders.
 A change on disk blocks saving over someone else's work.
+
+## Imports
+
+A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Configure → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
+
+## JavaScript and Node.js
+
+A folder with `package.json` gets the **Node.js** panel: its commands, packages, checks and tests. **File → New Project** makes React, Next.js, Angular, NestJS, Express and TypeScript projects with the programs of their own makers. aivrelon does not install Node.js itself.
+
+Exact hints, errors, imports and renaming come from TypeScript, also for JavaScript. aivrelon asks once before it starts the TypeScript and ESLint of a project, because they are code of that project.
+
+Click a line number to set a breakpoint, then press the bug button. This debugs what Node.js runs itself, not pages in a browser or servers started by Vite, Next.js or Angular.
+
+## .NET
+
+A folder with a `.sln`, `.slnx` or `.csproj` file gets the **.NET** panel: build, run, watch, tests, NuGet packages and references. Build errors go to Problems. **File → New Project** makes console programs, web services, sites, Blazor and libraries with tests. All of it uses the .NET SDK on this computer; aivrelon does not install it.
+
+Colours, snippets and missing `using` lines of common types work without the SDK. Exact errors, go to definition and renaming need Microsoft's C# language server: the panel shows the command and installs it after you agree. It loads the project, so aivrelon asks once before it starts. There is no debugger for .NET yet.
 
 ## Source control
 
@@ -172,7 +202,7 @@ The build runs unit tests, compiles the native Swift voice helper, bundles Scala
 
 `./installer.sh` then packs the app into `release/aivrelon-mac.dmg`.
 
-`portable.py` packs the same build for Windows and Linux. It needs runtimes in `.tools/portable`, which are not in this repository.
+`portable.py` packs the same build for Windows. It needs runtimes in `.tools/portable`, which are not in this repository. The Linux package for Arch is built in the private `aivrelon-linux` repository.
 
 Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the installer.
 

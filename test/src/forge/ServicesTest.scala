@@ -112,12 +112,12 @@ final class ServicesTest extends FunSuite:
 
   test("Import tools add known imports and remove only unused symbols") {
     val javaCode = "package demo;\nimport java.util.Optional;\nimport java.util.List;\nclass A { List<String> xs; }"
-    val cleaned = ImportTools.removeUnused(Language.Java, javaCode)
+    val cleaned = Imports.removeUnused(Language.Java, javaCode)
     assert(cleaned.contains("java.util.List"))
     assert(!cleaned.contains("java.util.Optional"))
-    val withImport = ImportTools.autoImport(Language.Java, "class A { List<String> xs; }")
+    val withImport = Imports.put(Language.Java, "class A { List<String> xs; }", "java.util.List", StarLimits())
     assert(withImport.contains("import java.util.List"))
-    val go = ImportTools.autoImport(Language.Go, "package main\nfunc main() { fmt.Println(\"ok\") }")
+    val go = Imports.put(Language.Go, "package main\nfunc main() { fmt.Println(\"ok\") }", "fmt", StarLimits())
     assert(go.contains("\"fmt\""))
   }
 

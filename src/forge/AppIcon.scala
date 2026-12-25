@@ -88,6 +88,13 @@ object AppIcon:
       val taskbar = Taskbar.getTaskbar
       if taskbar.isSupported(Taskbar.Feature.ICON_IMAGE) then taskbar.setIconImage(draw(512, look))
 
+  /** On Linux the menu of applications takes the icon from a folder of the user. It stays untouched until the look is changed. */
+  def keepInMenu(look: Look, changed: Boolean, home: Path = Paths.get(sys.props("user.home"))): Unit =
+    val file = home.resolve(".local/share/icons/hicolor/512x512/apps/aivrelon.png")
+    if changed || Files.exists(file) then
+      Files.createDirectories(file.getParent)
+      Files.write(file, png(512, look))
+
   /** The installed macOS bundle this program runs from. */
   def bundle: Option[Path] =
     Option(System.getProperty("jpackage.app-path")).filter(_ => PlatformTools.mac)

@@ -1,6 +1,6 @@
 # aivrelon-8: JavaScript, React, Angular и Node.js
 
-Статус: план
+Статус: сделано, см. [done.md](done.md)
 Ветка: `aivrelon-8`
 
 ## Зачем
