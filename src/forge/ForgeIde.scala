@@ -695,6 +695,8 @@ final class ForgeIde extends Application:
       appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
       setStatus("Ready · " + currentFile.name)
       if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
+      Option(getParameters).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
+        .filter(Files.isRegularFile(_)).foreach(plugins.offer)
       if careful && installedPlugins.exists(resting) then
         setStatus("aivrelon did not finish its last start, so plugins with full access are resting. See Settings → Plugins.")
     )
