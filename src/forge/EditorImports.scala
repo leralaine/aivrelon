@@ -1,0 +1,376 @@
+package forge
+
+import javafx.animation.PauseTransition
+import javafx.application.Platform
+import javafx.collections.FXCollections
+import javafx.geometry.Pos
+import javafx.scene.Node
+import javafx.scene.control.*
+import javafx.scene.input.KeyCode
+import javafx.scene.layout.{HBox, VBox}
+import javafx.stage.Popup
+import javafx.util.Duration
+import org.fxmisc.richtext.{CodeArea, LineNumberFactory}
+import java.util.Collection as Styles
+import java.util.concurrent.CompletableFuture
+import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+import scala.util.Try
+
+/** The code area of the main window. It knows when text comes from the clipboard. */
+final class EditorArea extends CodeArea:
+  private var inside = false
+  def pasting: Boolean = inside
+  override def paste(): Unit =
+    inside = true
+    try super.paste() finally inside = false
+
+/** Imports in the editor: added while typing, folded when a file opens, and the commands of the Code menu. */
+final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.Ide):
+  private def file: SourceFile = ide.file
+  private def language: Language = file.language
+  private def awake: Boolean = state.mode != PerformanceMode.Notepad && state.languageEnabled(language)
+  private def limits: StarLimits = StarLimits(state.starClasses.get(), state.starStatics.get())
+  /** This class changes the text itself right now. */
+  private var busy = false
+
+  // Folding
+
+  private var folded = Option.empty[ImportBlock]
+  private var foldedFrom = 0
+  private var foldedUntil = 0
+  /** The text changed above or inside of the folded lines, so their place has to be found again. */
+  private var stale = false
+  private var errors = Set.empty[Int]
+  /** Files whose imports were opened by hand. They stay open as long as the file is open. */
+  private val opened = mutable.Set.empty[String]
+  def isFolded: Boolean = folded.nonEmpty
+
+  private def caretInside(block: ImportBlock): Boolean =
+    val at = area.getCurrentParagraph
+    at > block.first && at <= block.last || at == block.first && area.getCaretColumn > 0
+  private def fold(): Unit =
+    stale = false
+    folded = Imports.block(language, area.getText).filter(found => found.lines > 1 && found.last < area.getParagraphs.size && !(found.first to found.last).exists(errors))
+    folded.foreach { found =>
+      foldedFrom = area.getAbsolutePosition(found.first, 0)
+      foldedUntil = area.getAbsolutePosition(found.last, area.getParagraphLength(found.last))
+    }
+    paint()
+  /** Opens the imports. `keep` remembers it until the file is closed. */
+  def open(keep: Boolean = true): Unit = if folded.nonEmpty then
+    if keep then opened += file.name
+    folded = None
+    stale = false
+    paint()
+  def toggle(): Unit =
+    if folded.nonEmpty then open()
+    else
+      opened -= file.name
+      Imports.block(language, area.getText) match
+        case Some(found) if found.lines > 1 =>
+          if caretInside(found) then area.moveTo(found.first, 0)
+          fold()
+          if folded.isEmpty then ide.status("There is an error in the imports, so they stay open")
+        case _ => ide.status("There is nothing to fold")
+  /** Opens the imports when this line, counted from 0, is one of them. */
+  def reveal(line: Int): Unit = if folded.exists(block => line >= block.first && line <= block.last) then open()
+
+  def showErrors(lines: Set[Int]): Unit =
+    errors = lines
+    if folded.exists(block => (block.first to block.last).exists(errors)) then open(keep = false) else paint()
+
+  private var head = -1
+  private def paint(): Unit =
+    val count = area.getParagraphs.size
+    var line = 0
+    while line < count do
+      val styles = Vector.newBuilder[String]
+      if errors(line) then styles += "has-error"
+      folded.foreach { block =>
+        if line == block.first then styles += "imports-folded"
+        else if line > block.first && line <= block.last then styles += "collapse"
+      }
+      val wanted: Styles[String] = styles.result().asJava
+      val present = area.getParagraph(line).getParagraphStyle
+      if present.size != wanted.size || !present.containsAll(wanted) then area.setParagraphStyle(line, wanted)
+      line += 1
+    val now = folded.fold(-1)(_.first)
+    Vector(head, now).distinct.filter(index => index >= 0 && index < count).foreach(area.recreateParagraphGraphic)
+    head = now
+
+  private val numbers = LineNumberFactory.get(area)
+  /** The number of a line, and in front of folded imports the button that opens them. */
+  def graphic(line: Int): Node =
+    val number = numbers.apply(line)
+    number.setStyle("")
+    folded.filter(_.first == line) match
+      case None => number
+      case Some(block) =>
+        number match
+          // The area has its own small mark here. Its place stays, so that the numbers stand in one column.
+          case plain: Label => plain.getGraphic match
+            case mark: Label =>
+              mark.setText("")
+              mark.setOnMouseClicked(null)
+            case _ =>
+          case _ =>
+        val word = area.getText(line).trim.takeWhile(char => char.isLetter || char == '#')
+        val button = Button((if word.isEmpty then "import" else word) + " …")
+        button.getStyleClass.setAll("fold-chip")
+        button.setFocusTraversable(false)
+        button.setTooltip(Tooltip(s"${block.lines} lines. Click to open"))
+        button.setAccessibleText(s"Imports, ${block.lines} lines, folded")
+        button.setOnAction(_ => open())
+        val row = HBox(number, button)
+        row.setAlignment(Pos.CENTER_LEFT)
+        row
+
+  /** A file has just been put into the editor. */
+  def fileShown(): Unit =
+    pending = Set.empty
+    hideQuestion()
+    folded = None
+    errors = Set.empty
+    head = -1
+    learnShown()
+    shown = Some(file)
+    if state.foldImports.get() && awake && !opened(file.name) then fold()
+  def fileClosed(name: String): Unit =
+    opened -= name
+    refused -= name
+  def leaveProject(): Unit =
+    opened.clear()
+    refused.clear()
+
+  // Classes of the project
+
+  private var shown = Option.empty[SourceFile]
+  @volatile private var found = Map.empty[String, ClassIndex.Found]
+  private case class Ready(from: Map[String, ClassIndex.Found], indexes: Map[Language, ClassIndex])
+  @volatile private var ready = Ready(Map.empty, Map.empty)
+  private def index(language: Language): ClassIndex =
+    val now = found
+    val before = ready
+    if (before.from eq now) && before.indexes.contains(language) then before.indexes(language)
+    else
+      val made = ClassIndex.standard(language) ++ ClassIndex.Found(now.valuesIterator.flatMap(_.classes).toSet, now.valuesIterator.flatMap(_.imported).toSet)
+      ready = Ready(now, (if before.from eq now then before.indexes else Map.empty) + (language -> made))
+      made
+  private def learnShown(): Unit = shown.filter(item => hasClasses(item.language) && item.code.nonEmpty).foreach { item =>
+    val known = ClassIndex.scan(item.language, item.code)
+    if !found.get(item.name).contains(known) then found = found.updated(item.name, known)
+  }
+  private def hasClasses(language: Language): Boolean = language == Language.Java || language == Language.Kotlin
+  private var reading = 0
+  /** Reads what the files of the project declare and import, without holding up the window. */
+  def readProject(project: Option[Project]): Unit =
+    reading += 1
+    val ticket = reading
+    found = Map.empty
+    shown = None
+    project.foreach { open =>
+      val files = open.files.filter(item => hasClasses(item.language))
+      CompletableFuture.supplyAsync(() => files.flatMap(item => Try(item.name -> ClassIndex.scan(item.language, open.peek(item))).toOption).toMap)
+        .thenAccept(read => Platform.runLater(() => if ticket == reading then found = read ++ found))
+    }
+
+  // While typing
+
+  private var pending = Set.empty[String]
+  /** Names that were brought back by Undo or where the question was closed. */
+  private val refused = mutable.Map.empty[String, Set[String]]
+  private def refuse(names: Iterable[String]): Unit = refused(file.name) = refused.getOrElse(file.name, Set.empty) ++ names
+  private val pause = PauseTransition(Duration.millis(300))
+  pause.setOnFinished(_ => look())
+
+  area.plainTextChanges().subscribe { change =>
+    if ide.loading then folded = None
+    else if folded.nonEmpty && !busy && change.getPosition <= foldedUntil then
+      if change.getPosition + change.getRemoved.length >= foldedFrom then open()
+      else
+        stale = true
+        Platform.runLater(() => settle())
+    if !busy && !ide.loading && state.autoImports.get() && awake then
+      if area.getUndoManager.isPerformingAction then
+        val names = change.getRemoved.linesIterator.flatMap(Imports.parse).map(_.name).toVector ++ "\\w+".r.findAllIn(change.getRemoved).filter(_ => change.getRemoved.contains("import") || change.getRemoved.contains("#include"))
+        if names.nonEmpty then refuse(names)
+      else
+        val names =
+          if area.pasting then "\\w+".r.findAllIn(change.getInserted).toSet
+          else if change.getInserted.length == 1 && !word(change.getInserted.head) then
+            Set(area.getText((change.getPosition - 80).max(0), change.getPosition).reverseIterator.takeWhile(word).mkString.reverse).filter(_.nonEmpty)
+          else Set.empty
+        val wanted = names.filter(name => (!hasClasses(language) || name.head.isUpper) && !refused.getOrElse(file.name, Set.empty)(name))
+        if wanted.nonEmpty then
+          pending ++= wanted
+          pause.playFromStart()
+  }
+  // At once: the area may already be on its way to show the cursor, and it cannot show a folded line.
+  area.caretPositionProperty().addListener((_, _, _) => if !busy && !stale && !ide.loading && folded.exists(caretInside) then open())
+  area.currentParagraphProperty().addListener((_, before, now) => if before != now && !busy then hideQuestion())
+  private def word(char: Char): Boolean = char.isLetterOrDigit || char == '_'
+
+  private def settle(): Unit = if folded.nonEmpty && stale && !ide.loading then
+    fold()
+    if folded.exists(caretInside) then open()
+
+  private def look(): Unit = if pending.nonEmpty then
+    if ide.filling then pause.playFromStart()
+    else
+      val (names, text, kind) = (pending, area.getText, language)
+      val limits = this.limits
+      CompletableFuture.supplyAsync { () =>
+        val classes = index(kind)
+        val missing = Imports.missing(kind, text, classes, names)
+        val (sure, open) = missing.partition(Imports.sure(kind, text, _, classes))
+        (sure, open.filter(_.choices.size > 1), sure.foldLeft(text)((code, item) => Imports.put(kind, code, item.choices.head, limits)))
+      }.thenAccept((sure, open, after) => Platform.runLater { () =>
+        if area.getText != text || pending != names then { if pending.nonEmpty then pause.playFromStart() }
+        else
+          pending = Set.empty
+          if sure.nonEmpty then
+            edit(after)
+            ide.status("Imported " + sure.map(_.choices.head.stripPrefix("import ")).distinct.mkString(", "))
+          open.lastOption.foreach(ask(_, () => ()))
+      })
+
+  /** Changes the text around the cursor: it stays where it is, and so do the folded imports. */
+  private def edit(after: String): Unit =
+    val before = area.getText
+    if before != after then
+      val (anchor, caret) = (area.getAnchor, area.getCaretPosition)
+      val limit = before.length.min(after.length)
+      var start = 0
+      while start < limit && before(start) == after(start) do start += 1
+      var tail = 0
+      while tail < limit - start && before(before.length - 1 - tail) == after(after.length - 1 - tail) do tail += 1
+      def moved(at: Int) = if at <= start && at < before.length - tail then at else if at >= before.length - tail then at + after.length - before.length else start
+      val again = folded.nonEmpty
+      busy = true
+      try
+        area.getUndoManager.preventMerge()
+        area.replaceText(start, before.length - tail, after.substring(start, after.length - tail))
+        area.getUndoManager.preventMerge()
+        area.selectRange(moved(anchor), moved(caret))
+        if again then fold()
+      finally busy = false
+
+  // A question with several answers
+
+  private var question = Option.empty[(Popup, () => Unit)]
+  private def hideQuestion(): Unit =
+    question.foreach(_._1.hide())
+    question = None
+  /** Moves the keyboard to the question. False when there is none. */
+  def answer(): Boolean =
+    val asked = question.nonEmpty
+    question.foreach(_._2())
+    asked
+  private def ask(item: Imports.Missing, next: () => Unit): Unit =
+    hideQuestion()
+    val list = ListView[String](FXCollections.observableArrayList(item.choices*))
+    list.getStyleClass.add("import-choices")
+    list.setFocusTraversable(false)
+    list.setPrefSize(360, 26 * item.choices.size.min(8) + 8)
+    val title = Label(s"Which ${item.name}?   ${if PlatformTools.mac then "⌥⏎" else "Alt+Enter"}")
+    title.getStyleClass.add("import-question")
+    val box = VBox(6, title, list)
+    box.getStyleClass.add("completion-popup")
+    ide.dress(box)
+    val popup = Popup()
+    popup.getContent.add(box)
+    popup.setAutoHide(true)
+    def choose(): Unit = Option(list.getSelectionModel.getSelectedItem).foreach { path =>
+      hideQuestion()
+      edit(Imports.put(language, area.getText, path, limits))
+      ide.status("Imported " + path)
+      area.requestFocus()
+      next()
+    }
+    list.setOnMouseClicked(_ => choose())
+    list.setOnKeyPressed(event =>
+      if event.getCode == KeyCode.ENTER then
+        choose()
+        event.consume()
+      else if event.getCode == KeyCode.ESCAPE then
+        refuse(Vector(item.name))
+        hideQuestion()
+        area.requestFocus()
+        event.consume())
+    popup.setOnHidden(_ => if question.exists(_._1 eq popup) then question = None)
+    question = Some(popup -> (() =>
+      list.setFocusTraversable(true)
+      list.requestFocus()
+      list.getSelectionModel.select(0)))
+    val at = area.getCaretBounds
+    if at.isPresent then popup.show(area, at.get.getMinX, at.get.getMaxY + 6)
+    else
+      val bounds = area.localToScreen(area.getBoundsInLocal)
+      popup.show(area, bounds.getMinX + 90, bounds.getMinY + 60)
+  area.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event =>
+    if event.getCode == KeyCode.ESCAPE then hideQuestion())
+
+  // Commands
+
+  /** Asks for the class under the cursor or in its line. False when nothing there needs an import. */
+  def askAtCaret(): Boolean =
+    val text = area.getText
+    val at = area.getCaretPosition
+    val name = text.take(at).reverseIterator.takeWhile(word).mkString.reverse + text.drop(at).takeWhile(word)
+    val line = "\\w+".r.findAllIn(area.getText(area.getCurrentParagraph)).toSet
+    val missing = Imports.missing(language, text, index(language), line)
+    // The name closest to the cursor, looking back first.
+    val before = area.getText(area.getCurrentParagraph).take(area.getCaretColumn)
+    missing.find(_.name == name).orElse(missing.sortBy(item => -before.lastIndexOf(item.name)).headOption) match
+      case Some(item) if item.choices.size == 1 =>
+        edit(Imports.put(language, text, item.choices.head, limits))
+        ide.status("Imported " + item.choices.head)
+        true
+      case Some(item) =>
+        ask(item, () => ())
+        answer()
+      case None => false
+  def organize(): Unit = command(Imports.organize(language, _, limits), "Imports are in order")
+  def removeUnused(): Unit = command(Imports.removeUnused(language, _), "Unused imports removed")
+  def expandStars(): Unit =
+    val (after, unknown) = Imports.expand(language, area.getText, index(language))
+    val same = after == area.getText
+    edit(after)
+    ide.status(if unknown.nonEmpty then "aivrelon does not know the classes of " + unknown.mkString(", ") else if same then "There are no star imports" else "Every used class has its own line now")
+  def addMissing(): Unit =
+    val text = area.getText
+    val classes = index(language)
+    val (one, several) = Imports.missing(language, text, classes).partition(_.choices.size == 1)
+    edit(one.foldLeft(text)((code, item) => Imports.put(language, code, item.choices.head, limits)))
+    ide.status(if one.isEmpty && several.isEmpty then "Nothing is missing" else if one.isEmpty then "Choose what you mean" else "Added " + one.map(_.name).mkString(", "))
+    def rest(items: Vector[Imports.Missing]): Unit = items.headOption.foreach { item =>
+      ask(item, () => rest(items.tail))
+      answer()
+    }
+    rest(several)
+  private def command(change: String => String, done: String): Unit =
+    val after = change(area.getText)
+    if after == area.getText then ide.status("Nothing to change")
+    else
+      edit(after)
+      ide.status(done + ", Undo brings them back")
+
+  /** Classes for the list of Complete Code. Their import comes with them. */
+  def completions(prefix: String): Vector[Completion] =
+    if !hasClasses(language) || prefix.length < 2 || !prefix.head.isUpper || prefix.contains('.') then Vector.empty
+    else index(language).startingWith(prefix, 40).map((name, path) => Completion(name, name, path.stripSuffix("." + name), path = Some(path)))
+  def bring(path: String): Unit =
+    val text = area.getText
+    if Imports.missing(language, text, index(language), _ == path.split('.').last).exists(_.choices.contains(path)) then edit(Imports.put(language, text, path, limits))
+
+object EditorImports:
+  trait Ide:
+    def file: SourceFile
+    /** The editor is being filled with another file. */
+    def loading: Boolean
+    /** The fields of a snippet are being filled in. */
+    def filling: Boolean
+    def status(text: String): Unit
+    /** Gives a small window the look of the theme. */
+    def dress(box: javafx.scene.Parent): Unit
