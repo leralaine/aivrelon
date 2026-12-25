@@ -10,6 +10,8 @@
 
 | Фича | О чём | Состояние |
 |---|---|---|
-| [aivrelon-1](aivrelon-1/spec.md) | Плагины | Готово и влито в main, версия ещё не выпущена |
-| [aivrelon-2](aivrelon-2/spec.md) | Меню в верхней строке Mac | Готово и влито в main, версия ещё не выпущена |
-| [aivrelon-3](aivrelon-3/spec.md) | Тема светлее и темнее | Готово и влито в main, версия ещё не выпущена |
+| [aivrelon-1](aivrelon-1/spec.md) | Плагины | Готово и выпущено в версии 1.2.0 |
+| [aivrelon-2](aivrelon-2/spec.md) | Меню в верхней строке Mac | Готово и выпущено в версии 1.2.0 |
+| [aivrelon-3](aivrelon-3/spec.md) | Тема светлее и темнее | Готово и выпущено в версии 1.2.0 |
+| [aivrelon-4](aivrelon-4/spec.md) | Плагины JetBrains | План, ждёт утверждения |
+| [aivrelon-5](aivrelon-5/spec.md) | Linux, прежде всего Arch | План, ждёт утверждения |
