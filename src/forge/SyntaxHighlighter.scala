@@ -63,6 +63,12 @@ object SyntaxHighlighter:
       spans.create()
     })
 
+  /** The file name decides how web languages are read; other languages share one set of rules. */
+  def compute(file: String, language: Language, code: String): StyleSpans[Collection[String]] =
+    WebKind.of(file).orElse(WebKind.of(language)) match
+      case Some(kind) => cache.computeIfAbsent(kind.ordinal.toString + 0.toChar + code, _ => WebCode.colours(kind, code))
+      case None => compute(code)
+
   /** Colours from a plugin: patterns with a style, the first match wins. */
   def compute(code: String, rules: Vector[(Pattern, String)]): StyleSpans[Collection[String]] =
     val styles = Array.fill[String](code.length)(null)
@@ -80,7 +86,7 @@ object SyntaxHighlighter:
     if code.isEmpty then spans.add(java.util.Collections.emptyList(), 0)
     spans.create()
 
-  def applyAsync(code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit, rules: Option[Vector[(Pattern, String)]] = None): Unit =
-    CompletableFuture.supplyAsync(() => rules.fold(compute(code))(compute(code, _))).thenAccept(spans =>
+  def applyAsync(file: String, language: Language, code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit, rules: Option[Vector[(Pattern, String)]] = None): Unit =
+    CompletableFuture.supplyAsync(() => rules.fold(compute(file, language, code))(compute(code, _))).thenAccept(spans =>
       Platform.runLater(() => if generation == current() then apply(spans))
     )
