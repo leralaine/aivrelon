@@ -199,6 +199,7 @@ The last line is `OK` when everything works. `PROBLEM` lines say what to fix. If
 | `icon` | text |  | Picture for the buttons, PNG or JPG in the plugin folder. |
 | `jar` | text |  | Full access: the jar with the plugin. With Java files in "src" aivrelon builds it by itself. |
 | `class` | text |  | Full access: the class that implements aivrelon.plugin.Plugin, for example "example.MyPlugin". |
+| `source` | object |  | Where the plugin comes from, to install it from a repository. |
 
 ### Commands
 

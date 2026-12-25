@@ -41,6 +41,7 @@ object PluginDocs:
         val pairs = Vector("ask", "insert", "run").combinations(2).map(required(_*)).toVector
         json("type" -> "array", "maxItems" -> max, "items" -> shape(PluginFormat.command, "not" -> json("anyOf" -> pairs)))
       case Objects(inner, max) => json("type" -> "array", "maxItems" -> max, "items" -> shape(inner))
+      case Single(inner) => shape(inner)
       case AnyId | Rows => json()
     result.addProperty("description", f.en)
     result
@@ -67,6 +68,7 @@ object PluginDocs:
       case AnyId => say("text or number", "текст или число")
       case Texts(values, _) => if values.isEmpty then say("list of texts", "список текстов") else say("list of ", "список из ") + code(values)
       case Objects(inner, max) => say(s"list, up to $max", s"список, до $max")
+      case Single(_) => say("object", "объект")
       case Rows => say("list", "список")
     def grid(head: Seq[String], rows: Seq[Seq[String]]): String =
       def line(cells: Seq[String]) = cells.map(_.replace("|", "\\|")).mkString("| ", " | ", " |")
@@ -152,7 +154,7 @@ class PluginDocsTest extends munit.FunSuite:
   private val python = PluginScript.programs("main.py").flatMap(PlatformTools.locate).headOption
   private lazy val schema = JsonParser.parseString(PluginDocs.schema).getAsJsonObject
   private def full(): JsonObject = JsonParser.parseString("""{"$schema":"./plugin.schema.json","id":"demo","name":"Demo","version":"1.0.0","api":1,
-    "description":"D","author":"A","main":"main.py","runtime":["python3"],"events":["saved"],"permissions":["run"],"icon":"i.png",
+    "description":"D","author":"A","main":"main.py","runtime":["python3"],"events":["saved"],"permissions":["run"],"icon":"i.png","source":{"repository":"https://github.com/a/aivrelon-plugin-demo","ref":"v1.0.0","build":"none","platforms":["mac"]},
     "commands":[{"id":"a","title":"A","show":["toolbar"],"shortcut":"Shortcut+Shift+E","ask":"Hi"}],
     "snippets":[{"name":"s","languages":["Java"],"text":"$A$","fields":[{"name":"A","value":"a"}],"description":"S"}],
     "themes":[{"id":"t","name":"T","base":"dark","background":"#101010","panel":"#202020","text":"#ffffff","muted":"#cccccc","accent":"#ffffff","codeBackground":"#000000",
@@ -200,6 +202,7 @@ class PluginDocsTest extends munit.FunSuite:
               list.add("?!")
               o.add(field.name, list))
             case FieldKind.Objects(inner, _) => walk(inner, json => find(json).getAsJsonArray(field.name).get(0).getAsJsonObject)
+            case FieldKind.Single(inner) => walk(inner, json => find(json).getAsJsonObject(field.name))
             case _ => ()
       }
     walk(PluginFormat.manifest, identity)
