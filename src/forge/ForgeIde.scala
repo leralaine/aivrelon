@@ -328,6 +328,8 @@ final class ForgeIde extends Application:
   private var checking = Option.empty[ToolRun]
   /** What a check of the whole project found. It stays until the next one. */
   private var projectProblems = Vector.empty[Diagnostic]
+  /** What the code analyzer found. It stays until it looks again. */
+  private var analyzerProblems = Vector.empty[Diagnostic]
   private def checkProject(node: NodeProject): Unit =
     runChecks(Checks.commands(node), node.folder)((name, result) => if name == "ESLint" then Checks.eslint(node.folder, result.output) else Checks.compiler(project.fold(node.folder)(_.root), node.folder, result.all))
   private def runChecks(commands: Vector[(String, Vector[String])], folder: Path, environment: Map[String, String] = Map.empty)(read: (String, ToolRun.Result) => Vector[Diagnostic]): Unit =
@@ -400,6 +402,7 @@ final class ForgeIde extends Application:
       nodes = Vector.empty
       dotnet = None
       projectProblems = Vector.empty
+      analyzerProblems = Vector.empty
       if sideMode == "node" || sideMode == "dotnet" then sideMode = "project"
       tests.clear()
       debugger.stop()
@@ -1354,7 +1357,7 @@ final class ForgeIde extends Application:
     val elsewhere = projectProblems.filter(item => !item.file.contains(currentFile.name) || exactProblems.isEmpty)
     val here = diagnostics ++ (if state.mode == PerformanceMode.Notepad then Vector.empty else lintProblems)
     diagnostics = here
-    val shown = here ++ elsewhere
+    val shown = here ++ elsewhere ++ analyzerProblems
     diagnosticSummary.setText(if diagnostics.isEmpty then "✓    No issues detected" else s"⚠    ${diagnostics.size} issues found")
     if problemsList.getItems.asScala.toVector != shown then problemsList.getItems.setAll(shown*)
     imports.showErrors(diagnostics.filterNot(_.warning).map(_.line - 1).toSet)
@@ -2248,6 +2251,7 @@ final class ForgeIde extends Application:
         item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())),
         item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
         item("Open All Blocks")(inEditor(imports.openBlocks())), Line,
+        item("Analyze Code")(analyzeNow()), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
         item("Rename…", "Shift+F6")(inEditor(renameInFile())),
@@ -2641,8 +2645,36 @@ final class ForgeIde extends Application:
       case Some(found) => startDotnet(found)
       case None => setStatus("No project here runs by itself. Libraries are started by their tests")
   }
+  /** Reads every file of the project for leaks, lazy loading and their kind. */
+  private def analyze(): Vector[Diagnostic] =
+    val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
+    analyzerProblems = Analyzer.find(files.filter(file => wanted(file.language) && state.languageEnabled(file.language)).map(file => Analyzer.Source(file.name, file.language, textOf(file))))
+    showProblems()
+    analyzerProblems
+  private def analyzeNow(): Unit = if project.isEmpty then setStatus("Open a project folder first") else
+    val found = analyze()
+    showConsole("Problems")
+    setStatus(if found.isEmpty then "The analyzer found nothing. It does not see every mistake" else s"The analyzer found ${found.size} likely problem${if found.size == 1 then "" else "s"}")
+
+  /** True when Run goes on: the analyzer is off, found nothing, or the person says so. */
+  private def clearToRun(): Boolean =
+    if !state.analyzeBeforeRun.get() || project.isEmpty then true
+    else
+      val found = analyze()
+      found.isEmpty || {
+        val run = ButtonType("Run anyway", ButtonBar.ButtonData.OK_DONE)
+        val look = ButtonType("Show them", ButtonBar.ButtonData.CANCEL_CLOSE)
+        val first = found.take(5).map(item => "• " + item.file.getOrElse("") + ":" + item.line + "  " + item.message).mkString("\n")
+        val more = if found.size > 5 then s"\n… and ${found.size - 5} more" else ""
+        val answer = ui.choose(s"${found.size} likely problem${if found.size == 1 then "" else "s"} before the start", first + more, Vector(run, look))
+        if answer != run then showConsole("Problems")
+        answer == run
+      }
+
   /** The open file when it is a program, else the program of the project. */
-  private def runCurrentFile(): Unit =
+  private def runCurrentFile(): Unit = if clearToRun() then runProgram()
+
+  private def runProgram(): Unit =
     val dotnetHere = currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty)
     if dotnetHere then runDotnet()
     else if EntryPoint.runnable(currentFile) then run(currentFile)
@@ -2861,6 +2893,7 @@ final class ForgeIde extends Application:
         SetupEntry("The app icon follows the theme", "", check(state.iconMatchesTheme), rare = true, words = "dock"))),
       SetupSection("Editor", "more", "How much should the editor help?", Vector(
         SetupEntry("Keyboard shortcuts", "The keys you are used to", () => choice(Keymap.values.toVector, Keymap.of(state.keymap.get()))(set => state.keymap.set(set.title))(_.title), words = "keys hotkeys vscode vs code jetbrains intellij keymap"),
+        SetupEntry("Check for mistakes before Run", "Leaks and lazy loading of Hibernate. Likely places, not all of them", check(state.analyzeBeforeRun), words = "analyzer memory leak lazy hibernate"),
         SetupEntry("Show hints while typing", "Otherwise the list opens with Ctrl+Space only", check(state.autoComplete), words = "completion suggestions"),
         SetupEntry("Add imports while typing", "Only when one class fits. Otherwise aivrelon asks", check(state.autoImports)),
         SetupEntry("Fold imports when a file opens", "One line instead of many", check(state.foldImports)),
@@ -3739,6 +3772,7 @@ final class ForgeIde extends Application:
     state.iconDepth.set(preferences.getInt("icon.depth", 0).max(0).min(100))
     state.iconMatchesTheme.set(preferences.getBoolean("icon.theme", true))
     state.autoComplete.set(preferences.getBoolean("complete.auto", true))
+    state.analyzeBeforeRun.set(preferences.getBoolean("analyze.run", false))
     state.keymap.set(Keymap.of(preferences.get("keys.set", "")).title)
     state.autoImports.set(preferences.getBoolean("imports.auto", true))
     state.foldImports.set(preferences.getBoolean("imports.fold", true))
@@ -3806,6 +3840,7 @@ final class ForgeIde extends Application:
     preferences.putInt("icon.depth", state.iconDepth.get())
     preferences.putBoolean("icon.theme", state.iconMatchesTheme.get())
     preferences.putBoolean("complete.auto", state.autoComplete.get())
+    preferences.putBoolean("analyze.run", state.analyzeBeforeRun.get())
     preferences.put("keys.set", state.keymap.get())
     preferences.putBoolean("imports.auto", state.autoImports.get())
     preferences.putBoolean("imports.fold", state.foldImports.get())
