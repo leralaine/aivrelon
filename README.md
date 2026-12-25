@@ -80,6 +80,8 @@ helper stores it (the keychain on macOS). aivrelon does not write it to its pref
 
 ## Appearance
 
+**Darkness** makes any theme lighter or darker, from 0 to 100. Every theme remembers its own value, **Original** brings back the look it was made with.
+
 Theme strength moves from muted to vivid. Liquid Glass moves from flat panels to
 translucent ones. Notepad always uses flat panels, and Contrast ignores both sliders.
 The glass is drawn with translucency, highlights and shadows. JavaFX cannot blur
