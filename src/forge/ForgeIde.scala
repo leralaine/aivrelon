@@ -1302,8 +1302,11 @@ final class ForgeIde extends Application:
     val ticket = generation
     if state.mode == PerformanceMode.Notepad then
       codeArea.clearStyle(0, codeArea.getLength)
-    else SyntaxHighlighter.applyAsync(currentFile.name, currentFile.language, codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans),
-      moduleSyntax.get(currentFile.name.split('.').last.toLowerCase))
+    else
+      val (text, name, kind) = (codeArea.getText, currentFile.name, currentFile.language)
+      val warnings = Naming.hits(text, kind, name).map(hit => (hit.from, hit.to))
+      SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => codeArea.setStyleSpans(0, Naming.overlay(spans, warnings, text.length)),
+        moduleSyntax.get(name.split('.').last.toLowerCase))
 
   private def scheduleDiagnostics(): Unit =
     refreshOutline()
@@ -1320,7 +1323,7 @@ final class ForgeIde extends Application:
         // Plain words in a page may hold any bracket or quote.
         if kind == Language.Html then Vector.empty
         else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
-        else DiagnosticsEngine.analyze(text)).thenAccept(found => Platform.runLater(() =>
+        else DiagnosticsEngine.analyze(text) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name)).thenAccept(found => Platform.runLater(() =>
         if ticket == generation then
           plainProblems = found
           showProblems()
@@ -1547,7 +1550,8 @@ final class ForgeIde extends Application:
             setStatus(fixes(index).title)
           }
           imports.answer()) then ()
-    else diagnostics.find(_.fixedCode.nonEmpty) match
+    // The fix on the line of the caret first, then the first one in the file.
+    else diagnostics.find(item => item.fixedCode.nonEmpty && item.line - 1 == line).orElse(diagnostics.find(_.fixedCode.nonEmpty)) match
       case Some(diagnostic) =>
         codeArea.replaceText(diagnostic.fixedCode.get)
         appendLog("FIX", s"Line ${diagnostic.line}: ${diagnostic.suggestion}")

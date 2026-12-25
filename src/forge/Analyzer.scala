@@ -15,7 +15,7 @@ object Analyzer:
       .distinctBy(found => (found.file, found.line, found.message)).sortBy(found => (found.file, found.line))
 
   /** The code with comments and the insides of strings blanked out, so that places stay where they were. */
-  private def blank(code: String): String =
+  private[forge] def blank(code: String): String =
     val result = new StringBuilder(code)
     """(?s)//[^\n]*|/\*.*?\*/|""\".*?""\"|"(?:\\.|[^"\\\n])*+"|'(?:\\.|[^'\\\n])'""".r.findAllMatchIn(code).foreach { found =>
       val quoted = code(found.start) == '"' || code(found.start) == '\''
