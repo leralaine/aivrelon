@@ -1591,7 +1591,9 @@ final class ForgeIde extends Application:
     val provider = state.provider.get()
     val snapshot = aiSnapshot
     providerAction(provider) match
-      case None => appendChat("error", provider + " CLI was not found in PATH or the standard user directory")
+      case None =>
+        appendChat("error", provider + " is not set up on this computer yet.")
+        offerAiSetup()
       case Some(requestModel) =>
         showAi()
         val request = if inspectOnly then "Analyze the live JVM evidence; inspection only" else "Inspect the debugger and choose one safe debug action"
@@ -1858,7 +1860,10 @@ final class ForgeIde extends Application:
     val provider = state.provider.get()
     val snapshot = aiSnapshot
     providerAction(provider) match
-      case None => appendChat("error", s"${provider} CLI was not found. Checked PATH and the standard user directory.")
+      case None =>
+        showAi()
+        appendChat("error", provider + " is not set up on this computer yet.")
+        offerAiSetup()
       case Some(requestModel) =>
         appendChat("user", userPrompt)
         val originalFile = currentFile
@@ -1910,7 +1915,9 @@ final class ForgeIde extends Application:
                       codeArea.replaceText(start,start + before.length,after)
                       appendChat("system","Edited " + currentFile.name + " in memory. Review before saving.")
                     else appendChat("system","Edit denied.")
-            else appendChat("error", s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
+            else
+              appendChat("error", s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
+              if AiSetup.asksToSignIn(result.combinedOutput) then offerAiSetup()
             appendLog("AI", provider + " · request finished")
           ))
         catch case error: Exception =>
@@ -1919,12 +1926,67 @@ final class ForgeIde extends Application:
           stopAiButton.setDisable(true)
           chatMessages.getChildren.remove(pending)
           appendChat("error", "Unable to start CLI: " + error.getMessage)
+          offerAiSetup()
 
   private def cancelAi(): Unit =
     activeAi.foreach(_.cancel())
     activeAi = None
     if sendButton != null then sendButton.setDisable(false)
     if stopAiButton != null then stopAiButton.setDisable(true)
+
+  /** A button under an error that leads to where it is put right. */
+  private def offerAiSetup(): Unit =
+    chatMessages.getChildren.add(button("Set up AI…", "primary-button", () => openConstructor("AI Setup")))
+
+  private def chosenAi(kind: CliKind): Option[String] = Option(preferences.get("ai.path." + kind.executableName, "")).filter(_.nonEmpty)
+
+  private def constructorAiSetup(): ScrollPane =
+    val rows = VBox(14)
+    def card(kind: CliKind): VBox =
+      val state_ = label("Looking…", "muted small wrap")
+      val signIn = button("Sign in", "", () => ())
+      signIn.setDisable(true)
+      def look(): Unit =
+        CliLocator.locate(kind, refresh = true) match
+          case None =>
+            state_.setText("Not on this computer yet. Press Install, or choose the file if it is already somewhere.")
+            signIn.setDisable(true)
+          case Some(executable) =>
+            signIn.setDisable(false)
+            signIn.setOnAction(_ => inTerminal(AiSetup.signIn(kind, executable)))
+            state_.setText("Installed: " + executable)
+            AiSetup.status(kind, executable).foreach { command =>
+              Try(CliRunner.start(command, Paths.get(System.getProperty("user.dir")), 20.seconds)).foreach(_.result.whenComplete((result, error) => Platform.runLater(() =>
+                if error == null && !result.timedOut then
+                  state_.setText((if result.exitCode == 0 then "Ready: installed and signed in." else "Installed. Press Sign in.") + "\n" + executable))))
+            }
+      def inTerminal(command: String): Unit = AiSetup.openTerminal(command) match
+        case Left(reason) => ui.error("Cannot open a terminal", reason)
+        case Right(_) => state_.setText("Follow the steps in the terminal window, then press Check again.")
+      val install = button("Install", "", () =>
+        val command = AiSetup.install(kind)
+        val go = ButtonType("Install", ButtonBar.ButtonData.OK_DONE)
+        if ui.choose("Install " + kind.displayName, "A terminal opens and runs the command of its maker:\n\n" + command, Vector(go, ButtonType.CANCEL), settingsStage) == go then inTerminal(command))
+      val file = button("Choose file…", "", () =>
+        val chooser = javafx.stage.FileChooser()
+        chooser.setTitle("The program " + kind.executableName)
+        Option(chooser.showOpenDialog(settingsStage)).foreach { found =>
+          preferences.put("ai.path." + kind.executableName, found.getAbsolutePath)
+          look()
+        })
+      val use = button("Use", "", () =>
+        state.provider.set(kind.displayName)
+        setStatus(kind.displayName + " answers now"))
+      val again = button("Check again", "", () => look())
+      look()
+      VBox(4, label(kind.displayName, "section-title"), state_, FlowPane(6, 6, install, signIn, file, use, again))
+    rows.getChildren.setAll(CliKind.values.toSeq.map(card)*)
+    page(
+      sectionHeader("Set up an AI", "Install a program, sign in, and it answers in the assistant"),
+      rows,
+      sectionHeader("A model on this computer", "Ollama, LM Studio and other local servers"),
+      button("Add a local server…", "", () => localSettings(settingsStage))
+    )
 
   private def checkCliVersions(): Unit =
     cliStatus.setText("Local AI providers")
@@ -2220,6 +2282,7 @@ final class ForgeIde extends Application:
       "Tools" -> Vector(
         Sub("Plugin Commands", if pluginItems.isEmpty then nothing("No Plugin Commands") else pluginItems),
         item("Plugins…")(openConstructor("Plugins")), Line,
+        item("AI Setup…")(openConstructor("AI Setup")),
         item("AI Access…")(openConstructor("AI Access")),
         item("Local AI…")(localSettings(root.getScene.getWindow)),
         item("Check AI Programs") { showAi(); checkCliVersions() }),
@@ -2816,6 +2879,7 @@ final class ForgeIde extends Application:
         SetupEntry("AI assistant", "A panel on the right where you can ask", check(state.aiEnabled), words = "chat claude chatgpt kimi"),
         SetupEntry("Who answers", "The program of the AI must be on this computer", () => { val box = ComboBox[String](choices); box.disableProperty().bind(sendButton.disableProperty()); box.setValue(state.provider.get()); box.valueProperty().bindBidirectional(state.provider); box }, words = "claude chatgpt kimi local provider"),
         permission("The AI may see your code", "The open file goes along with your question", state.aiCodeAccess),
+        SetupEntry("Install and sign in", "Claude, ChatGPT or Kimi", action("AI Setup…")(openConstructor("AI Setup")), words = "claude chatgpt codex kimi login"),
         SetupEntry("What the AI may do", "Commands and changes that need your yes", action("Permissions…")(access.settings(otherWindow.orNull)), words = "access"),
         permission("The AI may see the terminal", "The last lines of it", state.aiTerminalAccess, rare = true),
         permission("The AI may see the debugger", "Its state and messages", state.aiDebugAccess, rare = true),
@@ -2855,6 +2919,7 @@ final class ForgeIde extends Application:
       Tab("Editor", constructorEditor()),
       Tab("Performance", constructorPerformance()),
       Tab("Appearance", constructorAppearance()),
+      Tab("AI Setup", constructorAiSetup()),
       Tab("AI Access", constructorPermissions()),
       Tab("Plugins", page(plugins.build(() => settingsStage)))
     )
@@ -3704,6 +3769,7 @@ final class ForgeIde extends Application:
       applyAppearance()
     )
     state.theme.addListener((_, _, _) => applyAppearance())
+    CliLocator.chosen = chosenAi
     state.keymap.addListener((_, _, _) => showPlugins(installedPlugins))
     state.accent.addListener((_, _, _) => applyTheme())
     state.fontSize.addListener((_, _, _) => applyTheme())
