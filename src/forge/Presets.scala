@@ -163,4 +163,4 @@ object Preset:
   def needs(chosen: Vector[Preset]): Vector[Need] = chosen.flatMap(_.needs).distinctBy(_.title)
   /** Pieces of the chosen kits that begin with this word. */
   def pieces(chosen: Vector[String], language: Language, word: String): Vector[Completion] =
-    chosen.flatMap(kits.get).filter(kit => kit.language == language || kit.language == JavaScript && language == TypeScript).flatMap(_.pieces).filter(_.label.startsWith(word.toLowerCase)).distinctBy(_.label)
+    chosen.flatMap(kits.get).filter(kit => kit.language == language || kit.language == JavaScript && language == TypeScript).flatMap(_.pieces).filter(piece => piece.label.startsWith(word.toLowerCase) || CompletionEngine.rank(piece.label, word).contains(CompletionEngine.guess)).distinctBy(_.label)
