@@ -1,7 +1,7 @@
 package forge
 
 import munit.FunSuite
-import java.nio.file.Files
+import java.nio.file.{Files, Path}
 import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
 
 class NodeDebugTest extends FunSuite:
@@ -49,6 +49,14 @@ class NodeDebugTest extends FunSuite:
       debug.resume()
       assertEquals(Iterator.continually(events.poll(20, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst { case DebugEvent.Ended(exit) => exit }, Some(1))
     finally debug.stop()
+  }
+  test("addresses are written like Node.js writes them") {
+    assume(PlatformTools.program("node").nonEmpty)
+    val file = Files.createTempDirectory("aivrelon-url").toRealPath().resolve("мой проект [id] ~é#1").resolve("a+b (1)&'%20.ts")
+    val told = ToolRun(Vector("node", "-e", "console.log(require('node:url').pathToFileURL(process.argv[1]).href)", file.toString), file.getParent.getParent).result().output.trim
+    val pattern = NodeDebug.address(file).r
+    assert(pattern.matches(told), pattern.regex + "\n" + told)
+    assert(pattern.matches(told.replace("%5B", "[").replace("%5D", "]").replace("%7E", "~")) && !pattern.matches(told + "x") && !NodeDebug.address(Path.of("/a.ts")).r.matches("file:///abts"))
   }
   test("commands that can be debugged") {
     assertEquals(NodeDebug.script("node --watch src/index.js -p 1"), Some(Vector("src/index.js", "-p", "1")))

@@ -181,7 +181,7 @@ final class LanguageServer(command: Vector[String], root: Path, languageId: Path
       ready(this)
     }.thenApply(_ => ())
 
-  private def uri(path: Path): String = path.toUri.toString.stripSuffix("/")
+  private def uri(path: Path): String = path.toUri.toASCIIString.stripSuffix("/")
   private def path(uri: String): Option[Path] = Try(Path.of(URI.create(uri))).toOption
   private def write(message: JsonObject): Unit =
     message.addProperty("jsonrpc", "2.0")
