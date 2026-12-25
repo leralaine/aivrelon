@@ -2203,6 +2203,7 @@ final class ForgeIde extends Application:
         item("Build Settings")(showSide("build"))),
       "Run" -> Vector(
         item("Run", "Ctrl+R")(runs.run(runCurrentFile())),
+        item("Run Another Program…")(withMain(ask = true)),
         item("Edit Services…")(runs.edit()),
         item("Show Running Services")(showRuns()), Line,
         item("Run Tests", "Shortcut+Alt+T")(runTests(None, None)),
@@ -2549,27 +2550,79 @@ final class ForgeIde extends Application:
       case Some(found) => startDotnet(found)
       case None => setStatus("No project here runs by itself. Libraries are started by their tests")
   }
+  /** The open file when it is a program, else the program of the project. */
   private def runCurrentFile(): Unit =
-    if !state.languageEnabled(currentFile.language) then
-      setStatus("Language module disabled: " + currentFile.language.title)
+    val dotnetHere = currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty)
+    if dotnetHere then runDotnet()
+    else if EntryPoint.runnable(currentFile) then run(currentFile)
+    else if programs.nonEmpty then withMain(ask = false)
+    else if dotnet.exists(_.projects.exists(_.runs)) then runDotnet()
+    else if !runScript() then setStatus("No main entry point in this project")
+
+  private def programs: Vector[SourceFile] =
+    FindMain.in(files.filter(file => state.languageEnabled(file.language)), Some(currentFile.language), textOf)
+  /** The text of a file, also of one that was never opened. */
+  private def textOf(file: SourceFile): String =
+    if file.code.nonEmpty then file.code else project.flatMap(open => Try(open.peek(file)).toOption).getOrElse("")
+
+  /** Runs a program of the project. With several the person chooses once, and it is remembered. */
+  private def withMain(ask: Boolean): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val found = programs
+      val key = "main." + Integer.toHexString(open.root.toString.hashCode)
+      val remembered = found.find(_.name == preferences.get(key, ""))
+      if found.isEmpty then setStatus("No main entry point in this project")
+      else if found.size == 1 then run(found.head)
+      else if !ask && remembered.nonEmpty then run(remembered.get)
+      else
+        val list = ListView[String]()
+        list.getItems.setAll(found.map(_.name)*)
+        list.getSelectionModel.select(remembered.fold(0)(found.indexOf))
+        list.setPrefHeight(260)
+        val start = ButtonType("Run", ButtonBar.ButtonData.OK_DONE)
+        val dialog = ui.dialog("Run", "Which program?", list, 460, null, start, ButtonType.CANCEL)
+        list.setOnMouseClicked(event => if event.getClickCount == 2 then
+          dialog.setResult(start)
+          dialog.close())
+        if dialog.showAndWait().filter(_ == start).isPresent then
+          found.find(_.name == list.getSelectionModel.getSelectedItem).foreach { file =>
+            preferences.put(key, file.name)
+            run(file)
+          }
+
+  /** A web project without a single main has its scripts. */
+  private def runScript(): Boolean =
+    nodes.sortBy(_.folder.getNameCount).iterator.flatMap(node => Vector("dev", "start").find(name => node.scripts.exists(_._1 == name)).map(node -> _)).nextOption().exists { (node, name) =>
+      saveOpened()
+      runs.runTool(node.manager.toString.toLowerCase + " run " + name, node.folder, Vector(Vector(node.manager.toString.toLowerCase, "run", name)))(_ => ())
+      true
+    }
+
+  private def run(file: SourceFile): Unit =
+    if !state.languageEnabled(file.language) then
+      setStatus("Language module disabled: " + file.language.title)
       return
-    if currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty) then
+    if file.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(file)).flatMap(all.of).nonEmpty) then
       runDotnet()
       return
-    if !EntryPoint.runnable(currentFile) then
-      setStatus("No main entry point in " + currentFile.name)
+    Try(project.foreach(_.load(file))).failed.foreach { error =>
+      setStatus("Cannot read " + file.name + ": " + error.getMessage)
       return
-    val path = project.flatMap(_.paths.get(currentFile))
-    if path.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+    }
+    val path = project.flatMap(_.paths.get(file))
+    if path.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript) then
       // It may use its neighbours and packages, so it runs where it lies.
       saveOpened()
       val folder = path.flatMap(NodeProject.of(nodes, _)).map(_.folder).getOrElse(project.get.root)
-      runs.runTool("node " + currentFile.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
-    else path.flatMap(at => InPlace.of(currentFile, at, project.get.root)) match
-      case Some((folder, commands)) =>
-        saveOpened()
-        runs.runTool(currentFile.name, folder, commands)(_ => ())
-      case None => runs.runFile(currentFile)
+      runs.runTool("node " + file.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
+    else
+      def neighbours = files.filter(_.language == file.language).flatMap(other => project.flatMap(_.paths.get(other)).map(SourceFile(other.name, other.language, textOf(other)) -> _))
+      path.flatMap(at => InPlace.of(file, at, project.get.root, neighbours)) match
+        case Some((folder, commands)) =>
+          saveOpened()
+          runs.runTool(file.name, folder, commands)(_ => ())
+        case None => runs.runFile(file)
 
   /** Node.js can hold these files at a line. */
   private def debuggable(file: SourceFile): Boolean = project.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript)

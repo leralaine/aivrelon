@@ -24,5 +24,6 @@
 | [aivrelon-12](aivrelon-12/spec.md) | Scala | Сделано, ждёт слияния |
 | [aivrelon-13](aivrelon-13/spec.md) | Подсказки при наборе, как в IntelliJ | Сделано, ждёт слияния |
 | [aivrelon-14](aivrelon-14/spec.md) | Сочетания клавиш VS Code и IntelliJ | Сделано, ждёт слияния |
+| [aivrelon-15](aivrelon-15/spec.md) | Run находит main во всём проекте | Сделано, ждёт слияния |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
