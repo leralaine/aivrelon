@@ -13,7 +13,7 @@
 | [aivrelon-1](aivrelon-1/spec.md) | Плагины | Готово и выпущено в версии 1.2.0 |
 | [aivrelon-2](aivrelon-2/spec.md) | Меню в верхней строке Mac | Готово и выпущено в версии 1.2.0 |
 | [aivrelon-3](aivrelon-3/spec.md) | Тема светлее и темнее | Готово и выпущено в версии 1.2.0 |
-| [aivrelon-4](aivrelon-4/spec.md) | Плагины JetBrains | Готово, ещё не выпущено |
+| [aivrelon-4](aivrelon-4/spec.md) | Плагины JetBrains | Готово и выпущено в версии 1.3.0 |
 | [aivrelon-5](aivrelon-5/spec.md) | Linux, прежде всего Arch | План утверждён, делаем последней |
 | [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | План, следующая |
 | [aivrelon-7](aivrelon-7/spec.md) | .NET | План |
