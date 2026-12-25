@@ -28,6 +28,7 @@ import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.concurrent.duration.*
 import scala.util.Try
+import scala.util.chaining.*
 
 case class VariableRow(name: String, value: String)
 
@@ -604,6 +605,7 @@ final class ForgeIde extends Application:
   private var downloadCancelled = false
   private val memoryHistory = MemoryHistory()
   private val targetPidInput = TextField()
+  private val jvmList = ListView[JvmProgram]()
   private val jvmDiagnosticsOutput = TextArea()
   private val diagnosticsWatcher = Executors.newSingleThreadScheduledExecutor(r =>
     val thread = new Thread(r, "forge-memory-monitor")
@@ -2064,7 +2066,7 @@ final class ForgeIde extends Application:
     metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
     metricsLabel.setPadding(Insets(12))
 
-    consoleTabs = Vector(Tab("Terminal", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,testsTab,gitTab,pullsTab)
+    consoleTabs = Vector(Tab("Terminal", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then listJvms())),servicesTab,testsTab,gitTab,pullsTab)
     consoleTabs.foreach(_.setClosable(false))
     refreshTabs()
     bottomTabs.setVisible(state.consoleAtStart.get())
@@ -2468,18 +2470,44 @@ final class ForgeIde extends Application:
   private def createJvmDiagnosticsView(): VBox =
     jvmDiagnosticsOutput.setEditable(false)
     jvmDiagnosticsOutput.getStyleClass.add("terminal-output")
-    targetPidInput.setPromptText("Target JVM PID")
+    targetPidInput.setPromptText("or type a PID")
     targetPidInput.setPrefWidth(150)
-    val pidRow = HBox(8, label("Live JVM", "small"), targetPidInput)
+    jvmList.setPrefWidth(250)
+    jvmList.setMinWidth(180)
+    jvmList.setPlaceholder(label("No Java program is running.\nStart one and press Refresh.", "muted small"))
+    jvmList.setCellFactory(_ => new ListCell[JvmProgram]:
+      override protected def updateItem(program: JvmProgram, empty: Boolean): Unit =
+        super.updateItem(program, empty)
+        setText(if empty || program == null then null else s"${program.name}   ·   PID ${program.pid}")
+        setTooltip(if empty || program == null then null else Tooltip(program.start.take(600))))
+    // A click shows at once what is inside.
+    jvmList.getSelectionModel.selectedItemProperty.addListener((_, _, program) => if program != null then
+      targetPidInput.setText(program.pid)
+      runJvmProbe(JvmProbe.HeapInfo))
+    val pidRow = HBox(8, label("Running Java programs", "small"), button("Refresh", "", () => listJvms()), targetPidInput)
     pidRow.setAlignment(Pos.CENTER_LEFT)
     val probes = FlowPane(6, 6, JvmProbe.values.map(probe => button(probe.title, "", () => runJvmProbe(probe)))*)
     val analyze = button("Analyze JVM output with AI", "primary-button", () => runAiDebugAgent(inspectOnly = true))
     val note = label("Real JCMD/JFR diagnostics for a JVM owned by your user. JFR records for 60 seconds into the Build project directory. Heap growth is a hint, not proof of a leak. Demo breakpoints are separate.", "muted tiny wrap")
-    val toolbar = VBox(6, pidRow, probes, analyze, note)
-    val box = VBox(toolbar, jvmDiagnosticsOutput)
+    probes.getChildren.add(analyze)
+    val inside = HBox(8, jvmList, jvmDiagnosticsOutput)
+    inside.setMinHeight(60)
+    HBox.setHgrow(jvmDiagnosticsOutput, Priority.ALWAYS)
+    val toolbar = VBox(6, pidRow, probes)
+    jvmList.setTooltip(Tooltip(note.getText))
+    val box = VBox(6, toolbar, inside)
     box.getStyleClass.add("tool-view")
-    VBox.setVgrow(jvmDiagnosticsOutput, Priority.ALWAYS)
+    VBox.setVgrow(inside, Priority.ALWAYS)
     box
+
+  private def listJvms(): Unit =
+    val jcmd = JvmDiagnostics.jcmdIn(Paths.get(System.getProperty("java.home")))
+    Try(CliRunner.start(Seq(jcmd.toString, "-l"), Paths.get(System.getProperty("user.dir")), 20.seconds)).fold(
+      error => jvmDiagnosticsOutput.setText("Cannot list Java programs: " + error.getMessage),
+      execution => execution.result.whenComplete((result, error) => Platform.runLater { () =>
+        if error != null then jvmDiagnosticsOutput.setText("Cannot list Java programs: " + error.getMessage)
+        else jvmList.getItems.setAll(JvmDiagnostics.programs(result.combinedOutput, ProcessHandle.current.pid)*)
+      }))
 
   private def runJvmProbe(probe: JvmProbe): Unit =
     if activeJvmProbe.nonEmpty then
