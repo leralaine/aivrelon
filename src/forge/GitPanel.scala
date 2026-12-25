@@ -25,6 +25,16 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
   def current: Option[RepoState] = state
   def remote: Option[RemoteRepo] = remoteRepo
 
+  // For the menu at the top of the screen
+  private def withRepository(work: => Unit): Unit = if state.isEmpty then bridge.status("Open a folder with a Git repository first") else work
+  def writeCommit(): Unit =
+    bridge.showSide()
+    withRepository(message.requestFocus())
+  def fetchNow(): Unit = withRepository(fetch.fire())
+  def pullNow(): Unit = withRepository(pull.fire())
+  def pushNow(): Unit = withRepository(push.fire())
+  def startBranch(): Unit = withRepository(newBranch())
+
   private enum Line:
     case Group(title: String, staged: Boolean)
     case File(change: Change)
