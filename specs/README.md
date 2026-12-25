@@ -31,5 +31,6 @@
 | [aivrelon-19](aivrelon-19/spec.md) | Установка в один запуск | Влито |
 | [aivrelon-20](aivrelon-20/spec.md) | Анализатор кода | Влито |
 | [aivrelon-21](aivrelon-21/spec.md) | Языки по направлениям и их инструменты | Сделано, ждёт слияния |
+| [aivrelon-22](aivrelon-22/spec.md) | Голос на Windows и Linux | Сделано, ждёт слияния |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
