@@ -7,7 +7,7 @@ class CompletionTest extends munit.FunSuite:
     assertEquals(labels("CV", "ContentView", "Canvas"), Vector("ContentView"))
     assertEquals(labels("conV", "ContentView", "Converter"), Vector("Converter", "ContentView"))
     assertEquals(labels("View", "ContentView", "ViewModel"), Vector("ViewModel", "ContentView"))
-    assert(CompletionList.rank("ContentView", "x").isEmpty && CompletionList.rank("ContentView", "vc").isEmpty)
+    assert(CompletionEngine.rank("ContentView", "x").isEmpty && CompletionEngine.rank("ContentView", "vc").isEmpty)
   }
   test("short names unfold as in IntelliJ IDEA") {
     val sout = CompletionEngine.completions(Language.Java, "sout").find(_.label == "sout").get
