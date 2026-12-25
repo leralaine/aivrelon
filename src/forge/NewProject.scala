@@ -8,7 +8,7 @@ import java.nio.file.{Files, Path}
 
 /** The window for a new project. The work is done by the programs of the libraries themselves. */
 object NewProject:
-  def open(ui: Ui, starters: Vector[Starter], folder: Path, help: String => Option[(String, String)], browse: String => Unit)(create: (Starter, Path, Path) => Unit): Unit =
+  def open(ui: Ui, starters: Vector[Starter], chosen: Option[String], folder: Path, help: String => Option[(String, String)], browse: String => Unit)(create: (Starter, Path, Path) => Unit): Unit =
     val list = ListView[Starter](FXCollections.observableArrayList(starters*))
     list.setPrefWidth(270)
     list.getStyleClass.add("starter-list")
@@ -69,6 +69,8 @@ object NewProject:
     HBox.setHgrow(space, Priority.ALWAYS)
     val body = VBox(14, Ui.label("New project", "window-title"), middle, HBox(8, space, cancel, go))
     stage = ui.window("New project", body, 760, 580)
-    list.getSelectionModel.select(0)
+    val first = chosen.map(title => starters.indexWhere(_.title == title)).filter(_ >= 0).getOrElse(0)
+    list.getSelectionModel.select(first)
+    list.scrollTo((first - 1).max(0))
     stage.show()
     name.requestFocus()

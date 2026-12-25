@@ -27,6 +27,18 @@ open it and drag aivrelon to Applications or any other folder. The app is not si
 a paid Apple certificate. If you trust the person who gave you the link, allow it once under
 System Settings → Privacy & Security → Open Anyway. Needs Apple silicon and GitHub access to this repository.
 
+## First start and My setup
+
+The first start shows files and the editor, nothing more, and a small window with three ways to go on:
+
+- **Choose a preset.** Pick a language and what you do: Python for data or for a backend, Kotlin for Android, React, Unity and so on, 31 in all. Several presets add up. You see what comes and what goes before you agree, and the last preset can be undone.
+- **Set it up in detail.** Languages, look, editor, panels, plugins, AI, accounts, Docker, build and keys, with simple questions, a search and a small picture of your window.
+- **Keep it simple.**
+
+Everything is there later too: **Configure → My setup** and **Presets**, or type "setup" in the search. A preset never turns on AI and never installs programs. If something is missing, it says so and shows where to get it. If you used aivrelon before, nothing changes until you ask.
+
+**New Project** also makes small projects in Python, Java, Kotlin, Go, Rust, C++ and Swift. Programs of a project run in its own folder, Python with the packages from its `.venv`.
+
 ## Workspace
 
 Select aivrelon under Configure → Appearance to follow the workspace profile.

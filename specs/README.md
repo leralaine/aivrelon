@@ -18,7 +18,7 @@
 | [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | Сделано, ждёт слияния |
 | [aivrelon-7](aivrelon-7/spec.md) | .NET | Сделано, ждёт слияния |
 | [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | Сделано, ждёт слияния |
-| [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | План |
+| [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | Сделано, ждёт слияния |
 | [aivrelon-10](aivrelon-10/spec.md) | Любой ИИ в Plugin Studio | Сделано, ждёт слияния |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
