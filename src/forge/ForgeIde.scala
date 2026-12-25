@@ -630,7 +630,8 @@ final class ForgeIde extends Application:
     appIcon.addListener((_, _, image) => stage.getIcons.setAll(image))
     if appIcon.get() != null then stage.getIcons.setAll(appIcon.get())
     stage.setTitle("aivrelon — aivrelon-demo")
-    stage.setMinWidth(1100)
+    // Tiling window managers give narrow windows.
+    stage.setMinWidth(if PlatformTools.linux then 800 else 1100)
     stage.setMinHeight(700)
     // On a Mac these keys belong to the menu at the top of the screen.
     if !PlatformTools.mac then scene.getAccelerators.put(KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN), () => focusSearch())
@@ -694,6 +695,8 @@ final class ForgeIde extends Application:
       appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
       setStatus("Ready · " + currentFile.name)
       if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
+      Option(getParameters).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
+        .filter(Files.isRegularFile(_)).foreach(plugins.offer)
       if careful && installedPlugins.exists(resting) then
         setStatus("aivrelon did not finish its last start, so plugins with full access are resting. See Settings → Plugins.")
     )
@@ -1338,7 +1341,7 @@ final class ForgeIde extends Application:
       else
         val words = label(text.take(3000), "wrap")
         words.setMaxWidth(520)
-        words.setStyle("-fx-font-family: '" + (if PlatformTools.mac then "Menlo" else "Consolas") + "'; -fx-font-size: 12px;")
+        words.setStyle("-fx-font-family: '" + (if PlatformTools.mac then "Menlo" else if PlatformTools.windows then "Consolas" else "Monospaced") + "'; -fx-font-size: 12px;")
         val box = VBox(words)
         box.getStyleClass.addAll("completion-popup", "description")
         box.getStylesheets.setAll(root.getScene.getStylesheets)
@@ -3444,6 +3447,7 @@ final class ForgeIde extends Application:
       appIcon.set(AppIcon.fx(256, look))
       iconPause.setOnFinished(_ => iconWorker.execute(() => Try {
         AppIcon.showInDock(look)
+        if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then AppIcon.keepInMenu(look, !first)
         // An untouched app is left as it was installed. After an update the chosen icon is put back.
         AppIcon.bundle.foreach(app =>
           if !first || preferences.getBoolean("icon.kept", false) && !AppIcon.hasCustomIcon(app) then

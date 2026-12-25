@@ -76,6 +76,11 @@ final class Accounts(ui: Ui, store: Preferences, bridge: IdeBridge):
       sync()
     )
     sync()
+    // Without a place of its own Git forgets the token at once, and on Linux it has none by default.
+    val keyHint = Ui.label("", "muted small wrap")
+    keyHint.managedProperty().bind(keyHint.textProperty().isNotEmpty)
+    if PlatformTools.linux then InBackground(Try(VersionControl(Path.of(sys.props("user.home")), Vcs.Git).execute(Vector("config", "--get", "credential.helper"), "", 10)).getOrElse(""))(result =>
+      if result.toOption.forall(_.trim.isEmpty) then keyHint.setText("Git has no place for the token yet. Run once: git config --global credential.helper /usr/lib/git-core/git-credential-libsecret"))
     var stage: javafx.stage.Stage = null
     val create = Ui.button("Create a token in the browser…","link-button")(bridge.browse(service.getValue.tokenPage(server.getText.trim)))
     lazy val enter: Button = Ui.button("Sign in","primary-button") {
@@ -110,7 +115,7 @@ final class Accounts(ui: Ui, store: Preferences, bridge: IdeBridge):
     val content = VBox(12,Ui.label("Sign in","window-title"),Ui.field("Service",service),Ui.field("Server",server),
       Ui.field("Access token",token),hint,Ui.row(create),
       Ui.label("The token is saved by Git's credential helper (the macOS keychain on a Mac) and replaces the login Git had for this server. Fetch and push over HTTPS use it too.","muted small wrap"),
-      error,gap,Ui.row(Ui.space(),Ui.button("Cancel")(stage.close()),enter))
+      error,keyHint,gap,Ui.row(Ui.space(),Ui.button("Cancel")(stage.close()),enter))
     stage = ui.window("Sign in",content,500,500)
     stage.show()
     token.requestFocus()
