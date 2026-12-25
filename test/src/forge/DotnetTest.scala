@@ -40,15 +40,15 @@ class DotnetTest extends FunSuite:
     assertEquals(ImportTables.add(Language.CSharp, "namespace A;\n\nclass B { }\n", "System.Text.StringBuilder"), "using System.Text;\n\nnamespace A;\n\nclass B { }\n")
   }
   test("missing usings: usual ones are known, names of the file are not types") {
-    val project = CSharp.scan("namespace Shop.Models\n{\n    public record Order(int Id)\n    {\n        class Inner { }\n    }\n    enum Kind { A }\n}\n")
+    val project = CSharpNames.scan("namespace Shop.Models\n{\n    public record Order(int Id)\n    {\n        class Inner { }\n    }\n    enum Kind { A }\n}\n")
     assertEquals(project.classes, Set("Shop.Models.Order", "Shop.Models.Kind"))
-    val index = ClassIndex.standard(Language.CSharp) ++ project ++ ClassIndex.Found(Set.empty, CSharp.everywhere(Vector("<ImplicitUsings>enable</ImplicitUsings>")))
+    val index = ClassIndex.standard(Language.CSharp) ++ project ++ ClassIndex.Found(Set.empty, CSharpNames.everywhere(Vector("<ImplicitUsings>enable</ImplicitUsings>")))
     def missing(code: String, index: ClassIndex = index) = Imports.missing(Language.CSharp, code, index).map(item => item.name -> item.choices)
     val code = "namespace Shop.Web;\n\n[JsonSerializable(typeof(Order))]\npublic class Page<T>\n{\n    public string Regex { get; set; } = \"\";\n    public void Process() { }\n    List<Order> all = new();\n    StringBuilder text = new StringBuilder();\n    void Go(CancellationToken token) => Console.WriteLine(JsonSerializer.Serialize(all));\n}\n"
     assertEquals(missing(code).toMap, Map("JsonSerializable" -> Vector("System.Text.Json.Serialization.JsonSerializable"), "Order" -> Vector("Shop.Models.Order"), "StringBuilder" -> Vector("System.Text.StringBuilder"), "JsonSerializer" -> Vector("System.Text.Json.JsonSerializer")))
     assertEquals(missing("using System.Text;\nnamespace Shop.Models.Web;\nclass A { Order a; StringBuilder b; }"), Vector.empty)
     // An old project writes every using itself.
-    val old = ClassIndex.standard(Language.CSharp) ++ ClassIndex.Found(Set.empty, CSharp.everywhere(Vector("<Project/>")))
+    val old = ClassIndex.standard(Language.CSharp) ++ ClassIndex.Found(Set.empty, CSharpNames.everywhere(Vector("<Project/>")))
     assertEquals(missing("class A { List<int> b = null; }", old).map(_._1), Vector("List"))
   }
   test("projects are read without starting anything") {
