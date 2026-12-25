@@ -258,8 +258,10 @@ final class ClassIndex(found: Map[String, Vector[String]], seen: Set[String] = S
   /** A namespace that every file sees. */
   def everywhere(owner: String): Boolean = seen(owner + ".*")
   def classes(owner: String): Set[String] = packages.getOrElse(owner, Set.empty)
-  def startingWith(prefix: String, limit: Int): Vector[(String, String)] =
-    found.keysIterator.filter(_.startsWith(prefix)).toVector.sortBy(name => (name.length, name)).take(limit).flatMap(name => likely(find(name), Vector.empty).map(name -> _))
+  /** Classes whose name fits what was typed. Those in `own`, the project itself, come first. */
+  def matching(typed: String, limit: Int, own: Set[String] = Set.empty): Vector[(String, String)] =
+    found.keysIterator.flatMap(name => CompletionList.rank(name, typed).map(name -> _)).toVector
+      .sortBy((name, fit) => (!own(name), fit, name.length, name)).take(limit).flatMap((name, _) => likely(find(name), Vector.empty).map(name -> _))
   def builtIn(language: Language, name: String): Boolean =
     find(name).exists(_ == "java.lang." + name) || language == Language.Kotlin && ClassIndex.kotlin(name)
   /** `List` means java.util.List, unless the project works with java.awt. */

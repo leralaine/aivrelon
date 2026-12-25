@@ -549,8 +549,11 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
 
   /** Classes for the list of Complete Code. Their import comes with them. */
   def completions(prefix: String): Vector[Completion] =
-    if !hasClasses(language) || prefix.length < 2 || !prefix.head.isUpper || prefix.contains('.') then Vector.empty
-    else index(language).startingWith(prefix, 40).map((name, path) => Completion(name, name, path.stripSuffix("." + name), path = Some(path)))
+    if !hasClasses(language) || prefix.length < 2 || !prefix.head.isLetter || prefix.contains('.') then Vector.empty
+    else
+      val known = index(language)
+      val own = found.valuesIterator.flatMap(_.classes).map(path => path.substring(path.lastIndexOf('.') + 1)).toSet
+      known.matching(prefix, 40, own).map((name, path) => Completion(name, name, path.stripSuffix("." + name), path = Some(path)))
   def bring(path: String): Unit =
     val text = area.getText
     if Imports.missing(language, text, index(language), _ == path.split('.').last).exists(_.choices.contains(path)) then edit(Imports.put(language, text, path, limits))

@@ -1438,7 +1438,11 @@ final class ForgeIde extends Application:
     val member = caret > word.length && text(caret - word.length - 1) == '.'
     val whole = text.substring(0, caret).reverseIterator.takeWhile(ch => wordPart(ch) || ch == '.').mkString.reverse
     val known = if member then CompletionEngine.completions(currentFile.language, whole).filter(_.label.contains('.')) else
-      active.completions(currentFile.language, word) ++ webSnippets(word) ++ Preset.pieces(state.kits.get(), currentFile.language, word) ++ CompletionEngine.completions(currentFile.language, word) ++ imports.completions(word)
+      active.completions(currentFile.language, word) ++ webSnippets(word) ++ Preset.pieces(state.kits.get(), currentFile.language, word) ++ CompletionEngine.completions(currentFile.language, word) ++ {
+        val names = CompletionEngine.words(text, word, caret)
+        val classes = imports.completions(word)
+        names.filterNot(name => classes.exists(_.label == name.label)) ++ classes
+      }
     val asked = help.complete(text, caret) { found =>
       if codeArea.getText == text && codeArea.getCaretPosition == caret then
         // Ready pieces of code stand above words only when their whole name is typed.
@@ -1446,7 +1450,8 @@ final class ForgeIde extends Application:
         val (first, rest) = known.partition(_.label == word)
         offer(if member then exact else first ++ exact.filterNot(item => first.exists(_.label == item.label)) ++ rest, caret - word.length)
     }
-    if !asked && !typed then offer(known, caret - (if member then whole.length else word.length))
+    // Without a program that knows the language, the list is made of what aivrelon knows itself.
+    if !asked then offer(known.distinctBy(c => (c.label, c.path)), caret - (if member then whole.length else word.length))
   /** Pieces for the libraries of the project. */
   private def webSnippets(word: String): Vector[Completion] =
     if currentFile.language != Language.JavaScript && currentFile.language != Language.TypeScript then Vector.empty
@@ -1458,12 +1463,15 @@ final class ForgeIde extends Application:
   completionPause.setOnFinished(_ => if codeArea.getScene.getFocusOwner == codeArea && !completionList.showing then showCompletions(typed = true))
   /** Opens the list while typing, where a program knows the language. */
   private def completeWhileTyping(inserted: String): Unit =
-    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && state.mode != PerformanceMode.Notepad && help.active then
+    val coded = currentFile.language != Language.Text && currentFile.language != Language.Json
+    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && state.mode != PerformanceMode.Notepad && (help.active || coded) then
       val before = codeArea.getText(0, codeArea.getCaretPosition.min(codeArea.getLength))
       val word = before.reverseIterator.takeWhile(wordPart).mkString
       val start = before.length - word.length
       if start != completionList.refused then completionList.refused = -1
-      if !completionList.showing && (inserted == "." || word.length >= 2 && !word.last.isDigit && start != completionList.refused) then completionPause.playFromStart()
+      // A dot needs a program that knows the type before it.
+      val wanted = inserted == "." && help.active || word.length >= 2 && !word.last.isDigit && start != completionList.refused
+      if !completionList.showing && wanted && !CompletionEngine.inText(currentFile.language, before.substring(before.lastIndexOf('\n') + 1)) then completionPause.playFromStart()
 
   private def insertCompletion(completion: Completion, from: Int): Unit =
     val end = codeArea.getCaretPosition
@@ -1476,7 +1484,7 @@ final class ForgeIde extends Application:
         }
         val start = item.replaces.map(place => TextEdit.offset(text, place._1)).filter(at => at <= end && end - at < 200).getOrElse(from)
         codeArea.replaceText(start, end, item.insert)
-      case None if completion.fields.nonEmpty => insertSnippet(from, end, completion)
+      case None if completion.fields.nonEmpty || completion.insert.contains("$END$") => insertSnippet(from, end, completion)
       case None => codeArea.replaceText(from, end, completion.insert)
     completion.path.foreach(imports.bring)
     codeArea.requestFocus()
