@@ -36,6 +36,9 @@ object AppMenu:
   def anywhere(title: String, keys: String = "")(action: => Unit): MenuEntry = Item(title, keys, true, false, () => action)
   def typing(title: String, keys: String)(action: => Unit): MenuEntry = Item(title, keys, true, true, () => action)
 
+  /** Keys as people read them: ⌘3 and not ⌘Digit3. */
+  def shown(keys: String): String = KeyCombination.valueOf(keys).getDisplayText.replace("Digit", "")
+
   /** Everything with keys, in the order of the menus. */
   def shortcuts(entries: Vector[MenuEntry]): Vector[(String, String)] = entries.flatMap {
     case Item(title, keys, _, _, _) => Option.when(keys.nonEmpty)(title -> keys)

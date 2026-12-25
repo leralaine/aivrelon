@@ -48,7 +48,35 @@ object EntryPoint:
       case Language.Kotlin => List(Seq("kotlinc",n,"-include-runtime","-d","program.jar"), Seq("java","-jar","program.jar"))
       case Language.Go => List(Seq("go","build","-o",run.head.stripPrefix("./"),n), run)
       case Language.Rust => List(Seq("rustc",n,"-o",run.head.stripPrefix("./")), run)
-      case Language.Python => List(Seq("python3","-u",n))
+      case Language.Python => List(Seq(PythonHome.name,"-u",n))
+
+/** Python of a project lives in its folder `.venv`. */
+object PythonHome:
+  /** Python for Windows is called python, elsewhere python3. */
+  val name: String = if PlatformTools.windows then "python" else "python3"
+  def inside(folder: Path): Path = if PlatformTools.windows then folder.resolve(".venv").resolve("Scripts").resolve("python.exe") else folder.resolve(".venv").resolve("bin").resolve("python")
+  def of(folder: Path): String = Some(inside(folder)).filter(Files.isExecutable(_)).fold(name)(_.toString)
+
+/** A program that belongs to a project runs where it lies, with its neighbours, data and packages. */
+object InPlace:
+  private def above(folder: Path, root: Path, files: String*): Option[Path] =
+    Iterator.iterate(folder)(_.getParent).takeWhile(at => at != null && at.startsWith(root)).find(at => files.exists(name => Files.isRegularFile(at.resolve(name))))
+  /** The folder and the commands. */
+  def of(file: SourceFile, path: Path, root: Path): Option[(Path, Vector[Vector[String]])] = file.language match
+    case Language.Python =>
+      val home = Iterator.iterate(path.getParent)(_.getParent).takeWhile(at => at != null && at.startsWith(root)).find(at => Files.isDirectory(at.resolve(".venv"))).getOrElse(root)
+      Some(home -> Vector(Vector(PythonHome.of(home), "-u", home.relativize(path).toString)))
+    case Language.Go => above(path.getParent, root, "go.mod").map(_ => path.getParent -> Vector(Vector("go", "run", ".")))
+    case Language.Rust => above(path.getParent, root, "Cargo.toml").filter(_.resolve("src/main.rs") == path).map(_ -> Vector(Vector("cargo", "run")))
+    case Language.Swift => above(path.getParent, root, "Package.swift").map(_ -> Vector(Vector("swift", "run")))
+    case Language.Java | Language.Kotlin =>
+      above(path.getParent, root, "build.gradle.kts", "build.gradle").filter(at => Vector("build.gradle.kts", "build.gradle").map(at.resolve).filter(Files.isRegularFile(_)).exists(script =>
+        Try(Files.readString(script)).toOption.exists(text => "\\bapplication\\b".r.findFirstIn(text).nonEmpty && "mainClass".r.findFirstIn(text).nonEmpty))).map { at =>
+        val wrapper = above(at, root, if PlatformTools.windows then "gradlew.bat" else "gradlew").map(_.resolve(if PlatformTools.windows then "gradlew.bat" else "gradlew").toString)
+        // The wrapper of a downloaded project may have lost its right to run.
+        at -> Vector(wrapper.fold(Vector("gradle"))(script => if PlatformTools.windows then Vector(script) else Vector("sh", script)) ++ Vector("--console=plain", "run"))
+      }
+    case _ => None
 
 enum Gate(val title: String):
   case Started extends Gate("No wait")
