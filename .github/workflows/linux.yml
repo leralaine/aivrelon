@@ -79,3 +79,18 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release create "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Arch: sudo pacman -U the .pkg.tar.zst file. Other systems: unpack the archive and run aivrelon/bin/aivrelon."
+
+  # A fresh download on a computer without Java and Scala: one command gets everything.
+  setup:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 30
+    steps:
+      - name: Only what the system must provide
+        run: pacman -Syu --noconfirm git xorg-server-xvfb xorg-xauth gtk3 libxtst libxxf86vm libglvnd alsa-lib ttf-dejavu binutils fakeroot nodejs npm python
+      - uses: actions/checkout@v7
+      - name: One command
+        run: |
+          # makepkg refuses to work as the administrator.
+          useradd -m builder && chown -R builder .
+          runuser -u builder -- env HOME=/home/builder ./setup.sh

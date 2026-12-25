@@ -24,7 +24,13 @@ sudo pacman -U aivrelon-*.pkg.tar.zst
 
 ## Сборка из исходников
 
-Нужны JDK 25 (`JAVA_HOME`) и [scala-cli](https://scala-cli.virtuslab.org/install).
+Одна команда: она скачает JDK 25 и Scala CLI в папку `.tools`, если их нет, и соберёт программу.
+
+```bash
+./setup.sh
+```
+
+Без экрана (на сервере) нужен пакет `xorg-server-xvfb`. Если всё уже установлено, можно собрать напрямую:
 
 ```bash
 ./build-linux.sh

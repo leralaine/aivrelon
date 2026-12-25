@@ -58,6 +58,15 @@ object Kits:
       piece("actual", "The way of this system", "actual fun $name$(): $String$ = $value$$END$", "name" -> "platformName", "String" -> "String", "value" -> "\"Android\""),
       piece("targets", "Systems of the library", "kotlin {\n    jvm()\n    iosArm64()\n    iosSimulatorArm64()\n    js { browser() }$END$\n}"),
       piece("flow", "Values one after another", "fun $name$(): Flow<$Int$> = flow {\n    emit($value$)$END$\n}", "name" -> "numbers", "Int" -> "Int", "value" -> "1")),
+    kit("scala", "Scala", Scala)(
+      piece("data", "Data", "case class $Name$($field$: $String$)$END$", "Name" -> "Item", "field" -> "name", "String" -> "String"),
+      piece("enum", "A choice of several", "enum $Name$:\n  case $first$, $second$$END$", "Name" -> "Color", "first" -> "Red", "second" -> "Green"),
+      piece("match", "Choose by the shape of a value", "$value$ match\n  case $pattern$ => $END$\n  case _ => ()", "value" -> "value", "pattern" -> "pattern"),
+      piece("for", "Steps that may fail", "for\n  $a$ <- $first$\n  $b$ <- $second$\nyield $END$", "a" -> "a", "first" -> "first", "b" -> "b", "second" -> "second"),
+      piece("test", "Test of munit", "test(\"$name$\") {\n  assertEquals($result$, $expected$)$END$\n}", "name" -> "name", "result" -> "result", "expected" -> "expected")),
+    kit("scala-web", "Scala backend", Scala)(
+      piece("route", "Address of the JDK server", "server.createContext(\"/$path$\", exchange =>\n  val body = $answer$.getBytes(\"UTF-8\")\n  exchange.sendResponseHeaders(200, body.length)\n  exchange.getResponseBody.write(body)\n  exchange.close())$END$", "path" -> "items", "answer" -> "\"[]\""),
+      piece("future", "Work beside", "val $name$ = Future {\n  $END$\n}", "name" -> "result")),
     kit("java-web", "Java backend", Java)(
       piece("controller", "Controller of Spring", "@RestController\n@RequestMapping(\"/$path$\")\npublic class $Name$Controller {\n    @GetMapping\n    public List<$Name$> all() {\n        return List.of();$END$\n    }\n}", "path" -> "items", "Name" -> "Item"),
       piece("service", "Service of Spring", "@Service\npublic class $Name$Service {\n    private final $Name$Repository repository;\n\n    public $Name$Service($Name$Repository repository) {\n        this.repository = repository;\n    }$END$\n}", "Name" -> "Item"),

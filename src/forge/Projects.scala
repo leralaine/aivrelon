@@ -5,6 +5,7 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.util.prefs.Preferences
 import scala.collection.mutable
 import scala.util.Try
+import scala.jdk.CollectionConverters.*
 
 final class ProjectHistory(prefs: Preferences):
   def entries: Vector[Path] = Vector.tabulate(10)(i => prefs.get("recent." + i,""))
@@ -20,8 +21,22 @@ final class ProjectHistory(prefs: Preferences):
   def forget(path: Path): Unit = save(entries.filterNot(_ == path))
   def clear(): Unit = save(Vector.empty)
 
-final class Project(val root: Path, val files: Vector[SourceFile], val paths: Map[SourceFile,Path], val truncated: Boolean):
+final class Project(val root: Path, val files: Vector[SourceFile], known: Map[SourceFile,Path], val truncated: Boolean, val others: Vector[String] = Vector.empty):
   private val saved = mutable.Map.empty[SourceFile,String]
+  private var all = known
+  /** `files` are the code of the project. `paths` also has every other file that was opened. */
+  def paths: Map[SourceFile,Path] = all
+  /** Any file of the project, also one that is not code: hidden, a setting, a built one. */
+  def at(path: Path): Either[String,SourceFile] =
+    all.collectFirst { case (file,found) if found == path => file }.map(Right(_)).getOrElse {
+      if !path.startsWith(root) || !Files.isRegularFile(path) || Try(path.toRealPath() != path).getOrElse(true) then Left("This is a link or not a file of the project.")
+      else
+        val name = root.relativize(path).toString.replace(java.io.File.separatorChar,'/')
+        val extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase
+        val file = SourceFile(name,Language.of(extension).getOrElse(Language.Text),"")
+        all += file -> path
+        Right(file)
+    }
   private def checked(file: SourceFile): Path =
     val path = paths(file)
     require(path.toRealPath() == path && path.startsWith(root) && Files.isRegularFile(path), "File moved or replaced")
@@ -94,23 +109,34 @@ object Project:
     val root = folder.toRealPath()
     require(Files.isDirectory(root) && Files.isReadable(root),"Cannot open directory")
     val found = mutable.ArrayBuffer.empty[(SourceFile,Path)]
+    val others = mutable.ArrayBuffer.empty[String]
     var truncated = false
     Files.walkFileTree(root,new SimpleFileVisitor[Path] {
       override def preVisitDirectory(path: Path, attrs: BasicFileAttributes): FileVisitResult =
         val n = path.getFileName
-        if path != root && (n.toString.startsWith(".") || ignored(n.toString) || Set("bin","obj")(n.toString) && dotnet(path.getParent)) then FileVisitResult.SKIP_SUBTREE
+        // What programs make is seen in the tree, and left out of search and analysis.
+        if path != root && (n.toString == ".git" || ignored(n.toString) || Set("bin","obj")(n.toString) && dotnet(path.getParent)) then FileVisitResult.SKIP_SUBTREE
         else FileVisitResult.CONTINUE
       override def visitFileFailed(path: Path, e: java.io.IOException): FileVisitResult =
         if path == root then throw e
         FileVisitResult.CONTINUE
       override def visitFile(path: Path, attrs: BasicFileAttributes): FileVisitResult =
         val name = path.getFileName.toString
-        if attrs.isRegularFile && !name.startsWith(".") then
-          language(name).foreach(l => found += ((SourceFile(root.relativize(path).toString.replace(java.io.File.separatorChar,'/'),l,""),path)))
+        if attrs.isRegularFile then
+          val inside = root.relativize(path).toString.replace(java.io.File.separatorChar,'/')
+          language(name).filterNot(_ => inside.startsWith(".") || inside.contains("/.")) match
+            case Some(l) => found += ((SourceFile(inside,l,""),path))
+            case None => if others.size < 5000 then others += inside
         if found.size >= 5000 then
           truncated = true
           FileVisitResult.TERMINATE
         else FileVisitResult.CONTINUE
     })
-    new Project(root,found.iterator.map(_._1).toVector.sortBy(_.name),found.toMap,truncated)
+    new Project(root,found.iterator.map(_._1).toVector.sortBy(_.name),found.toMap,truncated,others.toVector.sorted)
+
+  /** Everything inside a folder, the way it is on disk: folders first, then files, hidden ones too. */
+  def list(folder: Path): Vector[(Path,Boolean)] =
+    Try(scala.util.Using.resource(Files.newDirectoryStream(folder))(_.iterator.asScala.take(10000).toVector)).getOrElse(Vector.empty)
+      .map(path => path -> Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
+      .sortBy((path,isFolder) => (!isFolder, path.getFileName.toString.toLowerCase))
 

@@ -56,7 +56,7 @@ object Imports:
     case _ => None
 
   private def starts(language: Language, text: String): Boolean = language match
-    case Language.Java | Language.Kotlin | Language.Swift => text.matches("(@\\w+\\s+)?import\\s.*")
+    case Language.Java | Language.Kotlin | Language.Scala | Language.Swift => text.matches("(@\\w+\\s+)?import\\s.*")
     case Language.Go => text.matches("import\\s*[(\"\\w._].*")
     case Language.Rust => text.matches("(pub(\\([a-z]+\\))?\\s+)?(use|extern crate)\\s.*")
     case Language.Python => text.matches("(import|from)\\s.*")
@@ -258,8 +258,12 @@ final class ClassIndex(found: Map[String, Vector[String]], seen: Set[String] = S
   /** A namespace that every file sees. */
   def everywhere(owner: String): Boolean = seen(owner + ".*")
   def classes(owner: String): Set[String] = packages.getOrElse(owner, Set.empty)
-  def startingWith(prefix: String, limit: Int): Vector[(String, String)] =
-    found.keysIterator.filter(_.startsWith(prefix)).toVector.sortBy(name => (name.length, name)).take(limit).flatMap(name => likely(find(name), Vector.empty).map(name -> _))
+  /** Classes whose name fits what was typed. Those in `own`, the project itself, come first. */
+  def matching(typed: String, limit: Int, own: Set[String] = Set.empty): Vector[(String, String)] =
+    val all = found.keysIterator.flatMap(name => CompletionEngine.rank(name, typed).map(name -> _)).toVector
+    val sure = all.filter(_._2 < CompletionEngine.guess)
+    (if sure.isEmpty then all else sure)
+      .sortBy((name, fit) => (!own(name), fit, name.length, name)).take(limit).flatMap((name, _) => likely(find(name), Vector.empty).map(name -> _))
   def builtIn(language: Language, name: String): Boolean =
     find(name).exists(_ == "java.lang." + name) || language == Language.Kotlin && ClassIndex.kotlin(name)
   /** `List` means java.util.List, unless the project works with java.awt. */
