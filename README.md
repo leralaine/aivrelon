@@ -37,6 +37,8 @@ Enter to open the first result and Escape to clear the filter. ContentView.kt
 is an editable Compose sample in the demo workspace. The window uses JavaFX 25
 preview APIs for the integrated macOS title bar.
 
+On a Mac every command is also in the menu at the top of the screen: File, Edit, View, Navigate, Code, Refactor, Build, Run, Tools, Git, Window and Help. **Help → Keyboard Shortcuts** lists the keys.
+
 ## Projects
 
 Click the project name to open a folder, return to aivrelon-demo or choose one of
