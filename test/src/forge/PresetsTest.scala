@@ -116,7 +116,8 @@ class PresetsTest extends munit.FunSuite:
       result.all
     starter.commands(starter.name).foreach(run(_))
     if runs.nonEmpty then
-      val path = Files.walk(made).filter(_.toString.replace('\\', '/').endsWith("/" + runs)).findFirst().orElseThrow()
+      // The file of the project, not one of the same name among its packages.
+      val path = Files.walk(made).filter(file => !made.relativize(file).startsWith(".venv") && file.toString.replace('\\', '/').endsWith("/" + runs)).findFirst().orElseThrow()
       val text = Files.readString(path)
       val language = Language.of(runs.split('.').last).get
       assert(EntryPoint.runnable(SourceFile(runs, language, text)), starter.title)
