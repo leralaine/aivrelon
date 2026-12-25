@@ -39,7 +39,7 @@ case class NodeProject(folder: Path, name: String, scripts: Vector[(String, Stri
   val libraries: Vector[WebLibrary] = WebLibrary.values.filter(_.packages.exists(names)).toVector
   def has(library: WebLibrary): Boolean = libraries.contains(library)
   def installed: Boolean = packages.isEmpty || Files.isDirectory(folder.resolve("node_modules")) || Files.exists(folder.resolve(".pnp.cjs"))
-  def tests: TestRunner = if names("vitest") then TestRunner.Vitest else if names("jest") || names("@angular-builders/jest") then TestRunner.Jest else if has(WebLibrary.Angular) then TestRunner.Angular else TestRunner.Node
+  def tests: TestRunner = if has(WebLibrary.Angular) && names("@angular/build") && !names("jest") then TestRunner.Angular else if names("vitest") then TestRunner.Vitest else if names("jest") || names("@angular-builders/jest") then TestRunner.Jest else if has(WebLibrary.Angular) then TestRunner.Angular else TestRunner.Node
   /** A program that a package of the project brought. It starts with Node.js on every system. */
   def tool(packageName: String, program: String): Option[Path] = NodeProject.tool(folder, packageName, program)
   def typescript: Option[(Path, String)] = NodeProject.parents(folder).map(_.resolve("node_modules/typescript")).find(at => Files.isRegularFile(at.resolve("package.json")))

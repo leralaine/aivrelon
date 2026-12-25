@@ -115,7 +115,7 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
         case _ => ()
 
   def point(file: Path, line: Int, on: Boolean): Unit =
-    if on then ask("Debugger.setBreakpointByUrl", obj("lineNumber" -> line, "url" -> file.toUri.toString)).thenAccept(found => found.word("breakpointId").foreach(known.put((file, line), _)))
+    if on then ask("Debugger.setBreakpointByUrl", obj("lineNumber" -> line, "urlRegex" -> NodeDebug.address(file))).thenAccept(found => found.word("breakpointId").foreach(known.put((file, line), _)))
     else Option(known.remove((file, line))).foreach(id => ask("Debugger.removeBreakpoint", obj("breakpointId" -> id)))
   /** Node.js itself catches what a module throws, so "uncaught" alone would miss it. Errors inside of packages are let through. */
   def stopAtErrors(on: Boolean): Unit = ask("Debugger.setPauseOnExceptions", obj("state" -> (if on then "all" else "none")))
@@ -152,6 +152,17 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
     }.exceptionally(error => DebugValue(text, "No answer", None))
 
 object NodeDebug:
+  /** A pattern for the address of a file. Versions of Node.js differ in which signs they write as %5B and which as they are. */
+  def address(file: Path): String =
+    val path = file.toString.replace('\\', '/')
+    val signs = path.codePoints.toArray.toVector.map(code => String(Character.toChars(code))).zipWithIndex.map { (sign, index) =>
+      if sign.matches("[A-Za-z]") && index == 0 && path.startsWith(":", 1) then s"[${sign.toLowerCase}${sign.toUpperCase}]"
+      else if sign.matches("[A-Za-z0-9/_:-]") then sign
+      else
+        val coded = sign.getBytes("UTF-8").map(byte => f"%%${byte & 0xff}%02X").mkString
+        if sign.head > 127 then coded else s"(?:\\x${f"${sign.head.toInt}%02x"}|$coded)"
+    }
+    "^file://" + (if path.startsWith("/") then "" else "/") + signs.mkString.stripPrefix(if path.startsWith("//") then "//" else "") + "$"
   /** `node --watch src/index.js --port 1` can be debugged; its own switches for watching and tests are left out. */
   def script(command: String): Option[Vector[String]] = Try(Service.arguments(command)).toOption.map(_.toVector).collect {
     case "node" +: rest if rest.nonEmpty && !rest.exists(part => Set("&&", "||", "|", ";", "&", "--test")(part)) => rest.filterNot(part => part.startsWith("--watch") || part.startsWith("--inspect"))

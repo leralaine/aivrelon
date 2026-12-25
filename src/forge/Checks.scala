@@ -88,12 +88,18 @@ object Tests:
         Vector("--reporter=json", "--outputFile=" + folder.resolve("report.json"), "--includeTaskLocation"), project.folder, Map.empty, _ => jest(take(folder, "report.json")))))
       case TestRunner.Jest => project.tool("jest", "jest").fold(lost("Jest"))(program => Right(TestPlan("Jest", Vector("node", program.toString) ++ names.map(quoted) ++ test.toVector.flatMap(name => Vector("-t", quoted(name))) ++
         Vector("--json", "--outputFile=" + folder.resolve("report.json"), "--testLocationInResults"), project.folder, Map("CI" -> "1"), _ => jest(take(folder, "report.json")))))
-      case TestRunner.Angular => project.tool("@angular/cli", "ng").fold(lost("Angular"))(program => Right(TestPlan("Angular", Vector("node", program.toString, "test", "--watch=false"), project.folder, Map("CI" -> "1"), result =>
-        Vector(TestResult(None, "ng test", if result.exit == 0 then TestState.Passed else TestState.Failed, 0, result.all.takeRight(20000), None)))))
+      case TestRunner.Angular => project.tool("@angular/cli", "ng").fold(lost("Angular"))(program =>
+        // Newer versions run Vitest themselves, because only they can build the tests. Older ones use Karma, which has no such report.
+        val vitest = project.packages.exists(_.name == "vitest")
+        val more = if vitest then Vector("--reporters=json", "--output-file=" + folder.resolve("report.json")) ++ file.toVector.map(path => "--include=**/" + path.getFileName) ++ test.map(name => "--filter=" + quoted(name)) else Vector.empty
+        Right(TestPlan("Angular", Vector("node", program.toString, "test", "--watch=false") ++ more, project.folder, Map("CI" -> "1", "NG_CLI_ANALYTICS" -> "false"), result =>
+          jest(take(folder, "report.json")) match
+            case Vector() => Vector(TestResult(None, "ng test", if result.exit == 0 then TestState.Passed else TestState.Failed, 0, result.all.takeRight(20000), None))
+            case found => found)))
       case TestRunner.Node =>
         val reporter = folder.resolve("reporter.mjs")
         Files.writeString(reporter, nodeReporter)
-        Right(TestPlan("Node.js", Vector("node", "--test", "--test-reporter=" + reporter.toUri, "--test-reporter-destination=" + folder.resolve("report.jsonl")) ++ test.toVector.flatMap(name => Vector("--test-name-pattern=" + quoted(name.split(" > ").last))) ++ names,
+        Right(TestPlan("Node.js", Vector("node", "--test", "--test-reporter=" + reporter.toUri.toASCIIString, "--test-reporter-destination=" + folder.resolve("report.jsonl")) ++ test.toVector.flatMap(name => Vector("--test-name-pattern=" + quoted(name.split(" > ").last))) ++ names,
           project.folder, Map.empty, _ => node(take(folder, "report.jsonl"))))
 
   /** Vitest writes the same report as Jest. */
