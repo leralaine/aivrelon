@@ -190,6 +190,14 @@ Or open `release/apps.noindex/aivrelon.app` after building.
 
 ## Build
 
+On a fresh download one command fetches JDK 25 and Scala CLI into `.tools` when the Mac has none, and builds:
+
+```bash
+./setup.sh
+```
+
+With both already installed:
+
 ```sh
 ./build.sh
 ```

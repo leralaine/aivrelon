@@ -67,6 +67,7 @@ object Need:
   val python = program("Python", "https://www.python.org/downloads/", "python3", "python")
   val java = program("Java", "https://adoptium.net", "javac")
   val kotlin = program("Kotlin", "https://kotlinlang.org/docs/command-line.html", "kotlinc")
+  val scala = program("Scala CLI", "https://scala-cli.virtuslab.org/install", "scala-cli", "scala")
   val gradle = program("Gradle", "https://gradle.org/install/", "gradle")
   val maven = program("Maven", "https://maven.apache.org/install.html", "mvn")
   val android = Need("Android SDK", "https://developer.android.com/studio", () => sys.env.get("ANDROID_HOME").orElse(sys.env.get("ANDROID_SDK_ROOT")).exists(path => Try(folder(Path.of(path))).getOrElse(false)) ||
@@ -116,6 +117,9 @@ object Preset:
       make("kotlin-android", "Kotlin", "Android", "Apps with Jetpack Compose", Set(Kotlin, Java), "build", "Logs", "", gradle)(Need.java, Need.android),
       make("kotlin-multi", "Kotlin", "Shared code for several systems", "One library for Android, iPhone and the web", Set(Kotlin, Swift, JavaScript), "build", "", "", gradle)(Need.java, Need.gradle, Need.xcode),
 
+      make("scala", "Scala", "Scala developer", "Programs and libraries with tests", Set(Scala, Java), "build", "JVM", "Scala program")(Need.java, Need.scala),
+      make("scala-web", "Scala", "Backend", "Services that answer with JSON", Set(Scala, Java), "build database docker", "JVM Logs", "Scala web service")(Need.java, Need.scala, Need.docker),
+
       make("java-web", "Java", "Backend", "Services with Spring", Set(Java, Html), "build database docker", "JVM Logs", "", maven)(Need.java, Need.maven, Need.docker),
       make("java-desktop", "Java", "Desktop programs", "Windows with JavaFX", Set(Java, Css), "build", "JVM", "Java program", gradle)(Need.java, Need.gradle),
       make("java-android", "Java", "Android", "Apps in Java, together with Kotlin", Set(Java, Kotlin), "build", "Logs", "", gradle)(Need.java, Need.android),
@@ -159,4 +163,4 @@ object Preset:
   def needs(chosen: Vector[Preset]): Vector[Need] = chosen.flatMap(_.needs).distinctBy(_.title)
   /** Pieces of the chosen kits that begin with this word. */
   def pieces(chosen: Vector[String], language: Language, word: String): Vector[Completion] =
-    chosen.flatMap(kits.get).filter(kit => kit.language == language || kit.language == JavaScript && language == TypeScript).flatMap(_.pieces).filter(_.label.startsWith(word.toLowerCase)).distinctBy(_.label)
+    chosen.flatMap(kits.get).filter(kit => kit.language == language || kit.language == JavaScript && language == TypeScript).flatMap(_.pieces).filter(piece => piece.label.startsWith(word.toLowerCase) || CompletionEngine.rank(piece.label, word).contains(CompletionEngine.guess)).distinctBy(_.label)
