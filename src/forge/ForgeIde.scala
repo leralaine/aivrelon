@@ -181,9 +181,9 @@ final class ForgeIde extends Application:
             appendChat("error",Option(error.getMessage).getOrElse(error.toString))
 
   /** Rereads the folder after Git changed it and restores the open tabs. */
-  private def reloadProject(after: () => Unit = () => ()): Unit = project.foreach { p =>
-    val names = editorTabs.getTabs.asScala.map(_.getUserData.asInstanceOf[SourceFile].name).toVector
-    val active = currentFile.name
+  private def reloadProject(after: () => Unit = () => (), moved: String => String = identity): Unit = project.foreach { p =>
+    val names = editorTabs.getTabs.asScala.map(tab => moved(tab.getUserData.asInstanceOf[SourceFile].name)).toVector
+    val active = moved(currentFile.name)
     val line = codeArea.getCurrentParagraph
     val side = sideMode
     codeArea.setDisable(true)
@@ -686,6 +686,7 @@ final class ForgeIde extends Application:
       refreshCommandResults()
     )
     fileTree.getStyleClass.add("file-tree")
+    treeMenu
     fileTree.getSelectionModel.selectedItemProperty().addListener((_, _, item) =>
       if !selectingFile && item != null && !switching then
         val chosen = treeFiles.get(item).orElse(treePaths.get(item).flatMap(path => project.flatMap(_.at(path) match
@@ -2281,9 +2282,9 @@ final class ForgeIde extends Application:
       "Edit" -> Vector(
         typing("Undo", "Shortcut+Z")(editFocused(_.undo(), _.undo(), otherwise = true)),
         typing("Redo", "Shortcut+Shift+Z")(editFocused(_.redo(), _.redo(), otherwise = true)), Line,
-        typing("Cut", "Shortcut+X")(editFocused(_.cut(), _.cut())),
-        typing("Copy", "Shortcut+C")(editFocused(_.copy(), _.copy())),
-        typing("Paste", "Shortcut+V")(editFocused(_.paste(), _.paste())),
+        typing("Cut", "Shortcut+X")(if fileTree.isFocused then treeMenu.cut() else editFocused(_.cut(), _.cut())),
+        typing("Copy", "Shortcut+C")(if fileTree.isFocused then treeMenu.copy() else editFocused(_.copy(), _.copy())),
+        typing("Paste", "Shortcut+V")(if fileTree.isFocused then treeMenu.paste() else editFocused(_.paste(), _.paste())),
         typing("Select All", "Shortcut+A")(editFocused(_.selectAll(), _.selectAll())), Line,
         item("Find…", "Shortcut+F")(findInFile()),
         item("Find Next", "Shortcut+G")(findAgain(forward = true)),
@@ -2335,7 +2336,7 @@ final class ForgeIde extends Application:
         item("Analyze Code")(analyzeNow()), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
-        item("Rename…", "Shift+F6")(inEditor(renameInFile())),
+        item("Rename…", "Shift+F6")(if fileTree.isFocused then treeMenu.rename() else inEditor(renameInFile())),
         item("Ask AI to Refactor Selection") {
           sendSelectionToAi()
           if selectedCode.nonEmpty then aiInput.setText("Refactor the selected code: make it simpler and clearer without changing what it does. Explain the changes.")
@@ -2415,9 +2416,61 @@ final class ForgeIde extends Application:
       val changed = open.modified
       if changed.forall(saveFile) then setStatus(if changed.isEmpty then "Everything is saved" else s"Saved ${changed.size} file${if changed.size == 1 then "" else "s"}")
 
-  private def newFile(): Unit = project match
-    case None => setStatus("Open a project folder first")
-    case Some(_) => ui.prompt("New file", "src/Main.java", "Create").filter(_ => bridge.settleEdits()).foreach(newFile(_, ""))
+  private lazy val treeMenu: TreeMenu = TreeMenu(ui, fileTree, new TreeMenu.Ide:
+    def root: Option[Path] = project.map(_.root)
+    def demoFolder: Path =
+      val home = Path.of(sys.props("user.home"))
+      home.resolve(TreeFiles.freeName(home, "aivrelon-demo", isFolder = true))
+    def saveDemo(): Option[Path] =
+      val folder = demoFolder
+      try
+        Files.createDirectories(folder.resolve("src"))
+        DemoData.files.foreach(file => Files.writeString(folder.resolve("src").resolve(file.name), file.code))
+        switchProject(Some(Project.scan(folder)), settled = true)
+        project.map(_.root)
+      catch case error: Exception =>
+        ui.error("Cannot save the demo project", InBackground.message(error))
+        None
+    def extensions: Set[String] = files.map(file => TreeFiles.extension(file.name)).toSet
+    def settle(): Boolean = bridge.settleEdits()
+    def refresh(moved: String => String, show: Option[String], open: Boolean): Unit =
+      val wasOpen = project.fold(Set.empty[String])(_ => editorTabs.getTabs.asScala.map(tab => moved(tab.getUserData.asInstanceOf[SourceFile].name)).toSet)
+      reloadProject(() =>
+        show.foreach { name =>
+          if open then project.foreach(found => found.at(found.root.resolve(name)) match
+            case Right(file) =>
+              openFile(file)
+              codeArea.requestFocus()
+            case Left(_) => ())
+          // A file that stays closed, or a folder, is only chosen in the tree.
+          if !open || !wasOpen(name) && currentFile.name != name then chooseInTree(name)
+        }, moved)
+    def quietly(work: => Unit): Unit =
+      val before = selectingFile
+      selectingFile = true
+      try work finally selectingFile = before
+    def outside(work: => Unit): Unit =
+      try work catch case error: Exception => ui.error("This did not work", InBackground.message(error))
+    def status(text: String): Unit = setStatus(text))
+
+  /** Chooses a file or folder of the tree on disk, opening the folders above it. */
+  private def chooseInTree(name: String): Unit =
+    if search.getText.isEmpty then
+      var item = fileTree.getRoot
+      val parts = name.split('/')
+      parts.foreach { part =>
+        if item != null then
+          item.setExpanded(true)
+          item = item.getChildren.asScala.find(_.getValue == part).orNull
+      }
+      if item != null then
+        selectingFile = true
+        try
+          fileTree.getSelectionModel.select(item)
+          fileTree.scrollTo((fileTree.getRow(item) - 3).max(0))
+        finally selectingFile = false
+
+  private def newFile(): Unit = treeMenu.newFile()
   private def newFile(name: String, text: String): Unit = project.foreach { open =>
       Project.create(open.root, name) match
         case Left(reason) => ui.error("Cannot create this file", reason)
