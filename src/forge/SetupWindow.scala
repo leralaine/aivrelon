@@ -93,7 +93,7 @@ final class SetupWindow(ui: Ui, ide: SetupWindow.Ide):
         part("You get", changes.filter(_.on))
         part("Put away", changes.filterNot(_.on))
         if changes.isEmpty then shown += label("This is what you have now.", "muted small wrap")
-        if next.languages.size < Language.values.length then shown += label("Files of other languages stay hidden in the project until you turn the language on.", "muted small wrap")
+        if next.languages.size < Language.values.length then shown += label("Your files are always all shown. A language that is off only has no help while you write.", "muted small wrap")
         val needs = Preset.needs(chosen.toVector)
         if needs.nonEmpty then
           shown += label("Programs for this work", "field-label")
