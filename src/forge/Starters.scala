@@ -76,6 +76,17 @@ object Starter:
       "script.py" -> "import argparse\nfrom pathlib import Path\n\n\ndef main() -> None:\n    parser = argparse.ArgumentParser(description=\"Shows the largest files of a folder\")\n    parser.add_argument(\"folder\", nargs=\"?\", default=\".\")\n    folder = Path(parser.parse_args().folder)\n    files = [path for path in folder.iterdir() if path.is_file()]\n    for path in sorted(files, key=lambda path: path.stat().st_size, reverse=True)[:10]:\n        print(f\"{path.stat().st_size:>12}  {path.name}\")\n\n\nif __name__ == \"__main__\":\n    main()\n"),
     simple("Java and Kotlin", "Java program", "Gradle and tests", "gradle", "my-program", _ => Vector.empty, _ => Vector(Vector("gradle", "init", "--type", "java-application", "--dsl", "kotlin", "--use-defaults"))),
     simple("Java and Kotlin", "Kotlin program", "Gradle and tests", "gradle", "my-kotlin", _ => Vector.empty, _ => Vector(Vector("gradle", "init", "--type", "kotlin-application", "--dsl", "kotlin", "--use-defaults"))),
+    simple("Scala", "Scala program", "A program and its tests, with Scala CLI", "scala-cli", "my-scala", _ => Vector(
+      "project.scala" -> "//> using scala 3\n//> using test.dep org.scalameta::munit::1.1.0\n",
+      ".gitignore" -> ".scala-build/\n.bsp/\n",
+      "src/Main.scala" -> "def greet(name: String): String = s\"Hello, $name\"\n\n@main def run(): Unit =\n  println(greet(\"world\"))\n",
+      "test/Main.test.scala" -> "class MainTest extends munit.FunSuite:\n  test(\"greets by name\") {\n    assertEquals(greet(\"Ada\"), \"Hello, Ada\")\n  }\n"),
+      _ => Vector.empty),
+    simple("Scala", "Scala web service", "A service that answers with JSON", "scala-cli", "my-scala-api", _ => Vector(
+      "project.scala" -> "//> using scala 3\n",
+      ".gitignore" -> ".scala-build/\n.bsp/\n",
+      "src/Main.scala" -> "import com.sun.net.httpserver.HttpServer\nimport java.net.InetSocketAddress\n\n@main def serve(): Unit =\n  val server = HttpServer.create(InetSocketAddress(\"127.0.0.1\", 8000), 0)\n  server.createContext(\"/\", exchange =>\n    val body = \"\"\"{\"message\": \"Hello\"}\"\"\".getBytes(\"UTF-8\")\n    exchange.getResponseHeaders.add(\"Content-Type\", \"application/json\")\n    exchange.sendResponseHeaders(200, body.length)\n    exchange.getResponseBody.write(body)\n    exchange.close())\n  server.start()\n  println(\"http://127.0.0.1:8000\")\n"),
+      _ => Vector.empty),
     simple("Go", "Go program", "A command-line program", "go", "my-tool", _ => Vector(
       "main.go" -> "package main\n\nimport (\n\t\"flag\"\n\t\"fmt\"\n)\n\nfunc greet(name string) string {\n\treturn \"Hello, \" + name\n}\n\nfunc main() {\n\tname := flag.String(\"name\", \"world\", \"who to greet\")\n\tflag.Parse()\n\tfmt.Println(greet(*name))\n}\n",
       "main_test.go" -> "package main\n\nimport \"testing\"\n\nfunc TestGreet(t *testing.T) {\n\tif got := greet(\"Ada\"); got != \"Hello, Ada\" {\n\t\tt.Errorf(\"got %q\", got)\n\t}\n}\n"),
