@@ -1458,7 +1458,7 @@ final class ForgeIde extends Application:
   private def webSnippets(word: String): Vector[Completion] =
     if currentFile.language != Language.JavaScript && currentFile.language != Language.TypeScript then Vector.empty
     else project.flatMap(_.paths.get(currentFile)).flatMap(NodeProject.of(nodes, _)).toVector.flatMap(node =>
-      WebSnippets.of(node.libraries, node.tests, currentFile.name)).filter(_.label.toLowerCase.startsWith(word.toLowerCase))
+      WebSnippets.of(node.libraries, node.tests, currentFile.name)).filter(item => item.label.toLowerCase.startsWith(word.toLowerCase) || CompletionEngine.rank(item.label, word).contains(CompletionEngine.guess))
   private def offer(words: Vector[Completion], from: Int): Unit =
     if words.isEmpty then completionList.hide() else completionList.show(words, from)
   private val completionPause = javafx.animation.PauseTransition(Duration.millis(90))

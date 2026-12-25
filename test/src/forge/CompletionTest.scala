@@ -9,6 +9,16 @@ class CompletionTest extends munit.FunSuite:
     assertEquals(labels("View", "ContentView", "ViewModel"), Vector("ViewModel", "ContentView"))
     assert(CompletionEngine.rank("ContentView", "x").isEmpty && CompletionEngine.rank("ContentView", "vc").isEmpty)
   }
+  test("a typo is forgiven when nothing else fits") {
+    assertEquals(labels("sotu", "souf", "sout", "soutv", "serr").head, "sout")
+    assertEquals(labels("ContnetView", "ContentView", "Canvas"), Vector("ContentView"))
+    assertEquals(labels("Contemt", "ContentView"), Vector("ContentView"))
+    assertEquals(labels("psmv", "psvm"), Vector("psvm"))
+    assertEquals(labels("prnitln", "println"), Vector("println"))
+    assertEquals(labels("cont", "count", "continue"), Vector("continue"))
+    assert(CompletionEngine.rank("ContentView", "Vontent").isEmpty && CompletionEngine.rank("sout", "so").contains(1))
+    assert(CompletionEngine.completions(Language.Java, "sotu").exists(_.label == "sout"))
+  }
   test("short names unfold as in IntelliJ IDEA") {
     val sout = CompletionEngine.completions(Language.Java, "sout").find(_.label == "sout").get
     assertEquals((sout.insert, sout.detail), ("System.out.println($END$);", "System.out.println"))

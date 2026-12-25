@@ -60,7 +60,9 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
     else
       list.getItems.setAll(FXCollections.observableArrayList(fitting.take(200)*))
       list.setPrefHeight(27 * fitting.size.min(9) + 12)
-      list.getSelectionModel.select(0)
+      // A guess from three letters is not chosen beforehand, so that Enter stays a new line. Tab or the arrows take it.
+      if typed.length < 4 && typed.nonEmpty && CompletionEngine.rank(fitting.head.label, typed).contains(CompletionEngine.guess) then list.getSelectionModel.clearSelection()
+      else list.getSelectionModel.select(0)
       list.scrollTo(0)
   private def take(): Unit = Option(list.getSelectionModel.getSelectedItem).foreach { item =>
     hide()
@@ -78,7 +80,11 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
       case KeyCode.UP => { go(now - 1); event.consume() }
       case KeyCode.PAGE_DOWN => { go((now + 8).min(size - 1)); event.consume() }
       case KeyCode.PAGE_UP => { go((now - 8).max(0)); event.consume() }
-      case KeyCode.ENTER | KeyCode.TAB if !event.isShortcutDown && !event.isAltDown => { take(); event.consume() }
+      case KeyCode.ENTER if now < 0 => hide()
+      case KeyCode.ENTER | KeyCode.TAB if !event.isShortcutDown && !event.isAltDown =>
+        if now < 0 then list.getSelectionModel.select(0)
+        take()
+        event.consume()
       case KeyCode.ESCAPE => { refused = start; hide(); event.consume() }
       case _ => ())
   area.plainTextChanges().subscribe(change => if showing && !changing then
@@ -90,7 +96,15 @@ object CompletionList:
   /** The list for what is typed. Names with the same fit keep the order they came in. */
   def order(words: Vector[Completion], typed: String): Vector[Completion] =
     if typed.isEmpty then words
-    else words.flatMap(word => CompletionEngine.rank(word.label, typed).map(word -> _)).sortBy((_, fit) => fit match
-      case 2 => 1
-      case other => other
-    ).map(_._1)
+    else
+      val all = words.flatMap(word => CompletionEngine.rank(word.label, typed).map(word -> _))
+      // Guesses at a typo are shown only when nothing fits as it was typed.
+      val sure = all.filter(_._2 < CompletionEngine.guess)
+      (if sure.isEmpty then all else sure).sortBy((word, fit) => fit match
+        case 2 => (1, 0)
+        // Among guesses, a name with the same letters and length is the likelier one.
+        case CompletionEngine.guess =>
+          val name = word.label.toLowerCase
+          (fit, typed.toLowerCase.diff(name.take(typed.length + 1)).length * 100 + (name.length - typed.length).abs)
+        case other => (other, 0)
+      ).map(_._1)
