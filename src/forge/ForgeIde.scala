@@ -110,7 +110,9 @@ final class ForgeIde extends Application:
       Option(chooser.showDialog(root.getScene.getWindow)).map(_.toPath)
     def openFolder(path: Path): Unit = openProject(path)
     def settleEdits(): Boolean = confirmChanges(project.toVector.flatMap(_.modified))
-    def lockEditor(locked: Boolean): Unit = codeArea.setDisable(locked)
+    def lockEditor(locked: Boolean): Unit =
+      editorLocked = locked
+      codeArea.setDisable(locked)
     def reloadFiles(): Unit = reloadProject()
     def reveal(tab: String): Unit =
       showConsole((if tab == "pulls" then pullsTab else gitTab).getText)
@@ -606,6 +608,8 @@ final class ForgeIde extends Application:
   private var activeDownload: Option[CliExecution] = None
   private var downloadRunning = false
   private var downloadCancelled = false
+  /** True while a background operation changes files on disk: the editor and its commands wait. */
+  private var editorLocked = false
   private val memoryHistory = MemoryHistory()
   private val targetPidInput = TextField()
   private val jvmList = ListView[JvmProgram]()
@@ -2131,15 +2135,40 @@ final class ForgeIde extends Application:
       val list = wanted.map(file => s"• ${file.name}, ${file.megabytes} MB, from ${java.net.URI.create(file.url).getHost}").mkString("\n")
       if ui.confirm("Download voice input?", s"Speech is recognized on this computer, nothing you say is sent anywhere. To do that aivrelon downloads once:\n\n$list\n\nto $folder", "Download") then
         fetchingVoice = true
-        def progress(name: String)(percent: Int): Unit = Platform.runLater(() => setStatus(s"Downloading $name · $percent%"))
+        val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+        // What this download adds that was not there before: removed when it is stopped.
+        val whisperWasThere = Files.exists(folder.resolve("whisper"))
+        val bar = ProgressBar(0)
+        bar.setPrefWidth(440)
+        val name = Label(wanted.head.name)
+        val percent = Label("0%")
+        val cancel = Ui.button("Cancel")(stopped.set(true))
+        val body = VBox(12, Ui.label("Downloading voice input", "window-title"), name, bar, percent, Ui.row(Ui.space(), cancel))
+        // The window's cross stops the download too: nothing goes on in the background.
+        val window = ui.window("Voice input", body, 480, 230)
+        window.setOnCloseRequest(_ => stopped.set(true))
+        window.show()
+        def progress(file: String)(value: Int): Unit = Platform.runLater { () =>
+          name.setText(file)
+          bar.setProgress(value / 100.0)
+          percent.setText(s"$value%")
+          setStatus(s"Downloading $file · $value%")
+        }
         InBackground(wanted.foreach { file =>
-          val got = Voice.fetch(file, folder, progress(file.name))
+          val got = Voice.fetch(file, folder, progress(file.name), () => stopped.get)
           if file == Voice.windowsProgram then
             Voice.unpack(got, folder.resolve("whisper"))
             Files.delete(got)
         }) { outcome =>
           fetchingVoice = false
-          outcome.fold(error => voiceError("The download did not finish: " + InBackground.message(error)), _ => setStatus("Voice input is ready · press Voice and speak"))
+          window.close()
+          outcome.fold(
+            error =>
+              if stopped.get then
+                if !whisperWasThere then Try(TreeFiles.erase(folder.resolve("whisper")))
+                setStatus("Voice download stopped. Nothing unfinished is kept.")
+              else voiceError("The download did not finish: " + InBackground.message(error)),
+            _ => setStatus("Voice input is ready · press Voice and speak"))
         }
 
   private def appendChat(role: String, text: String): VBox =
@@ -2402,7 +2431,11 @@ final class ForgeIde extends Application:
       case area: org.fxmisc.richtext.GenericStyledArea[?, ?, ?] => area
       case box: ComboBox[?] if box.isEditable => box.getEditor
     }
-  private def inEditor(work: => Unit): Unit = if codeArea.isEditable && openedFiles.contains(currentFile) then work else setStatus("Open a file first")
+  /** Commands like Duplicate Line change the text without typing: they wait too while files are changed on disk. */
+  private def inEditor(work: => Unit): Unit =
+    if editorLocked then setStatus("Wait: files are being changed on disk")
+    else if codeArea.isEditable && openedFiles.contains(currentFile) then work
+    else setStatus("Open a file first")
 
   private def focusSearch(): Unit =
     search.requestFocus()
@@ -2433,6 +2466,10 @@ final class ForgeIde extends Application:
         None
     def extensions: Set[String] = files.map(file => TreeFiles.extension(file.name)).toSet
     def settle(): Boolean = bridge.settleEdits()
+    def lock(on: Boolean): Unit =
+      editorLocked = on
+      codeArea.setDisable(on)
+      fileTree.setDisable(on)
     def refresh(moved: String => String, show: Option[String], open: Boolean): Unit =
       val wasOpen = project.fold(Set.empty[String])(_ => editorTabs.getTabs.asScala.map(tab => moved(tab.getUserData.asInstanceOf[SourceFile].name)).toSet)
       reloadProject(() =>

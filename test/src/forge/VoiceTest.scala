@@ -33,10 +33,22 @@ class VoiceTest extends munit.FunSuite:
     server.start()
     try
       val url = Some(s"http://127.0.0.1:${server.getAddress.getPort}/x")
-      intercept[IllegalArgumentException](Voice.fetch(Voice.Download("x", "", 5, "00"), folder, _ => (), url))
+      intercept[IllegalArgumentException](Voice.fetch(Voice.Download("x", "", 5, "00"), folder, _ => (), url = url))
       assertEquals(Files.list(folder).count(), 0L)
-      val good = Voice.fetch(Voice.Download("x", "", 5, Voice.checksum(source)), folder, _ => (), url)
+      val good = Voice.fetch(Voice.Download("x", "", 5, Voice.checksum(source)), folder, _ => (), url = url)
       assertEquals(Files.readString(good), "hello")
+    finally server.stop(0)
+  }
+
+  test("a stopped download keeps no part file") {
+    val folder = temp
+    val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+    server.createContext("/", exchange => { exchange.sendResponseHeaders(200, 5); exchange.getResponseBody.write("hello".getBytes); exchange.close() })
+    server.start()
+    try
+      val url = Some(s"http://127.0.0.1:${server.getAddress.getPort}/x")
+      intercept[Voice.Stopped](Voice.fetch(Voice.Download("x", "", 5, "00"), folder, _ => (), stopped = () => true, url = url))
+      assertEquals(Files.list(folder).count(), 0L)
     finally server.stop(0)
   }
   test("an archive cannot write outside of its folder") {
