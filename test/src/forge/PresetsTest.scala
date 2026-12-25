@@ -3,6 +3,8 @@ package forge
 import java.nio.file.{Files, Path}
 
 class PresetsTest extends munit.FunSuite:
+  // Compilers and packages take their time, above all on Windows.
+  override val munitTimeout = scala.concurrent.duration.Duration(15, "min")
   private def folder(): Path = Files.createTempDirectory("aivrelon-presets").toRealPath()
 
   test("every preset is whole and differs from its neighbours") {
@@ -93,6 +95,15 @@ class PresetsTest extends munit.FunSuite:
     assertEquals(file("src/App.kt", Language.Kotlin, "fun main() {}"), None)
     Files.writeString(root.resolve("build.gradle.kts"), "plugins { application }\napplication { mainClass = \"AppKt\" }")
     assertEquals(file("src/App.kt", Language.Kotlin, "fun main() {}"), Some(root -> Vector(Vector("gradle", "--console=plain", "run"))))
+  }
+  test("a program named inside a folder is found there") {
+    val at = folder()
+    val name = if PlatformTools.windows then "bin\\say.cmd" else "bin/say"
+    Files.createDirectories(at.resolve("bin"))
+    Files.writeString(at.resolve(name), if PlatformTools.windows then "@echo here" else "#!/bin/sh\necho here\n")
+    at.resolve(name).toFile.setExecutable(true)
+    assertEquals(ToolRun(Vector(name), at).result().output.trim, "here")
+    assertEquals((PlatformTools.inside(at, "git"), PlatformTools.inside(at, at.toString)), ("git", at.toString))
   }
   /** `here` needs nothing from the internet. The rest runs where downloads are allowed. */
   private def real(starter: Starter, runs: String, says: String, checks: Vector[String] = Vector.empty): Unit =
