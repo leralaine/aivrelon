@@ -67,6 +67,7 @@ object Need:
   val python = program("Python", "https://www.python.org/downloads/", "python3", "python")
   val java = program("Java", "https://adoptium.net", "javac")
   val kotlin = program("Kotlin", "https://kotlinlang.org/docs/command-line.html", "kotlinc")
+  val scala = program("Scala CLI", "https://scala-cli.virtuslab.org/install", "scala-cli", "scala")
   val gradle = program("Gradle", "https://gradle.org/install/", "gradle")
   val maven = program("Maven", "https://maven.apache.org/install.html", "mvn")
   val android = Need("Android SDK", "https://developer.android.com/studio", () => sys.env.get("ANDROID_HOME").orElse(sys.env.get("ANDROID_SDK_ROOT")).exists(path => Try(folder(Path.of(path))).getOrElse(false)) ||
@@ -115,6 +116,9 @@ object Preset:
       make("kotlin-web", "Kotlin", "Backend", "Services with Ktor or Spring", Set(Kotlin, Java), "build database docker", "JVM Logs", "Kotlin program", gradle)(Need.java, Need.gradle, Need.docker),
       make("kotlin-android", "Kotlin", "Android", "Apps with Jetpack Compose", Set(Kotlin, Java), "build", "Logs", "", gradle)(Need.java, Need.android),
       make("kotlin-multi", "Kotlin", "Shared code for several systems", "One library for Android, iPhone and the web", Set(Kotlin, Swift, JavaScript), "build", "", "", gradle)(Need.java, Need.gradle, Need.xcode),
+
+      make("scala", "Scala", "Scala developer", "Programs and libraries with tests", Set(Scala, Java), "build", "JVM", "Scala program")(Need.java, Need.scala),
+      make("scala-web", "Scala", "Backend", "Services that answer with JSON", Set(Scala, Java), "build database docker", "JVM Logs", "Scala web service")(Need.java, Need.scala, Need.docker),
 
       make("java-web", "Java", "Backend", "Services with Spring", Set(Java, Html), "build database docker", "JVM Logs", "", maven)(Need.java, Need.maven, Need.docker),
       make("java-desktop", "Java", "Desktop programs", "Windows with JavaFX", Set(Java, Css), "build", "JVM", "Java program", gradle)(Need.java, Need.gradle),

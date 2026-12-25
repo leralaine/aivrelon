@@ -56,7 +56,7 @@ object Imports:
     case _ => None
 
   private def starts(language: Language, text: String): Boolean = language match
-    case Language.Java | Language.Kotlin | Language.Swift => text.matches("(@\\w+\\s+)?import\\s.*")
+    case Language.Java | Language.Kotlin | Language.Scala | Language.Swift => text.matches("(@\\w+\\s+)?import\\s.*")
     case Language.Go => text.matches("import\\s*[(\"\\w._].*")
     case Language.Rust => text.matches("(pub(\\([a-z]+\\))?\\s+)?(use|extern crate)\\s.*")
     case Language.Python => text.matches("(import|from)\\s.*")
