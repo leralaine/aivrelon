@@ -92,7 +92,9 @@ the content behind a panel.
 
 ## Plugins
 
-Settings → Plugins installs plugins: buttons, AI requests, snippets, themes and panels. How to make one, with or without code, is in [docs/plugins](docs/plugins/README.md) (in Russian). A starter with rules for AI assistants is in [plugin-kit](plugin-kit), ready examples are in [examples/plugins](examples/plugins/README.md).
+Settings → Plugins installs plugins: buttons, AI requests, snippets, themes and panels. How to make one, with or without code, is in [docs/plugins](docs/plugins/README.md) (in Russian).
+
+Themes, live templates and external tools of JetBrains plugins install the same way. Actions and simple panels can be ported from their source code with AI in Plugin Studio: [how it works](docs/plugins/5-from-jetbrains.md) (in Russian). A starter with rules for AI assistants is in [plugin-kit](plugin-kit), ready examples are in [examples/plugins](examples/plugins/README.md).
 
 ## AI control
 
