@@ -1,0 +1,33 @@
+name: Voice
+# Downloads the model (574 MB), so it runs only when voice input changes or by hand.
+on:
+  push:
+    paths: ["src/forge/Voice.scala", ".github/workflows/voice.yml"]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o cli.zip https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-win32.zip
+          if ((Get-FileHash cli.zip).Hash -ne 'f436105a56e5ba110b39a6963fe4923f20a150bad80c6d057aa2e2fe38764b5c') { throw 'checksum' }
+          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli"
+          Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter *.exe | Select-Object -First 1 | Rename-Item -NewName scala-cli.exe -ErrorAction SilentlyContinue
+          (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter scala-cli.exe).DirectoryName | Out-File -Append $env:GITHUB_PATH
+      - name: Speak and write down
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voice.SetOutputToWaveFile("$env:RUNNER_TEMP\en.wav")
+          $voice.Speak('Please open the pull request and fix the error in this function.')
+          $voice.Dispose()
+          $env:AIVRELON_VOICE_SOUND = "$env:RUNNER_TEMP\en.wav"
+          scala-cli test . --jvm system --server=false --test-only forge.VoiceTest
+          if ($LASTEXITCODE) { throw 'voice test failed' }
