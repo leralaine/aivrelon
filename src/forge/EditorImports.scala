@@ -307,6 +307,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
 
   private def look(): Unit = if pending.nonEmpty then
     if ide.filling then pause.playFromStart()
+    else if exactly(pending) then pending = Set.empty
     else
       val (names, text, kind) = (pending, area.getText, language)
       val limits = this.limits
@@ -325,8 +326,41 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
           open.lastOption.foreach(ask(_, () => ()))
       })
 
+  private var asking = 0
+  /** Leaves the question to the program that knows the language. */
+  private def exactly(names: Set[String]): Boolean =
+    val text = area.getText
+    asking += 1
+    val mine = asking
+    val answer = ide.exact(text, names)
+    answer.foreach(_.thenAccept(found => Platform.runLater(() => if mine == asking && found.nonEmpty then
+      // More was typed meanwhile: these names are looked at again.
+      if area.getText != text then
+        pending ++= names
+        pause.playFromStart()
+      else
+        val (sure, open) = found.partition(_._2.size == 1)
+        sure.headOption.foreach { (_, fixes) =>
+          bringIn(fixes.head)
+          // The next one is looked up in the new text.
+          if sure.size > 1 then
+            pending ++= sure.tail.map(_._1)
+            pause.playFromStart()
+        }
+        if sure.isEmpty then open.lastOption.foreach(askExact(_, () => ())))))
+    answer.nonEmpty
+  private def bringIn(fix: ServerFix): Unit =
+    edit(TextEdit(area.getText, fix.edits.values.head))
+    ide.status("Imported " + CodeHelp.choice(fix.title))
+  private def askExact(item: (String, Vector[ServerFix]), next: () => Unit): Unit =
+    val text = area.getText
+    choose(s"Which ${item._1}?", item._2.map(fix => CodeHelp.choice(fix.title)), () => refuse(Vector(item._1))) { index =>
+      if area.getText == text then bringIn(item._2(index))
+      next()
+    }
+
   /** Changes the text around the cursor: it stays where it is, and so do the folded imports. */
-  private def edit(after: String): Unit =
+  def edit(after: String): Unit =
     val before = area.getText
     if before != after then
       val (anchor, caret) = (area.getAnchor, area.getCaretPosition)
@@ -357,13 +391,20 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     val asked = question.nonEmpty
     question.foreach(_._2())
     asked
-  private def ask(item: Imports.Missing, next: () => Unit): Unit =
+  private def ask(item: Imports.Missing, next: () => Unit): Unit = choose(s"Which ${item.name}?", item.choices, () => refuse(Vector(item.name))) { index =>
+    val path = item.choices(index)
+    edit(Imports.put(language, area.getText, path, limits))
+    ide.status("Imported " + path)
+    next()
+  }
+  /** A small list under the cursor. The keyboard comes to it with `answer`. */
+  def choose(question: String, choices: Vector[String], refused: () => Unit = () => ())(pick: Int => Unit): Unit =
     hideQuestion()
-    val list = ListView[String](FXCollections.observableArrayList(item.choices*))
+    val list = ListView[String](FXCollections.observableArrayList(choices*))
     list.getStyleClass.add("import-choices")
     list.setFocusTraversable(false)
-    list.setPrefSize(360, 26 * item.choices.size.min(8) + 8)
-    val title = Label(s"Which ${item.name}?   ${if PlatformTools.mac then "⌥⏎" else "Alt+Enter"}")
+    list.setPrefSize(360, 26 * choices.size.min(8) + 8)
+    val title = Label(question + s"   ${if PlatformTools.mac then "⌥⏎" else "Alt+Enter"}")
     title.getStyleClass.add("import-question")
     val box = VBox(6, title, list)
     box.getStyleClass.add("completion-popup")
@@ -371,25 +412,23 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     val popup = Popup()
     popup.getContent.add(box)
     popup.setAutoHide(true)
-    def choose(): Unit = Option(list.getSelectionModel.getSelectedItem).foreach { path =>
+    def take(): Unit = Some(list.getSelectionModel.getSelectedIndex).filter(_ >= 0).foreach { index =>
       hideQuestion()
-      edit(Imports.put(language, area.getText, path, limits))
-      ide.status("Imported " + path)
       area.requestFocus()
-      next()
+      pick(index)
     }
-    list.setOnMouseClicked(_ => choose())
+    list.setOnMouseClicked(_ => take())
     list.setOnKeyPressed(event =>
       if event.getCode == KeyCode.ENTER then
-        choose()
+        take()
         event.consume()
       else if event.getCode == KeyCode.ESCAPE then
-        refuse(Vector(item.name))
+        refused()
         hideQuestion()
         area.requestFocus()
         event.consume())
-    popup.setOnHidden(_ => if question.exists(_._1 eq popup) then question = None)
-    question = Some(popup -> (() =>
+    popup.setOnHidden(_ => if this.question.exists(_._1 eq popup) then this.question = None)
+    this.question = Some(popup -> (() =>
       list.setFocusTraversable(true)
       list.requestFocus()
       list.getSelectionModel.select(0)))
@@ -404,11 +443,21 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   // Commands
 
   /** Asks for the class under the cursor or in its line. False when nothing there needs an import. */
-  def askAtCaret(): Boolean =
+  def askAtCaret(otherwise: () => Unit = () => ()): Boolean =
     val text = area.getText
     val at = area.getCaretPosition
     val name = text.take(at).reverseIterator.takeWhile(word).mkString.reverse + text.drop(at).takeWhile(word)
     val line = "\\w+".r.findAllIn(area.getText(area.getCurrentParagraph)).toSet
+    val exact = ide.exact(text, line)
+    exact.foreach(_.thenAccept(found => Platform.runLater(() => if area.getText == text then
+      val before = area.getText(area.getCurrentParagraph).take(area.getCaretColumn)
+      found.find(_._1 == name).orElse(found.sortBy(item => -before.lastIndexOf(item._1)).headOption) match
+        case Some((_, Vector(only))) => bringIn(only)
+        case Some(item) =>
+          askExact(item, () => ())
+          answer()
+        case None => otherwise())))
+    if exact.nonEmpty then return true
     val missing = Imports.missing(language, text, index(language), line)
     // The name closest to the cursor, looking back first.
     val before = area.getText(area.getCurrentParagraph).take(area.getCaretColumn)
@@ -421,8 +470,8 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
         ask(item, () => ())
         answer()
       case None => false
-  def organize(): Unit = command(Imports.organize(language, _, limits), "Imports are in order")
-  def removeUnused(): Unit = command(Imports.removeUnused(language, _), "Unused imports removed")
+  def organize(): Unit = if !ide.tidy(false)(edits => command(TextEdit(_, edits), "Imports are in order")) then command(Imports.organize(language, _, limits), "Imports are in order")
+  def removeUnused(): Unit = if !ide.tidy(true)(edits => command(TextEdit(_, edits), "Unused imports removed")) then command(Imports.removeUnused(language, _), "Unused imports removed")
   def expandStars(): Unit =
     val (after, unknown) = Imports.expand(language, area.getText, index(language))
     val same = after == area.getText
@@ -430,6 +479,18 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     ide.status(if unknown.nonEmpty then "aivrelon does not know the classes of " + unknown.mkString(", ") else if same then "There are no star imports" else "Every used class has its own line now")
   def addMissing(): Unit =
     val text = area.getText
+    val exact = ide.exact(text, _ => true)
+    exact.foreach(_.thenAccept(found => Platform.runLater(() => if area.getText == text then
+      val (one, several) = found.partition(_._2.size == 1)
+      if found.isEmpty then ide.status("Nothing is missing")
+      else if one.nonEmpty then
+        bringIn(one.head._2.head)
+        if found.size > 1 then addMissing()
+      else
+        askExact(several.head, () => if several.size > 1 then addMissing())
+        answer())))
+    if exact.isEmpty then addKnown(text)
+  private def addKnown(text: String): Unit =
     val classes = index(language)
     val (one, several) = Imports.missing(language, text, classes).partition(_.choices.size == 1)
     edit(one.foldLeft(text)((code, item) => Imports.put(language, code, item.choices.head, limits)))
@@ -462,5 +523,9 @@ object EditorImports:
     /** The fields of a snippet are being filled in. */
     def filling: Boolean
     def status(text: String): Unit
+    /** A program that knows the language exactly and says what brings the unknown names. None when there is none. */
+    def exact(text: String, only: String => Boolean): Option[CompletableFuture[Vector[(String, Vector[ServerFix])]]] = None
+    /** False when no program does it. */
+    def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = false
     /** Gives a small window the look of the theme. */
     def dress(box: javafx.scene.Parent): Unit

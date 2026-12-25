@@ -2,8 +2,8 @@ package forge
 
 import scala.collection.mutable
 
-case class Completion(label: String, insert: String, detail: String, fields: Vector[SnippetField] = Vector.empty, path: Option[String] = None)
-case class Diagnostic(line: Int, column: Int, message: String, suggestion: String, fixedCode: Option[String])
+case class Completion(label: String, insert: String, detail: String, fields: Vector[SnippetField] = Vector.empty, path: Option[String] = None, exact: Option[ServerCompletion] = None)
+case class Diagnostic(line: Int, column: Int, message: String, suggestion: String, fixedCode: Option[String], source: String = "", warning: Boolean = false, file: Option[String] = None)
 
 object CompletionEngine:
   private val common = Vector(
