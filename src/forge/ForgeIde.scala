@@ -851,6 +851,14 @@ final class ForgeIde extends Application:
         scheduleDiagnostics()
     )
     codeArea.caretPositionProperty().addListener((_, _, _) => updatePrediction())
+    codeArea.plainTextChanges().subscribe(change =>
+      if !fillingSnippet && snippet.exists(session => !session.changed(change.getPosition, change.getRemoved.length, change.getInserted.length)) then snippet = None)
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event => snippet.foreach { session =>
+      if event.getCode == KeyCode.TAB && !event.isShortcutDown && !event.isAltDown then
+        nextField(session, forward = !event.isShiftDown)
+        event.consume()
+      else if event.getCode == KeyCode.ESCAPE then snippet = None
+    })
     codeArea.addEventHandler(KeyEvent.KEY_PRESSED, event =>
       if event.getCode == KeyCode.SPACE && event.isControlDown then
         showCompletions()
@@ -923,6 +931,7 @@ final class ForgeIde extends Application:
     selectCurrent()
     generation += 1
     updatingEditor = true
+    snippet = None
     codeArea.replaceText(file.code)
     updatingEditor = false
     codeArea.moveTo(0)
@@ -1039,10 +1048,43 @@ final class ForgeIde extends Application:
   private def insertCompletion(completion: Completion, prefixLength: Int): Unit =
     if completion != null then
       val end = codeArea.getCaretPosition
-      codeArea.replaceText(end - prefixLength, end, completion.insert)
       completionPopup.hide()
+      if completion.fields.isEmpty then codeArea.replaceText(end - prefixLength, end, completion.insert)
+      else insertSnippet(end - prefixLength, end, completion)
       codeArea.requestFocus()
       setStatus("Completion: " + completion.label)
+
+  /** The fields of the snippet that is being filled in. */
+  private var snippet = Option.empty[SnippetSession]
+  private var fillingSnippet = false
+  private def insertSnippet(start: Int, end: Int, completion: Completion): Unit =
+    val line = codeArea.getText.substring(0, start).reverseIterator.takeWhile(_ != '\n').mkString.reverse
+    val ready = SnippetText(completion.insert, completion.fields, line.takeWhile(_.isWhitespace))
+    fillSnippet(codeArea.replaceText(start, end, ready.text))
+    val session = SnippetSession(start, ready, completion.fields.map(_.name))
+    snippet = Some(session)
+    showField(session)
+  private def fillSnippet(work: => Unit): Unit =
+    fillingSnippet = true
+    try work finally fillingSnippet = false
+  private def showField(session: SnippetSession): Unit =
+    session.current match
+      case Some(place) => codeArea.selectRange(place.start, place.end)
+      case None =>
+        snippet = None
+        codeArea.moveTo(session.finish.min(codeArea.getLength))
+    codeArea.requestFollowCaret()
+  /** Leaves a field: its text goes to every place with the same name. */
+  private def nextField(session: SnippetSession, forward: Boolean): Unit =
+    session.current.foreach { place =>
+      val text = codeArea.getText(place.start, place.end)
+      session.mirrors.foreach { mirror =>
+        if codeArea.getText(mirror.start, mirror.end) != text then fillSnippet(codeArea.replaceText(mirror.start, mirror.end, text))
+        session.mirrored(mirror, text.length)
+      }
+    }
+    session.move(forward)
+    showField(session)
 
   private def applyQuickFix(): Unit =
     diagnostics.find(_.fixedCode.nonEmpty) match
