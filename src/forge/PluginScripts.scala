@@ -24,6 +24,10 @@ trait PluginHost:
   def aiReadsCode: Boolean
   def ask(plugin: PluginManifest, text: String)(done: Either[String, String] => Unit): Either[String, AiRequest]
   def panelChanged(plugin: PluginManifest, show: Boolean): Unit
+  /** An action was refused. `answered` means that the script was told and may deal with it. */
+  def refused(plugin: PluginManifest, reason: String, answered: Boolean): Unit
+  /** The script failed for the first time and starts again. */
+  def restarted(plugin: PluginManifest, reason: String): Unit
   /** The script failed twice and stays off. */
   def gaveUp(plugin: PluginManifest, reason: String): Unit
 
@@ -46,6 +50,8 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
   def panels: Vector[(PluginManifest, Path, PluginPanel)] =
     running.values.toVector.sortBy(_.plugin.name.toLowerCase).flatMap(r => r.panel.map((r.plugin, r.dir, _)))
   def isRunning(id: String): Boolean = running.contains(id)
+  /** The script finished every event and waits for no AI answer. */
+  def idle(id: String): Boolean = running.get(id).exists(item => item.requests.isEmpty && item.script.idle)
   def wants(event: String): Boolean = running.values.exists(_.plugin.events(event))
 
   /** Makes the running scripts match the installed plugins. */
@@ -83,14 +89,13 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
 
   private def failed(item: Running, reason: String): Unit =
     val id = item.plugin.id
-    host.log(item.plugin, reason)
     drop(id)
     val now = System.nanoTime()
     val again = failures.get(id).exists(last => now - last < 10.minutes.toNanos)
     failures += id -> now
     if again then giveUp(item.plugin, reason)
     else
-      host.message(item.plugin, "it stopped and was started again")
+      host.restarted(item.plugin, reason)
       launch(item.plugin, item.dir, item.stamp)
 
   private def giveUp(plugin: PluginManifest, reason: String): Unit =
@@ -176,8 +181,7 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
         item.script.send(json)
       }
       result.left.foreach { reason =>
-        host.log(item.plugin, reason)
-        if id.isEmpty then host.message(item.plugin, reason)
+        host.refused(item.plugin, reason, id.nonEmpty)
       }
     def allowed(permission: PluginPermission)(work: => Either[String, JsonElement]): Either[String, JsonElement] =
       if item.plugin.permissions(permission) then checked(work)
@@ -186,6 +190,8 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
       if problems.nonEmpty then Left(problems.mkString("\n")) else work
     def nothing(result: Either[String, Unit]): Either[String, JsonElement] = result.map(_ => JsonPrimitive(true))
     val action = reader.text("do")
+    // A panel names the mistakes inside its items by itself.
+    if action != "panel" then PluginFormat.actions.map(_._1).find(_.name == action).foreach(shape => reader.only(shape.keys))
     action match
       case "message" =>
         val text = reader.text("text", 300)
@@ -249,5 +255,5 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
         reply(Left(problems.mkString("\n")))
 
 object PluginScripts:
-  val actions: Vector[String] = Vector("done", "message", "panel", "files", "read", "open", "edit", "run", "ask")
+  val actions: Vector[String] = PluginFormat.actions.map(_._1.name)
   private val asksPerAction = 5

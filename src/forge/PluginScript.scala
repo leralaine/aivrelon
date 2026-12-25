@@ -40,6 +40,9 @@ final class PluginScript(command: Vector[String], dir: Path, answer: FiniteDurat
     }
     if full then fail("It does not keep up with events.")
 
+  /** Every event so far is finished. */
+  def idle: Boolean = synchronized(child.nonEmpty && current.isEmpty && queue.isEmpty)
+
   private def next(): Unit = synchronized {
     if !closed && current.isEmpty && queue.nonEmpty then child.foreach { process =>
       val event = queue.removeHead()
