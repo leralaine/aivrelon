@@ -73,4 +73,5 @@ jobs:
       - name: Publish
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh release create "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Arch: sudo pacman -U the .pkg.tar.zst file. Other systems: unpack the archive and run aivrelon/bin/aivrelon."
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Arch: sudo pacman -U the .pkg.tar.zst file. Other systems: unpack the archive and run aivrelon/bin/aivrelon."
