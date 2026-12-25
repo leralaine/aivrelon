@@ -1,6 +1,7 @@
 //> using scala 3.10.1
 //> using jvm 25
 //> using mainClass forge.Main
+//> using exclude examples
 //> using resourceDir resources
 //> using dep org.openjfx:javafx-controls:25.0.1,classifier=win
 //> using dep org.openjfx:javafx-graphics:25.0.1,classifier=win

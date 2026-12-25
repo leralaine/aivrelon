@@ -36,12 +36,26 @@ jobs:
           if ($p.ExitCode) { throw "Setup failed: $($p.ExitCode)" }
           $exe = Get-ChildItem $dir,"$env:LOCALAPPDATA" -Recurse -Filter aivrelon.exe -ErrorAction SilentlyContinue | Select-Object -First 1
           "Installed to $($exe.FullName)"
-          Start-Process $exe.FullName
-          Start-Sleep 20
-          $w = Get-Process aivrelon | Where-Object MainWindowTitle
-          "Window: $($w.MainWindowTitle)"
-          if (-not $w) { throw 'The app did not open a window' }
-          Get-Process aivrelon | Stop-Process
+          # A start that hangs only sometimes would hurt real people, so one good start proves too little.
+          foreach ($try in 1..15) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $app = Start-Process $exe.FullName -PassThru
+            do { Start-Sleep -Milliseconds 500; $w = Get-Process aivrelon -ErrorAction SilentlyContinue | Where-Object MainWindowTitle } while (-not $w -and $clock.Elapsed.TotalSeconds -lt 40)
+            "Start ${try}: $($w.MainWindowTitle) after $([int]$clock.Elapsed.TotalSeconds) s"
+            if (-not $w) {
+              "Exited: $($app.HasExited) $($app.ExitCode)"
+              Get-Process aivrelon -ErrorAction SilentlyContinue | ForEach-Object { $_ | Format-Table Id,CPU,WorkingSet; & "$(Split-Path $exe.FullName)\runtime\bin\jcmd.exe" $_.Id Thread.print }
+              throw 'The app did not open a window'
+            }
+            Get-Process aivrelon | Stop-Process
+            Start-Sleep 1
+          }
+          foreach ($plugin in 'plugin-kit','examples\plugins\todo-list','examples\plugins\tidy-text','examples\plugins\markdown-view','examples\plugins\focus-mode') {
+            $check = Start-Process -Wait -PassThru $exe.FullName -ArgumentList '--check-plugin',$plugin,'check.txt'
+            Get-Content check.txt -Encoding UTF8
+            if ($check.ExitCode) { throw "Plugin check failed: $plugin" }
+            Remove-Item check.txt
+          }
           Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *aivrelon*.lnk | ForEach-Object FullName
       - name: Publish
         if: startsWith(github.ref, 'refs/tags/v')

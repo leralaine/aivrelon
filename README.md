@@ -85,6 +85,10 @@ translucent ones. Notepad always uses flat panels, and Contrast ignores both sli
 The glass is drawn with translucency, highlights and shadows. JavaFX cannot blur
 the content behind a panel.
 
+## Plugins
+
+Settings → Plugins installs plugins: buttons, AI requests, snippets, themes and panels. How to make one, with or without code, is in [docs/plugins](docs/plugins/README.md) (in Russian). A starter with rules for AI assistants is in [plugin-kit](plugin-kit), ready examples are in [examples/plugins](examples/plugins/README.md).
+
 ## AI control
 
 Local AI connects to a running local OpenAI-compatible server. Set the base URL,

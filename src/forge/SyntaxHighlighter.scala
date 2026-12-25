@@ -63,7 +63,24 @@ object SyntaxHighlighter:
       spans.create()
     })
 
-  def applyAsync(code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit): Unit =
-    CompletableFuture.supplyAsync(() => compute(code)).thenAccept(spans =>
+  /** Colours from a plugin: patterns with a style, the first match wins. */
+  def compute(code: String, rules: Vector[(Pattern, String)]): StyleSpans[Collection[String]] =
+    val styles = Array.fill[String](code.length)(null)
+    rules.foreach { (pattern, style) =>
+      val matcher = pattern.matcher(code)
+      while matcher.find() do (matcher.start() until matcher.end()).foreach(i => if styles(i) == null then styles(i) = style)
+    }
+    val spans = new org.fxmisc.richtext.model.StyleSpansBuilder[Collection[String]]()
+    var start = 0
+    (1 to code.length).foreach { i =>
+      if i == code.length || styles(i) != styles(start) then
+        spans.add(Option(styles(start)).fold(java.util.Collections.emptyList[String]())(java.util.List.of(_)), i - start)
+        start = i
+    }
+    if code.isEmpty then spans.add(java.util.Collections.emptyList(), 0)
+    spans.create()
+
+  def applyAsync(code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit, rules: Option[Vector[(Pattern, String)]] = None): Unit =
+    CompletableFuture.supplyAsync(() => rules.fold(compute(code))(compute(code, _))).thenAccept(spans =>
       Platform.runLater(() => if generation == current() then apply(spans))
     )
