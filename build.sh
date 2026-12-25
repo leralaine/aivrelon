@@ -20,7 +20,10 @@ cp -L "$SCALA_CLI" release/aivrelon-input/tools/scala-cli
 chmod +x release/aivrelon-input/tools/scala-cli
 
 # Build beside the current app and replace it only when everything succeeded.
-STAGE="release/staging"
+# Spotlight and Launchpad skip folders that end with .noindex, so they show only the installed app.
+APPS="release/apps.noindex"
+mkdir -p "$APPS"
+STAGE="$APPS/staging"
 rm -rf "$STAGE"
 jpackage \
   --type app-image \
@@ -45,9 +48,9 @@ chmod +x "$RUNTIME_BIN/java" "$RUNTIME_BIN/jcmd" "$RUNTIME_BIN/jfr"
 
 codesign --force --deep --sign - "$ROOT/$STAGE/aivrelon.app"
 codesign --verify --deep --strict "$ROOT/$STAGE/aivrelon.app"
-if [[ -d release/aivrelon.app ]]; then
-  mv release/aivrelon.app "release/aivrelon-backup-$(date +%Y%m%d-%H%M%S).app"
+if [[ -d "$APPS/aivrelon.app" ]]; then
+  mv "$APPS/aivrelon.app" "$APPS/aivrelon-backup-$(date +%Y%m%d-%H%M%S).app"
 fi
-mv "$STAGE/aivrelon.app" release/aivrelon.app
+mv "$STAGE/aivrelon.app" "$APPS/aivrelon.app"
 rmdir "$STAGE"
-echo "Built: $ROOT/release/aivrelon.app"
+echo "Built: $ROOT/$APPS/aivrelon.app"

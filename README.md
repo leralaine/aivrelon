@@ -154,7 +154,7 @@ Each process has its own output in Services.
 ./run.sh
 ```
 
-Or open `release/aivrelon.app` after building.
+Or open `release/apps.noindex/aivrelon.app` after building.
 
 ## Build
 
