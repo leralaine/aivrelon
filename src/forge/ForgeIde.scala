@@ -1619,6 +1619,8 @@ final class ForgeIde extends Application:
         Sub("Console Tab", bottomTabs.getTabs.asScala.map(tab => console(tab.getText)).toVector), Line,
         Sub("Theme", (Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast").map(name => name -> name) ++ active.themes.map(t => t.title -> t.key))
           .map((title, key) => item(title)(state.theme.set(key)))),
+        item("Lighter Theme")(changeDarkness(-10)),
+        item("Darker Theme")(changeDarkness(10)),
         Sub("Profile", PerformanceMode.values.toVector.map(mode => item(mode.title)(state.performance.set(mode.title)))), Line,
         item("Larger Text", "Shortcut+Equals")(resizeText(1)),
         item("Smaller Text", "Shortcut+Minus")(resizeText(-1)),
@@ -2434,14 +2436,17 @@ final class ForgeIde extends Application:
       val value = label(property.get().toString + "%", "small")
       value.setMinWidth(40)
       value.setAlignment(Pos.CENTER_RIGHT)
-      slider.valueProperty().addListener((_, _, v) =>
-        property.set(v.doubleValue().round.toInt)
-        value.setText(property.get().toString + "%")
-      )
+      slider.valueProperty().addListener((_, _, v) => property.set(v.doubleValue().round.toInt))
+      val moved: javafx.beans.value.ChangeListener[Number] = (_, _, now) =>
+        value.setText(now.toString + "%")
+        if slider.getValue.round.toInt != now.intValue then slider.setValue(now.doubleValue)
+      // The slider holds the listener, so it goes away together with the window.
+      slider.getProperties.put("moved", moved)
+      property.addListener(javafx.beans.value.WeakChangeListener(moved))
       val box = Ui.row(label(from, "muted small"), slider, label(to, "muted small"), value)
       val follow: Runnable = () =>
         box.setDisable(state.mode == PerformanceMode.Notepad && (property eq state.glass) ||
-          state.theme.get() == "Contrast" && ((property eq state.glass) || (property eq state.strength)))
+          state.theme.get() == "Contrast" && ((property eq state.glass) || (property eq state.strength) || (property eq state.darkness)))
       follow.run()
       state.theme.addListener((_, _, _) => follow.run())
       box
@@ -2455,6 +2460,7 @@ final class ForgeIde extends Application:
     page(
       sectionHeader("Theme", "Applied to every window"),
       settingRow("Theme", themes), settingRow("Accent", accents),
+      settingRow("Darkness", Ui.row(button("Original", "link-button", () => state.darkness.set(Shade.original(shaded._2))), level(state.darkness, "Light", "Dark", "Darkness"))),
       settingRow("Theme strength", level(state.strength, "Muted", "Vivid", "Theme strength")),
       settingRow("Liquid Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
       settingRow("Interface size", size),
@@ -2465,7 +2471,7 @@ final class ForgeIde extends Application:
       settingRow("Match theme", linkedCheck(state.iconMatchesTheme, "Use the colours of the current theme")),
       sectionHeader("AI theme", "Validated JSON · contrast checked before applying"),
       mood, generate,
-      label("Notepad always uses flat panels. Contrast ignores Theme strength and Liquid Glass to keep text sharp.", "muted small wrap")
+      label("Notepad always uses flat panels. Contrast ignores Darkness, Theme strength and Liquid Glass to keep text sharp. Every theme remembers its own Darkness.", "muted small wrap")
     )
 
   private def constructorPermissions(): ScrollPane =
@@ -2717,6 +2723,14 @@ final class ForgeIde extends Application:
       }))
       iconPause.playFromStart()
 
+  /** The theme that the Darkness slider belongs to now: its name and its original colours. */
+  private var shaded: (String, Palette) = ("", null)
+  private def darknessKey: String = ("darkness." + shaded._1).take(Preferences.MAX_KEY_LENGTH)
+  private def keepDarkness(): Unit = if shaded._2 != null then
+    if state.darkness.get() == Shade.original(shaded._2) then preferences.remove(darknessKey) else preferences.putInt(darknessKey, state.darkness.get())
+  private def changeDarkness(by: Int): Unit =
+    if shaded._2.flat then setStatus("Contrast stays as it is, to keep text sharp") else state.darkness.set((state.darkness.get() + by).max(0).min(100))
+
   /** Colours only, cheap enough to run on every slider step. */
   private def applyTheme(): Unit =
     val custom = if state.theme.get() == "Custom" then customTheme else active.themes.find(_.key == state.theme.get()).map(_.theme)
@@ -2724,7 +2738,11 @@ final class ForgeIde extends Application:
       case "aivrelon" => if state.mode == PerformanceMode.Full then "Graphite" else "Light"
       case "System" => if systemDark then "Graphite" else "Light"
       case other => other
-    val palette = custom.map(Theme.custom).getOrElse(Theme.palettes.getOrElse(name,Theme.palettes("Graphite")))
+    val made = custom.map(Theme.custom).getOrElse(Theme.palettes.getOrElse(name,Theme.palettes("Graphite")))
+    if shaded._1 != name || shaded._2 != made then
+      shaded = (name, made)
+      state.darkness.set(preferences.getInt(darknessKey, Shade.original(made)).max(0).min(100))
+    val palette = Shade(made, state.darkness.get())
     val accent = custom.map(_.accent).getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(),"#9b8afb"))
     val glass = if state.mode == PerformanceMode.Notepad then 0.0 else state.glass.get() / 100.0
     val tokens = Theme.Tokens(palette,accent,glass,state.strength.get() / 100.0)
@@ -2779,6 +2797,9 @@ final class ForgeIde extends Application:
     state.fontSize.addListener((_, _, _) => applyTheme())
     state.glass.addListener((_, _, _) => applyTheme())
     state.strength.addListener((_, _, _) => applyTheme())
+    state.darkness.addListener((_, _, _) =>
+      keepDarkness()
+      applyTheme())
     state.iconVivid.addListener((_, _, _) => applyTheme())
     state.iconDepth.addListener((_, _, _) => applyTheme())
     state.iconMatchesTheme.addListener((_, _, _) => applyTheme())
