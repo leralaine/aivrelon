@@ -7,11 +7,10 @@ final class ServicesTest extends FunSuite:
     assume(!PlatformTools.windows,"uses Unix paths or programs")
     val bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     assertEquals(CliLocator.findExecutable(CliKind.ChatGPT, "/usr/bin", "/home/test", _ == bundled), Some(bundled))
-    val command = CliKind.ChatGPT.promptCommand(bundled, "private input")
+    val command = CliKind.ChatGPT.promptCommand(bundled)
     assertEquals(command.take(2), Seq(bundled, "exec"))
     assert(command.contains("read-only") && command.contains("--ephemeral"))
     assertEquals(command.last, "-")
-    assert(!command.contains("private input"))
     assertEquals(TerminalParser.parse("codex --version"), TerminalCommand.CliVersion(CliKind.ChatGPT))
   }
 
@@ -32,9 +31,32 @@ final class ServicesTest extends FunSuite:
   }
 
   test("Kimi and Claude use real non-interactive CLI contracts") {
-    assertEquals(CliKind.Kimi.promptCommand("kimi", "hello"), Seq("kimi", "--plan", "--prompt", "hello", "--output-format", "text"))
-    assert(CliKind.Claude.promptCommand("claude", "hello").contains("--print"))
-    assert(CliKind.Claude.promptCommand("claude", "hello").contains("plan"))
+    assertEquals(CliKind.Kimi.promptCommand("kimi"), Seq("kimi", "--agent-file", "aivrelon-agent.md", "--prompt", "--stdin", "--output-format", "stream-json"))
+    val claude = CliKind.Claude.promptCommand("claude")
+    assert(claude.contains("--print") && claude.contains("plan"))
+    assertEquals(claude.takeRight(2), Seq("--tools", ""))
+  }
+
+  test("The answer of Kimi keeps its indentation") {
+    val output = """{"role":"meta","type":"system.version","version":"2.11.0"}
+      |{"role":"assistant","content":"if True:\n    print(1)"}
+      |{"role":"meta","type":"session.resume_hint","content":"To resume"}
+      |""".stripMargin
+    assertEquals(CliKind.Kimi.answer(output), "if True:\n    print(1)")
+    assertEquals(CliKind.Kimi.answer("plain"), "plain")
+    assertEquals(CliKind.Claude.answer(output), output)
+  }
+
+  test("Kimi gets the text and an agent without tools") {
+    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    val folder = java.nio.file.Files.createTempDirectory("aivrelon-kimi-")
+    val program = folder.resolve("kimi")
+    java.nio.file.Files.writeString(program, "#!/bin/sh\ngrep '^tools' \"$2\"\ncat\n")
+    program.toFile.setExecutable(true)
+    val result = CliRunner.prompt(CliKind.Kimi, program.toString, "Привет").result.get(10, java.util.concurrent.TimeUnit.SECONDS)
+    java.nio.file.Files.delete(program)
+    java.nio.file.Files.delete(folder)
+    assertEquals(result.stdout, "tools: []\nПривет")
   }
 
   test("AI prompt includes only supplied context") {

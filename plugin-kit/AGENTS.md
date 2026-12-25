@@ -14,6 +14,8 @@ You are helping a person make a plugin for aivrelon, a desktop code editor. The 
 5. Check the plugin (see "Check") and fix every problem before you say that it is ready.
 6. Tell the person in plain words what the plugin does, where its button is, which permissions it asks for and why, and how to install it: **Settings → Plugins → Install folder…**.
 
+When the person gives you the source code of a JetBrains plugin to port, read `PORTING.md` too, if it is in this folder.
+
 ## Never
 
 - Never ask for a permission that the plugin does not use.

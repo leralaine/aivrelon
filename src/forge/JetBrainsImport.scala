@@ -137,6 +137,7 @@ object JetBrainsImport:
       PortPart(PortLevel.Ready, tools.size, plural(tools.size, "command")),
       PortPart(PortLevel.WithAi, actions, plural(actions, "action"), "work with simple text can usually be rewritten"),
       PortPart(PortLevel.WithAi, number(_ == "toolWindow"), plural(number(_ == "toolWindow"), "tool window"), "can become a panel"),
+      PortPart(PortLevel.WithAi, number(_ == "statusBarWidgetFactory"), plural(number(_ == "statusBarWidgetFactory"), "status bar item"), "can be rewritten with full access"),
       PortPart(PortLevel.No, number(isCheck), plural(number(isCheck), "code check"), "they need the code model of IntelliJ"),
       PortPart(PortLevel.No, number(t => t == "intentionAction" || t.startsWith("rename") || t.startsWith("refactoring")), "quick fixes and refactorings", "they need the code model of IntelliJ"),
       PortPart(PortLevel.No, number(t => t.startsWith("lang.") || t.startsWith("completion.") || t.startsWith("psi.") || t == "fileType" || t.endsWith("Index")), "parts of language support", "they need the code model of IntelliJ"),
@@ -144,11 +145,15 @@ object JetBrainsImport:
     ).filter(_.count > 0)
     // Deeper ones belong to libraries inside the plugin.
     val licence = files.collect { case (path, bytes) if path.matches("([^/]+/|META-INF/)?[^/]+") && path.split('/').last.toLowerCase.matches("(licen[sc]e|copying)(\\.(txt|md))?") => String(bytes, UTF_8) }
-      .headOption.flatMap(_.linesIterator.map(_.replaceAll("^[\\s*/#=-]+|[\\s*/#=-]+$", "")).find(_.exists(_.isLetter))).map(_.take(80))
+      .headOption.flatMap(licenceName)
     val vendor = main.map(_.value("vendor")).getOrElse("").take(60)
     val version = "\\d{1,6}(\\.\\d{1,6}){0,2}".r.findFirstIn(main.map(_.value("version")).getOrElse("")).getOrElse("1.0.0").split('.').padTo(3, "0").map(_.toInt).mkString(".")
     val manifest = Option.when(kept.nonEmpty || sets.nonEmpty || tools.nonEmpty)(write(name, version, vendor, kept, sets, tools))
     PortReport(name.take(60), version, vendor, licence, plugins.exists(_.child("product-descriptor").nonEmpty), parts, notes.toVector, manifest)
+
+  /** The first line that says something: "MIT License", "Apache License". */
+  def licenceName(text: String): Option[String] =
+    text.linesIterator.map(_.replaceAll("^[\\s*/#=-]+|[\\s*/#=-]+$", "")).find(_.exists(_.isLetter)).map(_.take(80))
 
   private def count(element: Element, name: String): Int = element.children.map(child => (if child.getTagName == name then 1 else 0) + count(child, name)).sum
   private def plural(count: Int, one: String) = if count == 1 then one else one + "s"
