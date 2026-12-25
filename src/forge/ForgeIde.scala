@@ -178,7 +178,7 @@ final class ForgeIde extends Application:
             appendChat("error",Option(error.getMessage).getOrElse(error.toString))
 
   /** Rereads the folder after Git changed it and restores the open tabs. */
-  private def reloadProject(): Unit = project.foreach { p =>
+  private def reloadProject(after: () => Unit = () => ()): Unit = project.foreach { p =>
     val names = editorTabs.getTabs.asScala.map(_.getUserData.asInstanceOf[SourceFile].name).toVector
     val active = currentFile.name
     val line = codeArea.getCurrentParagraph
@@ -198,6 +198,7 @@ final class ForgeIde extends Application:
           codeArea.moveTo(row,0)
           codeArea.requestFollowCaret()
         }
+        after()
     ))
   }
 
@@ -227,6 +228,7 @@ final class ForgeIde extends Application:
     refreshFileTree()
     switching = false
     vcs.refresh()
+    refreshMenu()
     language.setText("")
     breadcrumb.setText("")
     updateRelated()
@@ -257,7 +259,10 @@ final class ForgeIde extends Application:
       item((if project.exists(_.root == dir) then "✓  " else "") + name + "    ·    " + dir.toString.replace(sys.props("user.home"),"~"))(openProject(dir))
     }
     menu.add(SeparatorMenuItem())
-    item("Clear recent projects")(recent.clear()).setDisable(paths.isEmpty)
+    item("Clear recent projects") {
+      recent.clear()
+      refreshMenu()
+    }.setDisable(paths.isEmpty)
     item("aivrelon-demo")(switchProject(None)).setDisable(project.isEmpty)
 
   private def chooseProject(): Unit =
@@ -417,16 +422,12 @@ final class ForgeIde extends Application:
     stage.setTitle("aivrelon — aivrelon-demo")
     stage.setMinWidth(1100)
     stage.setMinHeight(700)
-    scene.getAccelerators.put(KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN), () =>
-      search.requestFocus()
-      search.selectAll()
-    )
+    // On a Mac these keys belong to the menu at the top of the screen.
+    if !PlatformTools.mac then scene.getAccelerators.put(KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN), () => focusSearch())
     stage.setScene(scene)
-    scene.getAccelerators.put(KeyCodeCombination(KeyCode.O,KeyCombination.SHORTCUT_DOWN), () => chooseProject())
-    scene.getAccelerators.put(KeyCodeCombination(KeyCode.S,KeyCombination.SHORTCUT_DOWN), () =>
-      if project.nonEmpty && !editorTabs.getTabs.isEmpty then saveFile(currentFile)
-      else setStatus("Open a project folder to save files")
-    )
+    if !PlatformTools.mac then
+      scene.getAccelerators.put(KeyCodeCombination(KeyCode.O,KeyCombination.SHORTCUT_DOWN), () => chooseProject())
+      scene.getAccelerators.put(KeyCodeCombination(KeyCode.S,KeyCombination.SHORTCUT_DOWN), () => saveCurrent())
     stage.setOnCloseRequest(e =>
       if confirmChanges(project.toVector.flatMap(_.modified)) then shutdown()
       else e.consume()
@@ -449,6 +450,7 @@ final class ForgeIde extends Application:
 
     configureEditor()
     configureTerminal()
+    refreshMenu()
     // Errors in the listeners and buttons of a plugin arrive here.
     val fallback = Thread.currentThread().getUncaughtExceptionHandler
     Thread.currentThread().setUncaughtExceptionHandler((thread, error) => modules.owner(error) match
@@ -1561,7 +1563,304 @@ final class ForgeIde extends Application:
     status.setAlignment(Pos.CENTER_LEFT)
     status.getStyleClass.add("statusbar")
     bottomTabs.managedProperty().bind(bottomTabs.visibleProperty())
-    VBox(status)
+    if PlatformTools.mac then VBox(status, menuBar) else VBox(status)
+
+  // Menu at the top of the screen
+
+  private lazy val menuBar = AppMenu.bar()
+  private def refreshMenu(): Unit = if PlatformTools.mac then menuBar.getMenus.setAll(AppMenu.build(menus, () => otherWindow.isEmpty, menuKeys, work => Platform.runLater(work))*)
+  private lazy val menuKeys: KeyGate =
+    val gate = KeyGate(() => focusedText.nonEmpty, work => Platform.runLater(work))
+    def watch(window: javafx.stage.Window): Unit = window.addEventFilter(KeyEvent.KEY_PRESSED, event => if event.getTarget != null then gate.pressed(event))
+    javafx.stage.Window.getWindows.forEach(watch(_))
+    javafx.stage.Window.getWindows.addListener((change: javafx.collections.ListChangeListener.Change[? <: javafx.stage.Window]) =>
+      while change.next() do change.getAddedSubList.forEach(watch(_)))
+    gate
+  /** A window of aivrelon in front of the main one: settings, a dialog or a question. */
+  private def otherWindow: Option[Stage] =
+    javafx.stage.Window.getWindows.asScala.collect { case stage: Stage if stage.isShowing && (stage ne root.getScene.getWindow) => stage }.lastOption
+
+  private def menus: Vector[(String, Vector[MenuEntry])] =
+    import AppMenu.{anywhere, item, typing}
+    import MenuEntry.{Line, Sub}
+    def console(tab: String) = item(tab)(showConsole(tab))
+    def nothing(text: String) = Vector(item(text)(()))
+    val folders = recent.entries.filter(Files.isDirectory(_)).map(dir => item(Option(dir.getFileName).fold("/")(_.toString) + "  —  " + dir.toString.replace(sys.props("user.home"), "~"))(openProject(dir)))
+    val pluginItems = active.commands.map(command => item(command.title)(runPluginCommand(command)))
+    Vector(
+      "File" -> Vector(
+        item("New File…", "Shortcut+N")(newFile()),
+        item("Open Folder…", "Shortcut+O")(chooseProject()),
+        Sub("Open Recent", if folders.isEmpty then nothing("No Recent Folders") else folders ++ Vector(Line, item("Clear Menu") { recent.clear(); refreshMenu() })),
+        item("Clone Repository…")(vcs.cloneDialog()), Line,
+        item("Save", "Shortcut+S")(saveCurrent()),
+        item("Save All", "Shortcut+Alt+S")(saveAll()),
+        item("Reload Folder")(if project.isEmpty then setStatus("Open a project folder first") else project.foreach(p => openProject(p.root, true))), Line,
+        anywhere("Close", "Shortcut+W")(closeFront()), Line,
+        item("Settings…", "Shortcut+Comma")(openConstructor())),
+      "Edit" -> Vector(
+        typing("Undo", "Shortcut+Z")(editFocused(_.undo(), _.undo(), otherwise = true)),
+        typing("Redo", "Shortcut+Shift+Z")(editFocused(_.redo(), _.redo(), otherwise = true)), Line,
+        typing("Cut", "Shortcut+X")(editFocused(_.cut(), _.cut())),
+        typing("Copy", "Shortcut+C")(editFocused(_.copy(), _.copy())),
+        typing("Paste", "Shortcut+V")(editFocused(_.paste(), _.paste())),
+        typing("Select All", "Shortcut+A")(editFocused(_.selectAll(), _.selectAll())), Line,
+        item("Find…", "Shortcut+F")(findInFile()),
+        item("Find Next", "Shortcut+G")(findAgain(forward = true)),
+        item("Find Previous", "Shortcut+Shift+G")(findAgain(forward = false)),
+        item("Replace…", "Shortcut+R")(replaceInFile())),
+      "View" -> Vector(
+        item("Project", "Shortcut+Digit1")(showSide("project")),
+        item("Source Control", "Shortcut+Digit2")(showSide("vcs")),
+        item("Database")(if state.databaseEnabled.get() then showSide("database") else setStatus("Turn on Database in Settings → Modules")),
+        item("Docker")(if state.dockerEnabled.get() then showSide("docker") else setStatus("Turn on Docker in Settings → Modules")), Line,
+        item("AI Assistant", "Shortcut+Digit3")(if !state.aiEnabled.get() || state.mode == PerformanceMode.Notepad then showAi() else toggleAi()),
+        item("Console", "Shortcut+Digit4")(bottomTabs.setVisible(!bottomTabs.isVisible)),
+        Sub("Console Tab", bottomTabs.getTabs.asScala.map(tab => console(tab.getText)).toVector), Line,
+        Sub("Theme", (Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast").map(name => name -> name) ++ active.themes.map(t => t.title -> t.key))
+          .map((title, key) => item(title)(state.theme.set(key)))),
+        Sub("Profile", PerformanceMode.values.toVector.map(mode => item(mode.title)(state.performance.set(mode.title)))), Line,
+        item("Larger Text", "Shortcut+Equals")(resizeText(1)),
+        item("Smaller Text", "Shortcut+Minus")(resizeText(-1)),
+        item("Normal Text Size", "Shortcut+Digit0")(state.fontSize.set("13")), Line,
+        item("Full Screen", "Ctrl+Shortcut+F") { val stage = root.getScene.getWindow.asInstanceOf[Stage]; stage.setFullScreen(!stage.isFullScreen) }),
+      "Navigate" -> Vector(
+        item("Search Files and Commands…", "Shortcut+K")(focusSearch()),
+        item("Go to Line…", "Shortcut+L")(goToLine()), Line,
+        item("Next File", "Shortcut+Alt+Right")(switchTab(1)),
+        item("Previous File", "Shortcut+Alt+Left")(switchTab(-1)), Line,
+        item("Next Problem", "F2")(nextProblem())),
+      "Code" -> Vector(
+        // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
+        item("Complete Code")(inEditor(showCompletions())),
+        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())), Line,
+        item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())), Line,
+        item("Organize Imports", "Shortcut+Alt+O")(inEditor(transformCode(ImportTools.organize(currentFile.language, _)))),
+        item("Add Missing Imports")(inEditor(transformCode(ImportTools.autoImport(currentFile.language, _)))),
+        item("Remove Unused Imports")(inEditor(transformCode(ImportTools.removeUnused(currentFile.language, _)))), Line,
+        item("Ask AI About Selection")(sendSelectionToAi())),
+      "Refactor" -> Vector(
+        item("Rename in This File…", "Shift+F6")(inEditor(renameInFile())),
+        item("Ask AI to Refactor Selection") {
+          sendSelectionToAi()
+          if selectedCode.nonEmpty then aiInput.setText("Refactor the selected code: make it simpler and clearer without changing what it does. Explain the changes.")
+        }),
+      "Build" -> Vector(
+        item("Build Project", "Shortcut+B")(buildWith(BuildTask.Build)),
+        item("Run Tests")(buildWith(BuildTask.Test)),
+        item("Clean")(buildWith(BuildTask.Clean)), Line,
+        item("Stop Build") {
+          if activeBuild.isEmpty then setStatus("No build is running")
+          activeBuild.foreach(_.cancel())
+          activeBuild = None
+        },
+        item("Build Settings")(showSide("build"))),
+      "Run" -> Vector(
+        item("Run", "Ctrl+R")(runs.run(runCurrentFile())),
+        item("Edit Services…")(runs.edit()),
+        item("Show Running Services")(showRuns()), Line,
+        item("Debug", "Ctrl+D")(startDebug()),
+        item("Pause or Resume Debugging")(pauseOrResumeDebug()),
+        item("Step")(stepDebug()),
+        item("Stop Debugging")(stopDebug()),
+        item("Toggle Breakpoint", "Shortcut+F8")(inEditor(toggleBreakpoint()))),
+      "Tools" -> Vector(
+        Sub("Plugin Commands", if pluginItems.isEmpty then nothing("No Plugin Commands") else pluginItems),
+        item("Plugins…")(openConstructor("Plugins")), Line,
+        item("AI Access…")(openConstructor("AI Access")),
+        item("Local AI…")(localSettings(root.getScene.getWindow)),
+        item("Check AI Programs") { showAi(); checkCliVersions() }),
+      "Git" -> Vector(
+        item("Commit…")(vcs.writeCommit()), Line,
+        item("Pull")(vcs.pullNow()),
+        item("Push")(vcs.pushNow()),
+        item("Fetch")(vcs.fetchNow()), Line,
+        item("New Branch…")(vcs.startBranch()),
+        item("Pull Requests")(showConsole("Pull requests")),
+        item("Git Log")(showConsole("Git")), Line,
+        item("Clone Repository…")(vcs.cloneDialog())),
+      "Window" -> Vector(
+        anywhere("Minimize", "Shortcut+M")(root.getScene.getWindow.asInstanceOf[Stage].setIconified(true)),
+        anywhere("Zoom") { val stage = root.getScene.getWindow.asInstanceOf[Stage]; stage.setMaximized(!stage.isMaximized) }),
+      "Help" -> Vector(
+        item("Keyboard Shortcuts")(showShortcuts()),
+        item("About aivrelon")(showAbout())))
+
+  /** Runs an editor command in the place of the cursor: the code, the AI request, the search or a field of another window.
+    * With `otherwise` it reaches the code when the cursor is in no text at all.
+    */
+  private def editFocused(field: TextInputControl => Unit, code: org.fxmisc.richtext.GenericStyledArea[?, ?, ?] => Unit, otherwise: Boolean = false): Unit =
+    focusedText match
+      case Some(input: TextInputControl) => field(input)
+      case Some(area: org.fxmisc.richtext.GenericStyledArea[?, ?, ?]) => code(area)
+      case _ => if otherwise && otherWindow.isEmpty && codeArea.isEditable then code(codeArea)
+  private def focusedText: Option[javafx.scene.Node] =
+    Option(otherWindow.map(_.getScene).getOrElse(root.getScene).getFocusOwner).collect {
+      case input: TextInputControl => input
+      case area: org.fxmisc.richtext.GenericStyledArea[?, ?, ?] => area
+      case box: ComboBox[?] if box.isEditable => box.getEditor
+    }
+  private def inEditor(work: => Unit): Unit = if codeArea.isEditable && openedFiles.contains(currentFile) then work else setStatus("Open a file first")
+
+  private def focusSearch(): Unit =
+    search.requestFocus()
+    search.selectAll()
+  private def saveCurrent(): Unit =
+    if project.nonEmpty && !editorTabs.getTabs.isEmpty then saveFile(currentFile)
+    else setStatus("Open a project folder to save files")
+  private def saveAll(): Unit = project match
+    case None => setStatus("Open a project folder to save files")
+    case Some(open) =>
+      val changed = open.modified
+      if changed.forall(saveFile) then setStatus(if changed.isEmpty then "Everything is saved" else s"Saved ${changed.size} file${if changed.size == 1 then "" else "s"}")
+
+  private def newFile(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) => ui.prompt("New file", "src/Main.java", "Create").filter(_ => bridge.settleEdits()).foreach { name =>
+      Project.create(open.root, name) match
+        case Left(reason) => ui.error("Cannot create this file", reason)
+        case Right(path) => reloadProject(() => files.find(_.name == path) match
+          case Some(file) =>
+            openFile(file)
+            codeArea.requestFocus()
+          case None => setStatus(path + " was created, but aivrelon does not show this kind of file"))
+    }
+
+  /** Closes the window in front, or the open file when only the main window is there. */
+  private def closeFront(): Unit = otherWindow match
+    case Some(stage) =>
+      val event = javafx.stage.WindowEvent(stage, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST)
+      javafx.event.Event.fireEvent(stage, event)
+      if !event.isConsumed && stage.isShowing then stage.close()
+    case None => Option(editorTabs.getSelectionModel.getSelectedItem).foreach { tab =>
+      if editorTabs.getTabs.size < 2 then setStatus("The last file stays open")
+      else
+        val event = javafx.event.Event(Tab.TAB_CLOSE_REQUEST_EVENT)
+        Option(tab.getOnCloseRequest).foreach(_.handle(event))
+        if !event.isConsumed then
+          editorTabs.getTabs.remove(tab)
+          Option(tab.getOnClosed).foreach(_.handle(javafx.event.Event(Tab.CLOSED_EVENT)))
+    }
+  private def switchTab(by: Int): Unit =
+    val count = editorTabs.getTabs.size
+    if count > 1 then editorTabs.getSelectionModel.select(Math.floorMod(editorTabs.getSelectionModel.getSelectedIndex + by, count))
+
+  private var searched = ""
+  private def oneLineSelection: String = Option(codeArea.getSelectedText).filter(text => text.nonEmpty && !text.contains('\n')).getOrElse("")
+  private def findInFile(): Unit =
+    ui.prompt("Find in " + shortName(currentFile), "Text", "Find", Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched)).foreach { text =>
+      searched = text
+      jumpTo(codeArea.getSelection.getStart, forward = true)
+    }
+  private def findAgain(forward: Boolean): Unit =
+    if searched.isEmpty then findInFile()
+    else jumpTo(if forward then codeArea.getSelection.getEnd else codeArea.getSelection.getStart, forward)
+  private def jumpTo(from: Int, forward: Boolean): Unit = TextTools.find(codeArea.getText, searched, from, forward) match
+    case Some(at) =>
+      codeArea.selectRange(at, at + searched.length)
+      codeArea.requestFollowCaret()
+      codeArea.requestFocus()
+      setStatus("Found \"" + searched + "\"")
+    case None => setStatus("\"" + searched + "\" is not in this file")
+  private def replaceInFile(): Unit = inEditor {
+    val from = TextField(Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched))
+    val to = TextField()
+    val ok = ButtonType("Replace all", ButtonBar.ButtonData.OK_DONE)
+    val dialog = ui.dialog("Replace", "Replace in " + shortName(currentFile), VBox(12, Ui.field("Find", from), Ui.field("Replace with", to)), 420, null, ButtonType.CANCEL, ok)
+    dialog.getDialogPane.lookupButton(ok).disableProperty().bind(from.textProperty().isEmpty)
+    dialog.setOnShown(_ => (if from.getText.isEmpty then from else to).requestFocus())
+    if dialog.showAndWait().orElse(ButtonType.CANCEL) == ok then
+      searched = from.getText
+      changed(TextTools.replaceAll(codeArea.getText, from.getText, to.getText), "Replaced")
+  }
+  private def renameInFile(): Unit =
+    val word = Some(oneLineSelection).filter(TextTools.isName).getOrElse {
+      val text = codeArea.getText
+      val at = codeArea.getCaretPosition
+      def part(char: Char) = char.isLetterOrDigit || char == '_' || char == '$'
+      text.take(at).reverseIterator.takeWhile(part).mkString.reverse + text.drop(at).takeWhile(part)
+    }
+    if !TextTools.isName(word) then setStatus("Put the cursor on a name first")
+    else ui.prompt(s"Rename $word in this file", word, "Rename", word).filter(_ != word).foreach { name =>
+      if TextTools.isName(name) then changed(TextTools.rename(codeArea.getText, word, name), "Renamed")
+      else setStatus(s"\"$name\" cannot be a name")
+    }
+  private def changed(result: (String, Int), what: String): Unit =
+    if result._2 > 0 then replaceEditorText(result._1)
+    codeArea.requestFocus()
+    setStatus(if result._2 == 0 then "Nothing to change" else s"$what ${result._2} place${if result._2 == 1 then "" else "s"}, Undo brings them back")
+  private def commentLines(): Unit = TextTools.commentMark(currentFile.name, currentFile.language) match
+    case None => setStatus("This kind of file has no line comments")
+    case Some(mark) =>
+      val selection = codeArea.getSelection
+      val lines = codeArea.getText.split("\n", -1).toVector
+      val first = codeArea.offsetToPosition(selection.getStart, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
+      // A selection that ends at the start of a line does not mean that line.
+      val last = codeArea.offsetToPosition((selection.getEnd - (if selection.getLength > 0 then 1 else 0)).max(selection.getStart), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
+      replaceEditorText((lines.take(first) ++ TextTools.toggleComment(lines.slice(first, last + 1), mark) ++ lines.drop(last + 1)).mkString("\n"))
+      if selection.getLength > 0 then codeArea.selectRange(first, 0, last, codeArea.getParagraphLength(last))
+
+  /** Only the part that differs is replaced, so the cursor stays and one Undo brings everything back. */
+  private def replaceEditorText(after: String): Unit =
+    val before = codeArea.getText
+    if before != after then
+      val start = before.lazyZip(after).takeWhile(_ == _).size
+      val end = before.drop(start).reverseIterator.zip(after.drop(start).reverseIterator).takeWhile(_ == _).size
+      codeArea.getUndoManager.preventMerge()
+      codeArea.replaceText(start, before.length - end, after.substring(start, after.length - end))
+      codeArea.getUndoManager.preventMerge()
+
+  private def goToLine(): Unit = ui.prompt("Go to line", s"1–${codeArea.getParagraphs.size()}", "Go").foreach { text =>
+    text.toIntOption match
+      case Some(line) => showLine(line)
+      case None => setStatus("Write the number of a line")
+  }
+  private def showLine(line: Int): Unit =
+    codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
+    codeArea.requestFollowCaret()
+    codeArea.requestFocus()
+  private def nextProblem(): Unit =
+    val lines = diagnostics.map(_.line).sorted
+    lines.find(_ > codeArea.getCurrentParagraph + 1).orElse(lines.headOption) match
+      case Some(line) =>
+        showLine(line)
+        diagnostics.find(_.line == line).foreach(problem => setStatus(problem.message))
+      case None => setStatus("No problems found")
+  private def resizeText(by: Int): Unit = state.fontSize.set((state.fontSize.get().toInt + by).max(12).min(16).toString)
+  private def showConsole(title: String): Unit =
+    bottomTabs.setVisible(true)
+    bottomTabs.getTabs.asScala.find(_.getText == title).foreach(bottomTabs.getSelectionModel.select)
+  private def buildWith(task: BuildTask): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      showSide("build")
+      BuildTool.values.find(BuildService.descriptorExists(_, open.root)) match
+        case None => setStatus("No Maven, Gradle, CMake, Cargo or Python project file in this folder")
+        case Some(tool) =>
+          buildToolCombo.setValue(tool)
+          buildTaskCombo.setValue(task)
+          runBuildTask()
+
+  private def showShortcuts(): Unit =
+    val content = VBox(6)
+    menus.foreach { (title, entries) =>
+      val rows = AppMenu.shortcuts(entries)
+      if rows.nonEmpty then
+        content.getChildren.add(label(title, "section-title"))
+        rows.foreach((name, keys) => content.getChildren.add(Ui.row(label(name, ""), Ui.space(), label(KeyCombination.valueOf(keys).getDisplayText, "muted"))))
+    }
+    val scroll = ScrollPane(content)
+    content.setPadding(Insets(0, 14, 0, 0))
+    scroll.setFitToWidth(true)
+    scroll.setPrefHeight(440)
+    ui.dialog("Help", "Keyboard shortcuts", scroll, 420, null, ButtonType.CLOSE).show()
+  private def showAbout(): Unit =
+    val version = Option(System.getProperty("jpackage.app-version")).fold("development build")("version " + _)
+    val picture = javafx.scene.image.ImageView()
+    picture.imageProperty().bind(appIcon)
+    picture.setFitWidth(72)
+    picture.setFitHeight(72)
+    ui.dialog("About", "aivrelon", Ui.row(picture, VBox(4, label(version, ""), label("Java " + System.getProperty("java.version"), "muted small"))), 360, null, ButtonType.CLOSE).show()
 
   private def createJvmDiagnosticsView(): VBox =
     jvmDiagnosticsOutput.setEditable(false)
@@ -1704,7 +2003,7 @@ final class ForgeIde extends Application:
     s"state=${snapshot.state}; line=${snapshot.line}; variables=${snapshot.variables}; breakpoints=${snapshot.breakpoints}\n" +
       snapshot.logs.takeRight(20).map(log => s"${log.time} ${log.level} ${log.message}").mkString("\n")
 
-  private def openConstructor(): Unit =
+  private def openConstructor(chosen: String = ""): Unit =
     val body = BorderPane()
     val tabs = TabPane()
     tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE)
@@ -1716,6 +2015,7 @@ final class ForgeIde extends Application:
       Tab("Plugins", page(plugins.build(() => settingsStage)))
     )
     if PlatformTools.mac then tabs.getTabs.add(Tab("Downloads", constructorDownloads()))
+    tabs.getTabs.asScala.find(_.getText == chosen).foreach(tabs.getSelectionModel.select)
     val close = button("Done", "primary-button", () => settingsStage.close())
     val footer = HBox(label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), close)
     footer.setAlignment(Pos.CENTER_LEFT)
@@ -1874,17 +2174,7 @@ final class ForgeIde extends Application:
         editingPlugin = Some(plugin.id)
         try work finally editingPlugin = None
         Right(())
-    /** Only the part that differs is replaced, so the cursor stays and one Undo brings everything back. */
-    def replaceText(plugin: PluginManifest, text: String): Either[String, Unit] = edit(plugin) {
-      val before = codeArea.getText
-      val after = text.replace("\r\n", "\n")
-      if before != after then
-        val start = before.lazyZip(after).takeWhile(_ == _).size
-        val end = before.drop(start).reverseIterator.zip(after.drop(start).reverseIterator).takeWhile(_ == _).size
-        codeArea.getUndoManager.preventMerge()
-        codeArea.replaceText(start, before.length - end, after.substring(start, after.length - end))
-        codeArea.getUndoManager.preventMerge()
-    }
+    def replaceText(plugin: PluginManifest, text: String): Either[String, Unit] = edit(plugin)(replaceEditorText(text.replace("\r\n", "\n")))
     def replaceSelection(plugin: PluginManifest, text: String): Either[String, Unit] = edit(plugin) {
       codeArea.getUndoManager.preventMerge()
       codeArea.replaceSelection(text.replace("\r\n", "\n"))
@@ -1963,6 +2253,7 @@ final class ForgeIde extends Application:
     }*)
     pluginChips.setManaged(!pluginChips.getChildren.isEmpty)
     refreshCommandResults()
+    refreshMenu()
     refreshNavigation()
     if state.theme.get().startsWith(ActivePlugins.themePrefix) && !active.themes.exists(_.key == state.theme.get()) then state.theme.set("aivrelon")
     else applyTheme()
