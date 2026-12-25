@@ -1,0 +1,29 @@
+name: Voice
+# Downloads the model (574 MB), so it runs only when voice input changes or by hand.
+on:
+  push:
+    paths: ["src/forge/Voice.scala", ".github/workflows/voice.yml"]
+  workflow_dispatch:
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 30
+    steps:
+      - name: Get Whisper and a voice to test it with
+        run: pacman -Syu --noconfirm whisper-cpp espeak-ng gtk3 libglvnd
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        run: |
+          curl -fsSL -o cli.gz https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-linux.gz
+          echo "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29  cli.gz" | sha256sum -c
+          gunzip -c cli.gz > /usr/local/bin/scala-cli && chmod +x /usr/local/bin/scala-cli && rm cli.gz
+      - name: Speak and write down
+        run: |
+          espeak-ng -v en-us -s 140 -w /tmp/en.wav "Please open the pull request and fix the error."
+          espeak-ng -v ru -s 130 -w /tmp/ru.wav "Привет. Почему эта программа не запускается? Покажи мне список файлов."
+          # As a person would run it, not as the administrator.
+          useradd -m builder && chown -R builder .
+          runuser -u builder -- env HOME=/home/builder PATH="$PATH" JAVA_HOME="$JAVA_HOME" AIVRELON_VOICE_SOUND=/tmp/en.wav:/tmp/ru.wav scala-cli test . --jvm system --server=false --test-only forge.VoiceTest
