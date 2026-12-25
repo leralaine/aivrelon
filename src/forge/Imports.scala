@@ -237,7 +237,7 @@ object Imports:
         if here || index.builtIn(language, name) then None
         else Option.when(found.nonEmpty)(Missing(name, index.likely(found, present.map(_.owner))))
       }
-    case Language.CSharp => CSharp.missing(code, index, only)
+    case Language.CSharp => CSharpNames.missing(code, index, only)
     case Language.Go | Language.Python | Language.Cpp => ImportTables.missing(language, code, only)
     case _ => Vector.empty
 
@@ -289,7 +289,7 @@ object ClassIndex:
       .flatMap { line => val parts = line.split(' '); parts.tail.map(name => name -> (parts.head + "." + name)) }.toVector.groupMap(_._1)(_._2))
   private lazy val withKotlin: ClassIndex = jdk ++ Found(alsoKotlin.toSet, Set.empty)
   def standard(language: Language): ClassIndex = if language == Language.CSharp then dotnet else if language == Language.Kotlin then withKotlin else jdk
-  private lazy val dotnet: ClassIndex = ClassIndex(CSharp.types.groupBy(_.split('.').last))
+  private lazy val dotnet: ClassIndex = ClassIndex(CSharpNames.types.groupBy(_.split('.').last))
 
   private val top = "(?m)^(?:(?:public|internal|abstract|final|open|sealed|data|strictfp|non-sealed|value|inline|annotation|fun|enum|expect|actual)\\s+)*(?:class|interface|enum|record|object|@interface|typealias)\\s+([A-Z]\\w*)".r
   def scan(language: Language, code: String): Found = language match
@@ -298,7 +298,7 @@ object ClassIndex:
       val own = owner.toVector.flatMap(prefix => top.findAllMatchIn(CodeText.mask(language, code)).map(prefix + _.group(1))).toSet
       val imported = code.linesIterator.takeWhile(line => !line.contains('{')).flatMap(Imports.parse).filter(item => !item.star && !item.static && item.name.headOption.exists(_.isUpper)).map(_.path).toSet
       Found(own ++ imported, imported)
-    case Language.CSharp => CSharp.scan(code)
+    case Language.CSharp => CSharpNames.scan(code)
     case _ => Found(Set.empty, Set.empty)
 
 /** Parts of the standard libraries that are found by name in Go, Python and C++. */

@@ -267,7 +267,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
       val files = open.files.filter(item => hasClasses(item.language))
       CompletableFuture.supplyAsync(() => files.flatMap(item => Try(item.name -> ClassIndex.scan(item.language, open.peek(item))).toOption).toMap +
         // Every C# file sees these without a line of its own. The name only has to be one that no file has.
-        ("/.cs" -> ClassIndex.Found(Set.empty, CSharp.everywhere(open.files.filter(item => item.name.endsWith(".csproj") || item.name.endsWith(".props")).flatMap(item => Try(open.peek(item)).toOption)))))
+        ("/.cs" -> ClassIndex.Found(Set.empty, CSharpNames.everywhere(open.files.filter(item => item.name.endsWith(".csproj") || item.name.endsWith(".props")).flatMap(item => Try(open.peek(item)).toOption)))))
         .thenAccept(read => Platform.runLater(() => if ticket == reading then found = read ++ found))
     }
 
