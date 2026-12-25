@@ -20,15 +20,15 @@
 | [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | Слито в main, не выпущено |
 | [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | Слито в main, не выпущено |
 | [aivrelon-10](aivrelon-10/spec.md) | Любой ИИ в Plugin Studio | Слито в main, не выпущено |
-| [aivrelon-11](aivrelon-11/spec.md) | Все файлы проекта и значки | Сделано, ждёт слияния |
-| [aivrelon-12](aivrelon-12/spec.md) | Scala | Сделано, ждёт слияния |
-| [aivrelon-13](aivrelon-13/spec.md) | Подсказки при наборе, как в IntelliJ | Сделано, ждёт слияния |
-| [aivrelon-14](aivrelon-14/spec.md) | Сочетания клавиш VS Code и IntelliJ | Сделано, ждёт слияния |
-| [aivrelon-15](aivrelon-15/spec.md) | Run находит main во всём проекте | Сделано, ждёт слияния |
-| [aivrelon-16](aivrelon-16/spec.md) | Автодополнение прощает опечатки | Сделано, ждёт слияния |
-| [aivrelon-17](aivrelon-17/spec.md) | Список Java-программ в разделе JVM | Сделано, ждёт слияния |
-| [aivrelon-18](aivrelon-18/spec.md) | Настройка ИИ в программе | Сделано, ждёт слияния |
-| [aivrelon-19](aivrelon-19/spec.md) | Установка в один запуск | Сделано, ждёт слияния |
-| [aivrelon-20](aivrelon-20/spec.md) | Анализатор кода | Сделано, ждёт слияния |
+| [aivrelon-11](aivrelon-11/spec.md) | Все файлы проекта и значки | Влито |
+| [aivrelon-12](aivrelon-12/spec.md) | Scala | Влито |
+| [aivrelon-13](aivrelon-13/spec.md) | Подсказки при наборе, как в IntelliJ | Влито |
+| [aivrelon-14](aivrelon-14/spec.md) | Сочетания клавиш VS Code и IntelliJ | Влито |
+| [aivrelon-15](aivrelon-15/spec.md) | Run находит main во всём проекте | Влито |
+| [aivrelon-16](aivrelon-16/spec.md) | Автодополнение прощает опечатки | Влито |
+| [aivrelon-17](aivrelon-17/spec.md) | Список Java-программ в разделе JVM | Влито |
+| [aivrelon-18](aivrelon-18/spec.md) | Настройка ИИ в программе | Влито |
+| [aivrelon-19](aivrelon-19/spec.md) | Установка в один запуск | Влито |
+| [aivrelon-20](aivrelon-20/spec.md) | Анализатор кода | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
