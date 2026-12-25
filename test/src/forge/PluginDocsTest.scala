@@ -29,8 +29,9 @@ object PluginDocs:
   private def field(f: PluginField): JsonObject =
     val result = f.kind match
       case _ if f.name == "api" => json("const" -> PluginFormat.api)
-      case Text(max, pattern, values) =>
-        val base = json("type" -> "string", "maxLength" -> max, "pattern" -> pattern.fold("\\S")(p => s"^$p$$"))
+      case Text(max, pattern, values, empty) =>
+        val base = json("type" -> "string", "maxLength" -> max)
+        if !empty then base.addProperty("pattern", pattern.fold("\\S")(p => s"^$p$$"))
         if values.nonEmpty then base.add("enum", element(values))
         base
       case Number => json("type" -> "number")
@@ -59,8 +60,8 @@ object PluginDocs:
     def say(en: String, ru: String) = if russian then ru else en
     def code(values: Seq[String]) = values.map("`" + _ + "`").mkString(", ")
     def kind(f: PluginField): String = f.kind match
-      case Text(_, _, values) if values.nonEmpty => say("one of ", "одно из ") + code(values)
-      case Text(max, _, _) => if max == 4000 then say("text", "текст") else say(s"text up to $max", s"текст до $max")
+      case Text(_, _, values, _) if values.nonEmpty => say("one of ", "одно из ") + code(values)
+      case Text(max, _, _, _) => if max == 4000 then say("text", "текст") else say(s"text up to $max", s"текст до $max")
       case Number => say("number", "число")
       case Flag => "`true` / `false`"
       case AnyId => say("text or number", "текст или число")
@@ -153,8 +154,9 @@ class PluginDocsTest extends munit.FunSuite:
   private def full(): JsonObject = JsonParser.parseString("""{"$schema":"./plugin.schema.json","id":"demo","name":"Demo","version":"1.0.0","api":1,
     "description":"D","author":"A","main":"main.py","runtime":["python3"],"events":["saved"],"permissions":["run"],"icon":"i.png",
     "commands":[{"id":"a","title":"A","show":["toolbar"],"shortcut":"Shortcut+Shift+E","ask":"Hi"}],
-    "snippets":[{"name":"s","languages":["Java"],"text":"x"}],
-    "themes":[{"id":"t","name":"T","base":"dark","background":"#101010","panel":"#202020","text":"#ffffff","muted":"#cccccc","accent":"#ffffff","codeBackground":"#000000"}]}""").getAsJsonObject
+    "snippets":[{"name":"s","languages":["Java"],"text":"$A$","fields":[{"name":"A","value":"a"}],"description":"S"}],
+    "themes":[{"id":"t","name":"T","base":"dark","background":"#101010","panel":"#202020","text":"#ffffff","muted":"#cccccc","accent":"#ffffff","codeBackground":"#000000",
+      "codeText":"#ffffff","keyword":"#ff0000","string":"#00ff00","number":"#0000ff","comment":"#888888","type":"#ffff00","call":"#00ffff"}]}""").getAsJsonObject
   private def both(json: JsonObject): (Boolean, Boolean) = (PluginManifest.parse(json.toString).isRight, MiniSchema.valid(schema, json))
 
   test("The schema and the tables are up to date") {
@@ -183,8 +185,8 @@ class PluginDocsTest extends munit.FunSuite:
         if find(full()).has(field.name) then
           refused("wrong type of " + field.name)(_.add(field.name, JsonObject()))
           field.kind match
-            case FieldKind.Text(max, pattern, values) =>
-              refused("empty " + field.name)(_.addProperty(field.name, ""))
+            case FieldKind.Text(max, pattern, values, empty) =>
+              if !empty then refused("empty " + field.name)(_.addProperty(field.name, ""))
               if pattern.nonEmpty || values.nonEmpty then refused("bad " + field.name)(_.addProperty(field.name, "?!"))
               else
                 refused("long " + field.name)(_.addProperty(field.name, "x" * (max + 1)))

@@ -10,6 +10,14 @@
 
 | Фича | О чём | Состояние |
 |---|---|---|
-| [aivrelon-1](aivrelon-1/spec.md) | Плагины | Готово и влито в main, версия ещё не выпущена |
-| [aivrelon-2](aivrelon-2/spec.md) | Меню в верхней строке Mac | Готово и влито в main, версия ещё не выпущена |
-| [aivrelon-3](aivrelon-3/spec.md) | Тема светлее и темнее | Готово и влито в main, версия ещё не выпущена |
+| [aivrelon-1](aivrelon-1/spec.md) | Плагины | Готово и выпущено в версии 1.2.0 |
+| [aivrelon-2](aivrelon-2/spec.md) | Меню в верхней строке Mac | Готово и выпущено в версии 1.2.0 |
+| [aivrelon-3](aivrelon-3/spec.md) | Тема светлее и темнее | Готово и выпущено в версии 1.2.0 |
+| [aivrelon-4](aivrelon-4/spec.md) | Плагины JetBrains | Готово и выпущено в версии 1.3.0 |
+| [aivrelon-5](aivrelon-5/spec.md) | Linux, прежде всего Arch | План утверждён, делаем последней |
+| [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | План, следующая |
+| [aivrelon-7](aivrelon-7/spec.md) | .NET | План |
+| [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | План |
+| [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | План |
+
+Очередь: 4 → 6 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
