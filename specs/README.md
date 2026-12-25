@@ -20,5 +20,6 @@
 | [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | Слито в main, не выпущено |
 | [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | Слито в main, не выпущено |
 | [aivrelon-10](aivrelon-10/spec.md) | Любой ИИ в Plugin Studio | Слито в main, не выпущено |
+| [aivrelon-11](aivrelon-11/spec.md) | Все файлы проекта и значки | Сделано, ждёт слияния |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
