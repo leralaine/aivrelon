@@ -15,9 +15,10 @@
 | [aivrelon-3](aivrelon-3/spec.md) | Тема светлее и темнее | Готово и выпущено в версии 1.2.0 |
 | [aivrelon-4](aivrelon-4/spec.md) | Плагины JetBrains | Готово и выпущено в версии 1.3.0 |
 | [aivrelon-5](aivrelon-5/spec.md) | Linux, прежде всего Arch | План утверждён, делаем последней |
-| [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | План, следующая |
+| [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | Сделано, ждёт слияния |
 | [aivrelon-7](aivrelon-7/spec.md) | .NET | План |
 | [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | План |
 | [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | План |
+| [aivrelon-10](aivrelon-10/spec.md) | Любой ИИ в Plugin Studio | План |
 
-Очередь: 4 → 6 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
+Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
