@@ -3,11 +3,6 @@ package forge
 import scala.util.Using
 import scala.util.matching.Regex
 
-/** From how many imports of one package a star is written. */
-case class StarLimits(classes: Int = StarLimits.usual, statics: Int = StarLimits.usual)
-object StarLimits:
-  val usual = 100
-
 /** Code without what is written in comments and strings. Everything keeps its place. */
 object CodeText:
   def mask(language: Language, code: String): String =

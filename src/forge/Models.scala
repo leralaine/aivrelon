@@ -29,6 +29,11 @@ case class SourceFile(val name: String, val language: Language, val initialCode:
 case class DbRow(val id: String, val name: String, val status: String, val value: String)
 case class Container(val name: String, val image: String, val port: String, var running: Boolean)
 
+/** From how many imports of one package a star is written. */
+case class StarLimits(classes: Int = StarLimits.usual, statics: Int = StarLimits.usual)
+object StarLimits:
+  val usual = 100
+
 final class IdeState:
   val languages: mutable.LinkedHashMap[Language, SimpleBooleanProperty] =
     mutable.LinkedHashMap.from(Language.values.map(l => l -> new SimpleBooleanProperty(true)))
