@@ -2,6 +2,8 @@ package forge
 
 import java.nio.file.{Files, Path}
 
+import scala.util.Try
+
 class PresetsTest extends munit.FunSuite:
   // Compilers and packages take their time, above all on Windows.
   override val munitTimeout = scala.concurrent.duration.Duration(15, "min")
@@ -123,7 +125,9 @@ class PresetsTest extends munit.FunSuite:
       val program = PlatformTools.program(command.head).getOrElse(command.head)
       println("Runs: " + command.mkString(" "))
       val result = ToolRun(program +: command.tail, at, minutes = 6).result()
-      assertEquals(result.exit, 0, starter.title + "\n" + command + "\n" + result.all.takeRight(4000))
+      // CMake says only that there is no compiler. Why, it writes into its own log.
+      def why = Try(Files.readString(at.resolve("build/CMakeFiles/CMakeConfigureLog.yaml")).linesIterator.filter(_.toLowerCase.contains("error")).take(30).mkString("\n")).getOrElse("")
+      assertEquals(result.exit, 0, starter.title + "\n" + command + "\n" + result.all.takeRight(4000) + (if result.exit == 0 then "" else "\n" + why))
       result.all
     starter.commands(starter.name).foreach(run(_))
     if runs.nonEmpty then
