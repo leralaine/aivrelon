@@ -20,12 +20,28 @@ final class ToolRun(command: Vector[String], folder: Path, input: Option[String]
     (process.descendants().iterator.asScala.toVector :+ process.toHandle).foreach(_.destroyForcibly())
   /** Waits. Never call it on the thread of the window. */
   def result(): ToolRun.Result =
-    val error = java.util.concurrent.CompletableFuture.supplyAsync(() => String(process.getErrorStream.readNBytes(ToolRun.limit), "UTF-8"))
+    val output = Collected(process.getInputStream)
+    val error = Collected(process.getErrorStream)
     val writing = Thread.ofVirtual().start(() => Try(scala.util.Using.resource(process.getOutputStream)(out => input.foreach(text => out.write(text.getBytes("UTF-8"))))))
     val watch = Thread.ofVirtual().start(() => if !process.waitFor(minutes, TimeUnit.MINUTES) then stop())
-    val output = String(process.getInputStream.readNBytes(ToolRun.limit), "UTF-8")
     val exit = process.waitFor()
-    ToolRun.Result(exit, output, error.get(5, TimeUnit.SECONDS))
+    // A program may leave a helper behind that keeps its output open, as build tools do. Do not wait for that one.
+    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+    ToolRun.Result(exit, output.text(deadline), error.text(deadline))
+
+  /** What a stream has said so far, read beside the program so that it is never stopped by a full pipe. */
+  private final class Collected(stream: java.io.InputStream):
+    private val bytes = java.io.ByteArrayOutputStream()
+    private val reading = Thread.ofPlatform().daemon().start(() => Try {
+      val part = new Array[Byte](8192)
+      var count = stream.read(part)
+      while count >= 0 do
+        bytes.synchronized(bytes.write(part, 0, math.min(count, ToolRun.limit - bytes.size)))
+        count = stream.read(part)
+    })
+    def text(deadline: Long): String =
+      reading.join(math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())))
+      bytes.synchronized(bytes.toString("UTF-8"))
 object ToolRun:
   private val limit = 32 * 1024 * 1024
   case class Result(exit: Int, output: String, error: String):
