@@ -10,7 +10,7 @@ if not defined AIVRELON_VERSION set AIVRELON_VERSION=1.0.0
 if not exist release\input mkdir release\input
 call scala-cli --power package . --assembly --jvm system --server=false -o release\input\aivrelon.jar --force || exit /b 1
 if exist release\aivrelon (echo Move or delete release\aivrelon, then build again & exit /b 1)
-"%JAVA_HOME%\bin\jpackage.exe" --type app-image --name aivrelon --app-version %AIVRELON_VERSION% --icon native\aivrelon.ico --dest release --input release\input --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr --java-options "--enable-native-access=ALL-UNNAMED" || exit /b 1
+"%JAVA_HOME%\bin\jpackage.exe" --type app-image --name aivrelon --app-version %AIVRELON_VERSION% --icon native\aivrelon.ico --dest release --input release\input --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler --java-options "--enable-native-access=ALL-UNNAMED" || exit /b 1
 for %%f in (java jcmd jfr) do copy /y "%JAVA_HOME%\bin\%%f.exe" release\aivrelon\runtime\bin\ >nul
 echo Built: %cd%\release\aivrelon\aivrelon.exe
 

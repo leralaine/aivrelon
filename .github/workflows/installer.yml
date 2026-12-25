@@ -42,7 +42,7 @@ jobs:
           "Window: $($w.MainWindowTitle)"
           if (-not $w) { throw 'The app did not open a window' }
           Get-Process aivrelon | Stop-Process
-          foreach ($plugin in 'plugin-kit','examples\plugins\todo-list','examples\plugins\tidy-text') {
+          foreach ($plugin in 'plugin-kit','examples\plugins\todo-list','examples\plugins\tidy-text','examples\plugins\markdown-view','examples\plugins\focus-mode') {
             $check = Start-Process -Wait -PassThru $exe.FullName -ArgumentList '--check-plugin',$plugin,'check.txt'
             Get-Content check.txt -Encoding UTF8
             if ($check.ExitCode) { throw "Plugin check failed: $plugin" }

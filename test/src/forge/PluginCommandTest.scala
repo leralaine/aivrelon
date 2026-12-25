@@ -80,8 +80,8 @@ class PluginCommandTest extends munit.FunSuite:
     val folders = Using.resource(Files.list(Path.of("examples", "plugins")))(_.iterator().asScala.toVector).filter(Files.isDirectory(_)).sorted
     val plugins = folders.map(dir => PluginManifest.read(dir).fold(p => fail(s"$dir\n" + p.mkString("\n")), identity))
     assertEquals(plugins.map(_.id), folders.map(_.getFileName.toString))
-    assertEquals(plugins.map(_.id), Vector("everyday-kit", "explain-simply", "tidy-text", "todo-list"))
-    assertEquals(plugins.map(_.level), Vector(PluginLevel.Simple, PluginLevel.Simple, PluginLevel.Script, PluginLevel.Script))
+    assertEquals(plugins.map(_.id), Vector("everyday-kit", "explain-simply", "focus-mode", "markdown-view", "tidy-text", "todo-list"))
+    assertEquals(plugins.map(_.level), Vector(PluginLevel.Simple, PluginLevel.Simple, PluginLevel.FullAccess, PluginLevel.FullAccess, PluginLevel.Script, PluginLevel.Script))
     assertEquals(plugins.flatMap(_.commands).map(_.action.ordinal).toSet, Set(0, 1, 2, 3))
     assertEquals(plugins.flatMap(_.commands).flatMap(_.show).toSet, PluginManifest.places.toSet)
     assert(plugins.exists(_.snippets.nonEmpty) && plugins.exists(_.themes.nonEmpty))

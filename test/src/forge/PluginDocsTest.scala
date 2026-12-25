@@ -50,7 +50,7 @@ object PluginDocs:
     val root = shape(PluginFormat.manifest,
       "dependencies" -> json("runtime" -> Seq("main"), "events" -> Seq("main"), "jar" -> Seq("class"), "class" -> Seq("jar")),
       "not" -> required("main", "jar"), "anyOf" -> does,
-      "if" -> json("not" -> required("main")), "then" -> json("properties" -> json("commands" -> json("items" -> json("anyOf" -> acts)))))
+      "if" -> json("not" -> json("anyOf" -> Vector(required("main"), required("jar")))), "then" -> json("properties" -> json("commands" -> json("items" -> json("anyOf" -> acts)))))
     val head = json("$schema" -> "http://json-schema.org/draft-07/schema#", "title" -> "aivrelon plugin")
     root.entrySet().asScala.foreach(entry => head.add(entry.getKey, entry.getValue))
     GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(head) + "\n"
@@ -80,7 +80,7 @@ object PluginDocs:
       val names = PluginFormat.actions.collect { case (s, Some(`p`)) => s.name }
       val text = p match
         case PluginPermission.ReadFiles => say("text, selection, line and project in events; ", "`text`, `selection`, `line` и `project` в событиях; ")
-        case PluginPermission.Full => say("comes with `jar`, which does not run yet", "приходит вместе с `jar`, пока не работает")
+        case PluginPermission.Full => say("comes with `jar`, do not list it", "приходит вместе с `jar`, писать не нужно")
         case _ => ""
       Seq(s"`${p.key}`", text + (if names.isEmpty then "" else say("actions ", "действия ") + code(names)))
     })
@@ -210,7 +210,8 @@ class PluginDocsTest extends munit.FunSuite:
       "" -> false, """"commands":[{"id":"a","title":"A"}]""" -> false, """"commands":[{"id":"a","title":"A"}],"main":"a.py"""" -> true,
       """"commands":[{"id":"a","title":"A","ask":"x","insert":"y"}]""" -> false, """"commands":[{"id":"a","title":"A","insert":"y","run":["z"]}],"main":"a.py"""" -> false,
       """"events":["saved"],"commands":[{"id":"a","title":"A","insert":"y"}]""" -> false, """"runtime":["x"],"commands":[{"id":"a","title":"A","insert":"y"}]""" -> false,
-      """"main":"a.py","jar":"a.jar","class":"A"""" -> false, """"jar":"a.jar"""" -> false, """"class":"A","main":"a.py"""" -> false, """"jar":"a.jar","class":"A"""" -> true
+      """"main":"a.py","jar":"a.jar","class":"A"""" -> false, """"jar":"a.jar"""" -> false, """"class":"A","main":"a.py"""" -> false, """"jar":"a.jar","class":"A"""" -> true,
+      """"jar":"a.jar","class":"A","commands":[{"id":"a","title":"A"}]""" -> true
     ).foreach { (more, good) =>
       val json = JsonParser.parseString("{" + head + (if more.isEmpty then "" else "," + more) + "}").getAsJsonObject
       assertEquals(both(json), (good, good), more)
@@ -250,7 +251,10 @@ class PluginDocsTest extends munit.FunSuite:
   private def folder(files: (String, String)*)(check: Path => Unit): Unit =
     val dir = Files.createTempDirectory("aivrelon-check-").toRealPath()
     try
-      files.foreach((name, content) => Files.writeString(dir.resolve(name), content))
+      files.foreach { (name, content) =>
+        Files.createDirectories(dir.resolve(name).getParent)
+        Files.writeString(dir.resolve(name), content)
+      }
       check(dir)
     finally
       Iterator.continually(scala.util.Try(Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete)))
@@ -259,7 +263,7 @@ class PluginDocsTest extends munit.FunSuite:
     s"(?s)```$language\n(.*?)```".r.findAllMatchIn(text(path)).map(_.group(1)).toVector
 
   test("Every example in the guide and in the rules works as written") {
-    val guides = Vector(docs.resolve("1-first-plugin.md"), docs.resolve("3-script.md"), kit.resolve("AGENTS.md"))
+    val guides = Vector(docs.resolve("1-first-plugin.md"), docs.resolve("3-script.md"), docs.resolve("4-full-access.md"), kit.resolve("AGENTS.md"))
     val found = guides.flatMap(guide => blocks(guide, "json").map(guide -> _))
     assert(found.size >= 5)
     assertEquals(blocks(docs.resolve("1-first-plugin.md"), "json").head, text(kit.resolve("plugin.json")))
@@ -274,6 +278,18 @@ class PluginDocsTest extends munit.FunSuite:
     folder("plugin.json" -> blocks(docs.resolve("3-script.md"), "json").head, "main.py" -> script)(dir => assert(PluginCheck(dir).ok, PluginCheck(dir).toString))
     val rules = """{"id":"d","name":"D","version":"1.0.0","api":1,"main":"main.py","permissions":["files.read"],"commands":[{"id":"a","title":"A"}]}"""
     folder("plugin.json" -> rules, "main.py" -> blocks(kit.resolve("AGENTS.md"), "python").head)(dir => assert(PluginCheck(dir).ok, PluginCheck(dir).toString))
+  }
+
+  test("Full access is described completely, and its examples compile") {
+    val methods = classOf[aivrelon.plugin.PluginContext].getMethods.map(_.getName).distinct.sorted
+    Vector(kit.resolve("AGENTS.md"), docs.resolve("4-full-access.md")).foreach { guide =>
+      methods.foreach(name => assert(text(guide).contains(name + "("), s"$guide does not mention $name"))
+      val java = blocks(guide, "java").find(_.contains("implements Plugin")).get
+      val name = "class (\\w+)".r.findFirstMatchIn(java).get.group(1)
+      val manifest = blocks(guide, "json").find(_.contains("\"jar\""))
+        .getOrElse(s"""{"id":"d","name":"D","version":"1.0.0","api":1,"jar":"plugin.jar","class":"example.$name"}""")
+      folder("plugin.json" -> manifest, s"src/example/$name.java" -> java)(dir => assert(PluginCheck(dir).ok, PluginCheck(dir).toString))
+    }
   }
 
   test("The check names what is wrong") {
