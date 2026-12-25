@@ -64,7 +64,7 @@ final class ForgeIde extends Application:
       markTabs()
       if project.nonEmpty then vcs.refresh()
       setStatus("Saved " + file.name)
-      if file == currentFile then scripts.notify("saved")
+      if file == currentFile then pluginEvent("saved")
       true
     catch case error: Exception =>
       ui.error("Cannot save " + shortName(file),Option(error.getMessage).getOrElse(error.toString))
@@ -366,6 +366,15 @@ final class ForgeIde extends Application:
   private var pluginEntries = Vector.empty[MenuItem]
   private var refreshThemeList: () => Unit = () => ()
   private val pluginTools = HBox(5)
+  private val moduleTools = HBox(5)
+  private val moduleStatus = HBox(10)
+  private val editorArea = StackPane()
+  private val modulePanels = mutable.LinkedHashMap.empty[String, (PluginManifest, Path, String, javafx.scene.Node)]
+  private var moduleSyntax = Map.empty[String, Vector[(java.util.regex.Pattern, String)]]
+  private lazy val startGuard = StartGuard(PluginStore.defaultRoot.resolveSibling("starting"))
+  private val startPause = javafx.animation.PauseTransition(Duration.seconds(10))
+  /** The last start ended early, so plugins with full access wait for the user. */
+  private var careful = false
   private val pluginChips = FlowPane(6, 6)
   private val commandResults = VBox(2)
   private var themeGeneration: Option[AiRequest] = None
@@ -440,6 +449,14 @@ final class ForgeIde extends Application:
 
     configureEditor()
     configureTerminal()
+    // Errors in the listeners and buttons of a plugin arrive here.
+    val fallback = Thread.currentThread().getUncaughtExceptionHandler
+    Thread.currentThread().setUncaughtExceptionHandler((thread, error) => modules.owner(error) match
+      case Some(id) => modules.stumble(id, error)
+      case None => fallback.uncaughtException(thread, error))
+    careful = startGuard.failedBefore && installed.toOption.exists(_.exists(resting))
+    startGuard.done()
+    startPause.setOnFinished(_ => startGuard.done())
     installed.foreach(showPlugins)
     search.textProperty().addListener((_, _, value) =>
       refreshFileTree(value)
@@ -464,6 +481,8 @@ final class ForgeIde extends Application:
       appendTerminal("aivrelon shell · type 'help' · JVM " + System.getProperty("java.version"))
       appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
       setStatus("Ready · " + currentFile.name)
+      if careful && installedPlugins.exists(resting) then
+        setStatus("aivrelon did not finish its last start, so plugins with full access are resting. See Settings → Plugins.")
     )
 
   override def stop(): Unit = shutdown()
@@ -507,12 +526,15 @@ final class ForgeIde extends Application:
       b.getStyleClass.add("tool")
       b
     pluginTools.setAlignment(Pos.CENTER)
+    moduleTools.setAlignment(Pos.CENTER)
+    moduleTools.managedProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(moduleTools.getChildren))
+    moduleStatus.setAlignment(Pos.CENTER)
     commandResults.getStyleClass.add("command-results")
     val actions = HBox(5, performance, runs.target, tool("Run selected target", "run", () => runs.run(runCurrentFile())),
       tool("Debug", "debug", () => startDebug()),
       tool("Toggle console", "terminal", () =>
         bottomTabs.setVisible(!bottomTabs.isVisible)
-      ), pluginTools, tool("Configure", "settings", () => openConstructor()))
+      ), pluginTools, moduleTools, tool("Configure", "settings", () => openConstructor()))
     actions.setAlignment(Pos.CENTER_RIGHT)
     val top: Region =
       if PlatformTools.mac then HeaderBar(brand, search, actions)
@@ -554,11 +576,18 @@ final class ForgeIde extends Application:
       sideButtons(key) = b
       navRail.getChildren.add(b)
     }
+    modulePanels.foreach { case (key, (plugin, dir, title, _)) =>
+      val b = navButton(title + "\n" + plugin.name, "more", false, () => showSide(key))
+      b.setAccessibleText(title)
+      b.setGraphic(pluginMark(plugin.icon.map(dir.resolve), title))
+      sideButtons(key) = b
+      navRail.getChildren.add(b)
+    }
     val spacer = VBox()
     VBox.setVgrow(spacer, Priority.ALWAYS)
     navRail.getChildren.addAll(spacer, navButton("Modules & Settings", "settings", false, () => openConstructor()))
     if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get()) then showSide("project")
-    else if sideMode.startsWith(panelPrefix) && scripts.panel(sideMode.stripPrefix(panelPrefix)).isEmpty then showSide("project")
+    else if sideMode.startsWith(panelPrefix) && panelNode(sideMode).isEmpty then showSide("project")
     // Moving the panel out and back would take the cursor out of its fields.
     else if !sideMode.startsWith(panelPrefix) then showSide(sideMode)
     else sideButtons.get(sideMode).foreach(_.getStyleClass.add("selected"))
@@ -589,7 +618,7 @@ final class ForgeIde extends Application:
         vcs.refresh()
       case "database" => sideContent.getChildren.add(databaseView())
       case "docker" => sideContent.getChildren.add(dockerView())
-      case key if key.startsWith(panelPrefix) => sideContent.getChildren.add(panelView(key.stripPrefix(panelPrefix)).node)
+      case key if key.startsWith(panelPrefix) => panelNode(key).foreach(sideContent.getChildren.add(_))
       case "build" => sideContent.getChildren.add(buildView())
       case _ => sideContent.getChildren.add(projectView())
 
@@ -791,8 +820,9 @@ final class ForgeIde extends Application:
     val editorShell = VBox(predictionBar, scroller)
     editorShell.getStyleClass.add("editor-shell")
     VBox.setVgrow(scroller, Priority.ALWAYS)
-    val box = VBox(editorTabs, editorShell)
-    VBox.setVgrow(editorShell, Priority.ALWAYS)
+    editorArea.getChildren.setAll(editorShell)
+    val box = VBox(editorTabs, editorArea)
+    VBox.setVgrow(editorArea, Priority.ALWAYS)
     box.getStyleClass.add("editor-workspace")
     box
 
@@ -801,15 +831,15 @@ final class ForgeIde extends Application:
       if !switching && tab != null && tab.getUserData != currentFile then openFile(tab.getUserData.asInstanceOf[SourceFile])
     )
     codeArea.caretPositionProperty().addListener((_, _, _) => updateCursor())
-    changePause.setOnFinished(_ => scripts.notify("changed", changedBy))
-    selectionPause.setOnFinished(_ => scripts.notify("selection"))
-    codeArea.selectedTextProperty().addListener((_, _, _) => if !updatingEditor && scripts.wants("selection") then selectionPause.playFromStart())
+    changePause.setOnFinished(_ => pluginEvent("changed", changedBy))
+    selectionPause.setOnFinished(_ => pluginEvent("selection"))
+    codeArea.selectedTextProperty().addListener((_, _, _) => if !updatingEditor && pluginWants("selection") then selectionPause.playFromStart())
     codeArea.textProperty().addListener((_, _, text) =>
       textVersion += 1
       if !updatingEditor then
         // A plugin does not hear about its own edit, otherwise it could answer itself forever.
         changedBy = editingPlugin
-        if scripts.wants("changed") then changePause.playFromStart()
+        if pluginWants("changed") then changePause.playFromStart()
       if !updatingEditor then currentFile.code = text
       if !updatingEditor && project.nonEmpty then markTabs()
       if !updatingEditor then
@@ -905,7 +935,7 @@ final class ForgeIde extends Application:
     scheduleDiagnostics()
     setStatus("Opened " + file.name)
     changePause.stop()
-    scripts.notify("opened")
+    pluginEvent("opened")
 
   private val declaration = """\b(?:class|struct|record|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
 
@@ -948,7 +978,8 @@ final class ForgeIde extends Application:
     val ticket = generation
     if state.mode == PerformanceMode.Notepad then
       codeArea.clearStyle(0, codeArea.getLength)
-    else SyntaxHighlighter.applyAsync(codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans))
+    else SyntaxHighlighter.applyAsync(codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans),
+      moduleSyntax.get(currentFile.name.split('.').last.toLowerCase))
 
   private def scheduleDiagnostics(): Unit =
     refreshOutline()
@@ -1526,7 +1557,7 @@ final class ForgeIde extends Application:
     )
     statusLabel.textProperty().bind(state.status)
     statusLabel.getStyleClass.add("status-label")
-    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), cursor, label("    Spaces  4      UTF-8      LF   ", "small"), language)
+    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), moduleStatus, cursor, label("    Spaces  4      UTF-8      LF   ", "small"), language)
     status.setAlignment(Pos.CENTER_LEFT)
     status.getStyleClass.add("statusbar")
     bottomTabs.managedProperty().bind(bottomTabs.visibleProperty())
@@ -1705,10 +1736,16 @@ final class ForgeIde extends Application:
     scroll
 
   private lazy val pluginStore = PluginStore(PluginStore.defaultRoot, preferences)
-  private lazy val plugins = PluginPage(ui, pluginStore, setStatus, showPlugins, id => scripts.trouble(id), id =>
+  private lazy val plugins = PluginPage(ui, pluginStore, setStatus, showPlugins, id => scripts.trouble(id).orElse(modules.trouble(id)), id =>
     val found = CompletableFuture[Option[PluginScript]]()
-    Platform.runLater(() => found.complete(scripts.release(id)))
-    found.get().foreach(_.stopNow()))
+    Platform.runLater(() =>
+      modules.stop(id)
+      found.complete(scripts.release(id)))
+    found.get().foreach(_.stopNow()),
+    () => Option.when(careful && installedPlugins.exists(resting))(() =>
+      careful = false
+      syncScripts()))
+  private def resting(plugin: InstalledPlugin): Boolean = plugin.state == PluginState.On && plugin.manifest.exists(_.level == PluginLevel.FullAccess)
   private lazy val scripts: PluginScripts = PluginScripts(pluginHost, work => Platform.runLater(work))
   private val panelPrefix = "plugin-panel:"
   private def panelKey(id: String): String = panelPrefix + id
@@ -1716,7 +1753,96 @@ final class ForgeIde extends Application:
     PluginPanelView((control, value, values) => scripts.panelUsed(id, control, value, values)))
 
   /** Scripts rest in the Notepad profile. */
-  private def syncScripts(): Unit = scripts.sync(installedPlugins, state.mode != PerformanceMode.Notepad)
+  private def syncScripts(): Unit =
+    scripts.sync(installedPlugins, state.mode != PerformanceMode.Notepad)
+    modules.sync(installedPlugins, state.mode != PerformanceMode.Notepad && !careful)
+
+  private def panelNode(key: String): Option[javafx.scene.Node] = modulePanels.get(key).map(_._4)
+    .orElse(Option(key.stripPrefix(panelPrefix)).filter(id => scripts.panel(id).nonEmpty).map(panelView(_).node))
+  private def pluginEvent(kind: String, except: Option[String] = None): Unit =
+    scripts.notify(kind, except)
+    modules.notify(kind, moduleState, except)
+  private def pluginWants(kind: String): Boolean = scripts.wants(kind) || modules.wants(kind)
+
+  private case class ModuleState(file: String, language: String, text: String, selection: String, line: Int, project: Path) extends aivrelon.plugin.EditorState
+  private def moduleState: ModuleState =
+    val now = pluginHost.editor
+    ModuleState(now.file.getOrElse(""), now.language, now.text, now.selection, now.line, now.project.orNull)
+
+  private lazy val modules: PluginModules = PluginModules(new ModuleHost:
+    def context(life: PluginLifetime): aivrelon.plugin.PluginContext = ModuleContext(life)
+    def starting(): Unit =
+      startGuard.begin()
+      startPause.playFromStart()
+    def stumbled(plugin: PluginManifest, reason: String): Unit =
+      pluginHost.log(plugin, reason)
+      pluginHost.message(plugin, reason.linesIterator.nextOption().getOrElse("") + " · see Logs")
+    def gaveUp(plugin: PluginManifest, reason: String): Unit = pluginHost.gaveUp(plugin, reason))
+
+  /** What a plugin with full access gets. */
+  private final class ModuleContext(life: PluginLifetime) extends aivrelon.plugin.PluginContext:
+    private val plugin = life.plugin
+    private def key(id: String) = panelKey(plugin.id) + "/" + id
+    private def done[A](result: Either[String, A]): A = result.fold(reason => throw IllegalStateException(reason), identity)
+    private def add[A](list: java.util.List[A], item: A): Runnable =
+      list.add(item)
+      life.keep { list.remove(item); () }
+    def addPanel(id: String, title: String, content: javafx.scene.Node): Runnable =
+      require(!modulePanels.contains(key(id)), s"There is a panel \"$id\" already.")
+      VBox.setVgrow(content, Priority.ALWAYS)
+      modulePanels(key(id)) = (plugin, life.dir, title, content)
+      refreshNavigation()
+      life.keep {
+        modulePanels.remove(key(id))
+        sideContent.getChildren.remove(content)
+        refreshNavigation()
+      }
+    def showPanel(id: String): Unit = if modulePanels.contains(key(id)) then showSide(key(id))
+    def showInEditor(content: javafx.scene.Node): Runnable = 
+      val cover = StackPane(content)
+      cover.getStyleClass.add("editor-shell")
+      add(editorArea.getChildren, cover)
+    def addToolbarItem(item: javafx.scene.Node): Runnable = add(moduleTools.getChildren, item)
+    def addStatusItem(item: javafx.scene.Node): Runnable = add(moduleStatus.getChildren, item)
+    def addMenuItem(item: MenuItem): Runnable = add(codeArea.getContextMenu.getItems, item)
+    def addStyle(css: String): Runnable =
+      add(ForgeIde.this.root.getScene.getStylesheets, "data:text/css;charset=UTF-8;base64," + java.util.Base64.getEncoder.encodeToString(css.getBytes("UTF-8")))
+    def addSyntax(extension: String, rules: java.util.LinkedHashMap[String, String]): Runnable =
+      val name = extension.stripPrefix(".").toLowerCase
+      val compiled = rules.asScala.toVector.map((pattern, style) => java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.MULTILINE) -> style)
+      moduleSyntax += name -> compiled
+      Project.added += name
+      scheduleHighlight()
+      life.keep {
+        if moduleSyntax.get(name).exists(_ eq compiled) then
+          moduleSyntax -= name
+          Project.added -= name
+          scheduleHighlight()
+      }
+    def onCommand(id: String, action: Runnable): Runnable = life.onCommand(id, action)
+    def onEvent(name: String, action: java.util.function.Consumer[aivrelon.plugin.EditorState]): Runnable = life.onEvent(name, action)
+    def onStop(action: Runnable): Unit = life.keep(action.run())
+    def current: aivrelon.plugin.EditorState = moduleState
+    def files: java.util.List[String] = pluginHost.files.asJava
+    def read(file: String): String = done(pluginHost.read(file))
+    def open(file: String, line: Int): Unit = done(pluginHost.open(file, Some(line)))
+    def replaceText(text: String): Unit = done(pluginHost.replaceText(plugin, text))
+    def replaceSelection(text: String): Unit = done(pluginHost.replaceSelection(plugin, text))
+    def message(text: String): Unit = pluginHost.message(plugin, text)
+    def log(text: String): Unit = pluginHost.log(plugin, text)
+    def run(command: java.util.List[String]): Unit = done(pluginHost.run(plugin, command.asScala.toVector))
+    def ask(text: String): CompletableFuture[String] =
+      val answer = CompletableFuture[String]()
+      val started = if !pluginHost.aiReadsCode then Left("The AI may not see code. Allow code access in AI Access first.")
+        else pluginHost.ask(plugin, text)(result => life.guard { result.fold(reason => answer.completeExceptionally(IllegalStateException(reason)), answer.complete); () })
+      started match
+        case Left(reason) => answer.completeExceptionally(IllegalStateException(reason))
+        case Right(request) => life.keep(request.cancel())
+      answer
+    def folder: Path = life.dir
+    def stage: Stage = ForgeIde.this.root.getScene.getWindow.asInstanceOf[Stage]
+    def root: BorderPane = ForgeIde.this.root
+    def editor: CodeArea = codeArea
 
   private object pluginHost extends PluginHost:
     def editor: EditorState =
@@ -1909,8 +2035,8 @@ final class ForgeIde extends Application:
       case None => pluginAnswers(command, PluginCall.questions(action)).foreach { answers =>
         PluginCall.fill(action, context, answers) match
           case PluginCall.Script =>
-            if !scripts.command(command.plugin.id, command.command.id) then
-              setStatus(command.title + (if state.mode == PerformanceMode.Notepad then ": scripts rest in the Notepad profile" else ": the plugin is not running"))
+            if !scripts.command(command.plugin.id, command.command.id) && !modules.command(command.plugin.id, command.command.id) then
+              setStatus(command.title + (if state.mode == PerformanceMode.Notepad then ": plugins rest in the Notepad profile" else ": the plugin is not running"))
           case PluginCall.Insert(text) =>
             if currentFile == file then
               codeArea.replaceSelection(text.replace("\r\n", "\n"))
@@ -2382,6 +2508,8 @@ final class ForgeIde extends Application:
     activeVoice.foreach(_.cancel())
     activeVoice = None
     scripts.close()
+    modules.close()
+    startGuard.done()
     runs.close()
     if debugTimeline != null then debugTimeline.stop()
     Language.values.foreach(language => preferences.putBoolean("lang." + language.title, state.languageEnabled(language)))

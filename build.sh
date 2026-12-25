@@ -32,7 +32,7 @@ jpackage \
   --main-jar aivrelon.jar \
   --main-class forge.Main \
   --mac-package-identifier aivrelon.ide.desktop \
-  --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr \
+  --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler \
   --java-options '-Djavafx.enablePreview=true' \
   --java-options '--enable-native-access=ALL-UNNAMED'
 

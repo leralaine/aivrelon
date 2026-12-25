@@ -1,6 +1,7 @@
 //> using scala 3.10.1
 //> using jvm 25
 //> using mainClass forge.Main
+//> using exclude examples
 //> using resourceDir resources
 //> using dep org.openjfx:javafx-controls:25.0.1,classifier=mac-aarch64
 //> using dep org.fxmisc.richtext:richtextfx:0.11.8

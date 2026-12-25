@@ -61,12 +61,14 @@ final class Project(val root: Path, val files: Vector[SourceFile], val paths: Ma
 object Project:
   private val ignored = Set("node_modules","target","build","out","dist","__pycache__","vendor","Pods","DerivedData")
   private val text = Set("md","txt","json","xml","yml","yaml","properties","toml","scala","sbt","gradle","sql","css","html","js","ts","tsx","jsx","sh","rs","conf","ini","csv","vue","rb","php","c","h","hpp","cs","dart","proto","graphql","lock")
+  /** Extensions of languages that plugins added. */
+  @volatile var added = Set.empty[String]
   private def language(name: String): Option[Language] =
     val ext = name.split("\\.").last.toLowerCase
     Language.values.find(l => l != Language.Text && l.extension == ext).orElse {
       if ext == "kts" then Some(Language.Kotlin)
       else if Set("cc","cxx").contains(ext) then Some(Language.Cpp)
-      else if text.contains(ext) || Set("Dockerfile","Makefile","LICENSE","README").contains(name) then Some(Language.Text)
+      else if text.contains(ext) || added(ext) || Set("Dockerfile","Makefile","LICENSE","README").contains(name) then Some(Language.Text)
       else None
     }
   def scan(folder: Path): Project =
