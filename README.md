@@ -20,7 +20,8 @@ sudo pacman -U aivrelon-*.pkg.tar.zst
 
 - На Wayland программа работает через XWayland (пакет `xorg-xwayland`). При масштабе 125% или 150% текст может быть размытым.
 - Чтобы вход в GitHub запоминался: `git config --global credential.helper /usr/lib/git-core/git-credential-libsecret`.
-- Голосового ввода и центра загрузок здесь нет: программы на Arch ставит `pacman`.
+- Голосовой ввод (кнопка Voice): русский и английский, распознаёт Whisper на этом компьютере. При первом нажатии aivrelon предложит поставить `whisper-cpp` через pacman и скачать модель (574 МБ).
+- Центра загрузок здесь нет: программы на Arch ставит `pacman`.
 
 ## Сборка из исходников
 

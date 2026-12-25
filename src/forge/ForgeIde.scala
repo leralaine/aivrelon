@@ -1778,9 +1778,7 @@ final class ForgeIde extends Application:
     sendButton.setOnAction(_ => sendAiPrompt())
     stopAiButton.setDisable(true)
     stopAiButton.setOnAction(_ => cancelAi())
-    voiceButton.setManaged(PlatformTools.mac)
-    voiceButton.setVisible(PlatformTools.mac)
-    voiceButton.setOnAction(_ => toggleVoice())
+    voiceButton.setOnAction(_ => if PlatformTools.mac then toggleVoice() else toggleWhisper())
     sendButton.setGraphic(icon("send"))
     sendButton.setText("")
     sendButton.setAccessibleText("Send")
@@ -2059,6 +2057,89 @@ final class ForgeIde extends Application:
               else "macOS stopped voice input. Allow aivrelon under System Settings → Privacy & Security → Microphone.")
           ))
         catch case error: Exception => appendChat("error", "Voice helper: " + error.getMessage)
+
+  private var recording = Option.empty[Voice.Recorder]
+  private var fetchingVoice = false
+
+  private def voiceError(text: String): Unit =
+    appendChat("error", text)
+    ()
+
+  /** Voice on Windows and Linux: record, then let Whisper on this computer write it down. */
+  private def toggleWhisper(): Unit = recording match
+    case Some(recorder) => finishRecording(recorder)
+    case None =>
+      val folder = Voice.folder()
+      (Voice.program(folder, AiSetup.here, PlatformTools.program), Voice.modelFile(folder)) match
+        case (Some(_), Some(_)) =>
+          try
+            recording = Some(Voice.Recorder(() => Platform.runLater(() => recording.foreach(finishRecording))))
+            voiceButton.setText("Stop recording")
+            sendButton.setDisable(true)
+            setStatus("Listening · speak Russian or English for up to 2 minutes, then press Stop recording")
+          catch case error: Exception => voiceError("The microphone did not start: " + InBackground.message(error))
+        case (program, model) => setUpVoice(folder, program.isEmpty, model.isEmpty)
+
+  private def finishRecording(recorder: Voice.Recorder): Unit =
+    recording = None
+    val samples = recorder.stop()
+    val folder = Voice.folder()
+    def rest(): Unit =
+      voiceButton.setText("Voice")
+      voiceButton.setDisable(false)
+      sendButton.setDisable(activeAi.nonEmpty)
+    (Voice.program(folder, AiSetup.here, PlatformTools.program), Voice.modelFile(folder)) match
+      case (Some(program), Some(model)) if !Voice.silent(samples) =>
+        voiceButton.setText("Recognizing…")
+        voiceButton.setDisable(true)
+        setStatus("Whisper writes down what you said · this takes a while without a fast video card")
+        val written = aiInput.getText
+        try
+          val sound = Files.createTempFile("aivrelon-voice", ".wav")
+          Voice.wave(samples, sound)
+          val execution = CliRunner.start(Voice.command(program, model, sound, Runtime.getRuntime.availableProcessors() - 1), folder, 5.minutes)
+          activeVoice = Some(execution)
+          execution.result.whenComplete((result, error) => Platform.runLater(() =>
+            activeVoice = None
+            Try(Files.deleteIfExists(sound))
+            rest()
+            val text = if error == null && result.exitCode == 0 then Voice.clean(result.stdout) else ""
+            if text.nonEmpty then
+              aiInput.setText((written.stripTrailing + " " + text).trim)
+              aiInput.positionCaret(aiInput.getLength)
+              setStatus("Speech recognized · review the text and press Send")
+            else voiceError(if error != null then error.getMessage else if result.exitCode != 0 then "Whisper stopped: " + result.stderr.takeRight(600).trim else "No words were heard. Try again.")
+          ))
+        catch case error: Exception =>
+          rest()
+          voiceError("Voice input: " + InBackground.message(error))
+      case _ =>
+        rest()
+        voiceError("No speech heard. Check the microphone, then try again.")
+
+  /** Says what is missing, how large it is and where it comes from, and gets it after a yes. */
+  private def setUpVoice(folder: Path, noProgram: Boolean, noModel: Boolean): Unit =
+    val windows = AiSetup.here == AiSetup.System.Windows
+    if fetchingVoice then setStatus("Voice input is still downloading")
+    else if noProgram && !windows then
+      if PlatformTools.program("pacman").isEmpty then voiceError("Voice input needs the program whisper.cpp. Install it so that the command whisper-cli works, then press Voice again.")
+      else if ui.confirm("Install Whisper?", "Voice input needs the program whisper.cpp. A terminal opens and runs:\n\nsudo pacman -S --needed whisper-cpp\n\nWhen it is done, press Voice again.", "Install") then
+        AiSetup.openTerminal("sudo pacman -S --needed whisper-cpp", "Done. Close this window and press Voice again.").left.foreach(voiceError)
+    else
+      val wanted = Vector(Option.when(noProgram)(Voice.windowsProgram), Option.when(noModel)(Voice.model)).flatten
+      val list = wanted.map(file => s"• ${file.name}, ${file.megabytes} MB, from ${java.net.URI.create(file.url).getHost}").mkString("\n")
+      if ui.confirm("Download voice input?", s"Speech is recognized on this computer, nothing you say is sent anywhere. To do that aivrelon downloads once:\n\n$list\n\nto $folder", "Download") then
+        fetchingVoice = true
+        def progress(name: String)(percent: Int): Unit = Platform.runLater(() => setStatus(s"Downloading $name · $percent%"))
+        InBackground(wanted.foreach { file =>
+          val got = Voice.fetch(file, folder, progress(file.name))
+          if file == Voice.windowsProgram then
+            Voice.unpack(got, folder.resolve("whisper"))
+            Files.delete(got)
+        }) { outcome =>
+          fetchingVoice = false
+          outcome.fold(error => voiceError("The download did not finish: " + InBackground.message(error)), _ => setStatus("Voice input is ready · press Voice and speak"))
+        }
 
   private def appendChat(role: String, text: String): VBox =
     chatMessages.getChildren.removeAll(welcome, diagnosticSummary, related)
@@ -3881,6 +3962,8 @@ final class ForgeIde extends Application:
     activeJvmProbe = None
     activeVoice.foreach(_.cancel())
     activeVoice = None
+    recording.foreach(_.stop())
+    recording = None
     help.close()
     tests.close()
     debugger.stop()
