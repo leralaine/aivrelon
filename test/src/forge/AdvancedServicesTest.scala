@@ -145,3 +145,10 @@ final class AdvancedServicesTest extends FunSuite:
     session.setBreakpoint(9, enabled = true)
     assertEquals(session.snapshot.breakpoints, Set(9))
   }
+
+class JvmListTest extends munit.FunSuite:
+  test("running Java programs are listed by name, without the asking one and aivrelon") {
+    val listed = "101 app.Main --port 80\n102 /opt/tool.jar\n103 jdk.jcmd/sun.tools.jcmd.JCmd -l\n104\n55 aivrelon\n106 jdk.compiler/com.sun.tools.javac.launcher.SourceLauncher /x/Tool.java\n"
+    val found = JvmDiagnostics.programs(listed, 55)
+    assertEquals(found.map(p => p.pid -> p.name), Vector("101" -> "Main", "102" -> "tool.jar", "104" -> "Java", "106" -> "Tool.java"))
+  }
