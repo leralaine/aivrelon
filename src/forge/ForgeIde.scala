@@ -637,12 +637,10 @@ final class ForgeIde extends Application:
     // Tiling window managers give narrow windows.
     stage.setMinWidth(if PlatformTools.linux then 800 else 1100)
     stage.setMinHeight(700)
-    // On a Mac these keys belong to the menu at the top of the screen.
-    if !PlatformTools.mac then scene.getAccelerators.put(KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN), () => focusSearch())
     stage.setScene(scene)
-    if !PlatformTools.mac then
-      scene.getAccelerators.put(KeyCodeCombination(KeyCode.O,KeyCombination.SHORTCUT_DOWN), () => chooseProject())
-      scene.getAccelerators.put(KeyCodeCombination(KeyCode.S,KeyCombination.SHORTCUT_DOWN), () => saveCurrent())
+    // On a Mac the keys belong to the menu at the top of the screen. Elsewhere there is no such menu.
+    if !PlatformTools.mac then scene.addEventFilter(KeyEvent.KEY_PRESSED, event =>
+      if Keymap.run(menus.flatMap(_._2), event, menuKeys.allows, otherWindow.isEmpty) then event.consume())
     stage.setOnCloseRequest(e =>
       if confirmChanges(project.toVector.flatMap(_.modified)) then shutdown()
       else e.consume()
@@ -1141,6 +1139,10 @@ final class ForgeIde extends Application:
     codeArea.plainTextChanges().subscribe(change => if !updatingEditor then Platform.runLater(() => completeWhileTyping(change.getInserted)))
     codeArea.plainTextChanges().subscribe(change =>
       if !fillingSnippet && snippet.exists(session => !session.changed(change.getPosition, change.getRemoved.length, change.getInserted.length)) then snippet = None)
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event =>
+      val lines = menus.flatMap(_._2).collect { case MenuEntry.Sub(_, entries) => entries; case entry => Vector(entry) }.flatten
+        .collect { case item @ MenuEntry.Item(title, _, _, _, _) if title.endsWith("Line") || title.startsWith("Move Line") => item }
+      if Keymap.run(lines, event, menuKeys.allows, true) then event.consume())
     codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event => snippet.foreach { session =>
       if event.getCode == KeyCode.TAB && !event.isShortcutDown && !event.isAltDown then
         nextField(session, forward = !event.isShiftDown)
@@ -2095,7 +2097,19 @@ final class ForgeIde extends Application:
   private def otherWindow: Option[Stage] =
     javafx.stage.Window.getWindows.asScala.collect { case stage: Stage if stage.isShowing && (stage ne root.getScene.getWindow) => stage }.lastOption
 
-  private def menus: Vector[(String, Vector[MenuEntry])] =
+  private def keymap: Keymap = Keymap.of(state.keymap.get())
+  /** The menus with the keys of the chosen set. */
+  private def menus: Vector[(String, Vector[MenuEntry])] = keymap.apply(usualMenus, PlatformTools.mac)
+  /** Commands on the lines at the cursor. */
+  private def onLines(change: (String, Int, Int) => Option[LineEdit.Change]): Unit = inEditor {
+    val selection = codeArea.getSelection
+    change(codeArea.getText, selection.getStart, selection.getEnd).foreach { edit =>
+      codeArea.replaceText(edit.start, edit.end, edit.text)
+      codeArea.selectRange(edit.from, edit.to)
+      codeArea.requestFollowCaret()
+    }
+  }
+  private def usualMenus: Vector[(String, Vector[MenuEntry])] =
     import AppMenu.{anywhere, item, typing}
     import MenuEntry.{Line, Sub}
     def console(tab: String) = item(tab)(showConsole(tab))
@@ -2126,7 +2140,11 @@ final class ForgeIde extends Application:
         item("Find…", "Shortcut+F")(findInFile()),
         item("Find Next", "Shortcut+G")(findAgain(forward = true)),
         item("Find Previous", "Shortcut+Shift+G")(findAgain(forward = false)),
-        item("Replace…", "Shortcut+R")(replaceInFile())),
+        item("Replace…", "Shortcut+R")(replaceInFile()), Line,
+        item("Duplicate Line", "Shortcut+D")(onLines((code, from, to) => Some(LineEdit.duplicate(code, from, to)))),
+        item("Delete Line", "Shortcut+Shift+K")(onLines((code, from, to) => Some(LineEdit.delete(code, from, to)))),
+        item("Move Line Up", "Alt+Up")(onLines(LineEdit.move(_, _, _, up = true))),
+        item("Move Line Down", "Alt+Down")(onLines(LineEdit.move(_, _, _, up = false)))),
       "View" -> Vector(
         item("Project", "Shortcut+Digit1")(showSide("project")),
         item("Source Control", "Shortcut+Digit2")(showSide("vcs")),
@@ -2698,6 +2716,7 @@ final class ForgeIde extends Application:
         SetupEntry("Icon depth", "", () => level(state.iconDepth, "Flat", "Deep", "Icon depth"), rare = true, words = "app dock"),
         SetupEntry("The app icon follows the theme", "", check(state.iconMatchesTheme), rare = true, words = "dock"))),
       SetupSection("Editor", "more", "How much should the editor help?", Vector(
+        SetupEntry("Keyboard shortcuts", "The keys you are used to", () => choice(Keymap.values.toVector, Keymap.of(state.keymap.get()))(set => state.keymap.set(set.title))(_.title), words = "keys hotkeys vscode vs code jetbrains intellij keymap"),
         SetupEntry("Show hints while typing", "Otherwise the list opens with Ctrl+Space only", check(state.autoComplete), words = "completion suggestions"),
         SetupEntry("Add imports while typing", "Only when one class fits. Otherwise aivrelon asks", check(state.autoImports)),
         SetupEntry("Fold imports when a file opens", "One line instead of many", check(state.foldImports)),
@@ -2982,7 +3001,9 @@ final class ForgeIde extends Application:
     installedPlugins = plugins
     val keys = root.getScene.getAccelerators
     pluginKeys.foreach(keys.remove)
-    pluginKeys = active.commands.flatMap(command => command.keys.map { combination =>
+    // The chosen set of shortcuts wins over a plugin that asks for the same keys.
+    val mine = AppMenu.shortcuts(menus.flatMap(_._2)).map((_, keys) => PluginShortcut.normal(KeyCombination.valueOf(keys))).toSet
+    pluginKeys = active.commands.flatMap(command => command.keys.filterNot(keys => mine(PluginShortcut.normal(keys))).map { combination =>
       keys.put(combination, () => runPluginCommand(command))
       combination
     })
@@ -3572,6 +3593,7 @@ final class ForgeIde extends Application:
     state.iconDepth.set(preferences.getInt("icon.depth", 0).max(0).min(100))
     state.iconMatchesTheme.set(preferences.getBoolean("icon.theme", true))
     state.autoComplete.set(preferences.getBoolean("complete.auto", true))
+    state.keymap.set(Keymap.of(preferences.get("keys.set", "")).title)
     state.autoImports.set(preferences.getBoolean("imports.auto", true))
     state.foldImports.set(preferences.getBoolean("imports.fold", true))
     state.starClasses.set(preferences.getInt("imports.star", StarLimits.usual).max(1))
@@ -3601,6 +3623,7 @@ final class ForgeIde extends Application:
       applyAppearance()
     )
     state.theme.addListener((_, _, _) => applyAppearance())
+    state.keymap.addListener((_, _, _) => showPlugins(installedPlugins))
     state.accent.addListener((_, _, _) => applyTheme())
     state.fontSize.addListener((_, _, _) => applyTheme())
     state.glass.addListener((_, _, _) => applyTheme())
@@ -3636,6 +3659,7 @@ final class ForgeIde extends Application:
     preferences.putInt("icon.depth", state.iconDepth.get())
     preferences.putBoolean("icon.theme", state.iconMatchesTheme.get())
     preferences.putBoolean("complete.auto", state.autoComplete.get())
+    preferences.put("keys.set", state.keymap.get())
     preferences.putBoolean("imports.auto", state.autoImports.get())
     preferences.putBoolean("imports.fold", state.foldImports.get())
     preferences.putInt("imports.star", state.starClasses.get())
