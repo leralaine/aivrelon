@@ -1,0 +1,72 @@
+package forge
+
+import munit.FunSuite
+import java.nio.file.{Files, Path}
+import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
+
+class NodeDebugTest extends FunSuite:
+  override def munitTimeout = scala.concurrent.duration.Duration(60, "s")
+  test("a program stops at a breakpoint, shows its values, steps and goes on") {
+    assume(PlatformTools.program("node").nonEmpty)
+    // A space and letters of another alphabet are usual in the names of folders.
+    val root = Files.createDirectory(Files.createTempDirectory("aivrelon-debug").toRealPath().resolve("мой проект"))
+    Files.writeString(root.resolve("lib.ts"), "export function add(a: number, b: number): number {\n  const sum = a + b;\n  return sum;\n}\n")
+    val file = root.resolve("main.ts")
+    Files.writeString(file, "import { add } from './lib.ts';\nconst user = { name: 'Ann', tags: ['x', 'y'] };\nconst total = add(2, 3);\nconst more = total + 1;\nconsole.log(user.name, total);\nthrow new Error('at the end');\n")
+    val events = LinkedBlockingQueue[DebugEvent]()
+    val debug = NodeDebug(Vector(file.toString), root, Map(file -> Set(2)), true, events.add(_))
+    val said = Vector.newBuilder[String]
+    def paused(): (Vector[DebugFrame], String) =
+      events.poll(20, TimeUnit.SECONDS) match
+        case DebugEvent.Paused(frames, reason) => (frames, reason)
+        case DebugEvent.Output(text) => { said += text; paused() }
+        case DebugEvent.Running => paused()
+        case other => fail(s"$other ${said.result()}")
+    try
+      val (first, _) = paused()
+      assertEquals((first.head.file, first.head.line), (Some(file), 2))
+      val values = first.head.scopes.flatMap((_, id) => debug.values(id).get(10, TimeUnit.SECONDS))
+      val user = values.find(_.name == "user").getOrElse(fail(values.toString))
+      val inside = debug.values(user.more.get).get(10, TimeUnit.SECONDS)
+      assertEquals(inside.map(item => item.name -> item.value), Vector("name" -> "\"Ann\"", "tags" -> "Array(2)"))
+      assertEquals(debug.evaluate(Some(first.head.id), "user.tags.length + 1").get(10, TimeUnit.SECONDS).value, "3")
+      assert(debug.evaluate(Some(first.head.id), "nothing.here").get(10, TimeUnit.SECONDS).value.contains("not defined"))
+      debug.into()
+      val (inner, _) = paused()
+      assertEquals((inner.head.file, inner.head.name, inner.head.line), (Some(root.resolve("lib.ts")), "add", 1))
+      debug.over()
+      assertEquals(paused()._1.head.line, 2)
+      debug.out()
+      assertEquals(paused()._1.head.file, Some(file))
+      debug.point(file, 4, on = true)
+      debug.resume()
+      assertEquals(paused()._1.head.line, 4)
+      debug.point(file, 4, on = false)
+      debug.resume()
+      val (_, reason) = paused()
+      assert(reason.contains("at the end"), reason)
+      assert(said.result().contains("Ann 5"), said.result().toString)
+      debug.resume()
+      assertEquals(Iterator.continually(events.poll(20, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst { case DebugEvent.Ended(exit) => exit }, Some(1))
+    finally debug.stop()
+  }
+  test("addresses are written like Node.js writes them") {
+    assume(PlatformTools.program("node").nonEmpty)
+    val file = Files.createTempDirectory("aivrelon-url").toRealPath().resolve("мой проект [id] ~é#1").resolve("a+b (1)&'%20.ts")
+    val told = ToolRun(Vector("node", "-e", "console.log(require('node:url').pathToFileURL(process.argv[1]).href)", file.toString), file.getParent.getParent).result().output.trim
+    val pattern = NodeDebug.address(file).r
+    assert(pattern.matches(told), pattern.regex + "\n" + told)
+    assert(pattern.matches(told.replace("%5B", "[").replace("%5D", "]").replace("%7E", "~")) && !pattern.matches(told + "x") && !NodeDebug.address(Path.of("/a.ts")).r.matches("file:///abts"))
+  }
+  test("commands that can be debugged") {
+    assertEquals(NodeDebug.script("node --watch src/index.js -p 1"), Some(Vector("src/index.js", "-p", "1")))
+    Vector("vite", "node --test", "node a.js && node b.js", "node --version").foreach(text => assertEquals(NodeDebug.script(text), None, text))
+  }
+  test("pieces of code fit the library and have valid fields") {
+    val all = WebLibrary.values.toVector
+    for runner <- TestRunner.values; name <- Vector("a.tsx", "a.js", "a.test.ts"); item <- WebSnippets.of(all, runner, name) ++ all.flatMap(one => WebSnippets.of(Vector(one), runner, name)) do
+      val ready = SnippetText(item.insert, item.fields)
+      assert(!ready.text.contains("$"), ready.text)
+      assert(item.fields.forall(field => item.insert.contains("$" + field.name + "$")), item.label)
+    assertEquals(WebSnippets.of(Vector(WebLibrary.React), TestRunner.Node, "App.tsx").head.detail, "React component")
+  }
