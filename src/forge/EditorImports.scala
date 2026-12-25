@@ -235,18 +235,27 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   private case class Ready(from: Map[String, ClassIndex.Found], indexes: Map[Language, ClassIndex])
   @volatile private var ready = Ready(Map.empty, Map.empty)
   private def index(language: Language): ClassIndex =
-    val now = found
+    val now = if language == Language.CSharp then sharp else others
     val before = ready
     if (before.from eq now) && before.indexes.contains(language) then before.indexes(language)
     else
       val made = ClassIndex.standard(language) ++ ClassIndex.Found(now.valuesIterator.flatMap(_.classes).toSet, now.valuesIterator.flatMap(_.imported).toSet)
       ready = Ready(now, (if before.from eq now then before.indexes else Map.empty) + (language -> made))
       made
+  /** C# and Java may live in one folder and do not know each other. */
+  private var split = (Map.empty[String, ClassIndex.Found], Map.empty[String, ClassIndex.Found], Map.empty[String, ClassIndex.Found])
+  private def parts =
+    if !(split._1 eq found) then
+      val (cs, rest) = found.partition(_._1.endsWith(".cs"))
+      split = (found, cs, rest)
+    split
+  private def sharp = parts._2
+  private def others = parts._3
   private def learnShown(): Unit = shown.filter(item => hasClasses(item.language) && item.code.nonEmpty).foreach { item =>
     val known = ClassIndex.scan(item.language, item.code)
     if !found.get(item.name).contains(known) then found = found.updated(item.name, known)
   }
-  private def hasClasses(language: Language): Boolean = language == Language.Java || language == Language.Kotlin
+  private def hasClasses(language: Language): Boolean = language == Language.Java || language == Language.Kotlin || language == Language.CSharp
   private var reading = 0
   /** Reads what the files of the project declare and import, without holding up the window. */
   def readProject(project: Option[Project]): Unit =
@@ -256,7 +265,9 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     shown = None
     project.foreach { open =>
       val files = open.files.filter(item => hasClasses(item.language))
-      CompletableFuture.supplyAsync(() => files.flatMap(item => Try(item.name -> ClassIndex.scan(item.language, open.peek(item))).toOption).toMap)
+      CompletableFuture.supplyAsync(() => files.flatMap(item => Try(item.name -> ClassIndex.scan(item.language, open.peek(item))).toOption).toMap +
+        // Every C# file sees these without a line of its own. The name only has to be one that no file has.
+        ("/.cs" -> ClassIndex.Found(Set.empty, CSharp.everywhere(open.files.filter(item => item.name.endsWith(".csproj") || item.name.endsWith(".props")).flatMap(item => Try(open.peek(item)).toOption)))))
         .thenAccept(read => Platform.runLater(() => if ticket == reading then found = read ++ found))
     }
 
@@ -282,7 +293,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
         Platform.runLater(() => settle())
     if !busy && !ide.loading && state.autoImports.get() && awake then
       if area.getUndoManager.isPerformingAction then
-        val names = change.getRemoved.linesIterator.flatMap(Imports.parse).map(_.name).toVector ++ "\\w+".r.findAllIn(change.getRemoved).filter(_ => change.getRemoved.contains("import") || change.getRemoved.contains("#include"))
+        val names = change.getRemoved.linesIterator.flatMap(Imports.parse).map(_.name).toVector ++ "\\w+".r.findAllIn(change.getRemoved).filter(_ => change.getRemoved.contains("import") || change.getRemoved.contains("using ") || change.getRemoved.contains("#include"))
         if names.nonEmpty then refuse(names)
       else
         val names =

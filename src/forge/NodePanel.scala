@@ -1,10 +1,10 @@
 package forge
 
 import javafx.collections.FXCollections
-import javafx.geometry.Pos
 import javafx.scene.control.*
 import javafx.scene.layout.*
 import java.nio.file.{Files, Path}
+import PanelParts.*
 
 /** The side panel of a project with package.json: its commands, packages and helpers. */
 final class NodePanel(ui: Ui, ide: NodePanel.Ide):
@@ -18,21 +18,6 @@ final class NodePanel(ui: Ui, ide: NodePanel.Ide):
     if found.map(_.folder) != projects.map(_.folder) then updates = Map.empty
     projects = found
     draw()
-
-  private def line(nodes: javafx.scene.Node*): HBox =
-    val row = HBox(8, nodes*)
-    row.setAlignment(Pos.CENTER_LEFT)
-    row
-  private def wide(label: Label): Label =
-    label.setMaxWidth(Double.MaxValue)
-    label.setMinWidth(0)
-    HBox.setHgrow(label, Priority.ALWAYS)
-    label
-  private def card(nodes: javafx.scene.Node*): VBox =
-    val box = VBox(8, nodes*)
-    box.getStyleClass.add("card")
-    box
-  private def heading(title: String, actions: javafx.scene.Node*): HBox = line((wide(Ui.label(title, "section-title")) +: actions)*)
 
   private def install(project: NodeProject, command: Vector[String], headline: String): Unit =
     if ui.confirm(headline, command.mkString(" ") + "\n\nin " + project.folder + "\n\nPackages come from the internet and may run their own commands while they are installed.", "Install") then
@@ -58,12 +43,7 @@ final class NodePanel(ui: Ui, ide: NodePanel.Ide):
         else if !project.installed then body.getChildren.add(card(Ui.label("The packages are not installed", "row-title"), Ui.label(project.manager.install.mkString(" "), "muted small"),
           Ui.button("Install packages…", "primary-button")(install(project, project.manager.install, "Install the packages of this project?"))))
         body.getChildren.addAll(commands(project), helpers(project), packages(project))
-    val scroll = ScrollPane(body)
-    scroll.setFitToWidth(true)
-    scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER)
-    scroll.getStyleClass.add("plain-scroll")
-    VBox.setVgrow(scroll, Priority.ALWAYS)
-    pane.getChildren.setAll(Ui.paneHeader("Node.js", Ui.iconButton("Read package.json again", "refresh")(ide.reload())), scroll)
+    pane.getChildren.setAll(Ui.paneHeader("Node.js", Ui.iconButton("Read package.json again", "refresh")(ide.reload())), scrolled(body))
 
   private def commands(project: NodeProject): VBox =
     val rows = project.scripts.map { (name, text) =>

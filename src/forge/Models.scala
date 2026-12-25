@@ -11,6 +11,7 @@ enum Language(val title: String, val extension: String, val color: String):
   case Go extends Language("Go", "go", "#68d5db")
   case Rust extends Language("Rust", "rs", "#e69b69")
   case Python extends Language("Python", "py", "#78b7e8")
+  case CSharp extends Language("C#", "cs", "#a78bfa")
   case JavaScript extends Language("JavaScript", "js", "#e8d44d")
   case TypeScript extends Language("TypeScript", "ts", "#5b9fe8")
   case Html extends Language("HTML", "html", "#ef8354")
@@ -21,7 +22,7 @@ enum Language(val title: String, val extension: String, val color: String):
 
 object Language:
   private val others = Map("kts" -> Kotlin, "cc" -> Cpp, "cxx" -> Cpp, "h" -> Cpp, "hpp" -> Cpp, "mjs" -> JavaScript, "cjs" -> JavaScript, "jsx" -> JavaScript,
-    "mts" -> TypeScript, "cts" -> TypeScript, "tsx" -> TypeScript, "htm" -> Html, "vue" -> Html, "svelte" -> Html, "scss" -> Css, "less" -> Css, "jsonc" -> Json)
+    "mts" -> TypeScript, "cts" -> TypeScript, "tsx" -> TypeScript, "htm" -> Html, "vue" -> Html, "svelte" -> Html, "scss" -> Css, "less" -> Css, "jsonc" -> Json, "razor" -> Html, "cshtml" -> Html)
   /** The language of an extension without its dot, in small letters. */
   def of(extension: String): Option[Language] = Language.values.find(language => language != Text && language.extension == extension).orElse(others.get(extension))
 

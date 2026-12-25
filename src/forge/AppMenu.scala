@@ -111,12 +111,13 @@ object TextTools:
     val extension = if name.contains('.') then name.split('.').last.toLowerCase else ""
     if language == Language.Python || Set("py", "sh", "rb", "yml", "yaml", "toml", "properties", "conf", "ini").contains(extension) || Set("Dockerfile", "Makefile").contains(name) then Some("#")
     else if extension == "sql" then Some("--")
-    else if Set("txt", "md", "json", "xml", "html", "htm", "vue", "svelte", "css", "csv", "lock", "").contains(extension) then None
+    else if Set("txt", "md", "json", "xml", "html", "htm", "vue", "svelte", "css", "csv", "lock", "razor", "cshtml", "csproj", "fsproj", "vbproj", "props", "targets", "config", "resx", "xaml", "axaml", "slnx", "sln", "").contains(extension) then None
     else Some("//")
 
   /** What stands around a line in formats without a line mark. */
   def commentPair(file: String): Option[(String, String)] = file.split('.').last.toLowerCase match
-    case "html" | "htm" | "vue" | "svelte" | "xml" | "md" => Some("<!-- " -> " -->")
+    case "html" | "htm" | "vue" | "svelte" | "xml" | "md" | "cshtml" | "csproj" | "fsproj" | "vbproj" | "props" | "targets" | "config" | "resx" | "xaml" | "axaml" | "slnx" => Some("<!-- " -> " -->")
+    case "razor" => Some("@* " -> " *@")
     case "css" => Some("/* " -> " */")
     case _ => None
   def toggleComment(lines: Vector[String], pair: (String, String)): Vector[String] =

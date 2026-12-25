@@ -90,3 +90,28 @@ jobs:
         shell: cmd
         env: { AIVRELON_REAL_PACKAGES: "${{ matrix.starters }}", NG_CLI_ANALYTICS: "false", NEXT_TELEMETRY_DISABLED: "1" }
         run: scala-cli test . --jvm system --server=false --test-only forge.NodeToolsTest
+
+  dotnet:
+    if: github.ref_type != 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - name: Get scala-cli
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o cli.zip https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-win32.zip
+          if ((Get-FileHash cli.zip).Hash -ne 'f436105a56e5ba110b39a6963fe4923f20a150bad80c6d057aa2e2fe38764b5c') { throw 'checksum' }
+          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli"
+          Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter *.exe | Select-Object -First 1 | Rename-Item -NewName scala-cli.exe -ErrorAction SilentlyContinue
+          (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter scala-cli.exe).DirectoryName | Out-File -Append $env:GITHUB_PATH
+      - name: Make, build and test the projects
+        shell: cmd
+        env: { AIVRELON_REAL_DOTNET: "1", DOTNET_CLI_TELEMETRY_OPTOUT: "1" }
+        run: |
+          call dotnet tool install --global roslyn-language-server --prerelease || exit /b 1
+          scala-cli test . --jvm system --server=false --test-only forge.DotnetTest

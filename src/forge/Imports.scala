@@ -7,7 +7,7 @@ import scala.util.matching.Regex
 object CodeText:
   /** The name tells .ts from .tsx. */
   def mask(file: String, language: Language, code: String): String = WebKind.of(file).fold(mask(language, code))(WebCode.mask(_, code))
-  def mask(language: Language, code: String): String = WebKind.of(language).fold(plain(language, code))(WebCode.mask(_, code))
+  def mask(language: Language, code: String): String = if language == Language.CSharp then CSharp.mask(code) else WebKind.of(language).fold(plain(language, code))(WebCode.mask(_, code))
   private def plain(language: Language, code: String): String =
     val out = code.toCharArray
     val hash = language == Language.Python
@@ -62,6 +62,7 @@ object Imports:
     case Language.Python => text.matches("(import|from)\\s.*")
     case Language.Cpp => text.matches("#\\s*(include|import)\\b.*") || text.matches("import\\s+[<\"\\w].*;")
     case Language.JavaScript | Language.TypeScript => text.matches("import\\b\\s*[\\w$*{\"'].*")
+    case Language.CSharp => CSharp.isUsing(text)
     case Language.Text | Language.Html | Language.Css | Language.Json => false
 
   /** The imports at the top. An import further down, inside of a function for example, does not belong to them. */
@@ -114,7 +115,7 @@ object Imports:
             val result = Vector.newBuilder[String]
             var group = Vector.empty[String]
             def flush(): Unit =
-              result ++= group.distinct.sortBy(text => text.trim.stripSuffix(";"))
+              result ++= group.distinct.sortBy(text => if language == Language.CSharp then CSharp.order(text) else text.trim.stripSuffix(";"))
               group = Vector.empty
             var open = 0
             val web = language == Language.JavaScript || language == Language.TypeScript
@@ -157,7 +158,7 @@ object Imports:
     val code = lines.mkString("\n")
     block(language, code) match
       case Some(found) =>
-        def key(value: String) = value.trim.stripSuffix(";")
+        def key(value: String) = if language == Language.CSharp then CSharp.order(value) else value.trim.stripSuffix(";")
         val candidates = (found.first to found.last).filter(index => parse(lines(index)).exists(!_.static) || language != Language.Java && language != Language.Kotlin && starts(language, lines(index).trim))
         val at = candidates.find(index => key(lines(index)) > key(text)).orElse(if language == Language.Java || language == Language.Kotlin then candidates.lastOption.map(_ + 1) else Some(found.last + 1)).getOrElse(found.first)
         (lines.take(at) ++ Vector(text) ++ lines.drop(at)).mkString("\n")
@@ -236,6 +237,7 @@ object Imports:
         if here || index.builtIn(language, name) then None
         else Option.when(found.nonEmpty)(Missing(name, index.likely(found, present.map(_.owner))))
       }
+    case Language.CSharp => CSharp.missing(code, index, only)
     case Language.Go | Language.Python | Language.Cpp => ImportTables.missing(language, code, only)
     case _ => Vector.empty
 
@@ -253,6 +255,8 @@ object Imports:
 final class ClassIndex(found: Map[String, Vector[String]], seen: Set[String] = Set.empty):
   private lazy val packages: Map[String, Set[String]] = found.toVector.flatMap((name, paths) => paths.map(path => path.stripSuffix("." + name) -> name)).groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
   def find(name: String): Vector[String] = found.getOrElse(name, Vector.empty)
+  /** A namespace that every file sees. */
+  def everywhere(owner: String): Boolean = seen(owner + ".*")
   def classes(owner: String): Set[String] = packages.getOrElse(owner, Set.empty)
   def startingWith(prefix: String, limit: Int): Vector[(String, String)] =
     found.keysIterator.filter(_.startsWith(prefix)).toVector.sortBy(name => (name.length, name)).take(limit).flatMap(name => likely(find(name), Vector.empty).map(name -> _))
@@ -284,7 +288,8 @@ object ClassIndex:
     Using.resource(getClass.getResourceAsStream("/classes/java.txt"))(input => String(input.readAllBytes(), "UTF-8")).linesIterator
       .flatMap { line => val parts = line.split(' '); parts.tail.map(name => name -> (parts.head + "." + name)) }.toVector.groupMap(_._1)(_._2))
   private lazy val withKotlin: ClassIndex = jdk ++ Found(alsoKotlin.toSet, Set.empty)
-  def standard(language: Language): ClassIndex = if language == Language.Kotlin then withKotlin else jdk
+  def standard(language: Language): ClassIndex = if language == Language.CSharp then dotnet else if language == Language.Kotlin then withKotlin else jdk
+  private lazy val dotnet: ClassIndex = ClassIndex(CSharp.types.groupBy(_.split('.').last))
 
   private val top = "(?m)^(?:(?:public|internal|abstract|final|open|sealed|data|strictfp|non-sealed|value|inline|annotation|fun|enum|expect|actual)\\s+)*(?:class|interface|enum|record|object|@interface|typealias)\\s+([A-Z]\\w*)".r
   def scan(language: Language, code: String): Found = language match
@@ -293,6 +298,7 @@ object ClassIndex:
       val own = owner.toVector.flatMap(prefix => top.findAllMatchIn(CodeText.mask(language, code)).map(prefix + _.group(1))).toSet
       val imported = code.linesIterator.takeWhile(line => !line.contains('{')).flatMap(Imports.parse).filter(item => !item.star && !item.static && item.name.headOption.exists(_.isUpper)).map(_.path).toSet
       Found(own ++ imported, imported)
+    case Language.CSharp => CSharp.scan(code)
     case _ => Found(Set.empty, Set.empty)
 
 /** Parts of the standard libraries that are found by name in Go, Python and C++. */
@@ -339,6 +345,10 @@ object ImportTables:
   def add(language: Language, code: String, path: String): String = language match
     case Language.Cpp => Imports.insertLine(language, code, s"#include <$path>")
     case Language.Python => Imports.insertLine(language, code, path)
+    // The class is what the user chose, the namespace is what is written.
+    case Language.CSharp =>
+      val text = s"using ${path.take(path.lastIndexOf('.'))};"
+      if code.linesIterator.exists(_.trim == text) then code else Imports.insertLine(language, code, text)
     case Language.Go =>
       val lines = code.split("\n", -1).toVector
       Imports.block(language, code) match

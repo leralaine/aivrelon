@@ -142,4 +142,4 @@ object Tests:
       item.word("millis").flatMap(_.toDoubleOption).fold(0L)(_.toLong), message, file.flatMap(failed(message, _)).orElse(item.count("line")))
   }.toVector
   /** Whether a file holds tests, by its name. */
-  def file(name: String): Boolean = name.matches("(?i).*[._-](test|spec)\\.[cm]?[jt]sx?") || name.matches("(?i)(.*/)?(__tests__|test|tests)/.*\\.[cm]?[jt]sx?")
+  def file(name: String): Boolean = name.matches("(?i).*[._-](test|spec)\\.[cm]?[jt]sx?") || name.matches("(.*/)?[^/]*Tests?\\.cs") || name.matches("(?i)(.*/)?([^/]*\\.)?tests?/.*\\.cs") || name.matches("(?i)(.*/)?(__tests__|test|tests)/.*\\.[cm]?[jt]sx?")
