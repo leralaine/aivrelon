@@ -52,6 +52,8 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
   target.setTooltip(Tooltip("Choose a file, service or startup group"))
   private val names = ListView[String]()
   private val output = TextArea()
+  /** Text typed here goes to the running program that is selected. */
+  private val typed = TextField()
   private val states = mutable.Map.empty[String,String]
   /** Where a running server answers, as it wrote itself. */
   private val addresses = mutable.Map.empty[String,String]
@@ -171,12 +173,26 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
     val toolbar = row(button("Edit services…",edit()),runGroup,
       button("Start selected", startService(selected)),address,space,
       button("Stop selected",supervisor.stop(selected)),button("Stop all",supervisor.stopAll()))
-    val box = VBox(toolbar, split)
+    typed.setPromptText("Type an answer for the running program and press Enter")
+    typed.setOnAction(_ => sendTyped())
+    val box = VBox(toolbar, split, typed)
     box.getStyleClass.add("tool-view")
     updateChoices(prefs.get("lastTarget",current))
     box
 
   def close(): Unit = supervisor.close()
+
+  /** Sends the typed line to the selected program and shows it in its output, as a terminal would. */
+  private def sendTyped(): Unit =
+    val name = selected
+    val text = typed.getText
+    if name == null || !supervisor.send(name, text) then status("Nothing is running here to answer")
+    else
+      typed.clear()
+      val line = "› " + text
+      logs.getOrElseUpdate(name, mutable.ArrayDeque.empty[String]).append(line)
+      while logs(name).size > 500 do logs(name).removeHead()
+      output.appendText(line + "\n")
   def run(file: => Unit): Unit = target.getValue match
     case value if value == current => file
     case value if value == group => launchGroup()

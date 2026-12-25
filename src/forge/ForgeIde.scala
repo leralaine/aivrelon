@@ -3714,10 +3714,10 @@ final class ForgeIde extends Application:
   private def scalaCliPath(): Option[Path] =
     val sourcePath = Try(Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI)).toOption
     val candidates = Seq(
-      sys.env.get("AIVRELON_HOME").map(path => Paths.get(path, ".tools", "scala-cli")),
-      Some(Paths.get(System.getProperty("user.dir"), ".tools", "scala-cli")),
-      sourcePath.map(path => (if Files.isDirectory(path) then path else path.getParent).resolve("tools/scala-cli"))
-    ).flatten
+      sys.env.get("AIVRELON_HOME").map(path => Paths.get(path, ".tools")),
+      Some(Paths.get(System.getProperty("user.dir"), ".tools")),
+      sourcePath.map(path => (if Files.isDirectory(path) then path else path.getParent).resolve("tools"))
+    ).flatten.flatMap(folder => Seq("scala-cli", "scala-cli.exe").map(folder.resolve))
     candidates.find(Files.isExecutable(_))
 
   private def startResourceInstall(resource: InstallResource, rawTarget: String): Unit =
