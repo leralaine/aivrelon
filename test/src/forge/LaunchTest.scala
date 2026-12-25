@@ -119,3 +119,19 @@ final class LaunchTest extends FunSuite:
       assert(q.contains("Application.java::core online"),q.toString)
     }
   }
+
+/** Long strings and a lone apostrophe once broke the reading of a file, on Windows first. */
+class LongTextTest extends munit.FunSuite:
+  test("a long file is read and coloured without running out of stack") {
+    val long = "x = 1  # don't\n" + "y = 2\n" * 100000 + "s = '" + "a" * 100000 + "\\''\n"
+    var failed = Option.empty[Throwable]
+    // As small a stack as a thread has on Windows.
+    val reading = Thread(null, () =>
+      try
+        EntryPoint.runnable(SourceFile("a.py", Language.Python, long))
+        SyntaxHighlighter.compute("a.py", Language.Python, long)
+      catch case error: Throwable => failed = Some(error), "small", 512 * 1024)
+    reading.start()
+    reading.join()
+    assertEquals(failed.map(_.toString), None)
+  }
