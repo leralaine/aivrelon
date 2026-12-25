@@ -26,6 +26,8 @@ final class IdeState:
   val iconDepth = javafx.beans.property.SimpleIntegerProperty(0)
   val iconMatchesTheme = SimpleBooleanProperty(true)
   val autoComplete = new SimpleBooleanProperty(true)
+  /** The set of keyboard shortcuts. */
+  val keymap = SimpleStringProperty(Keymap.Aivrelon.title)
   val autoImports = SimpleBooleanProperty(true)
   val foldImports = SimpleBooleanProperty(true)
   /** From how many imports of one package a star is written. */
