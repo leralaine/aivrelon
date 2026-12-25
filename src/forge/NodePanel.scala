@@ -71,7 +71,7 @@ final class NodePanel(ui: Ui, ide: NodePanel.Ide):
       val words = VBox(1, Ui.label(name, "row-title"), wide(Ui.label(text, "muted small")))
       HBox.setHgrow(words, Priority.ALWAYS)
       words.setMinWidth(0)
-      line(words, go)
+      NodeDebug.script(text).fold(line(words, go))(arguments => line(words, Ui.iconButton("Debug " + name, "debug")(ide.debug(project, arguments)), go))
     }
     card((heading("Commands") +: (if rows.isEmpty then Vector(Ui.label("package.json has no scripts.", "muted small wrap")) else rows))*)
 
@@ -189,5 +189,6 @@ object NodePanel:
     def help(project: NodeProject): (String, Boolean, Boolean)
     def setHelp(on: Boolean): Unit
     def check(project: NodeProject): Unit
+    def debug(project: NodeProject, arguments: Vector[String]): Unit
     def test(project: NodeProject): Unit
     def newProject(): Unit

@@ -53,6 +53,14 @@ A change on disk blocks saving over someone else's work.
 
 A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Configure → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
 
+## JavaScript and Node.js
+
+A folder with `package.json` gets the **Node.js** panel: its commands, packages, checks and tests. **File → New Project** makes React, Next.js, Angular, NestJS, Express and TypeScript projects with the programs of their own makers. aivrelon does not install Node.js itself.
+
+Exact hints, errors, imports and renaming come from TypeScript, also for JavaScript. aivrelon asks once before it starts the TypeScript and ESLint of a project, because they are code of that project.
+
+Click a line number to set a breakpoint, then press the bug button. This debugs what Node.js runs itself, not pages in a browser or servers started by Vite, Next.js or Angular.
+
 ## Source control
 
 Open the branch icon in the left rail. aivrelon uses the Git installed on this

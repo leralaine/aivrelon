@@ -270,6 +270,7 @@ final class ForgeIde extends Application:
       showNotice()
     }
     def check(project: NodeProject): Unit = checkProject(project)
+    def debug(project: NodeProject, arguments: Vector[String]): Unit = debugProgram(arguments, project.folder)
     def test(project: NodeProject): Unit = runTests(Some(project), None)
     def newProject(): Unit = createProject())
 
@@ -349,6 +350,7 @@ final class ForgeIde extends Application:
       projectProblems = Vector.empty
       if sideMode == "node" then sideMode = "project"
       tests.clear()
+      debugger.stop()
     cancelAi()
     switching = true
     generation += 1
@@ -357,6 +359,7 @@ final class ForgeIde extends Application:
     selectedCode = None
     if next.map(_.root) != project.map(_.root) then imports.leaveProject()
     project = next
+    showDebugger()
     imports.readProject(next)
     readNodes()
     access.refresh()
@@ -1153,6 +1156,8 @@ final class ForgeIde extends Application:
     def loading: Boolean = updatingEditor
     def filling: Boolean = snippet.nonEmpty
     def status(text: String): Unit = setStatus(text)
+    override def canStop: Boolean = debuggable(currentFile)
+    override def breakpoint(line: Int, on: Boolean): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.point(_, line, on))
     override def exact(text: String, only: String => Boolean) = help.missing(text, only)
     override def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = help.organize(removeOnly)(done)
     def dress(box: javafx.scene.Parent): Unit =
@@ -1310,7 +1315,7 @@ final class ForgeIde extends Application:
     val member = caret > word.length && text(caret - word.length - 1) == '.'
     val whole = text.substring(0, caret).reverseIterator.takeWhile(ch => wordPart(ch) || ch == '.').mkString.reverse
     val known = if member then CompletionEngine.completions(currentFile.language, whole).filter(_.label.contains('.')) else
-      active.completions(currentFile.language, word) ++ CompletionEngine.completions(currentFile.language, word) ++ imports.completions(word)
+      active.completions(currentFile.language, word) ++ webSnippets(word) ++ CompletionEngine.completions(currentFile.language, word) ++ imports.completions(word)
     val asked = help.complete(text, caret) { found =>
       if codeArea.getText == text && codeArea.getCaretPosition == caret then
         // Ready pieces of code stand above words only when their whole name is typed.
@@ -1319,6 +1324,11 @@ final class ForgeIde extends Application:
         offer(if member then exact else first ++ exact.filterNot(item => first.exists(_.label == item.label)) ++ rest, caret - word.length)
     }
     if !asked && !typed then offer(known, caret - (if member then whole.length else word.length))
+  /** Pieces for the libraries of the project. */
+  private def webSnippets(word: String): Vector[Completion] =
+    if currentFile.language != Language.JavaScript && currentFile.language != Language.TypeScript then Vector.empty
+    else project.flatMap(_.paths.get(currentFile)).flatMap(NodeProject.of(nodes, _)).toVector.flatMap(node =>
+      WebSnippets.of(node.libraries, node.tests, currentFile.name)).filter(_.label.toLowerCase.startsWith(word.toLowerCase))
   private def offer(words: Vector[Completion], from: Int): Unit =
     if words.isEmpty then completionList.hide() else completionList.show(words, from)
   private val completionPause = javafx.animation.PauseTransition(Duration.millis(90))
@@ -1896,6 +1906,9 @@ final class ForgeIde extends Application:
     debugBox.getStyleClass.add("tool-view")
     VBox.setVgrow(debugSplit, Priority.ALWAYS)
 
+    debugArea.getChildren.setAll(debugBox, debugger.pane)
+    showDebugger()
+
     problemsList.getStyleClass.add("problems-list")
     problemsList.setCellFactory(_ => new ListCell[Diagnostic]:
       override protected def updateItem(item: Diagnostic, empty: Boolean): Unit =
@@ -1919,7 +1932,7 @@ final class ForgeIde extends Application:
     metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
     metricsLabel.setPadding(Insets(12))
 
-    bottomTabs.getTabs.addAll(Tab("Terminal", terminalBox), Tab("Debug", debugBox), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,testsTab,gitTab,pullsTab)
+    bottomTabs.getTabs.addAll(Tab("Terminal", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,testsTab,gitTab,pullsTab)
     bottomTabs.getTabs.forEach(_.setClosable(false))
     bottomTabs.getStyleClass.add("bottom-tabs")
     bottomTabs.getSelectionModel.selectedItemProperty().addListener((_,_,tab) =>
@@ -2040,11 +2053,13 @@ final class ForgeIde extends Application:
         item("Run", "Ctrl+R")(runs.run(runCurrentFile())),
         item("Edit Services…")(runs.edit()),
         item("Show Running Services")(showRuns()), Line,
-        item("Run Tests", "Shortcut+Shift+T")(runTests(None, None)),
+        item("Run Tests", "Shortcut+Alt+T")(runTests(None, None)),
         item("Run Tests of This File")(runTests(None, project.flatMap(_.paths.get(currentFile)))), Line,
         item("Debug", "Ctrl+D")(startDebug()),
         item("Pause or Resume Debugging")(pauseOrResumeDebug()),
-        item("Step")(stepDebug()),
+        item("Step Over", "F8")(stepDebug()),
+        item("Step Into", "F7")(debugger.step(_.into())),
+        item("Step Out", "Shift+F8")(debugger.step(_.out())),
         item("Stop Debugging")(stopDebug()),
         item("Toggle Breakpoint", "Shortcut+F8")(inEditor(toggleBreakpoint()))),
       "Tools" -> Vector(
@@ -2379,7 +2394,33 @@ final class ForgeIde extends Application:
       runs.runTool("node " + currentFile.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
     else runs.runFile(currentFile)
 
-  private def startDebug(): Unit =
+  /** Node.js can hold these files at a line. */
+  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript)
+  private val debugArea = StackPane()
+  private lazy val debugger: DebugPanel = DebugPanel(new DebugPanel.Ide:
+    def points: Map[Path, Set[Int]] = project.fold(Map.empty)(open => open.paths.collect { case (file, path) if imports.breakpoints.get(file.name).exists(_.nonEmpty) => path -> imports.breakpoints(file.name) })
+    def stand(place: Option[(Path, Int)]): Unit = place match
+      case Some((path, line)) => if bridge.openAt(path, Some(line + 1)) then imports.stand(Some(line)) else imports.stand(None)
+      case None => imports.stand(None)
+    def status(text: String): Unit = setStatus(text))
+  /** The demo has a debugger of its own, an open project the real one. */
+  private def showDebugger(): Unit = debugArea.getChildren.forEach { node =>
+    node.setVisible((node eq debugger.pane) == project.nonEmpty)
+    node.setManaged(node.isVisible)
+  }
+  private def debugProgram(arguments: Vector[String], folder: Path): Unit =
+    saveOpened()
+    showConsole("Debug")
+    debugger.start(arguments, folder)
+  /** The open file, when Node.js can run it. */
+  private def debugFile(): Unit =
+    val path = project.flatMap(_.paths.get(currentFile))
+    if debugger.active then showConsole("Debug")
+    else if !debuggable(currentFile) then setStatus("Debugging works for JavaScript and TypeScript that Node.js runs")
+    else if !EntryPoint.runnable(currentFile) then setStatus("This file runs in a browser. Debug a file or a command of Node.js")
+    else path.foreach(file => debugProgram(Vector(file.toString), NodeProject.of(nodes, file).map(_.folder).getOrElse(project.get.root)))
+
+  private def startDebug(): Unit = if project.nonEmpty then debugFile() else
     bottomTabs.setVisible(true)
     bottomTabs.getSelectionModel.select(1)
     debugSession.start()
@@ -2394,23 +2435,23 @@ final class ForgeIde extends Application:
     renderDebug()
     setStatus("Debug session running")
 
-  private def pauseOrResumeDebug(): Unit =
+  private def pauseOrResumeDebug(): Unit = if project.nonEmpty then debugger.pauseOrResume() else
     debugSession.snapshot.state match
       case DebugState.Running => debugSession.pause()
       case DebugState.Paused => debugSession.resume()
       case _ => ()
     renderDebug()
 
-  private def stepDebug(): Unit =
+  private def stepDebug(): Unit = if project.nonEmpty then debugger.step(_.over()) else
     debugSession.step()
     renderDebug()
 
-  private def stopDebug(): Unit =
+  private def stopDebug(): Unit = if project.nonEmpty then debugger.stop() else
     debugSession.stop()
     if debugTimeline != null then debugTimeline.stop()
     renderDebug()
 
-  private def toggleBreakpoint(): Unit =
+  private def toggleBreakpoint(): Unit = if project.nonEmpty then imports.toggleBreakpoint(codeArea.getCurrentParagraph) else
     debugSession.toggleBreakpoint(codeArea.getCurrentParagraph + 1)
     renderDebug()
 
@@ -3285,6 +3326,7 @@ final class ForgeIde extends Application:
     activeVoice = None
     help.close()
     tests.close()
+    debugger.stop()
     linting.foreach(_.stop())
     checking.foreach(_.stop())
     scripts.close()

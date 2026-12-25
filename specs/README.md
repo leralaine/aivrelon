@@ -17,7 +17,7 @@
 | [aivrelon-5](aivrelon-5/spec.md) | Linux, прежде всего Arch | План утверждён, делаем последней |
 | [aivrelon-6](aivrelon-6/spec.md) | Импорты на лету, порог для звёздочки, свёрнутые импорты | Сделано, ждёт слияния |
 | [aivrelon-7](aivrelon-7/spec.md) | .NET | План |
-| [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | План |
+| [aivrelon-8](aivrelon-8/spec.md) | JavaScript, TypeScript, React, Angular, Node.js | Сделано, ждёт слияния |
 | [aivrelon-9](aivrelon-9/spec.md) | Первый запуск, пресеты, настройка под себя | План |
 | [aivrelon-10](aivrelon-10/spec.md) | Любой ИИ в Plugin Studio | Сделано, ждёт слияния |
 

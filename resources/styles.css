@@ -223,6 +223,9 @@
 .code-area .paragraph-box .imports-folded .text { -fx-fill: transparent; }
 .fold-chip { -fx-background-color: -forge-code-line; -fx-background-radius: 6px; -fx-text-fill: -forge-code-muted; -fx-font-family: "Menlo"; -fx-font-size: 12px; -fx-padding: 1px 8px; -fx-cursor: hand; }
 .code-area .paragraph-box .block-folded { -fx-background-color: -forge-code-line; }
+.code-area .paragraph-box .debug-line { -fx-background-color: rgba(255, 196, 77, 0.28); }
+.code-area .paragraph-box .lineno.breakpoint .text { -fx-fill: white; }
+.code-area .paragraph-box .lineno.breakpoint { -fx-background-color: -forge-danger; -fx-background-insets: 1px 14px 1px 8px; -fx-background-radius: 5px; -fx-text-fill: white; }
 .fold-mark { -fx-text-fill: -forge-code-muted; -fx-font-size: 12px; -fx-min-width: 12px; -fx-alignment: center; -fx-cursor: hand; }
 .fold-mark:hover { -fx-text-fill: -forge-code-text; }
 .fold-chip:hover { -fx-text-fill: -forge-code-text; }

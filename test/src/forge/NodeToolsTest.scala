@@ -4,7 +4,7 @@ import munit.FunSuite
 import java.nio.file.{Files, Path}
 
 class NodeToolsTest extends FunSuite:
-  override def munitTimeout = scala.concurrent.duration.Duration(170, "s")
+  override def munitTimeout = scala.concurrent.duration.Duration(if sys.env.contains("AIVRELON_REAL_PACKAGES") then 1200 else 170, "s")
   private def folder(files: (String, String)*): Path =
     val root = Files.createTempDirectory("aivrelon-node").toRealPath()
     files.foreach { (name, text) =>
@@ -72,7 +72,7 @@ class NodeToolsTest extends FunSuite:
   test("every library makes its project") {
     if sys.env.contains("AIVRELON_REAL_PACKAGES") then
       val parent = folder()
-      val wanted = sys.env("AIVRELON_REAL_PACKAGES").split(",").toSet
+      val wanted = sys.env("AIVRELON_REAL_PACKAGES").split(";").toSet
       Starter.web.filter(starter => wanted("all") || wanted(starter.title)).foreach { starter =>
         val made = Starter.prepare(starter, parent, "app" + Starter.web.indexOf(starter)).fold(reason => fail(reason), identity)
         starter.commands(made.getFileName.toString).foreach { command =>

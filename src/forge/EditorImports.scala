@@ -123,6 +123,23 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
       case Some((first, last)) => foldBlock(first, last)
       case None => ide.status("There is no block to fold here")
 
+  // Breakpoints
+
+  /** Lines where the debugger stops, by file. They move with the text. */
+  val breakpoints = mutable.Map.empty[String, Set[Int]]
+  private def points: Set[Int] = breakpoints.getOrElse(file.name, Set.empty)
+  def toggleBreakpoint(line: Int): Unit = if ide.canStop then
+    val on = !points(line)
+    breakpoints(file.name) = if on then points + line else points - line
+    area.recreateParagraphGraphic(line)
+    ide.breakpoint(line, on)
+  else ide.status("Breakpoints work in JavaScript and TypeScript that Node.js runs")
+  private var stands = Option.empty[Int]
+  /** The line where the program stands now. */
+  def stand(line: Option[Int]): Unit = if stands != line then
+    stands = line
+    paint()
+
   private var head = -1
   private def paint(): Unit =
     val count = area.getParagraphs.size
@@ -131,6 +148,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     while line < count do
       val styles = Vector.newBuilder[String]
       if errors(line) then styles += "has-error"
+      if stands.contains(line) then styles += "debug-line"
       if hidden(line) then styles += "collapse"
       else if blocks.contains(line) then styles += "block-folded"
       folded.foreach { block =>
@@ -152,6 +170,8 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   def graphic(line: Int): Node =
     val number = numbers.apply(line)
     number.setStyle("")
+    if points(line) then number.getStyleClass.add("breakpoint")
+    number.setOnMouseClicked(event => if event.getButton == javafx.scene.input.MouseButton.PRIMARY && !event.isConsumed then toggleBreakpoint(line))
     folded.filter(_.first == line) match
       case None =>
         number match
@@ -193,6 +213,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     folded = None
     blocks = Map.empty
     foldable = Map.empty
+    stands = None
     look(area.getText, file)
     errors = Set.empty
     head = -1
@@ -203,6 +224,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     opened -= name
     refused -= name
   def leaveProject(): Unit =
+    breakpoints.clear()
     opened.clear()
     refused.clear()
 
@@ -276,6 +298,13 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   /** Folded blocks move with the lines above them and open when their text changes. */
   private def follow(at: Int, removed: String, inserted: String): Unit =
     measure.playFromStart()
+    if points.nonEmpty && removed.contains('\n') != inserted.contains('\n') then
+      val line = area.offsetToPosition(at.min(area.getLength), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
+      val start = at == area.getAbsolutePosition(line, 0)
+      val (gone, come) = (removed.count(_ == '\n'), inserted.count(_ == '\n'))
+      val before = points
+      breakpoints(file.name) = points.flatMap(point => if point < line || point == line && !start then Some(point) else if point < line + gone then None else Some(point + come - gone))
+      if before != points then Platform.runLater(() => (before ++ points).filter(_ < area.getParagraphs.size).foreach(area.recreateParagraphGraphic))
     if blocks.nonEmpty then
       val line = area.offsetToPosition(at.min(area.getLength), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
       val (gone, come) = (removed.count(_ == '\n'), inserted.count(_ == '\n'))
@@ -523,6 +552,9 @@ object EditorImports:
     /** The fields of a snippet are being filled in. */
     def filling: Boolean
     def status(text: String): Unit
+    /** Whether a debugger can stop in this file. */
+    def canStop: Boolean = false
+    def breakpoint(line: Int, on: Boolean): Unit = ()
     /** A program that knows the language exactly and says what brings the unknown names. None when there is none. */
     def exact(text: String, only: String => Boolean): Option[CompletableFuture[Vector[(String, Vector[ServerFix])]]] = None
     /** False when no program does it. */
