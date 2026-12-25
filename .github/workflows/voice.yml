@@ -24,4 +24,6 @@ jobs:
         run: |
           espeak-ng -v en-us -s 140 -w /tmp/en.wav "Please open the pull request and fix the error."
           espeak-ng -v ru -s 130 -w /tmp/ru.wav "Привет. Почему эта программа не запускается? Покажи мне список файлов."
-          AIVRELON_VOICE_SOUND=/tmp/en.wav:/tmp/ru.wav scala-cli test . --jvm system --server=false --test-only forge.VoiceTest
+          # As a person would run it, not as the administrator.
+          useradd -m builder && chown -R builder .
+          runuser -u builder -- env HOME=/home/builder PATH="$PATH" JAVA_HOME="$JAVA_HOME" AIVRELON_VOICE_SOUND=/tmp/en.wav:/tmp/ru.wav scala-cli test . --jvm system --server=false --test-only forge.VoiceTest
