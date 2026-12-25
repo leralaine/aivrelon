@@ -12,7 +12,8 @@ class AppMenuTest extends munit.FunSuite:
     val used = "(?:item|anywhere|typing)\\(\"[^\"]+\", \"([^\"]+)\"\\)".r.findAllMatchIn(source).map(_.group(1)).toVector
     assertEquals(used.sorted, AppMenu.keys.sorted)
     val normal = AppMenu.keys.map(keys => PluginShortcut.normal(KeyCombination.valueOf(keys)))
-    assertEquals(normal.distinct.size, normal.size)
+    // Elsewhere there is no such menu, and Shortcut and Ctrl are the same key.
+    if PlatformTools.mac then assertEquals(normal.distinct.size, normal.size)
     AppMenu.keys.foreach(keys => assert(PluginShortcut.reserved(KeyCombination.valueOf(keys)), keys))
   }
   test("Entries run, and those of the main window wait while another window is open") {
