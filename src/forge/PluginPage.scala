@@ -119,6 +119,30 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, chang
       case Success(plugin) => ask(plugin)
     }
 
+  private var trying = false
+  /** Plugin Studio wants to see a plugin at work. The first time and for new permissions the user is asked; later versions replace it quietly. */
+  def tryOut(source: Path): Unit =
+    InBackground {
+      val plugin = store.prepare(source)
+      val quiet = store.agreed(plugin.manifest) && plugin.replaces.nonEmpty
+      if quiet then
+        release(plugin.manifest.id)
+        store.install(plugin)
+      (plugin, quiet)
+    } {
+      case Success((plugin, true)) =>
+        status(plugin.manifest.name + " updated from Plugin Studio")
+        reload()
+      case Success((plugin, false)) =>
+        // One question at a time, however often the author saves.
+        if trying then InBackground(store.discard(plugin))(_ => ())
+        else
+          trying = true
+          try ask(plugin) finally trying = false
+      case Failure(error) => status("Plugin Studio: " + InBackground.message(error).linesIterator.nextOption().getOrElse("the plugin cannot be read"))
+        reload()
+    }
+
   private def ask(plugin: PreparedPlugin): Unit =
     val manifest = plugin.manifest
     val headline = plugin.replaces match

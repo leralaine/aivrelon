@@ -104,6 +104,9 @@ final class PluginStore(val root: Path, prefs: Preferences):
   /** Remembers what the user agreed to and turns the plugin on. */
   def approve(manifest: PluginManifest): Unit = save(manifest.id, Consent(true, manifest.level, manifest.permissions))
 
+  /** Whether the user already agreed to everything that this version asks for. */
+  def agreed(manifest: PluginManifest): Boolean = consent(manifest.id).exists(_.covers(manifest))
+
   def turn(id: String, on: Boolean): Unit = consent(id).foreach(found => save(id, found.copy(on = on)))
 
   def remove(plugin: InstalledPlugin): Unit = synchronized {

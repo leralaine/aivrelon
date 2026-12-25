@@ -125,6 +125,37 @@ class PluginTest extends munit.FunSuite:
     assert(Files.exists(source.resolve("plugin.json")))
   }
 
+  store.test("Plugin Studio hands over a folder once, and old or strange requests are dropped") { (dir, store) =>
+    val home = dir.resolve("home")
+    val requests = PluginTry(home)
+    assertEquals(requests.take(), Vector.empty)
+    val plugin = folder(dir, "a", minimal(insert))
+    requests.request("demo", plugin)
+    requests.request("demo", plugin)
+    assertEquals(requests.take(), Vector(plugin))
+    assertEquals(requests.take(), Vector.empty)
+    requests.request("demo", plugin)
+    assertEquals(requests.take(java.time.Instant.now().plusSeconds(3600)), Vector.empty)
+    Vector("relative/path", dir.resolve("missing").toString, "", "x" * 5000).foreach { text =>
+      Files.writeString(home.resolve("try").resolve("odd"), text)
+      assertEquals(requests.take(), Vector.empty)
+    }
+    val program = Files.writeString(dir.resolve("aivrelon"), "")
+    assertEquals(requests.app, None)
+    requests.installedAt(program)
+    assertEquals(requests.app, Some(program))
+  }
+  store.test("Only agreed permissions let an update in quietly") { (dir, store) =>
+    val first = store.prepare(folder(dir, "a", minimal(insert)))
+    assert(!store.agreed(first.manifest))
+    store.install(first)
+    val same = store.prepare(folder(dir, "b", minimal(insert, version = "1.0.1")))
+    assert(store.agreed(same.manifest))
+    store.discard(same)
+    val more = store.prepare(folder(dir, "c", minimal(""""commands":[{"id":"a","title":"A","run":["git"]}]""", version = "1.0.2")))
+    assert(!store.agreed(more.manifest))
+    store.discard(more)
+  }
   store.test("Declining leaves nothing behind") { (dir, store) =>
     store.discard(store.prepare(folder(dir, "source", simple)))
     assertEquals(leftovers(store), Vector.empty)
