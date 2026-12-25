@@ -4,6 +4,7 @@ on:
     branches: ["aivrelon-*"]
     tags: ["v*"]
   workflow_dispatch:
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 permissions:
   contents: write
 jobs:
@@ -35,11 +36,12 @@ jobs:
           pacman -U --noconfirm release/aivrelon-*.pkg.tar.zst
           test -x /usr/bin/aivrelon
       - name: Start 15 times and check the plugins
+        timeout-minutes: 10
         run: |
           cat > /tmp/starts.sh <<'S'
           # A start that hangs only sometimes would hurt real people, so one good start proves too little.
           for try in $(seq 15); do
-            aivrelon > /tmp/start.log 2>&1 & app=$!
+            setsid aivrelon > /tmp/start.log 2>&1 & app=$!
             found=""
             for wait in $(seq 80); do
               sleep 0.5
@@ -49,7 +51,7 @@ jobs:
             echo "Start $try: ${found:+window after $((wait / 2)) s}"
             if [ -z "$found" ]; then cat /tmp/start.log; exit 1; fi
             if [ "$try" = 15 ]; then sleep 3; import -window root /tmp/window.png; fi
-            pkill -f /opt/aivrelon; wait $app
+            kill -- -$app; wait $app
           done
           S
           chmod 755 /tmp/starts.sh
