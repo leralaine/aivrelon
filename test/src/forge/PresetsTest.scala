@@ -105,13 +105,24 @@ class PresetsTest extends munit.FunSuite:
     assertEquals(ToolRun(Vector(name), at).result().output.trim, "here")
     assertEquals((PlatformTools.inside(at, "git"), PlatformTools.inside(at, at.toString)), ("git", at.toString))
   }
+  test("a helper that keeps the output open is not waited for") {
+    val at = folder()
+    val name = if PlatformTools.windows then "leave.cmd" else "leave.sh"
+    Files.writeString(at.resolve(name), if PlatformTools.windows then "@echo said\r\n@start /b ping -n 40 127.0.0.1\r\n" else "#!/bin/sh\necho said\nsleep 40 &\n")
+    at.resolve(name).toFile.setExecutable(true)
+    val started = System.nanoTime()
+    val result = ToolRun(Vector(at.resolve(name).toString), at).result()
+    assert(result.output.contains("said"), result.all)
+    assert(System.nanoTime() - started < 25_000_000_000L)
+  }
   /** `here` needs nothing from the internet. The rest runs where downloads are allowed. */
   private def real(starter: Starter, runs: String, says: String, checks: Vector[String] = Vector.empty): Unit =
     val parent = folder()
     val made = Starter.prepare(starter, parent, starter.name).fold(reason => fail(reason), identity)
     def run(command: Vector[String], at: Path = made) =
       val program = PlatformTools.program(command.head).getOrElse(command.head)
-      val result = ToolRun(program +: command.tail, at).result()
+      println("Runs: " + command.mkString(" "))
+      val result = ToolRun(program +: command.tail, at, minutes = 6).result()
       assertEquals(result.exit, 0, starter.title + "\n" + command + "\n" + result.all.takeRight(4000))
       result.all
     starter.commands(starter.name).foreach(run(_))
