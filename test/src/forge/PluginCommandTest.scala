@@ -76,13 +76,13 @@ class PluginCommandTest extends munit.FunSuite:
     val problems = PluginManifest.parse("""{"id":"d","name":"D","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","shortcut":"Shift+E","insert":"x"}]}""")
     assert(problems.left.exists(_.exists(_.field == "commands[0].shortcut")))
   }
-  test("The examples are valid simple plugins and cover every ability") {
+  test("The examples are valid and cover every ability") {
     val folders = Using.resource(Files.list(Path.of("examples", "plugins")))(_.iterator().asScala.toVector).filter(Files.isDirectory(_)).sorted
     val plugins = folders.map(dir => PluginManifest.read(dir).fold(p => fail(s"$dir\n" + p.mkString("\n")), identity))
     assertEquals(plugins.map(_.id), folders.map(_.getFileName.toString))
-    assertEquals(plugins.map(_.id), Vector("everyday-kit", "explain-simply"))
-    assert(plugins.forall(_.level == PluginLevel.Simple))
-    assertEquals(plugins.flatMap(_.commands).map(_.action.ordinal).toSet, Set(0, 1, 2))
+    assertEquals(plugins.map(_.id), Vector("everyday-kit", "explain-simply", "tidy-text", "todo-list"))
+    assertEquals(plugins.map(_.level), Vector(PluginLevel.Simple, PluginLevel.Simple, PluginLevel.Script, PluginLevel.Script))
+    assertEquals(plugins.flatMap(_.commands).map(_.action.ordinal).toSet, Set(0, 1, 2, 3))
     assertEquals(plugins.flatMap(_.commands).flatMap(_.show).toSet, PluginManifest.places.toSet)
     assert(plugins.exists(_.snippets.nonEmpty) && plugins.exists(_.themes.nonEmpty))
     assertEquals(ActivePlugins.from(plugins.map(installed(_))).conflicts, Map.empty[String, Vector[String]])

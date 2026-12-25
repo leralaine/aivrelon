@@ -23,6 +23,7 @@ enum PluginCall:
   case Ask(text: String)
   case Insert(text: String)
   case Run(command: Vector[String], directory: Path)
+  case Script
 
 object PluginCall:
   private val placeholder = "\\$\\{([^}]*)}".r
@@ -31,6 +32,7 @@ object PluginCall:
     case PluginAction.Ask(text) => Vector(text)
     case PluginAction.Insert(text) => Vector(text)
     case PluginAction.Run(command) => command
+    case PluginAction.Script => Vector.empty
 
   private def names(action: PluginAction): Vector[String] =
     texts(action).flatMap(placeholder.findAllMatchIn(_).map(_.group(1))).distinct
@@ -73,6 +75,7 @@ object PluginCall:
     action match
       case PluginAction.Ask(text) => Ask(filled(text))
       case PluginAction.Insert(text) => Insert(filled(text))
+      case PluginAction.Script => Script
       case PluginAction.Run(command) =>
         Run(command.map(filled), context.project.getOrElse(Path.of(System.getProperty("user.home"))))
 

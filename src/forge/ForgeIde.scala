@@ -62,6 +62,7 @@ final class ForgeIde extends Application:
       markTabs()
       if project.nonEmpty then vcs.refresh()
       setStatus("Saved " + file.name)
+      if file == currentFile then scripts.notify("saved")
       true
     catch case error: Exception =>
       ui.error("Cannot save " + shortName(file),Option(error.getMessage).getOrElse(error.toString))
@@ -351,6 +352,14 @@ final class ForgeIde extends Application:
   private val projectPathInput = TextField(System.getProperty("user.dir"))
   private var customTheme: Option[ThemeDefinition] = None
   private var active = ActivePlugins.none
+  private var installedPlugins = Vector.empty[InstalledPlugin]
+  private val panelViews = mutable.Map.empty[String, PluginPanelView]
+  /** Grows with every change of the text, so a script cannot overwrite newer typing. */
+  private var textVersion = 0
+  private var editingPlugin = Option.empty[String]
+  private var changedBy = Option.empty[String]
+  private val changePause = javafx.animation.PauseTransition(Duration.millis(400))
+  private val selectionPause = javafx.animation.PauseTransition(Duration.millis(300))
   private var pluginKeys = Vector.empty[KeyCombination]
   private var pluginEntries = Vector.empty[MenuItem]
   private var refreshThemeList: () => Unit = () => ()
@@ -531,11 +540,22 @@ final class ForgeIde extends Application:
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
       navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
     navRail.getChildren.addAll(pluginButtons("sidebar", 5)*)
+    scripts.panels.foreach { (plugin, dir, panel) =>
+      val key = panelKey(plugin.id)
+      val b = navButton(panel.title + "\n" + plugin.name, "more", false, () => showSide(key))
+      b.setAccessibleText(panel.title)
+      b.setGraphic(pluginMark(plugin.icon.map(dir.resolve), panel.title))
+      sideButtons(key) = b
+      navRail.getChildren.add(b)
+    }
     val spacer = VBox()
     VBox.setVgrow(spacer, Priority.ALWAYS)
     navRail.getChildren.addAll(spacer, navButton("Modules & Settings", "settings", false, () => openConstructor()))
     if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get()) then showSide("project")
-    else showSide(sideMode)
+    else if sideMode.startsWith(panelPrefix) && scripts.panel(sideMode.stripPrefix(panelPrefix)).isEmpty then showSide("project")
+    // Moving the panel out and back would take the cursor out of its fields.
+    else if !sideMode.startsWith(panelPrefix) then showSide(sideMode)
+    else sideButtons.get(sideMode).foreach(_.getStyleClass.add("selected"))
 
   private val sideButtons = mutable.Map.empty[String,Button]
   private def sideButton(tooltip: String, key: String): Unit =
@@ -563,6 +583,7 @@ final class ForgeIde extends Application:
         vcs.refresh()
       case "database" => sideContent.getChildren.add(databaseView())
       case "docker" => sideContent.getChildren.add(dockerView())
+      case key if key.startsWith(panelPrefix) => sideContent.getChildren.add(panelView(key.stripPrefix(panelPrefix)).node)
       case "build" => sideContent.getChildren.add(buildView())
       case _ => sideContent.getChildren.add(projectView())
 
@@ -774,7 +795,15 @@ final class ForgeIde extends Application:
       if !switching && tab != null && tab.getUserData != currentFile then openFile(tab.getUserData.asInstanceOf[SourceFile])
     )
     codeArea.caretPositionProperty().addListener((_, _, _) => updateCursor())
+    changePause.setOnFinished(_ => scripts.notify("changed", changedBy))
+    selectionPause.setOnFinished(_ => scripts.notify("selection"))
+    codeArea.selectedTextProperty().addListener((_, _, _) => if !updatingEditor && scripts.wants("selection") then selectionPause.playFromStart())
     codeArea.textProperty().addListener((_, _, text) =>
+      textVersion += 1
+      if !updatingEditor then
+        // A plugin does not hear about its own edit, otherwise it could answer itself forever.
+        changedBy = editingPlugin
+        if scripts.wants("changed") then changePause.playFromStart()
       if !updatingEditor then currentFile.code = text
       if !updatingEditor && project.nonEmpty then markTabs()
       if !updatingEditor then
@@ -869,6 +898,8 @@ final class ForgeIde extends Application:
     scheduleHighlight()
     scheduleDiagnostics()
     setStatus("Opened " + file.name)
+    changePause.stop()
+    scripts.notify("opened")
 
   private val declaration = """\b(?:class|struct|record|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
 
@@ -1668,11 +1699,109 @@ final class ForgeIde extends Application:
     scroll
 
   private lazy val pluginStore = PluginStore(PluginStore.defaultRoot, preferences)
-  private lazy val plugins = PluginPage(ui, pluginStore, setStatus, showPlugins)
+  private lazy val plugins = PluginPage(ui, pluginStore, setStatus, showPlugins, id => scripts.trouble(id), id =>
+    val found = CompletableFuture[Option[PluginScript]]()
+    Platform.runLater(() => found.complete(scripts.release(id)))
+    found.get().foreach(_.stopNow()))
+  private lazy val scripts: PluginScripts = PluginScripts(pluginHost, work => Platform.runLater(work))
+  private val panelPrefix = "plugin-panel:"
+  private def panelKey(id: String): String = panelPrefix + id
+  private def panelView(id: String): PluginPanelView = panelViews.getOrElseUpdate(id,
+    PluginPanelView((control, value, values) => scripts.panelUsed(id, control, value, values)))
+
+  /** Scripts rest in the Notepad profile. */
+  private def syncScripts(): Unit = scripts.sync(installedPlugins, state.mode != PerformanceMode.Notepad)
+
+  private object pluginHost extends PluginHost:
+    def editor: EditorState =
+      val opened = openedFiles.contains(currentFile)
+      EditorState(Option.when(opened)(currentFile.name), currentFile.language.title, textVersion, codeArea.getText,
+        Option(codeArea.getSelectedText).getOrElse(""), codeArea.getCurrentParagraph + 1, project.map(_.root))
+    def message(plugin: PluginManifest, text: String): Unit = setStatus(plugin.name + ": " + text.linesIterator.mkString(" "))
+    def log(plugin: PluginManifest, line: String): Unit = appendLog("PLUGIN", plugin.name + " · " + line)
+    private def visible: Vector[SourceFile] = ForgeIde.this.files.toVector.filter(file => state.languageEnabled(file.language))
+    private def find(name: String): Either[String, SourceFile] =
+      visible.find(_.name == name).toRight(s"The project has no file \"$name\".")
+    def files: Vector[String] = visible.map(_.name)
+    def read(name: String): Either[String, String] = find(name).flatMap(file =>
+      project.filterNot(_ => openedFiles.contains(file)).fold(Right(file.code))(p => Try(p.peek(file)).toEither.left.map(InBackground.message)))
+    def open(name: String, line: Option[Int]): Either[String, Unit] = find(name).flatMap { file =>
+      openFile(file)
+      if currentFile != file then Left(s"Cannot open \"$name\".")
+      else
+        line.foreach { number =>
+          codeArea.moveTo((number - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
+          codeArea.requestFollowCaret()
+        }
+        codeArea.requestFocus()
+        Right(())
+    }
+    private def edit(plugin: PluginManifest)(work: => Unit): Either[String, Unit] =
+      if !codeArea.isEditable then Left("This file cannot be edited now.")
+      else
+        editingPlugin = Some(plugin.id)
+        try work finally editingPlugin = None
+        Right(())
+    /** Only the part that differs is replaced, so the cursor stays and one Undo brings everything back. */
+    def replaceText(plugin: PluginManifest, text: String): Either[String, Unit] = edit(plugin) {
+      val before = codeArea.getText
+      val after = text.replace("\r\n", "\n")
+      if before != after then
+        val start = before.lazyZip(after).takeWhile(_ == _).size
+        val end = before.drop(start).reverseIterator.zip(after.drop(start).reverseIterator).takeWhile(_ == _).size
+        codeArea.getUndoManager.preventMerge()
+        codeArea.replaceText(start, before.length - end, after.substring(start, after.length - end))
+        codeArea.getUndoManager.preventMerge()
+    }
+    def replaceSelection(plugin: PluginManifest, text: String): Either[String, Unit] = edit(plugin) {
+      codeArea.getUndoManager.preventMerge()
+      codeArea.replaceSelection(text.replace("\r\n", "\n"))
+      codeArea.getUndoManager.preventMerge()
+    }
+    def run(plugin: PluginManifest, command: Vector[String]): Either[String, Unit] =
+      runs.runPlugin(plugin.name + " · " + command.head, project.map(_.root).getOrElse(Paths.get(sys.props("user.home"))), command)
+      Right(())
+    def aiReadsCode: Boolean = state.aiCodeAccess.get()
+    def ask(plugin: PluginManifest, text: String)(done: Either[String, String] => Unit): Either[String, AiRequest] =
+      val provider = state.provider.get()
+      if !state.aiEnabled.get() then Left("Turn on AI Assistant in Modules & Settings first.")
+      else providerAction(provider).toRight(provider + " was not found.").flatMap { requestModel =>
+        setStatus(plugin.name + " · asking " + provider)
+        appendLog("AI", plugin.name + " asks " + provider)
+        Try(requestModel(Proposals.instructions(AccessMode.Plan, Vector.empty, false) + "\n\n" + text)).toEither.left.map(InBackground.message).map { request =>
+          request.result.whenComplete((result, error) => Platform.runLater(() =>
+            setStatus(plugin.name + " · " + provider + " finished")
+            done(
+              if error != null then Left(InBackground.message(error))
+              else if result.cancelled then Left("Request cancelled.")
+              else if result.timedOut then Left(provider + " did not answer in time.")
+              else if result.exitCode == 0 && result.stdout.trim.nonEmpty then Right(result.stdout.trim)
+              else Left(provider + " could not answer: " + result.combinedOutput.take(500)))
+          ))
+          request
+        }
+      }
+    def panelChanged(plugin: PluginManifest, show: Boolean): Unit =
+      val key = panelKey(plugin.id)
+      val known = sideButtons.get(key).flatMap(b => Option(b.getAccessibleText))
+      scripts.panel(plugin.id) match
+        case None => panelViews.remove(plugin.id)
+        case Some(panel) => panelView(plugin.id).show(panel)
+      if scripts.panel(plugin.id).map(_.title) != known then
+        sideButtons.remove(key)
+        refreshNavigation()
+      if show then showSide(key)
+    def gaveUp(plugin: PluginManifest, reason: String): Unit =
+      pluginStore.turn(plugin.id, false)
+      appendLog("PLUGIN", plugin.name + " · switched off · " + reason)
+      setStatus(plugin.name + " was switched off after a problem. See Settings → Plugins.")
+      // Later, because this can happen while the plugins are being started.
+      Platform.runLater(() => plugins.reload())
 
   /** Puts the commands, keys and themes of the switched-on plugins in place and takes away the rest. */
   private def showPlugins(plugins: Vector[InstalledPlugin]): Unit =
     active = ActivePlugins.from(plugins)
+    installedPlugins = plugins
     val keys = root.getScene.getAccelerators
     pluginKeys.foreach(keys.remove)
     pluginKeys = active.commands.flatMap(command => command.keys.map { combination =>
@@ -1700,6 +1829,7 @@ final class ForgeIde extends Application:
     if state.theme.get().startsWith(ActivePlugins.themePrefix) && !active.themes.exists(_.key == state.theme.get()) then state.theme.set("aivrelon")
     else applyTheme()
     refreshThemeList()
+    syncScripts()
 
   /** The first commands as buttons, the rest behind one more button. */
   private def pluginButtons(place: String, limit: Int): Vector[Button] =
@@ -1708,7 +1838,7 @@ final class ForgeIde extends Application:
     val buttons = shown.map { command =>
       val b = navButton(command.hint, "more", false, () => runPluginCommand(command))
       b.setAccessibleText(command.title)
-      b.setGraphic(pluginMark(command))
+      b.setGraphic(pluginMark(command.icon, command.title))
       b
     }
     val rest = found.drop(shown.size)
@@ -1719,8 +1849,8 @@ final class ForgeIde extends Application:
       more.setOnAction(_ => menu.show(more, javafx.geometry.Side.BOTTOM, 0, 4))
       buttons :+ more
 
-  private def pluginMark(command: ActiveCommand): javafx.scene.Node =
-    val image = command.icon.flatMap(path => Try(scala.util.Using.resource(Files.newInputStream(path))(
+  private def pluginMark(icon: Option[Path], title: String): javafx.scene.Node =
+    val image = icon.flatMap(path => Try(scala.util.Using.resource(Files.newInputStream(path))(
       javafx.scene.image.Image(_, 40, 40, true, true))).toOption).filterNot(_.isError)
     image match
       case Some(picture) =>
@@ -1729,7 +1859,7 @@ final class ForgeIde extends Application:
         view.setFitHeight(20)
         view.setPreserveRatio(true)
         view
-      case None => label(command.title.split("\\s+").filter(_.nonEmpty).take(2).map(word => word.substring(0, word.offsetByCodePoints(0, 1))).mkString.toUpperCase, "plugin-mark")
+      case None => label(title.split("\\s+").filter(_.nonEmpty).take(2).map(word => word.substring(0, word.offsetByCodePoints(0, 1))).mkString.toUpperCase, "plugin-mark")
 
   private def refreshCommandResults(): Unit =
     val found = active.find(search.getText).take(6)
@@ -1766,6 +1896,9 @@ final class ForgeIde extends Application:
       case Some(reason) => setStatus(command.title + ": " + reason)
       case None => pluginAnswers(command, PluginCall.questions(action)).foreach { answers =>
         PluginCall.fill(action, context, answers) match
+          case PluginCall.Script =>
+            if !scripts.command(command.plugin.id, command.command.id) then
+              setStatus(command.title + (if state.mode == PerformanceMode.Notepad then ": scripts rest in the Notepad profile" else ": the plugin is not running"))
           case PluginCall.Insert(text) =>
             if currentFile == file then
               codeArea.replaceSelection(text.replace("\r\n", "\n"))
@@ -2208,7 +2341,10 @@ final class ForgeIde extends Application:
       refreshAiVisibility()
       updateMetrics()
     ))
-    state.performance.addListener((_, _, _) => applyAppearance())
+    state.performance.addListener((_, _, _) =>
+      syncScripts()
+      applyAppearance()
+    )
     state.theme.addListener((_, _, _) => applyAppearance())
     state.accent.addListener((_, _, _) => applyTheme())
     state.fontSize.addListener((_, _, _) => applyTheme())
@@ -2233,6 +2369,7 @@ final class ForgeIde extends Application:
     activeJvmProbe = None
     activeVoice.foreach(_.cancel())
     activeVoice = None
+    scripts.close()
     runs.close()
     if debugTimeline != null then debugTimeline.stop()
     Language.values.foreach(language => preferences.putBoolean("lang." + language.title, state.languageEnabled(language)))
