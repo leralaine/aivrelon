@@ -1,0 +1,4 @@
+.scala-build/
+.bsp/
+release/
+__pycache__/
