@@ -26,5 +26,6 @@
 | [aivrelon-14](aivrelon-14/spec.md) | Сочетания клавиш VS Code и IntelliJ | Сделано, ждёт слияния |
 | [aivrelon-15](aivrelon-15/spec.md) | Run находит main во всём проекте | Сделано, ждёт слияния |
 | [aivrelon-16](aivrelon-16/spec.md) | Автодополнение прощает опечатки | Сделано, ждёт слияния |
+| [aivrelon-17](aivrelon-17/spec.md) | Список Java-программ в разделе JVM | Сделано, ждёт слияния |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
