@@ -110,8 +110,7 @@ final class ForgeIde extends Application:
     def lockEditor(locked: Boolean): Unit = codeArea.setDisable(locked)
     def reloadFiles(): Unit = reloadProject()
     def reveal(tab: String): Unit =
-      bottomTabs.setVisible(true)
-      bottomTabs.getSelectionModel.select(if tab == "pulls" then pullsTab else gitTab)
+      showConsole((if tab == "pulls" then pullsTab else gitTab).getText)
     def showSide(): Unit = ForgeIde.this.showSide("vcs")
     private def source(path: Path): Option[SourceFile] = project.flatMap(p => p.paths.collectFirst { case (f,at) if at == path => f })
     def openAt(path: Path, line: Option[Int]): Boolean = source(path).exists { f =>
@@ -119,6 +118,7 @@ final class ForgeIde extends Application:
       val opened = currentFile == f
       if opened then line.foreach { n =>
         val row = (n - 1).max(0).min(codeArea.getParagraphs.size() - 1)
+        imports.reveal(row)
         codeArea.moveTo(row,0)
         codeArea.showParagraphAtCenter(row)
       }
@@ -202,15 +202,213 @@ final class ForgeIde extends Application:
     ))
   }
 
+  /** Programs that know a language exactly. */
+  private lazy val trust = ProjectTrust(preferences.node("trust"))
+  private var nodes = Vector.empty[NodeProject]
+  private lazy val sharedTypeScript = TypeScript.shared()
+  private lazy val help: CodeHelp = CodeHelp(new CodeHelp.Ide:
+    def root: Option[Path] = project.map(_.root)
+    def path: Option[Path] = project.flatMap(_.paths.get(currentFile))
+    def text: String = codeArea.getText
+    def program(file: Path): Option[HelpProgram] =
+      if state.mode == PerformanceMode.Notepad || !state.languageEnabled(currentFile.language) then None
+      else if currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript then
+        val choice = TypeScript.choose(NodeProject.of(nodes, file), sharedTypeScript)
+        val at = root.getOrElse(file.getParent)
+        choice match
+          case TypeScript.Choice.Own(folder, version) => Some(HelpProgram(folder.toString, "TypeScript " + version, true, () => TypeScript.start(choice, at)))
+          case TypeScript.Choice.Shared(program) => Some(HelpProgram(program, "TypeScript", false, () => TypeScript.start(choice, at)))
+          case TypeScript.Choice.Missing => None
+      else if currentFile.language == Language.CSharp && dotnet.exists(_.of(file).nonEmpty) then
+        val at = root.getOrElse(file.getParent)
+        sharpServer.map((title, command) => HelpProgram("csharp", title, true, () => Dotnet.startServer(at, command)))
+      else None
+    def problems(found: Vector[ServerProblem]): Unit =
+      exactProblems = Some(found.filter(_.serious))
+      showProblems()
+    def status(text: String): Unit = setStatus(text), trust)
+  private var dotnet = Option.empty[Dotnet]
+  private var sharpServer = Option.empty[(String, Vector[String])]
+  /** Reads package.json and the .NET projects again: another program may have changed them. */
+  private def readNodes(after: () => Unit = () => ()): Unit = project.foreach { open =>
+    CompletableFuture.supplyAsync(() => { sharedTypeScript; (NodeProject.find(open.root), Dotnet.find(open.root), Dotnet.server) }).thenAccept((found, sharp, server) => Platform.runLater(() => if project.contains(open) then
+      val before = (nodes.isEmpty, dotnet.isEmpty)
+      nodes = found
+      dotnet = sharp
+      sharpServer = server
+      if before != (nodes.isEmpty, dotnet.isEmpty) then
+        if nodes.isEmpty && sideMode == "node" || dotnet.isEmpty && sideMode == "dotnet" then sideMode = "project"
+        refreshNavigation()
+      if sideMode == "dotnet" then dotnetPanel.show(sharp)
+      if sideMode == "node" then nodePanel.show(found)
+      after()
+      help.changed()
+      showNotice()))
+  }
+
+  private lazy val nodePanel: NodePanel = NodePanel(ui, new NodePanel.Ide:
+    private def inner(project: NodeProject): String = ForgeIde.this.project.fold("")(_.root.relativize(project.folder).toString.replace('\\', '/'))
+    def shown(project: NodeProject): String = project.name + (if inner(project).isEmpty then "" else "  ·  " + inner(project))
+    def shownFolder(project: NodeProject): String = if inner(project).isEmpty then "" else inner(project) + "/"
+    def suffix(project: NodeProject): String = if inner(project).isEmpty then "" else "  ·  " + inner(project)
+    def run(name: String, folder: Path, command: Vector[String])(done: Boolean => Unit): Unit =
+      saveOpened()
+      runs.runTool(name, folder, Vector(command))(done)
+    def browse(url: String): Unit = getHostServices.showDocument(url)
+    def status(text: String): Unit = setStatus(text)
+    def reload(): Unit = readNodes()
+    def packagesChanged(): Unit =
+      ForgeIde.this.help.close()
+      readNodes()
+    def filesChanged(open: Option[String]): Unit = reloadProject(() => open.flatMap(name => files.find(_.name == name)).foreach(openFile))
+    def settle(work: () => Unit): Unit = if bridge.settleEdits() then work()
+    def create(path: String, text: String): Unit = newFile(path, text)
+    def help(project: NodeProject): (String, Boolean, Boolean) = TypeScript.choose(Some(project), sharedTypeScript) match
+      case TypeScript.Choice.Own(_, version) => (s"TypeScript $version of this project" + (if Checks.linted(project.folder) then " and ESLint" else ""), ForgeIde.this.project.exists(open => trust.trusted(open.root)), false)
+      case TypeScript.Choice.Shared(_) => ("TypeScript of this computer", true, true)
+      case TypeScript.Choice.Missing => ("They need TypeScript, also for JavaScript", false, true)
+    def setHelp(on: Boolean): Unit = trustProject(on)
+    def check(project: NodeProject): Unit = checkProject(project)
+    def debug(project: NodeProject, arguments: Vector[String]): Unit = debugProgram(arguments, project.folder)
+    def test(project: NodeProject): Unit = runTests(Some(project), None)
+    def newProject(): Unit = createProject())
+
+  private lazy val dotnetPanel: DotnetPanel = DotnetPanel(ui, new DotnetPanel.Ide:
+    def run(name: String, folder: Path, command: Vector[String])(done: Boolean => Unit): Unit =
+      saveOpened()
+      runs.runTool(name, folder, Vector(command))(done)
+    def start(project: DotnetProject): Unit = startDotnet(project)
+    def build(project: Option[DotnetProject]): Unit = buildDotnet(project)
+    def test(project: Option[DotnetProject]): Unit = testDotnet(project, None)
+    def browse(url: String): Unit = getHostServices.showDocument(url)
+    def status(text: String): Unit = setStatus(text)
+    def reload(): Unit = readNodes()
+    def changed(): Unit =
+      ForgeIde.this.help.close()
+      readNodes()
+    def help: Option[(String, Boolean)] = sharpServer.map(found => found._1 -> project.exists(open => trust.trusted(open.root)))
+    def setHelp(on: Boolean): Unit = trustProject(on)
+    def newProject(): Unit = createProject())
+  private def startDotnet(project: DotnetProject): Unit =
+    saveOpened()
+    runs.runTool("dotnet run  ·  " + project.name, project.folder, Vector(Vector("dotnet", "run", "--project", project.file.toString)))(_ => ())
+  private def buildDotnet(only: Option[DotnetProject]): Unit = dotnet.foreach { all =>
+    val target = only.map(_.file).orElse(all.whole)
+    // Without a solution every project is built by itself.
+    val targets = target.fold(all.projects.map(_.file))(Vector(_))
+    runChecks(targets.map(file => ".NET" -> Vector("dotnet", "build", file.toString)), all.root, Dotnet.environment)((_, result) => Dotnet.problems(all.root, result.all))
+  }
+  private def testDotnet(only: Option[DotnetProject], file: Option[Path]): Unit = dotnet.foreach { all =>
+    val target = only.orElse(file.flatMap(all.of)).map(_.file).orElse(all.whole).orElse(all.projects.find(_.tests).map(_.file))
+    if !all.projects.exists(_.tests) then setStatus("No project with tests in this folder")
+    else target.foreach { place =>
+      saveOpened()
+      showConsole("Tests")
+      tests.run(() => Dotnet.tests(all, place, file, None))
+    }
+  }
+  private def trustProject(on: Boolean): Unit = project.foreach { open =>
+    trust.set(open.root, on)
+    help.restart()
+    if !on then
+      exactProblems = None
+      lintProblems = Vector.empty
+      showProblems()
+    showNotice()
+  }
+
+  /** Commands read the files on the disk, so open changes are saved first. */
+  private def saveOpened(): Unit = project.foreach(_.modified.foreach(saveFile))
+
+  private var checking = Option.empty[ToolRun]
+  /** What a check of the whole project found. It stays until the next one. */
+  private var projectProblems = Vector.empty[Diagnostic]
+  private def checkProject(node: NodeProject): Unit =
+    runChecks(Checks.commands(node), node.folder)((name, result) => if name == "ESLint" then Checks.eslint(node.folder, result.output) else Checks.compiler(project.fold(node.folder)(_.root), node.folder, result.all))
+  private def runChecks(commands: Vector[(String, Vector[String])], folder: Path, environment: Map[String, String] = Map.empty)(read: (String, ToolRun.Result) => Vector[Diagnostic]): Unit =
+    if checking.nonEmpty then setStatus("A check is running already")
+    else if commands.isEmpty then setStatus("This project has nothing to check with")
+    else
+      saveOpened()
+      showConsole("Problems")
+      setStatus("Checking with " + commands.map(_._1).mkString(" and ") + "…")
+      val base = project.map(_.root)
+      Try(commands.map((name, command) => name -> ToolRun(command, folder, environment = environment))).fold(error => setStatus(Option(error.getMessage).getOrElse(error.toString)), tools =>
+        checking = tools.headOption.map(_._2)
+        InBackground(tools.map((name, tool) => (name, tool.result()))) { outcome =>
+          checking = None
+          if project.map(_.root) == base then outcome.fold(error => setStatus("The check did not finish: " + error.getMessage), results =>
+            projectProblems = results.flatMap(read(_, _)).distinct
+            showProblems()
+            val silent = results.filter((name, result) => result.exit != 0 && read(name, result).isEmpty)
+            silent.headOption match
+              case Some((name, result)) =>
+                appendTerminal(result.all.takeRight(8000))
+                showConsole("Terminal")
+                setStatus(name + " could not check the project")
+              case None => setStatus(if projectProblems.isEmpty then "The project has no problems" else s"${projectProblems.size} problems in the project"))
+        })
+
+  private lazy val tests: TestPanel = TestPanel(new TestPanel.Ide:
+    def runAll(): Unit = runTests(None, None)
+    def runFile(): Unit = runTests(None, project.flatMap(_.paths.get(currentFile)))
+    def open(file: Path, line: Option[Int]): Unit = if !bridge.openAt(Try(file.toRealPath()).getOrElse(file), line) then setStatus("This file is outside of the project")
+    def shown(file: Path): String = project.map(_.root).filter(file.startsWith).fold(file.getFileName.toString)(_.relativize(file).toString.replace('\\', '/'))
+    def status(text: String): Unit = setStatus(text))
+  private lazy val testsTab = Tab("Tests", tests.pane)
+  /** All tests of a project, or those of one file. */
+  private def runTests(wanted: Option[NodeProject], file: Option[Path], name: Option[String] = None): Unit =
+    val open = file.orElse(project.flatMap(_.paths.get(currentFile)))
+    val node = wanted.orElse(open.flatMap(NodeProject.of(nodes, _))).orElse(nodes.headOption)
+    val sharp = wanted.isEmpty && dotnet.nonEmpty && (open.exists(_.toString.endsWith(".cs")) || nodes.isEmpty)
+    if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then setStatus(if sharp then "This file has no tests. Their names end with Tests.cs" else "This file has no tests. Their names end with .test or .spec")
+    else if sharp then testDotnet(None, file)
+    else node match
+      case None => setStatus("Open a project with tests first")
+      case Some(found) =>
+        saveOpened()
+        showConsole("Tests")
+        tests.run(() => Tests.plan(found, file, name))
+
+  /** The window for a new project; it opens as soon as it is ready. */
+  private def createProject(): Unit =
+    val folder = project.flatMap(open => Option(open.root.getParent)).getOrElse(Path.of(sys.props("user.home")))
+    val programs = Vector("dotnet" -> Need.dotnet, "npx" -> Need.node, "npm" -> Need.node, PythonHome.name -> Need.python, "gradle" -> Need.gradle, "go" -> Need.go, "cargo" -> Need.rust, "cmake" -> Need.cmake, "swift" -> Need.swift)
+    NewProject.open(ui, Starter.all, state.starter.get(), folder, programs.toMap.view.mapValues(need => need.title -> need.site).toMap.get, url => getHostServices.showDocument(url)) { (starter, parent, made) =>
+      val name = made.getFileName.toString
+      runs.runTool("New project " + name, if starter.inside then made else parent, starter.commands(name))(ok =>
+        if ok && Files.isDirectory(made) then openProject(made) else setStatus("The project was not created. Services shows why"))
+    }
+
+  /** Goes round the files that belong together: the class, its page, its styles, its tests. */
+  private def openRelated(): Unit = RelatedFiles.of(currentFile.name, files.map(_.name)) match
+    case Vector() => setStatus("No related files beside this one")
+    case Vector(one) => files.find(_.name == one).foreach(openFile)
+    case many =>
+      imports.choose("Related files", many.map(_.split('/').last))(index => files.find(_.name == many(index)).foreach(openFile))
+      imports.answer()
+
   private def switchProject(next: Option[Project], settled: Boolean = false): Unit =
     if !settled && !confirmChanges(project.toVector.flatMap(_.modified)) then return
+    help.close()
+    if next.map(_.root) != project.map(_.root) then
+      nodes = Vector.empty
+      dotnet = None
+      projectProblems = Vector.empty
+      if sideMode == "node" || sideMode == "dotnet" then sideMode = "project"
+      tests.clear()
+      debugger.stop()
     cancelAi()
     switching = true
     generation += 1
     editorTabs.getTabs.clear()
     openedFiles.clear()
     selectedCode = None
+    if next.map(_.root) != project.map(_.root) then imports.leaveProject()
     project = next
+    showDebugger()
+    imports.readProject(next)
+    readNodes()
     access.refresh()
     next.foreach(p => recent.touch(p.root))
     projectPathInput.setText(next.map(_.root.toString).getOrElse(sys.props("user.dir")))
@@ -234,7 +432,12 @@ final class ForgeIde extends Application:
     updateRelated()
     scheduleDiagnostics()
     val enabled = files.filter(f => state.languageEnabled(f.language))
-    enabled.find(_.language != Language.Text).orElse(enabled.headOption).foreach(openFile)
+    // Settings and pages are rarely what somebody wants to see first.
+    def rank(file: SourceFile) = file.language match
+      case Language.Text => 3
+      case Language.Json | Language.Html | Language.Css => 2
+      case _ => if file.name.contains(".config.") then 1 else if file.name.endsWith("Program.cs") then -1 else 0
+    enabled.minByOption(rank).foreach(openFile)
     if enabled.isEmpty then setStatus("No supported files in " + projectName)
     else if next.exists(_.truncated) then setStatus("Showing the first 5,000 files")
 
@@ -248,6 +451,7 @@ final class ForgeIde extends Application:
       it
     item(if PlatformTools.mac then "Open folder…    ⌘O" else "Open folder…    Ctrl+O")(chooseProject())
     item(if PlatformTools.mac then "Save file           ⌘S" else "Save file           Ctrl+S")(saveFile(currentFile)).setDisable(project.isEmpty || editorTabs.getTabs.isEmpty)
+    item("New project…")(createProject())
     item("Clone repository…")(vcs.cloneDialog())
     item("Reload folder")(project.foreach(p => openProject(p.root,true))).setDisable(project.isEmpty)
     menu.add(SeparatorMenuItem())
@@ -281,7 +485,7 @@ final class ForgeIde extends Application:
   private var activeVoice: Option[CliExecution] = None
   private var debugTimeline: Timeline = scala.compiletime.uninitialized
   private lazy val docks = Docks(root, sideContent, rightPanel, bottomTabs, preferences)
-  private lazy val runs = RunPanel(ui, preferences, () => showRuns(), setStatus, dir => recent.touch(dir))
+  private lazy val runs = RunPanel(ui, preferences, () => showRuns(), setStatus, dir => recent.touch(dir), url => getHostServices.showDocument(url))
   private lazy val servicesTab = Tab("Services",runs.pane)
   private lazy val vcs: GitPanel = GitPanel(ui,() => project.map(_.root),preferences.node("vcs"),bridge)
   private lazy val reviews = PullPanel(ui,vcs,bridge)
@@ -289,12 +493,10 @@ final class ForgeIde extends Application:
   private lazy val gitTab = Tab("Git",vcs.console)
 
   private def showRuns(): Unit =
-    bottomTabs.setVisible(true)
-    bottomTabs.getSelectionModel.select(servicesTab)
+    showConsole(servicesTab.getText)
     docks.reveal()
 
   private var settingsStage: Stage = scala.compiletime.uninitialized
-  private var completionPopup: Popup = scala.compiletime.uninitialized
   private var predicted = Option.empty[String]
   private var systemDark = false
   private val themeWatcher = Executors.newSingleThreadScheduledExecutor(r =>
@@ -317,7 +519,7 @@ final class ForgeIde extends Application:
   private val sideContent = VBox()
   private val fileTree = TreeView[String]()
   private val editorTabs = TabPane()
-  private val codeArea = CodeArea()
+  private val codeArea = EditorArea()
   private val breadcrumb = Label()
   private val predictionLabel = Label()
   private val rightPanel = VBox()
@@ -338,6 +540,14 @@ final class ForgeIde extends Application:
   private val aiInputHint = "Ask about your code…"
   private val voiceButton = Button("Voice")
   private val bottomTabs = TabPane()
+  private var consoleTabs = Vector.empty[Tab]
+  private var calledTabs = Set.empty[String]
+  /** Shows the tabs of the setup and those that were called for. */
+  private def refreshTabs(): Unit =
+    val wanted = consoleTabs.filter(tab => state.tabs.get()(tab.getText) || calledTabs(tab.getText))
+    val shown = bottomTabs.getTabs
+    shown.removeIf(tab => !wanted.contains(tab))
+    wanted.zipWithIndex.foreach((tab, index) => if !shown.contains(tab) then shown.add(index, tab))
   private val terminalOutput = TextArea()
   private val terminalInput = TextField()
   private val debugOutput = TextArea()
@@ -346,7 +556,7 @@ final class ForgeIde extends Application:
   private val debugStepButton = Button("Step")
   private val debugStopButton = Button("Stop")
   private val variableRows = FXCollections.observableArrayList[VariableRow]()
-  private val problemsList = ListView[String]()
+  private val problemsList = ListView[Diagnostic]()
   private val logsOutput = TextArea()
   private val metricsLabel = Label()
   private val statusLabel = Label()
@@ -420,7 +630,8 @@ final class ForgeIde extends Application:
     appIcon.addListener((_, _, image) => stage.getIcons.setAll(image))
     if appIcon.get() != null then stage.getIcons.setAll(appIcon.get())
     stage.setTitle("aivrelon — aivrelon-demo")
-    stage.setMinWidth(1100)
+    // Tiling window managers give narrow windows.
+    stage.setMinWidth(if PlatformTools.linux then 800 else 1100)
     stage.setMinHeight(700)
     // On a Mac these keys belong to the menu at the top of the screen.
     if !PlatformTools.mac then scene.getAccelerators.put(KeyCodeCombination(KeyCode.K, KeyCombination.SHORTCUT_DOWN), () => focusSearch())
@@ -466,7 +677,7 @@ final class ForgeIde extends Application:
     )
     fileTree.getStyleClass.add("file-tree")
     fileTree.getSelectionModel.selectedItemProperty().addListener((_, _, item) =>
-      if item != null && !switching then treeFiles.get(item).filter(_ != currentFile).foreach(openFile)
+      if !selectingFile && item != null && !switching then treeFiles.get(item).filter(_ != currentFile).foreach(openFile)
     )
     refreshFileTree()
     refreshNavigation()
@@ -483,6 +694,9 @@ final class ForgeIde extends Application:
       appendTerminal("aivrelon shell · type 'help' · JVM " + System.getProperty("java.version"))
       appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
       setStatus("Ready · " + currentFile.name)
+      if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
+      Option(getParameters).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
+        .filter(Files.isRegularFile(_)).foreach(plugins.offer)
       if careful && installedPlugins.exists(resting) then
         setStatus("aivrelon did not finish its last start, so plugins with full access are resting. See Settings → Plugins.")
     )
@@ -560,12 +774,16 @@ final class ForgeIde extends Application:
     sideButtons.clear()
     navRail.getChildren.add(navButton("Search files", "search", false, () => search.requestFocus()))
     sideButton("Project", "project")
-    sideButton("Source control", "vcs")
+    if state.gitPanel.get() then sideButton("Source control", "vcs")
     if state.databaseEnabled.get() && state.mode != PerformanceMode.Notepad then
       sideButton("Database", "database")
     if state.dockerEnabled.get() && state.mode != PerformanceMode.Notepad then
       sideButton("Docker", "docker")
-    if state.mode != PerformanceMode.Notepad then
+    if nodes.nonEmpty && state.mode != PerformanceMode.Notepad then
+      sideButton("Node.js", "node")
+    if dotnet.nonEmpty && state.mode != PerformanceMode.Notepad then
+      sideButton(".NET", "dotnet")
+    if state.buildPanel.get() && state.mode != PerformanceMode.Notepad then
       sideButton("Build", "build")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
       navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
@@ -622,6 +840,12 @@ final class ForgeIde extends Application:
       case "docker" => sideContent.getChildren.add(dockerView())
       case key if key.startsWith(panelPrefix) => panelNode(key).foreach(sideContent.getChildren.add(_))
       case "build" => sideContent.getChildren.add(buildView())
+      case "node" =>
+        nodePanel.show(nodes)
+        sideContent.getChildren.add(nodePanel.pane)
+      case "dotnet" =>
+        dotnetPanel.show(dotnet)
+        sideContent.getChildren.add(dotnetPanel.pane)
       case _ => sideContent.getChildren.add(projectView())
 
   private def projectView(): VBox =
@@ -634,7 +858,7 @@ final class ForgeIde extends Application:
       outline.setManaged(outline.isVisible)
       outlineToggle.setText(if outline.isVisible then "⌄   Outline" else "›   Outline")
     )
-    val box = VBox(header, commandResults, fileTree, outlineToggle, outline)
+    val box = VBox(header, commandResults, hiddenFiles, fileTree, outlineToggle, outline)
     VBox.setVgrow(fileTree, Priority.ALWAYS)
     VBox.setVgrow(box, Priority.ALWAYS)
     box
@@ -663,15 +887,32 @@ final class ForgeIde extends Application:
     }
     fileTree.setRoot(rootItem)
     selectCurrent()
+    val hidden = if project.isEmpty then Vector.empty else files.filterNot(file => state.languageEnabled(file.language)).toVector
+    hiddenFiles.setText(s"${hidden.size} hidden: " + hidden.groupBy(_.language.title).toVector.sortBy(-_._2.size).map(_._1).mkString(", "))
+    hiddenFiles.setManaged(hidden.nonEmpty)
+    hiddenFiles.setVisible(hidden.nonEmpty)
 
+  /** Says that files of switched-off languages are missing from the list. */
+  private lazy val hiddenFiles: Button =
+    val b = button("", "link-button", () => setup.detailed("Languages"))
+    b.setMinWidth(0)
+    b.setMaxWidth(Double.MaxValue)
+    b.setAlignment(Pos.CENTER_LEFT)
+    b.setTooltip(Tooltip("These languages are switched off. Click to change it."))
+    b
+
+  /** Opening the folders above a file moves the selection for a moment. That must not open other files. */
+  private var selectingFile = false
   private def selectCurrent(): Unit =
-    treeFiles.find(_._2 == currentFile).foreach { case (leaf,_) =>
+    selectingFile = true
+    try treeFiles.find(_._2 == currentFile).foreach { case (leaf,_) =>
       var parent = leaf.getParent
       while parent != null do
         parent.setExpanded(true)
         parent = parent.getParent
       fileTree.getSelectionModel.select(leaf)
     }
+    finally selectingFile = false
 
   private def databaseView(): VBox =
     dbTableCombo.setItems(FXCollections.observableArrayList(DemoData.dbTables.keys.toSeq.sorted*))
@@ -735,11 +976,11 @@ final class ForgeIde extends Application:
 
   private def buildView(): VBox =
     buildToolCombo.setItems(FXCollections.observableArrayList(BuildTool.values*))
-    if buildToolCombo.getValue == null then buildToolCombo.setValue(BuildTool.Maven)
+    if buildToolCombo.getValue == null then buildToolCombo.setValue(state.tool.get().getOrElse(BuildTool.Maven))
     buildTaskCombo.setItems(FXCollections.observableArrayList(BuildTask.values*))
     if buildTaskCombo.getValue == null then buildTaskCombo.setValue(BuildTask.Build)
     pythonFrameworkCombo.setItems(FXCollections.observableArrayList(PythonFramework.values*))
-    if pythonFrameworkCombo.getValue == null then pythonFrameworkCombo.setValue(PythonFramework.FastAPI)
+    if pythonFrameworkCombo.getValue == null then pythonFrameworkCombo.setValue(state.framework.get().getOrElse(PythonFramework.FastAPI))
     pythonFrameworkCombo.visibleProperty().bind(buildToolCombo.valueProperty().isEqualTo(BuildTool.Python))
     pythonFrameworkCombo.managedProperty().bind(pythonFrameworkCombo.visibleProperty())
     val browse = button("Browse", "", () =>
@@ -781,8 +1022,7 @@ final class ForgeIde extends Application:
         else
           val command = if tool == BuildTool.Python && task == BuildTask.Run then pythonFrameworkCombo.getValue.runCommand(executable)
             else BuildService.command(tool, task, executable)
-          bottomTabs.setVisible(true)
-          bottomTabs.getSelectionModel.select(0)
+          showConsole("Terminal")
           recent.touch(project)
           appendTerminal(s"$tool $task in $project")
           try
@@ -796,8 +1036,7 @@ final class ForgeIde extends Application:
           catch case error: Exception => appendTerminal(error.getMessage)
 
   private def showContainerLogs(container: Container): Unit =
-    bottomTabs.setVisible(true)
-    bottomTabs.getSelectionModel.select(3)
+    showConsole("Logs")
     appendLog("DOCKER", s"${container.name}: ${if container.running then "healthy · accepting connections" else "no active process"}")
 
   private def createEditor(): VBox =
@@ -812,14 +1051,13 @@ final class ForgeIde extends Application:
     predictionBar.setAlignment(Pos.CENTER_LEFT)
     predictionBar.getStyleClass.add("prediction-bar")
     codeArea.getStyleClass.add("code-area")
-    val numbers = LineNumberFactory.get(codeArea)
-    codeArea.setParagraphGraphicFactory(i =>
-      val node = numbers.apply(i)
-      node.setStyle("")
-      node
-    )
+    codeArea.setParagraphGraphicFactory(i => imports.graphic(i))
     val scroller = new org.fxmisc.flowless.VirtualizedScrollPane[CodeArea](codeArea)
-    val editorShell = VBox(predictionBar, scroller)
+    notice.getStyleClass.add("editor-notice")
+    notice.setAlignment(Pos.CENTER_LEFT)
+    notice.setVisible(false)
+    notice.setManaged(false)
+    val editorShell = VBox(notice, predictionBar, scroller)
     editorShell.getStyleClass.add("editor-shell")
     VBox.setVgrow(scroller, Priority.ALWAYS)
     editorArea.getChildren.setAll(editorShell)
@@ -851,6 +1089,7 @@ final class ForgeIde extends Application:
         scheduleDiagnostics()
     )
     codeArea.caretPositionProperty().addListener((_, _, _) => updatePrediction())
+    codeArea.plainTextChanges().subscribe(change => if !updatingEditor then Platform.runLater(() => completeWhileTyping(change.getInserted)))
     codeArea.plainTextChanges().subscribe(change =>
       if !fillingSnippet && snippet.exists(session => !session.changed(change.getPosition, change.getRemoved.length, change.getInserted.length)) then snippet = None)
     codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event => snippet.foreach { session =>
@@ -871,14 +1110,13 @@ final class ForgeIde extends Application:
       else if event.getCode == KeyCode.ESCAPE then
         predicted = None
         predictionLabel.setVisible(false)
-        if completionPopup != null then completionPopup.hide()
     )
     val menu = ContextMenu()
     val runEntry = MenuItem()
     val runSeparator = SeparatorMenuItem()
     runEntry.setOnAction(_ => runCurrentFile())
     menu.setOnShowing(_ =>
-      val enabled = state.languageEnabled(currentFile.language) && EntryPoint.runnable(currentFile)
+      val enabled = state.languageEnabled(currentFile.language) && (EntryPoint.runnable(currentFile) || currentFile.language == Language.CSharp && dotnet.nonEmpty)
       runEntry.setText("▶  Run " + currentFile.name)
       runEntry.setVisible(enabled)
       runSeparator.setVisible(enabled)
@@ -886,12 +1124,12 @@ final class ForgeIde extends Application:
     menu.getItems.addAll(runEntry,runSeparator)
     val sendSelection = MenuItem("Ask AI about selection")
     sendSelection.setOnAction(_ => sendSelectionToAi())
-    val autoImport = MenuItem("Auto Import")
-    autoImport.setOnAction(_ => transformCode(ImportTools.autoImport(currentFile.language, _)))
+    val autoImport = MenuItem("Add Missing Imports")
+    autoImport.setOnAction(_ => imports.addMissing())
     val organize = MenuItem("Organize Imports")
-    organize.setOnAction(_ => transformCode(ImportTools.organize(currentFile.language, _)))
+    organize.setOnAction(_ => imports.organize())
     val removeUnused = MenuItem("Remove Unused Imports")
-    removeUnused.setOnAction(_ => transformCode(ImportTools.removeUnused(currentFile.language, _)))
+    removeUnused.setOnAction(_ => imports.removeUnused())
     val quickFix = MenuItem("Quick Fix")
     quickFix.setOnAction(_ => applyQuickFix())
     val breakpoint = MenuItem("Toggle breakpoint on current line")
@@ -920,6 +1158,8 @@ final class ForgeIde extends Application:
       created.setGraphic(fileIcon(file))
       created.setOnClosed(_ =>
         openedFiles -= file
+        imports.fileClosed(file.name)
+        project.flatMap(_.paths.get(file)).foreach(help.closed)
         project.foreach(_.release(file))
         editorTabs.getTabs.forEach(t => t.setClosable(editorTabs.getTabs.size > 1))
       )
@@ -935,6 +1175,7 @@ final class ForgeIde extends Application:
     codeArea.replaceText(file.code)
     updatingEditor = false
     codeArea.moveTo(0)
+    imports.fileShown()
     codeArea.requestFollowCaret()
     codeArea.getUndoManager.forgetHistory()
     language.setText(file.language.title)
@@ -942,20 +1183,25 @@ final class ForgeIde extends Application:
     updateRelated()
     breadcrumb.setText(s"$projectName  /  ${file.name}     ${file.language.title}")
     selectedCode = None
+    exactProblems = None
+    lintProblems = Vector.empty
     scheduleHighlight()
     scheduleDiagnostics()
+    showNotice()
     setStatus("Opened " + file.name)
     changePause.stop()
     pluginEvent("opened")
 
-  private val declaration = """\b(?:class|struct|record|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
+  private val declaration = """\b(?:class|struct|record(?:\s+(?:class|struct))?|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
+  private val webDeclaration = """^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|async\s+|declare\s+)*(?:(?:class|function\s*\*?|interface|enum|type)\s+([\w$]+)|(?:const|let|var)\s+([\w$]+)[^=]*=\s*(?:async\s*)?(?:\([^)]*\)\s*(?::[^=]+)?=>|\w+\s*=>|function\b|\(\s*$|(?:React\.)?(?:memo|forwardRef)\b))""".r
 
   private def refreshOutline(): Unit =
     outline.getChildren.clear()
     if state.mode != PerformanceMode.Notepad then
       codeArea.getText.linesIterator.zipWithIndex.flatMap { case (line, index) =>
-        declaration.findFirstMatchIn(line).map(m => (m.group(1), index))
-      }.take(5).foreach { case (name, index) =>
+        (if WebKind.of(currentFile.name).nonEmpty then webDeclaration else declaration).findFirstMatchIn(line)
+          .map(m => (Option(m.group(1)).getOrElse(m.group(2)), index))
+      }.take(if WebKind.of(currentFile.name).nonEmpty then 12 else 5).foreach { case (name, index) =>
         val jump = button(name, "related-file", () =>
           codeArea.moveTo(index, 0)
           codeArea.requestFollowCaret()
@@ -979,80 +1225,214 @@ final class ForgeIde extends Application:
       related.getChildren.add(item)
     )
 
-  private def transformCode(transform: String => String): Unit =
-    val updated = transform(codeArea.getText)
-    codeArea.replaceText(updated)
-    appendLog("EDITOR", currentFile.name + " transformed")
-    setStatus("Code updated")
+  private lazy val imports: EditorImports = EditorImports(codeArea, state, new EditorImports.Ide:
+    def file: SourceFile = currentFile
+    def loading: Boolean = updatingEditor
+    def filling: Boolean = snippet.nonEmpty
+    def status(text: String): Unit = setStatus(text)
+    override def canStop: Boolean = debuggable(currentFile)
+    override def breakpoint(line: Int, on: Boolean): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.point(_, line, on))
+    override def exact(text: String, only: String => Boolean) = help.missing(text, only)
+    override def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = help.organize(removeOnly)(done)
+    def dress(box: javafx.scene.Parent): Unit =
+      box.getStylesheets.setAll(root.getScene.getStylesheets)
+      box.setStyle(themeTokens))
 
   private def scheduleHighlight(): Unit =
     val ticket = generation
     if state.mode == PerformanceMode.Notepad then
       codeArea.clearStyle(0, codeArea.getLength)
-    else SyntaxHighlighter.applyAsync(codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans),
+    else SyntaxHighlighter.applyAsync(currentFile.name, currentFile.language, codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans),
       moduleSyntax.get(currentFile.name.split('.').last.toLowerCase))
 
   private def scheduleDiagnostics(): Unit =
     refreshOutline()
+    help.changed()
+    lintPause.playFromStart()
     val ticket = generation
     val text = codeArea.getText
+    val (name, kind) = (currentFile.name, currentFile.language)
     if state.mode == PerformanceMode.Notepad then
-      diagnostics = Vector.empty
-      problemsList.getItems.clear()
+      plainProblems = Vector.empty
+      showProblems()
     else
-      CompletableFuture.supplyAsync(() => DiagnosticsEngine.analyze(text)).thenAccept(found => Platform.runLater(() =>
+      CompletableFuture.supplyAsync(() =>
+        // Plain words in a page may hold any bracket or quote.
+        if kind == Language.Html then Vector.empty
+        else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
+        else DiagnosticsEngine.analyze(text)).thenAccept(found => Platform.runLater(() =>
         if ticket == generation then
-          diagnostics = found
-          diagnosticSummary.setText(if found.isEmpty then "✓    No issues detected" else s"⚠    ${found.size} issues found")
-          problemsList.getItems.setAll(found.map(d => s"Line ${d.line}: ${d.message} — ${d.suggestion}")*)
-          var line = 0
-          while line < codeArea.getParagraphs.size() do
-            codeArea.setParagraphStyle(line, Collections.emptyList())
-            line += 1
-          found.foreach(d => if d.line <= codeArea.getParagraphs.size() then codeArea.setParagraphStyle(d.line - 1, Collections.singleton("has-error")))
+          plainProblems = found
+          showProblems()
       ))
+  /** What aivrelon sees by itself: brackets and quotes. */
+  private var plainProblems = Vector.empty[Diagnostic]
+  /** What the program of the language says. It knows more, so then the others are not needed. */
+  private var exactProblems = Option.empty[Vector[ServerProblem]]
+  private var lintProblems = Vector.empty[Diagnostic]
+  private var linting = Option.empty[ToolRun]
+  private val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
+  lintPause.setOnFinished(_ => lint())
+  /** ESLint of the project looks at the open text. Nothing is written to the disk. */
+  private def lint(): Unit =
+    val file = project.flatMap(_.paths.get(currentFile))
+    val node = file.flatMap(NodeProject.of(nodes, _)).filter(found => Checks.linted(found.folder) && project.exists(open => trust.trusted(open.root)))
+    val program = node.flatMap(_.tool("eslint", "eslint"))
+    if state.mode != PerformanceMode.Notepad && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+      if linting.nonEmpty then lintPause.playFromStart()
+      else
+        val (text, opened) = (codeArea.getText, currentFile)
+        Try(ToolRun(Vector("node", program.get.toString, "--stdin", "--stdin-filename", file.get.toString, "--format", "json", "--no-warn-ignored"), node.get.folder, Some(text), minutes = 1)).foreach { tool =>
+          linting = Some(tool)
+          InBackground(Checks.eslint(node.get.folder, tool.result().output)) { found =>
+            linting = None
+            if currentFile == opened then
+              if codeArea.getText != text then lintPause.playFromStart()
+              else
+                lintProblems = found.getOrElse(Vector.empty).map(_.copy(file = None))
+                showProblems()
+          }
+        }
+  private def showProblems(): Unit =
+    diagnostics = exactProblems match
+      case Some(found) if state.mode != PerformanceMode.Notepad => found.sortBy(item => (item.severity, item.from.line)).map(item =>
+        Diagnostic(item.from.line + 1, item.from.column + 1, item.message, "", None, Vector(if item.source == "ts" then "TS" else item.source, item.code).filter(_.nonEmpty).mkString(" "), item.severity > 1))
+      case _ => plainProblems
+    // A fresh look at the open file replaces what the check of the whole project said about it.
+    val elsewhere = projectProblems.filter(item => !item.file.contains(currentFile.name) || exactProblems.isEmpty)
+    val here = diagnostics ++ (if state.mode == PerformanceMode.Notepad then Vector.empty else lintProblems)
+    diagnostics = here
+    val shown = here ++ elsewhere
+    diagnosticSummary.setText(if diagnostics.isEmpty then "✓    No issues detected" else s"⚠    ${diagnostics.size} issues found")
+    if problemsList.getItems.asScala.toVector != shown then problemsList.getItems.setAll(shown*)
+    imports.showErrors(diagnostics.filterNot(_.warning).map(_.line - 1).toSet)
+  private def showPlace(place: ServerPlace): Unit =
+    if !bridge.openAt(place.file, Some(place.at.line + 1)) then setStatus("This place is outside of the project: " + place.file)
+    else
+      val row = place.at.line.min(codeArea.getParagraphs.size - 1)
+      codeArea.moveTo(row, place.at.column.min(codeArea.getParagraphLength(row)))
+      codeArea.requestFocus()
+  private def noHelp(): Unit = setStatus(if help.question.nonEmpty then "Turn on code help for this project first" else "No program for this language knows the project")
+  private def goToDefinition(): Unit = if currentFile.language == Language.Html then goToTag() else if !help.definition(codeArea.getCaretPosition)(found => found.distinct match
+      case Vector() => setStatus("Nothing to go to from here")
+      case Vector(one) => showPlace(one)
+      case many => choosePlace("Where to?", many)) then noHelp()
+  /** From a tag of an Angular page to the class that draws it. */
+  private def goToTag(): Unit =
+    val (text, at) = (codeArea.getText, codeArea.getCaretPosition)
+    def part(char: Char) = char.isLetterOrDigit || char == '-'
+    val tag = text.take(at).reverseIterator.takeWhile(part).mkString.reverse + text.drop(at).takeWhile(part)
+    if !tag.contains('-') then setStatus("Put the cursor on the tag of a component")
+    else project.foreach { open =>
+      val sources = open.files.filter(_.language == Language.TypeScript)
+      InBackground(sources.find(file => RelatedFiles.selector(tag, Try(open.peek(file)).getOrElse("")))) { found =>
+        found.toOption.flatten.fold(setStatus(s"No component with the tag $tag in this project"))(openFile)
+      }
+    }
+  private def findUses(): Unit = if !help.references(codeArea.getCaretPosition)(found => found.distinct match
+      case Vector() => setStatus("No uses found")
+      case many => choosePlace(s"${many.size} use${if many.size == 1 then "" else "s"}", many)) then noHelp()
+  private def choosePlace(title: String, places: Vector[ServerPlace]): Unit =
+    val base = project.map(_.root)
+    imports.choose(title, places.map(place => base.filter(place.file.startsWith).fold(place.file.toString)(_.relativize(place.file).toString) + "  :" + (place.at.line + 1)))(index => showPlace(places(index)))
+    imports.answer()
+  private def showDescription(): Unit = if !help.describe(codeArea.getCaretPosition)(text =>
+      if text.isEmpty then setStatus("Nothing is known about this place")
+      else
+        val words = label(text.take(3000), "wrap")
+        words.setMaxWidth(520)
+        words.setStyle("-fx-font-family: '" + (if PlatformTools.mac then "Menlo" else if PlatformTools.windows then "Consolas" else "Monospaced") + "'; -fx-font-size: 12px;")
+        val box = VBox(words)
+        box.getStyleClass.addAll("completion-popup", "description")
+        box.getStylesheets.setAll(root.getScene.getStylesheets)
+        box.setStyle(themeTokens)
+        val popup = Popup()
+        popup.getContent.add(box)
+        popup.setAutoHide(true)
+        popup.setHideOnEscape(true)
+        val at = codeArea.getCaretBounds
+        if at.isPresent then popup.show(codeArea, at.get.getMinX, at.get.getMaxY + 6)) then noHelp()
+
+  /** A line above the code that offers something once. */
+  private val notice = HBox(8)
+  private def showNotice(): Unit =
+    val asked = help.question
+    notice.setVisible(asked.nonEmpty)
+    notice.setManaged(asked.nonEmpty)
+    asked.foreach { title =>
+      val text = label(if currentFile.language == Language.CSharp then s"Exact hints and errors come from $title. It loads this project, and code of the project may run."
+        else s"Exact hints and errors come from $title. It is a part of this project and runs on your computer.", "small wrap")
+      HBox.setHgrow(text, Priority.ALWAYS)
+      text.setMaxWidth(Double.MaxValue)
+      def answer(yes: Boolean): Unit = project.foreach { open =>
+        trust.set(open.root, yes)
+        showNotice()
+        if yes then help.changed()
+      }
+      notice.getChildren.setAll(text, button("Not now", "", () => answer(false)), button("Turn on", "primary-button", () => answer(true)))
+    }
 
   private def updatePrediction(): Unit =
     predicted = if state.mode == PerformanceMode.Notepad then None else CompletionEngine.predict(currentFile.language, codeArea.getText.substring(0, codeArea.getCaretPosition))
     predictionLabel.setText(predicted.map(text => "TAB  " + text.replace("\n", "↵").take(46)).getOrElse(""))
     predictionLabel.setVisible(predicted.nonEmpty)
 
-  private def showCompletions(): Unit =
+  private lazy val completionList = CompletionList(codeArea, box => {
+    box.getStylesheets.setAll(root.getScene.getStylesheets)
+    box.setStyle(themeTokens)
+  }, insertCompletion)
+  private def wordPart(char: Char): Boolean = char.isLetterOrDigit || char == '_' || char == '$'
+  /** `typed` is true when nobody asked and the list came by itself. */
+  private def showCompletions(typed: Boolean = false): Unit = if codeArea.isEditable then
+    val text = codeArea.getText
     val caret = codeArea.getCaretPosition
-    val before = codeArea.getText.substring(0, caret)
-    val prefix = before.reverse.takeWhile(ch => ch.isLetterOrDigit || ch == '.').reverse
-    val completions = active.completions(currentFile.language, prefix) ++ CompletionEngine.completions(currentFile.language, prefix)
-    if completions.isEmpty then return
-    val list = ListView[Completion](FXCollections.observableArrayList(completions*))
-    list.setCellFactory(_ => new ListCell[Completion]:
-      override protected def updateItem(item: Completion, empty: Boolean): Unit =
-        super.updateItem(item, empty)
-        if empty || item == null then setText(null) else setText(item.label + "   ·   " + item.detail)
-    )
-    list.getStyleClass.add("completion-popup")
-    list.getStylesheets.setAll(root.getScene.getStylesheets)
-    list.setStyle(themeTokens)
-    list.setPrefSize(400, Math.min(260, 32 * completions.size + 14))
-    list.setOnMouseClicked(_ => insertCompletion(list.getSelectionModel.getSelectedItem, prefix.length))
-    list.setOnKeyPressed(event =>
-      if event.getCode == KeyCode.ENTER then insertCompletion(list.getSelectionModel.getSelectedItem, prefix.length)
-      if event.getCode == KeyCode.ESCAPE then completionPopup.hide()
-    )
-    completionPopup = Popup()
-    completionPopup.getContent.add(list)
-    completionPopup.setAutoHide(true)
-    val bounds = codeArea.localToScreen(codeArea.getBoundsInLocal)
-    completionPopup.show(codeArea, bounds.getMinX + 90, bounds.getMinY + 100)
-    Platform.runLater(() => list.requestFocus())
+    val word = text.substring(0, caret).reverseIterator.takeWhile(wordPart).mkString.reverse
+    val member = caret > word.length && text(caret - word.length - 1) == '.'
+    val whole = text.substring(0, caret).reverseIterator.takeWhile(ch => wordPart(ch) || ch == '.').mkString.reverse
+    val known = if member then CompletionEngine.completions(currentFile.language, whole).filter(_.label.contains('.')) else
+      active.completions(currentFile.language, word) ++ webSnippets(word) ++ Preset.pieces(state.kits.get(), currentFile.language, word) ++ CompletionEngine.completions(currentFile.language, word) ++ imports.completions(word)
+    val asked = help.complete(text, caret) { found =>
+      if codeArea.getText == text && codeArea.getCaretPosition == caret then
+        // Ready pieces of code stand above words only when their whole name is typed.
+        val exact = found.map(item => Completion(item.label, item.insert, Vector(item.kind, item.detail).filter(_.nonEmpty).mkString("  "), exact = Some(item)))
+        val (first, rest) = known.partition(_.label == word)
+        offer(if member then exact else first ++ exact.filterNot(item => first.exists(_.label == item.label)) ++ rest, caret - word.length)
+    }
+    if !asked && !typed then offer(known, caret - (if member then whole.length else word.length))
+  /** Pieces for the libraries of the project. */
+  private def webSnippets(word: String): Vector[Completion] =
+    if currentFile.language != Language.JavaScript && currentFile.language != Language.TypeScript then Vector.empty
+    else project.flatMap(_.paths.get(currentFile)).flatMap(NodeProject.of(nodes, _)).toVector.flatMap(node =>
+      WebSnippets.of(node.libraries, node.tests, currentFile.name)).filter(_.label.toLowerCase.startsWith(word.toLowerCase))
+  private def offer(words: Vector[Completion], from: Int): Unit =
+    if words.isEmpty then completionList.hide() else completionList.show(words, from)
+  private val completionPause = javafx.animation.PauseTransition(Duration.millis(90))
+  completionPause.setOnFinished(_ => if codeArea.getScene.getFocusOwner == codeArea && !completionList.showing then showCompletions(typed = true))
+  /** Opens the list while typing, where a program knows the language. */
+  private def completeWhileTyping(inserted: String): Unit =
+    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && state.mode != PerformanceMode.Notepad && help.active then
+      val before = codeArea.getText(0, codeArea.getCaretPosition.min(codeArea.getLength))
+      val word = before.reverseIterator.takeWhile(wordPart).mkString
+      val start = before.length - word.length
+      if start != completionList.refused then completionList.refused = -1
+      if !completionList.showing && (inserted == "." || word.length >= 2 && !word.last.isDigit && start != completionList.refused) then completionPause.playFromStart()
 
-  private def insertCompletion(completion: Completion, prefixLength: Int): Unit =
-    if completion != null then
-      val end = codeArea.getCaretPosition
-      completionPopup.hide()
-      if completion.fields.isEmpty then codeArea.replaceText(end - prefixLength, end, completion.insert)
-      else insertSnippet(end - prefixLength, end, completion)
-      codeArea.requestFocus()
-      setStatus("Completion: " + completion.label)
+  private def insertCompletion(completion: Completion, from: Int): Unit =
+    val end = codeArea.getCaretPosition
+    val text = codeArea.getText
+    completion.exact match
+      case Some(item) =>
+        help.extra(text, end, item) { edits =>
+          // What was typed since then stands below the imports, so the lines above are the same.
+          if edits.nonEmpty then imports.edit(TextEdit(codeArea.getText, edits))
+        }
+        val start = item.replaces.map(place => TextEdit.offset(text, place._1)).filter(at => at <= end && end - at < 200).getOrElse(from)
+        codeArea.replaceText(start, end, item.insert)
+      case None if completion.fields.nonEmpty => insertSnippet(from, end, completion)
+      case None => codeArea.replaceText(from, end, completion.insert)
+    completion.path.foreach(imports.bring)
+    codeArea.requestFocus()
+    setStatus("Completion: " + completion.label)
 
   /** The fields of the snippet that is being filled in. */
   private var snippet = Option.empty[SnippetSession]
@@ -1087,12 +1467,36 @@ final class ForgeIde extends Application:
     showField(session)
 
   private def applyQuickFix(): Unit =
-    diagnostics.find(_.fixedCode.nonEmpty) match
+    if !imports.answer() && !imports.askAtCaret(() => fixProblem()) then fixProblem()
+  private def fixProblem(): Unit =
+    val line = codeArea.getCurrentParagraph
+    val exact = exactProblems.toVector.flatten.filter(_.from.line == line).minByOption(item => (item.from.column - codeArea.getCaretColumn).abs)
+    if exact.nonEmpty && help.fixes(exact.get)(fixes => fixes match
+        case Vector() => setStatus("There is no ready fix for this problem")
+        case _ =>
+          imports.choose("Fix", fixes.map(_.title)) { index =>
+            imports.edit(TextEdit(codeArea.getText, fixes(index).edits.values.head))
+            setStatus(fixes(index).title)
+          }
+          imports.answer()) then ()
+    else diagnostics.find(_.fixedCode.nonEmpty) match
       case Some(diagnostic) =>
         codeArea.replaceText(diagnostic.fixedCode.get)
         appendLog("FIX", s"Line ${diagnostic.line}: ${diagnostic.suggestion}")
         setStatus("Quick fix applied")
       case None => setStatus("No fixes needed")
+
+  private def openProblem(item: Diagnostic): Unit =
+    val here = item.file.forall { name =>
+      files.find(_.name == name).foreach(openFile)
+      currentFile.name == name
+    }
+    if here then
+      val row = (item.line - 1).max(0).min(codeArea.getParagraphs.size - 1)
+      imports.reveal(row)
+      codeArea.moveTo(row, (item.column - 1).max(0).min(codeArea.getParagraphLength(row)))
+      codeArea.requestFollowCaret()
+      codeArea.requestFocus()
 
   private def sendSelectionToAi(): Unit =
     if !state.aiCodeAccess.get() then
@@ -1334,8 +1738,7 @@ final class ForgeIde extends Application:
     diagnosticSummary.setMaxWidth(Double.MaxValue)
     diagnosticSummary.getStyleClass.add("summary")
     diagnosticSummary.setOnAction(_ =>
-      bottomTabs.setVisible(true)
-      bottomTabs.getSelectionModel.select(2)
+      showConsole("Problems")
     )
     chatMessages.getChildren.addAll(welcome, diagnosticSummary, related)
     val composer = VBox(4, aiInput, actions)
@@ -1577,7 +1980,19 @@ final class ForgeIde extends Application:
     debugBox.getStyleClass.add("tool-view")
     VBox.setVgrow(debugSplit, Priority.ALWAYS)
 
+    debugArea.getChildren.setAll(debugBox, debugger.pane)
+    showDebugger()
+
     problemsList.getStyleClass.add("problems-list")
+    problemsList.setCellFactory(_ => new ListCell[Diagnostic]:
+      override protected def updateItem(item: Diagnostic, empty: Boolean): Unit =
+        super.updateItem(item, empty)
+        getStyleClass.remove("warning")
+        if empty || item == null then setText(null)
+        else
+          if item.warning then getStyleClass.add("warning")
+          setText(item.file.fold("Line ")(_ + ":") + item.line + "   " + item.message + (if item.suggestion.isEmpty then "" else " — " + item.suggestion) + (if item.source.isEmpty then "" else "   " + item.source)))
+    problemsList.setOnMouseClicked(_ => Option(problemsList.getSelectionModel.getSelectedItem).foreach(openProblem))
     val fix = button("Quick Fix", "primary-button", () => applyQuickFix())
     val ask = button("Ask AI", "", () => askAiAboutError())
     val problemToolbar = HBox(6, fix, ask)
@@ -1591,8 +2006,10 @@ final class ForgeIde extends Application:
     metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
     metricsLabel.setPadding(Insets(12))
 
-    bottomTabs.getTabs.addAll(Tab("Terminal", terminalBox), Tab("Debug", debugBox), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,gitTab,pullsTab)
-    bottomTabs.getTabs.forEach(_.setClosable(false))
+    consoleTabs = Vector(Tab("Terminal", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,testsTab,gitTab,pullsTab)
+    consoleTabs.foreach(_.setClosable(false))
+    refreshTabs()
+    bottomTabs.setVisible(state.consoleAtStart.get())
     bottomTabs.getStyleClass.add("bottom-tabs")
     bottomTabs.getSelectionModel.selectedItemProperty().addListener((_,_,tab) =>
       if tab == servicesTab || tab == gitTab then docks.reveal()
@@ -1632,6 +2049,7 @@ final class ForgeIde extends Application:
     Vector(
       "File" -> Vector(
         item("New File…", "Shortcut+N")(newFile()),
+        item("New Project…")(createProject()),
         item("Open Folder…", "Shortcut+O")(chooseProject()),
         Sub("Open Recent", if folders.isEmpty then nothing("No Recent Folders") else folders ++ Vector(Line, item("Clear Menu") { recent.clear(); refreshMenu() })),
         item("Clone Repository…")(vcs.cloneDialog()), Line,
@@ -1639,7 +2057,9 @@ final class ForgeIde extends Application:
         item("Save All", "Shortcut+Alt+S")(saveAll()),
         item("Reload Folder")(if project.isEmpty then setStatus("Open a project folder first") else project.foreach(p => openProject(p.root, true))), Line,
         anywhere("Close", "Shortcut+W")(closeFront()), Line,
-        item("Settings…", "Shortcut+Comma")(openConstructor())),
+        item("Settings…", "Shortcut+Comma")(openConstructor()),
+        item("My Setup…")(setup.detailed()),
+        item("Presets…")(setup.presets())),
       "Edit" -> Vector(
         typing("Undo", "Shortcut+Z")(editFocused(_.undo(), _.undo(), otherwise = true)),
         typing("Redo", "Shortcut+Shift+Z")(editFocused(_.redo(), _.redo(), otherwise = true)), Line,
@@ -1658,7 +2078,7 @@ final class ForgeIde extends Application:
         item("Docker")(if state.dockerEnabled.get() then showSide("docker") else setStatus("Turn on Docker in Settings → Modules")), Line,
         item("AI Assistant", "Shortcut+Digit3")(if !state.aiEnabled.get() || state.mode == PerformanceMode.Notepad then showAi() else toggleAi()),
         item("Console", "Shortcut+Digit4")(bottomTabs.setVisible(!bottomTabs.isVisible)),
-        Sub("Console Tab", bottomTabs.getTabs.asScala.map(tab => console(tab.getText)).toVector), Line,
+        Sub("Console Tab", consoleTabs.map(tab => console(tab.getText))), Line,
         Sub("Theme", (Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast").map(name => name -> name) ++ active.themes.map(t => t.title -> t.key))
           .map((title, key) => item(title)(state.theme.set(key)))),
         item("Lighter Theme")(changeDarkness(-10)),
@@ -1670,7 +2090,11 @@ final class ForgeIde extends Application:
         item("Full Screen", "Ctrl+Shortcut+F") { val stage = root.getScene.getWindow.asInstanceOf[Stage]; stage.setFullScreen(!stage.isFullScreen) }),
       "Navigate" -> Vector(
         item("Search Files and Commands…", "Shortcut+K")(focusSearch()),
-        item("Go to Line…", "Shortcut+L")(goToLine()), Line,
+        item("Go to Line…", "Shortcut+L")(goToLine()),
+        item("Go to Definition", "F12")(inEditor(goToDefinition())),
+        item("Find Uses", "Shift+F12")(inEditor(findUses())),
+        item("Go to Related File", "Shortcut+Shift+R")(inEditor(openRelated())),
+        item("About This Name", "F1")(inEditor(showDescription())), Line,
         item("Next File", "Shortcut+Alt+Right")(switchTab(1)),
         item("Previous File", "Shortcut+Alt+Left")(switchTab(-1)), Line,
         item("Next Problem", "F2")(nextProblem())),
@@ -1679,12 +2103,16 @@ final class ForgeIde extends Application:
         item("Complete Code")(inEditor(showCompletions())),
         item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())), Line,
         item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())), Line,
-        item("Organize Imports", "Shortcut+Alt+O")(inEditor(transformCode(ImportTools.organize(currentFile.language, _)))),
-        item("Add Missing Imports")(inEditor(transformCode(ImportTools.autoImport(currentFile.language, _)))),
-        item("Remove Unused Imports")(inEditor(transformCode(ImportTools.removeUnused(currentFile.language, _)))), Line,
+        item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
+        item("Add Missing Imports")(inEditor(imports.addMissing())),
+        item("Remove Unused Imports")(inEditor(imports.removeUnused())),
+        item("Expand Star Imports")(inEditor(imports.expandStars())),
+        item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())),
+        item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
+        item("Open All Blocks")(inEditor(imports.openBlocks())), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
-        item("Rename in This File…", "Shift+F6")(inEditor(renameInFile())),
+        item("Rename…", "Shift+F6")(inEditor(renameInFile())),
         item("Ask AI to Refactor Selection") {
           sendSelectionToAi()
           if selectedCode.nonEmpty then aiInput.setText("Refactor the selected code: make it simpler and clearer without changing what it does. Explain the changes.")
@@ -1703,9 +2131,13 @@ final class ForgeIde extends Application:
         item("Run", "Ctrl+R")(runs.run(runCurrentFile())),
         item("Edit Services…")(runs.edit()),
         item("Show Running Services")(showRuns()), Line,
+        item("Run Tests", "Shortcut+Alt+T")(runTests(None, None)),
+        item("Run Tests of This File")(runTests(None, project.flatMap(_.paths.get(currentFile)))), Line,
         item("Debug", "Ctrl+D")(startDebug()),
         item("Pause or Resume Debugging")(pauseOrResumeDebug()),
-        item("Step")(stepDebug()),
+        item("Step Over", "F8")(stepDebug()),
+        item("Step Into", "F7")(debugger.step(_.into())),
+        item("Step Out", "Shift+F8")(debugger.step(_.out())),
         item("Stop Debugging")(stopDebug()),
         item("Toggle Breakpoint", "Shortcut+F8")(inEditor(toggleBreakpoint()))),
       "Tools" -> Vector(
@@ -1760,10 +2192,13 @@ final class ForgeIde extends Application:
 
   private def newFile(): Unit = project match
     case None => setStatus("Open a project folder first")
-    case Some(open) => ui.prompt("New file", "src/Main.java", "Create").filter(_ => bridge.settleEdits()).foreach { name =>
+    case Some(_) => ui.prompt("New file", "src/Main.java", "Create").filter(_ => bridge.settleEdits()).foreach(newFile(_, ""))
+  private def newFile(name: String, text: String): Unit = project.foreach { open =>
       Project.create(open.root, name) match
         case Left(reason) => ui.error("Cannot create this file", reason)
-        case Right(path) => reloadProject(() => files.find(_.name == path) match
+        case Right(path) =>
+          if text.nonEmpty then Files.writeString(open.root.resolve(path), text)
+          reloadProject(() => files.find(_.name == path) match
           case Some(file) =>
             openFile(file)
             codeArea.requestFocus()
@@ -1825,23 +2260,58 @@ final class ForgeIde extends Application:
       text.take(at).reverseIterator.takeWhile(part).mkString.reverse + text.drop(at).takeWhile(part)
     }
     if !TextTools.isName(word) then setStatus("Put the cursor on a name first")
+    else if help.active then renameEverywhere(word)
     else ui.prompt(s"Rename $word in this file", word, "Rename", word).filter(_ != word).foreach { name =>
       if TextTools.isName(name) then changed(TextTools.rename(codeArea.getText, word, name), "Renamed")
       else setStatus(s"\"$name\" cannot be a name")
+    }
+  /** The program of the language finds every place, also in other files. */
+  private def renameEverywhere(word: String): Unit =
+    val (file, text, at) = (currentFile, codeArea.getText, codeArea.getCaretPosition)
+    ui.prompt(s"Rename $word", word, "Rename", word).filter(_ != word).foreach { name =>
+      if !TextTools.isName(name) then setStatus(s"\"$name\" cannot be a name")
+      else help.rename(at, name) {
+        case Left(reason) => setStatus(reason)
+        case Right(_) if currentFile != file || codeArea.getText != text => setStatus("The text changed meanwhile. Try again")
+        case Right(edits) => project.foreach { open =>
+          val places = open.paths.map(_.swap)
+          val (known, unknown) = edits.toVector.partition((path, _) => places.contains(path))
+          val others = known.filter((path, _) => places(path) != file)
+          if unknown.nonEmpty then ui.error("Cannot rename " + word, "It is also used outside of this project: " + unknown.head._1)
+          else if others.isEmpty || ui.confirm(s"Rename $word in ${known.size} files?", others.map((path, _) => places(path).name).sorted.take(12).mkString("\n") + (if others.size > 12 then s"\nand ${others.size - 12} more" else "") + "\n\nThese files are saved at once.", "Rename") then
+            try
+              others.foreach { (path, changes) =>
+                val other = places(path)
+                val opened = openedFiles.contains(other)
+                open.load(other)
+                other.code = TextEdit(other.code, changes)
+                open.save(other)
+                if !opened then open.release(other)
+                help.closed(path)
+              }
+              known.find((path, _) => places(path) == file).foreach((_, changes) => imports.edit(TextEdit(text, changes)))
+              markTabs()
+              if others.nonEmpty then vcs.refresh()
+              setStatus(s"Renamed in ${known.size} file${if known.size == 1 then "" else "s"}")
+            catch case error: Exception => ui.error("Cannot rename in every file", Option(error.getMessage).getOrElse(error.toString))
+        }
+      }
     }
   private def changed(result: (String, Int), what: String): Unit =
     if result._2 > 0 then replaceEditorText(result._1)
     codeArea.requestFocus()
     setStatus(if result._2 == 0 then "Nothing to change" else s"$what ${result._2} place${if result._2 == 1 then "" else "s"}, Undo brings them back")
-  private def commentLines(): Unit = TextTools.commentMark(currentFile.name, currentFile.language) match
-    case None => setStatus("This kind of file has no line comments")
-    case Some(mark) =>
+  private def commentLines(): Unit =
+    val mark = TextTools.commentMark(currentFile.name, currentFile.language)
+    val pair = TextTools.commentPair(currentFile.name)
+    if mark.isEmpty && pair.isEmpty then setStatus("This kind of file has no line comments")
+    else
       val selection = codeArea.getSelection
       val lines = codeArea.getText.split("\n", -1).toVector
       val first = codeArea.offsetToPosition(selection.getStart, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
       // A selection that ends at the start of a line does not mean that line.
       val last = codeArea.offsetToPosition((selection.getEnd - (if selection.getLength > 0 then 1 else 0)).max(selection.getStart), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
-      replaceEditorText((lines.take(first) ++ TextTools.toggleComment(lines.slice(first, last + 1), mark) ++ lines.drop(last + 1)).mkString("\n"))
+      replaceEditorText((lines.take(first) ++ mark.fold(TextTools.toggleComment(lines.slice(first, last + 1), pair.get))(TextTools.toggleComment(lines.slice(first, last + 1), _)) ++ lines.drop(last + 1)).mkString("\n"))
       if selection.getLength > 0 then codeArea.selectRange(first, 0, last, codeArea.getParagraphLength(last))
 
   /** Only the part that differs is replaced, so the cursor stays and one Undo brings everything back. */
@@ -1860,6 +2330,7 @@ final class ForgeIde extends Application:
       case None => setStatus("Write the number of a line")
   }
   private def showLine(line: Int): Unit =
+    imports.reveal(line - 1)
     codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
     codeArea.requestFollowCaret()
     codeArea.requestFocus()
@@ -1873,13 +2344,26 @@ final class ForgeIde extends Application:
   private def resizeText(by: Int): Unit = state.fontSize.set((state.fontSize.get().toInt + by).max(12).min(16).toString)
   private def showConsole(title: String): Unit =
     bottomTabs.setVisible(true)
-    bottomTabs.getTabs.asScala.find(_.getText == title).foreach(bottomTabs.getSelectionModel.select)
+    consoleTabs.find(_.getText == title).foreach { tab =>
+      // A tab that the setup leaves out comes when it is needed and stays until the next start.
+      if !bottomTabs.getTabs.contains(tab) then
+        calledTabs += title
+        refreshTabs()
+      bottomTabs.getSelectionModel.select(tab)
+    }
   private def buildWith(task: BuildTask): Unit = project match
     case None => setStatus("Open a project folder first")
+    case Some(_) if dotnet.nonEmpty =>
+      showSide("dotnet")
+      task match
+        case BuildTask.Build => buildDotnet(None)
+        case BuildTask.Test => testDotnet(None, None)
+        case BuildTask.Run => runDotnet()
+        case _ => dotnet.foreach(all => runs.runTool("dotnet " + task.productPrefix.toLowerCase, all.root, Vector(Vector("dotnet", if task == BuildTask.Clean then "clean" else "restore") ++ all.whole.map(_.toString)))(_ => ()))
     case Some(open) =>
       showSide("build")
       BuildTool.values.find(BuildService.descriptorExists(_, open.root)) match
-        case None => setStatus("No Maven, Gradle, CMake, Cargo or Python project file in this folder")
+        case None => setStatus("No Maven, Gradle, CMake, Cargo, Python or .NET project file in this folder")
         case Some(tool) =>
           buildToolCombo.setValue(tool)
           buildTaskCombo.setValue(task)
@@ -1891,7 +2375,7 @@ final class ForgeIde extends Application:
       val rows = AppMenu.shortcuts(entries)
       if rows.nonEmpty then
         content.getChildren.add(label(title, "section-title"))
-        rows.foreach((name, keys) => content.getChildren.add(Ui.row(label(name, ""), Ui.space(), label(KeyCombination.valueOf(keys).getDisplayText, "muted"))))
+        rows.foreach((name, keys) => content.getChildren.add(Ui.row(label(name, ""), Ui.space(), label(AppMenu.shown(keys), "muted"))))
     }
     val scroll = ScrollPane(content)
     content.setPadding(Insets(0, 14, 0, 0))
@@ -1932,8 +2416,7 @@ final class ForgeIde extends Application:
       case Right(command) =>
         try
           if probe == JvmProbe.JfrStart then Files.createDirectories(recording.getParent)
-          bottomTabs.setVisible(true)
-          bottomTabs.getSelectionModel.select(5)
+          showConsole("JVM")
           jvmDiagnosticsOutput.setText(s"Running ${probe.title} for PID ${targetPidInput.getText.trim}…\n")
           val execution = CliRunner.start(command, Paths.get(System.getProperty("user.dir")), 30.seconds)
           activeJvmProbe = Some(execution)
@@ -1986,18 +2469,62 @@ final class ForgeIde extends Application:
       ))
     catch case error: Exception => appendTerminal(error.getMessage)
 
+  /** The program of the open file, else the one chosen in the panel. */
+  private def runDotnet(): Unit = dotnet.foreach { all =>
+    project.flatMap(_.paths.get(currentFile)).flatMap(all.of).filter(_.runs).orElse(dotnetPanel.current.filter(_.runs)).orElse(all.projects.find(_.runs)) match
+      case Some(found) => startDotnet(found)
+      case None => setStatus("No project here runs by itself. Libraries are started by their tests")
+  }
   private def runCurrentFile(): Unit =
     if !state.languageEnabled(currentFile.language) then
       setStatus("Language module disabled: " + currentFile.language.title)
       return
+    if currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty) then
+      runDotnet()
+      return
     if !EntryPoint.runnable(currentFile) then
       setStatus("No main entry point in " + currentFile.name)
       return
-    runs.runFile(currentFile)
+    val path = project.flatMap(_.paths.get(currentFile))
+    if path.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+      // It may use its neighbours and packages, so it runs where it lies.
+      saveOpened()
+      val folder = path.flatMap(NodeProject.of(nodes, _)).map(_.folder).getOrElse(project.get.root)
+      runs.runTool("node " + currentFile.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
+    else path.flatMap(at => InPlace.of(currentFile, at, project.get.root)) match
+      case Some((folder, commands)) =>
+        saveOpened()
+        runs.runTool(currentFile.name, folder, commands)(_ => ())
+      case None => runs.runFile(currentFile)
 
-  private def startDebug(): Unit =
-    bottomTabs.setVisible(true)
-    bottomTabs.getSelectionModel.select(1)
+  /** Node.js can hold these files at a line. */
+  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript)
+  private val debugArea = StackPane()
+  private lazy val debugger: DebugPanel = DebugPanel(new DebugPanel.Ide:
+    def points: Map[Path, Set[Int]] = project.fold(Map.empty)(open => open.paths.collect { case (file, path) if imports.breakpoints.get(file.name).exists(_.nonEmpty) => path -> imports.breakpoints(file.name) })
+    def stand(place: Option[(Path, Int)]): Unit = place match
+      case Some((path, line)) => if bridge.openAt(path, Some(line + 1)) then imports.stand(Some(line)) else imports.stand(None)
+      case None => imports.stand(None)
+    def status(text: String): Unit = setStatus(text))
+  /** The demo has a debugger of its own, an open project the real one. */
+  private def showDebugger(): Unit = debugArea.getChildren.forEach { node =>
+    node.setVisible((node eq debugger.pane) == project.nonEmpty)
+    node.setManaged(node.isVisible)
+  }
+  private def debugProgram(arguments: Vector[String], folder: Path): Unit =
+    saveOpened()
+    showConsole("Debug")
+    debugger.start(arguments, folder)
+  /** The open file, when Node.js can run it. */
+  private def debugFile(): Unit =
+    val path = project.flatMap(_.paths.get(currentFile))
+    if debugger.active then showConsole("Debug")
+    else if !debuggable(currentFile) then setStatus("Debugging works for JavaScript and TypeScript that Node.js runs")
+    else if !EntryPoint.runnable(currentFile) then setStatus("This file runs in a browser. Debug a file or a command of Node.js")
+    else path.foreach(file => debugProgram(Vector(file.toString), NodeProject.of(nodes, file).map(_.folder).getOrElse(project.get.root)))
+
+  private def startDebug(): Unit = if project.nonEmpty then debugFile() else
+    showConsole("Debug")
     debugSession.start()
     if debugTimeline != null then debugTimeline.stop()
     debugTimeline = Timeline(KeyFrame(Duration.millis(850), _ =>
@@ -2010,23 +2537,23 @@ final class ForgeIde extends Application:
     renderDebug()
     setStatus("Debug session running")
 
-  private def pauseOrResumeDebug(): Unit =
+  private def pauseOrResumeDebug(): Unit = if project.nonEmpty then debugger.pauseOrResume() else
     debugSession.snapshot.state match
       case DebugState.Running => debugSession.pause()
       case DebugState.Paused => debugSession.resume()
       case _ => ()
     renderDebug()
 
-  private def stepDebug(): Unit =
+  private def stepDebug(): Unit = if project.nonEmpty then debugger.step(_.over()) else
     debugSession.step()
     renderDebug()
 
-  private def stopDebug(): Unit =
+  private def stopDebug(): Unit = if project.nonEmpty then debugger.stop() else
     debugSession.stop()
     if debugTimeline != null then debugTimeline.stop()
     renderDebug()
 
-  private def toggleBreakpoint(): Unit =
+  private def toggleBreakpoint(): Unit = if project.nonEmpty then imports.toggleBreakpoint(codeArea.getCurrentParagraph) else
     debugSession.toggleBreakpoint(codeArea.getCurrentParagraph + 1)
     renderDebug()
 
@@ -2047,12 +2574,129 @@ final class ForgeIde extends Application:
     s"state=${snapshot.state}; line=${snapshot.line}; variables=${snapshot.variables}; breakpoints=${snapshot.breakpoints}\n" +
       snapshot.logs.takeRight(20).map(log => s"${log.time} ${log.level} ${log.message}").mkString("\n")
 
+  // My setup: the first start, presets and every setting in simple words
+
+  private lazy val setup: SetupWindow = SetupWindow(ui, new SetupWindow.Ide:
+    def current: Setup = state.setup
+    private def settle(next: Setup, words: String): Unit =
+      state.setup = next
+      if !sideShown(sideMode) then showSide("project")
+      savePreferences()
+      setStatus(words)
+    def take(next: Setup): Unit =
+      preferences.put("setup.before", state.setup.json)
+      settle(next, "Your setup is ready. Undo is in Configure → My setup")
+    def before: Option[Setup] = Setup.read(preferences.get("setup.before", ""))
+    def undo(): Unit = before.foreach { old =>
+      preferences.remove("setup.before")
+      settle(old, "The setup is as it was before the preset")
+    }
+    def aiOn: Boolean = state.aiEnabled.get()
+    def sections: Vector[SetupSection] = setupSections
+    def watched: Vector[javafx.beans.value.ObservableValue[?]] = state.languages.values.toVector ++
+      Vector(state.gitPanel, state.databaseEnabled, state.dockerEnabled, state.buildPanel, state.consoleAtStart, state.tabs, state.performance, state.aiEnabled)
+    def browse(url: String): Unit = getHostServices.showDocument(url)
+    def seen(): Unit = preferences.put("setup.asked", "yes"))
+  private def sideShown(mode: String): Boolean = mode match
+    case "vcs" => state.gitPanel.get()
+    case "database" => state.databaseEnabled.get()
+    case "docker" => state.dockerEnabled.get()
+    case "build" => state.buildPanel.get()
+    case _ => true
+
+  private def setupSections: Vector[SetupSection] =
+    def check(property: javafx.beans.property.SimpleBooleanProperty) = () => linkedCheck(property, "")
+    def tab(name: String) = () =>
+      val box = CheckBox()
+      box.setSelected(state.tabs.get()(name))
+      box.setOnAction(_ => state.tabs.set(if box.isSelected then state.tabs.get() + name else state.tabs.get() - name))
+      box
+    def action(title: String)(work: => Unit) = () => button(title, "", () => work)
+    def choice[A](values: Vector[A], now: A)(take: A => Unit)(title: A => String): ComboBox[A] =
+      val box = ComboBox[A](FXCollections.observableArrayList(values*))
+      box.setConverter(new javafx.util.StringConverter[A]:
+        override def toString(item: A): String = if item == null then "" else title(item)
+        override def fromString(text: String): A = box.getValue)
+      box.setValue(now)
+      box.setOnAction(_ => take(box.getValue))
+      box
+    val needs = Map(Language.Python -> Need.python, Language.Java -> Need.java, Language.Kotlin -> Need.kotlin, Language.CSharp -> Need.dotnet, Language.JavaScript -> Need.node, Language.TypeScript -> Need.node,
+      Language.Swift -> Need.swift, Language.Cpp -> Need.cpp, Language.Go -> Need.go, Language.Rust -> Need.rust)
+    val languages = Language.values.toVector.sortBy(_.title.toLowerCase).map(language => SetupEntry(language.title,
+      needs.get(language).fold("Colours and hints")(need => if need.found() then need.title + " is on this computer" else need.title + " was not found on this computer. You can read and write, but not run"),
+      check(state.languages(language)), rare = !needs.contains(language), words = "language " + language.extension))
+    val tabHints = Map("Terminal" -> "Commands and their answers", "Debug" -> "Stop at a line and look at the values", "Problems" -> "Mistakes in the code", "Logs" -> "What aivrelon and plugins do", "Metrics" -> "How much memory aivrelon takes",
+      "JVM" -> "A look into a running Java or Kotlin program", "Services" -> "Programs you started", "Tests" -> "Tests of JavaScript and .NET projects", "Git" -> "History and output of Git", "Pull requests" -> "Changes that wait for a review")
+    def permission(title: String, hint: String, property: javafx.beans.property.SimpleBooleanProperty, rare: Boolean = false) = SetupEntry(title, hint, check(property), rare, "ai access privacy")
+    Vector(
+      SetupSection("Languages", "project", "Which languages do you write in?", languages :+
+        SetupEntry("Not sure?", "A preset picks languages and tools for a kind of work", action("Presets…") { Option(otherWindow).flatten.foreach(_.close()); setup.presets() })),
+      SetupSection("Look", "settings", "How should it look?", Vector(
+        SetupEntry("Theme", "Light, dark or colourful", () => themeChoice(), words = "dark light colour color"),
+        SetupEntry("Accent", "The colour of buttons and marks", () => accentChoice(), words = "colour color"),
+        SetupEntry("Size of the text", "In menus and panels", () => sizeChoice(), words = "font interface"),
+        SetupEntry("Darkness", "", () => level(state.darkness, "Light", "Dark", "Darkness"), rare = true),
+        SetupEntry("Theme strength", "", () => level(state.strength, "Muted", "Vivid", "Theme strength"), rare = true),
+        SetupEntry("Liquid Glass", "", () => level(state.glass, "Flat", "Glass", "Liquid Glass"), rare = true),
+        SetupEntry("Icon colour", "", () => level(state.iconVivid, "Muted", "Vivid", "Icon colour"), rare = true, words = "app dock"),
+        SetupEntry("Icon depth", "", () => level(state.iconDepth, "Flat", "Deep", "Icon depth"), rare = true, words = "app dock"),
+        SetupEntry("The app icon follows the theme", "", check(state.iconMatchesTheme), rare = true, words = "dock"))),
+      SetupSection("Editor", "more", "How much should the editor help?", Vector(
+        SetupEntry("Show hints while typing", "Otherwise the list opens with Ctrl+Space only", check(state.autoComplete), words = "completion suggestions"),
+        SetupEntry("Add imports while typing", "Only when one class fits. Otherwise aivrelon asks", check(state.autoImports)),
+        SetupEntry("Fold imports when a file opens", "One line instead of many", check(state.foldImports)),
+        SetupEntry("How much runs", "Notepad is the lightest, Full IDE shows everything", () => choice(PerformanceMode.values.toVector, state.mode)(mode => state.performance.set(mode.title))(_.title), words = "profile performance speed"),
+        SetupEntry("Star instead of many imports", "From this many classes of one package", () => numberField(state.starClasses, "Star instead of many imports"), rare = true),
+        SetupEntry("Star instead of many static imports", "From this many names of one class", () => numberField(state.starStatics, "Star instead of many static imports"), rare = true))),
+      SetupSection("Panels", "project", "What do you want to see around the code?", Vector(
+        SetupEntry("Source control", "Changes, commits and branches", check(state.gitPanel), words = "git side"),
+        SetupEntry("Database", "Tables and questions to them", check(state.databaseEnabled), words = "sql side"),
+        SetupEntry("Docker", "Containers and their logs", check(state.dockerEnabled), words = "side"),
+        SetupEntry("Build", "Maven, Gradle, CMake, Cargo, Python and .NET", check(state.buildPanel), words = "side"),
+        SetupEntry("Console below the code", "Open at the start. The button at the top opens and closes it at any time", check(state.consoleAtStart), words = "terminal")) ++
+        Setup.tabs.map(name => SetupEntry(name + " tab", tabHints(name), tab(name), rare = true, words = "console"))),
+      SetupSection("Plugins", "more", "Would you like to add something?", Vector(SetupEntry("Plugins", "", () => plugins.build(() => otherWindow.orNull), whole = true, words = "extensions add install"))),
+      SetupSection("AI", "ai", "Do you want help from an AI?", Vector(
+        SetupEntry("AI assistant", "A panel on the right where you can ask", check(state.aiEnabled), words = "chat claude chatgpt kimi"),
+        SetupEntry("Who answers", "The program of the AI must be on this computer", () => { val box = ComboBox[String](choices); box.disableProperty().bind(sendButton.disableProperty()); box.setValue(state.provider.get()); box.valueProperty().bindBidirectional(state.provider); box }, words = "claude chatgpt kimi local provider"),
+        permission("The AI may see your code", "The open file goes along with your question", state.aiCodeAccess),
+        SetupEntry("What the AI may do", "Commands and changes that need your yes", action("Permissions…")(access.settings(otherWindow.orNull)), words = "access"),
+        permission("The AI may see the terminal", "The last lines of it", state.aiTerminalAccess, rare = true),
+        permission("The AI may see the debugger", "Its state and messages", state.aiDebugAccess, rare = true),
+        permission("The AI may see the tables", "Of the Database panel", state.aiDatabaseAccess, rare = true),
+        SetupEntry("AI on this computer", "Works without the internet", action("Local AI…")(localSettings(otherWindow.orNull)), rare = true, words = "ollama local"))),
+      SetupSection("Git and accounts", "vcs", "Where does your code live?", HostKind.values.toVector.map(kind =>
+        SetupEntry(kind.title, vcs.accounts.session(kind.domain).fold(s"To send code there and answer ${kind.pullName}s")("You are " + _.login), () =>
+          val box = StackPane()
+          def show(): Unit = box.getChildren.setAll(if vcs.accounts.session(kind.domain).nonEmpty then label("Signed in", "accent-text") else button("Sign in…", "", () => vcs.accounts.signIn(kind.domain)(_ => show())))
+          show()
+          box, words = "account login")) ++ Vector(
+        SetupEntry("Bring a project from a server", "", action("Clone…")(vcs.cloneDialog()), words = "clone download repository"),
+        SetupEntry("Another server", "GitLab or GitHub of a company", action("Sign in…")(vcs.accounts.signIn("")(_ => ())), rare = true, words = "account login"))),
+      SetupSection("Databases and Docker", "database", "Does your program need a database or containers?", Vector(
+        SetupEntry("Database panel", "Tables and questions to them. Sample tables for now", check(state.databaseEnabled), words = "sql"),
+        SetupEntry("Docker panel", if Need.docker.found() then "Docker is on this computer" else "Docker was not found on this computer", check(state.dockerEnabled), words = "containers"))),
+      SetupSection("Build and run", "build", "How do your projects start?", Vector(
+        SetupEntry("Build panel", "Build, run and test with one press", check(state.buildPanel)),
+        SetupEntry("Usual tool", "An open project decides for itself when it can", () => choice(BuildTool.values.toVector, state.tool.get().getOrElse(BuildTool.Maven))(tool => state.tool.set(Some(tool)))(_.displayName), words = "maven gradle cmake cargo python dotnet"),
+        SetupEntry("New projects start with", "Chosen first in the window for a new project", () => choice(Starter.all, state.starter.get().flatMap(title => Starter.all.find(_.title == title)).getOrElse(Starter.all.head))(starter => state.starter.set(Some(starter.title)))(_.title), words = "template"),
+        SetupEntry("Your own services", "Several programs that start together", action("Services…")(runs.edit()), words = "launch"),
+        SetupEntry("Framework of Python", "For the Run button of the Build panel", () => choice(PythonFramework.values.toVector, state.framework.get().getOrElse(PythonFramework.FastAPI))(framework => state.framework.set(Some(framework)))(_.title), rare = true, words = "django flask fastapi")) ++
+        Preset.kits.toVector.sortBy(_._2.title).map((id, kit) => SetupEntry(kit.title + " code pieces", kit.pieces.map(_.label).mkString(", "), () =>
+          val box = CheckBox()
+          box.setSelected(state.kits.get().contains(id))
+          box.setOnAction(_ => state.kits.set(state.kits.get().filter(_ != id) ++ Option.when(box.isSelected)(id)))
+          box, rare = true, words = "snippets templates " + kit.language.title))),
+      SetupSection("Keys", "terminal", "Keys worth knowing", menus.flatMap((title, entries) => AppMenu.shortcuts(entries).map((name, keys) =>
+        SetupEntry(name, title, () => label(AppMenu.shown(keys), "muted"), rare = !Set("Open Folder…", "Save", "Run", "Find…", "Search Files", "AI Assistant", "Console", "Commit…", "Settings…").contains(name), words = "shortcut keyboard"))).toVector))
+
   private def openConstructor(chosen: String = ""): Unit =
     val body = BorderPane()
     val tabs = TabPane()
     tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE)
     tabs.getTabs.addAll(
       Tab("Modules", constructorModules()),
+      Tab("Editor", constructorEditor()),
       Tab("Performance", constructorPerformance()),
       Tab("Appearance", constructorAppearance()),
       Tab("AI Access", constructorPermissions()),
@@ -2061,7 +2705,13 @@ final class ForgeIde extends Application:
     if PlatformTools.mac then tabs.getTabs.add(Tab("Downloads", constructorDownloads()))
     tabs.getTabs.asScala.find(_.getText == chosen).foreach(tabs.getSelectionModel.select)
     val close = button("Done", "primary-button", () => settingsStage.close())
-    val footer = HBox(label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), close)
+    val mine = button("My setup…", "link-button", () =>
+      settingsStage.close()
+      setup.detailed())
+    val presets = button("Presets…", "link-button", () =>
+      settingsStage.close()
+      setup.presets())
+    val footer = HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), presets, mine, close)
     footer.setAlignment(Pos.CENTER_LEFT)
     footer.getStyleClass.add("window-footer")
     body.setCenter(tabs)
@@ -2344,7 +2994,9 @@ final class ForgeIde extends Application:
       b.setTooltip(Tooltip(command.hint))
       b
     })*)
-    commandResults.setManaged(found.nonEmpty)
+    val own = Vector("My setup" -> (() => setup.detailed()), "Presets" -> (() => setup.presets())).filter((title, _) => search.getText.trim.length > 2 && title.toLowerCase.contains(search.getText.trim.toLowerCase))
+    own.foreach((title, open) => commandResults.getChildren.add(button(title + "…", "related-file", () => { search.clear(); open() })))
+    commandResults.setManaged(found.nonEmpty || own.nonEmpty)
 
   private def runFound(command: ActiveCommand): Unit =
     search.clear()
@@ -2410,7 +3062,7 @@ final class ForgeIde extends Application:
         state.languages(language).set(check.isSelected)
         refreshFileTree()
       )
-      languages.getChildren.add(moduleRow(language.title, "Syntax · completion · diagnostics · demo runner", check, language.color))
+      languages.getChildren.add(moduleRow(language.title, "Syntax · completion · diagnostics", check, language.color))
     )
     val integrations = VBox(8,
       moduleRow("Database", "Demo tables · SQL console · AI context", linkedCheck(state.databaseEnabled, ""), "#68d5db"),
@@ -2419,6 +3071,39 @@ final class ForgeIde extends Application:
     )
     page(
       sectionHeader("Languages", "Enable only what you need"), languages, sectionHeader("Integrations", "Every module is independent"), integrations)
+
+  private def numberField(property: javafx.beans.property.SimpleIntegerProperty, title: String): TextField =
+    val field = TextField(property.get().toString)
+    field.setAccessibleText(title)
+    field.setMaxWidth(84)
+    field.setAlignment(Pos.CENTER_RIGHT)
+    field.setTextFormatter(TextFormatter[String]((change: TextFormatter.Change) => if change.getControlNewText.matches("\\d{0,4}") then change else null))
+    field.textProperty().addListener((_, _, text) => text.toIntOption.filter(_ > 0).foreach(property.set))
+    // An empty field or a zero goes back to the number that is in use.
+    field.focusedProperty().addListener((_, _, focused) => if !focused then field.setText(property.get().toString))
+    field
+
+  private def constructorEditor(): ScrollPane =
+    page(
+      sectionHeader("Hints", "From the programs that know the language"),
+      explainedRow("Show hints while typing", "Otherwise the list opens with Ctrl+Space only.", linkedCheck(state.autoComplete, "")),
+      sectionHeader("Imports", "They appear while you type and stay out of the way"),
+      explainedRow("Add imports while typing", "Only when one class fits. Otherwise aivrelon asks which one you mean.", linkedCheck(state.autoImports, "")),
+      explainedRow("Fold imports when a file opens", "One line instead of many. Click it to see them all.", linkedCheck(state.foldImports, "")),
+      sectionHeader("Star imports in Java and Kotlin", "import java.util.* instead of a line for every class"),
+      explainedRow("Classes of one package", "A star appears from this many imports on", numberField(state.starClasses, "Classes of one package")),
+      explainedRow("Static names of one class", "The same for import static in Java", numberField(state.starStatics, "Static names of one class")))
+
+  private def explainedRow(title: String, subtitle: String, control: Control): HBox =
+    control match
+      case check: CheckBox => check.setAccessibleText(title)
+      case _ =>
+    val text = VBox(2, label(title, "row-title"), label(subtitle, "muted small wrap"))
+    HBox.setHgrow(text, Priority.ALWAYS)
+    val box = HBox(16, text, control)
+    box.setAlignment(Pos.CENTER_LEFT)
+    box.getStyleClass.add("card")
+    box
 
   private def constructorPerformance(): ScrollPane =
     val group = ToggleGroup()
@@ -2441,7 +3126,7 @@ final class ForgeIde extends Application:
     page(
       sectionHeader("Runtime profile", "Switch without restarting"), box)
 
-  private def constructorAppearance(): ScrollPane =
+  private def themeChoice(): ComboBox[String] =
     val builtIn = Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")
     val themes = ComboBox[String]()
     themes.setConverter(new javafx.util.StringConverter[String]:
@@ -2462,36 +3147,43 @@ final class ForgeIde extends Application:
         setStatus("Generate a custom theme with AI first")
       else state.theme.set(themes.getValue)
     )
+    themes
+  private def accentChoice(): ComboBox[String] =
     val accents = ComboBox[String](FXCollections.observableArrayList(Theme.accents.map(_._1)*))
     accents.setValue(state.accent.get())
     accents.setOnAction(_ => state.accent.set(accents.getValue))
+    accents
+  private def sizeChoice(): Slider =
     val size = Slider(12, 16, state.fontSize.get().toDouble)
     size.setMajorTickUnit(1)
     size.setSnapToTicks(true)
     size.setShowTickLabels(true)
     size.valueProperty().addListener((_, _, value) => state.fontSize.set(value.intValue().toString))
-    def level(property: javafx.beans.property.SimpleIntegerProperty, from: String, to: String, name: String): HBox =
-      val slider = Slider(0, 100, property.get())
-      slider.setPrefWidth(230)
-      slider.setBlockIncrement(5)
-      slider.setAccessibleText(name)
-      val value = label(property.get().toString + "%", "small")
-      value.setMinWidth(40)
-      value.setAlignment(Pos.CENTER_RIGHT)
-      slider.valueProperty().addListener((_, _, v) => property.set(v.doubleValue().round.toInt))
-      val moved: javafx.beans.value.ChangeListener[Number] = (_, _, now) =>
-        value.setText(now.toString + "%")
-        if slider.getValue.round.toInt != now.intValue then slider.setValue(now.doubleValue)
-      // The slider holds the listener, so it goes away together with the window.
-      slider.getProperties.put("moved", moved)
-      property.addListener(javafx.beans.value.WeakChangeListener(moved))
-      val box = Ui.row(label(from, "muted small"), slider, label(to, "muted small"), value)
-      val follow: Runnable = () =>
-        box.setDisable(state.mode == PerformanceMode.Notepad && (property eq state.glass) ||
-          state.theme.get() == "Contrast" && ((property eq state.glass) || (property eq state.strength) || (property eq state.darkness)))
-      follow.run()
-      state.theme.addListener((_, _, _) => follow.run())
-      box
+    size
+  private def level(property: javafx.beans.property.SimpleIntegerProperty, from: String, to: String, name: String): HBox =
+    val slider = Slider(0, 100, property.get())
+    slider.setPrefWidth(230)
+    slider.setBlockIncrement(5)
+    slider.setAccessibleText(name)
+    val value = label(property.get().toString + "%", "small")
+    value.setMinWidth(40)
+    value.setAlignment(Pos.CENTER_RIGHT)
+    slider.valueProperty().addListener((_, _, v) => property.set(v.doubleValue().round.toInt))
+    val moved: javafx.beans.value.ChangeListener[Number] = (_, _, now) =>
+      value.setText(now.toString + "%")
+      if slider.getValue.round.toInt != now.intValue then slider.setValue(now.doubleValue)
+    // The slider holds the listener, so it goes away together with the window.
+    slider.getProperties.put("moved", moved)
+    property.addListener(javafx.beans.value.WeakChangeListener(moved))
+    val box = Ui.row(label(from, "muted small"), slider, label(to, "muted small"), value)
+    val follow: Runnable = () =>
+      box.setDisable(state.mode == PerformanceMode.Notepad && (property eq state.glass) ||
+        state.theme.get() == "Contrast" && ((property eq state.glass) || (property eq state.strength) || (property eq state.darkness)))
+    follow.run()
+    state.theme.addListener((_, _, _) => follow.run())
+    box
+
+  private def constructorAppearance(): ScrollPane =
     val iconPreview = javafx.scene.image.ImageView()
     iconPreview.setFitWidth(72)
     iconPreview.setFitHeight(72)
@@ -2501,11 +3193,11 @@ final class ForgeIde extends Application:
     val generate = button("Generate theme with AI", "", () => generateTheme(mood.getText))
     page(
       sectionHeader("Theme", "Applied to every window"),
-      settingRow("Theme", themes), settingRow("Accent", accents),
+      settingRow("Theme", themeChoice()), settingRow("Accent", accentChoice()),
       settingRow("Darkness", Ui.row(button("Original", "link-button", () => state.darkness.set(Shade.original(shaded._2))), level(state.darkness, "Light", "Dark", "Darkness"))),
       settingRow("Theme strength", level(state.strength, "Muted", "Vivid", "Theme strength")),
       settingRow("Liquid Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
-      settingRow("Interface size", size),
+      settingRow("Interface size", sizeChoice()),
       sectionHeader("App icon", "Shown in the Dock, in Finder and in the window"),
       settingRow("Preview", HBox(iconPreview)),
       settingRow("Icon colour", level(state.iconVivid, "Muted", "Vivid", "Icon colour")),
@@ -2597,8 +3289,7 @@ final class ForgeIde extends Application:
             case Right(steps) =>
               downloadRunning = true
               downloadCancelled = false
-              bottomTabs.setVisible(true)
-              bottomTabs.getSelectionModel.select(0)
+              showConsole("Terminal")
               appendTerminal(s"Installing ${resource.title} into $target")
               setStatus("Downloading " + resource.title + "…")
               runDownloadSteps(steps, 0, target, DownloadService.environment(resource, target), resource.title + " installed")
@@ -2617,8 +3308,7 @@ final class ForgeIde extends Application:
           case Right(command) =>
             downloadRunning = true
             downloadCancelled = false
-            bottomTabs.setVisible(true)
-            bottomTabs.getSelectionModel.select(0)
+            showConsole("Terminal")
             appendTerminal(s"Resolving ${value.trim} into ${target.resolve("maven-cache")}")
             setStatus("Resolving Maven library…")
             val environment = DownloadService.libraryEnvironment(target) + ("JAVA_HOME" -> System.getProperty("java.home"))
@@ -2757,6 +3447,7 @@ final class ForgeIde extends Application:
       appIcon.set(AppIcon.fx(256, look))
       iconPause.setOnFinished(_ => iconWorker.execute(() => Try {
         AppIcon.showInDock(look)
+        if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then AppIcon.keepInMenu(look, !first)
         // An untouched app is left as it was installed. After an update the chosen icon is put back.
         AppIcon.bundle.foreach(app =>
           if !first || preferences.getBoolean("icon.kept", false) && !AppIcon.hasCustomIcon(app) then
@@ -2799,7 +3490,7 @@ final class ForgeIde extends Application:
     }
 
   private def updateMetrics(): Unit =
-    metricsLabel.setText(s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/8\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode != PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode != PerformanceMode.Notepad}")
+    metricsLabel.setText(s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/${Language.values.length}\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode != PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode != PerformanceMode.Notepad}")
 
   private def loadPreferences(): Unit =
     Language.values.foreach(language => state.languages(language).set(preferences.getBoolean("lang." + language.title, true)))
@@ -2824,7 +3515,26 @@ final class ForgeIde extends Application:
     state.iconVivid.set(preferences.getInt("icon.vivid", 100).max(0).min(100))
     state.iconDepth.set(preferences.getInt("icon.depth", 0).max(0).min(100))
     state.iconMatchesTheme.set(preferences.getBoolean("icon.theme", true))
+    state.autoComplete.set(preferences.getBoolean("complete.auto", true))
+    state.autoImports.set(preferences.getBoolean("imports.auto", true))
+    state.foldImports.set(preferences.getBoolean("imports.fold", true))
+    state.starClasses.set(preferences.getInt("imports.star", StarLimits.usual).max(1))
+    state.starStatics.set(preferences.getInt("imports.star.static", StarLimits.usual).max(1))
+    // Only somebody who never used aivrelon gets the simple view. Everybody else keeps what they had.
+    val fresh = Vector("performance", "aivrelonDesign", "lumaDesign", "setup.asked").forall(preferences.get(_, null) == null)
+    if fresh then
+      state.setup = Setup.simple
+      Seq(state.aiEnabled, state.aiCodeAccess, state.aiDatabaseAccess, state.aiTerminalAccess, state.aiDebugAccess).foreach(_.set(false))
+      preferences.put("setup.asked", "no")
+    else Setup.read(preferences.get("setup", "")).foreach(state.kept)
     state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
+    Seq(state.gitPanel, state.buildPanel).foreach(_.addListener((_, _, _) => refreshNavigation()))
+    state.tabs.addListener((_, _, _) =>
+      calledTabs = Set.empty
+      refreshTabs())
+    state.consoleAtStart.addListener((_, _, now) => bottomTabs.setVisible(now))
+    state.tool.addListener((_, _, now) => now.foreach(buildToolCombo.setValue))
+    state.framework.addListener((_, _, now) => now.foreach(pythonFrameworkCombo.setValue))
     Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
       refreshNavigation()
       refreshAiVisibility()
@@ -2846,26 +3556,8 @@ final class ForgeIde extends Application:
     state.iconDepth.addListener((_, _, _) => applyTheme())
     state.iconMatchesTheme.addListener((_, _, _) => applyTheme())
 
-  private def shutdown(): Unit =
-    themeWatcher.shutdownNow()
-    iconWorker.shutdown()
-    diagnosticsWatcher.shutdownNow()
-    cancelAi()
-    themeGeneration.foreach(_.cancel())
-    themeGeneration = None
-    activeBuild.foreach(_.cancel())
-    activeBuild = None
-    activeDownload.foreach(_.cancel())
-    activeDownload = None
-    activeJvmProbe.foreach(_.cancel())
-    activeJvmProbe = None
-    activeVoice.foreach(_.cancel())
-    activeVoice = None
-    scripts.close()
-    modules.close()
-    startGuard.done()
-    runs.close()
-    if debugTimeline != null then debugTimeline.stop()
+  private def savePreferences(): Unit =
+    preferences.put("setup", state.setup.json)
     Language.values.foreach(language => preferences.putBoolean("lang." + language.title, state.languageEnabled(language)))
     preferences.putBoolean("database", state.databaseEnabled.get())
     preferences.putBoolean("docker", state.dockerEnabled.get())
@@ -2887,7 +3579,39 @@ final class ForgeIde extends Application:
     preferences.putInt("icon.vivid", state.iconVivid.get())
     preferences.putInt("icon.depth", state.iconDepth.get())
     preferences.putBoolean("icon.theme", state.iconMatchesTheme.get())
+    preferences.putBoolean("complete.auto", state.autoComplete.get())
+    preferences.putBoolean("imports.auto", state.autoImports.get())
+    preferences.putBoolean("imports.fold", state.foldImports.get())
+    preferences.putInt("imports.star", state.starClasses.get())
+    preferences.putInt("imports.star.static", state.starStatics.get())
     preferences.flush()
+
+  private def shutdown(): Unit =
+    themeWatcher.shutdownNow()
+    iconWorker.shutdown()
+    diagnosticsWatcher.shutdownNow()
+    cancelAi()
+    themeGeneration.foreach(_.cancel())
+    themeGeneration = None
+    activeBuild.foreach(_.cancel())
+    activeBuild = None
+    activeDownload.foreach(_.cancel())
+    activeDownload = None
+    activeJvmProbe.foreach(_.cancel())
+    activeJvmProbe = None
+    activeVoice.foreach(_.cancel())
+    activeVoice = None
+    help.close()
+    tests.close()
+    debugger.stop()
+    linting.foreach(_.stop())
+    checking.foreach(_.stop())
+    scripts.close()
+    modules.close()
+    startGuard.done()
+    runs.close()
+    if debugTimeline != null then debugTimeline.stop()
+    savePreferences()
 
   private def appendTerminal(text: String): Unit =
     val updated = (terminalOutput.getText + (if terminalOutput.getText.isEmpty then "" else "\n") + text).linesIterator.toSeq.takeRight(300).mkString("\n")

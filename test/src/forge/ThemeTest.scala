@@ -29,3 +29,19 @@ class ThemeTest extends munit.FunSuite:
     assert(panel(1) < .4)
     assert(levels.map(panel).sliding(2).forall(p => p(0) > p(1)))
   }
+
+class LinuxThemeTest extends munit.FunSuite:
+  test("the desktop says dark or light") {
+    assertEquals(SystemTheme.portalSays("(<<uint32 1>>,)"), Some(true))
+    assertEquals(SystemTheme.portalSays("(<<uint32 2>>,)"), Some(false))
+    assertEquals(SystemTheme.portalSays("(<<uint32 0>>,)"), None)
+  }
+  test("the icon of the menu is only touched after a change") {
+    val home = java.nio.file.Files.createTempDirectory("aivrelon-home")
+    val look = AppIcon.look(None, false, 1, 0)
+    val file = home.resolve(".local/share/icons/hicolor/512x512/apps/aivrelon.png")
+    AppIcon.keepInMenu(look, false, home)
+    assert(!java.nio.file.Files.exists(file))
+    AppIcon.keepInMenu(look, true, home)
+    assert(java.nio.file.Files.size(file) > 1000)
+  }
