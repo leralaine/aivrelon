@@ -119,6 +119,7 @@ final class ForgeIde extends Application:
       val opened = currentFile == f
       if opened then line.foreach { n =>
         val row = (n - 1).max(0).min(codeArea.getParagraphs.size() - 1)
+        imports.reveal(row)
         codeArea.moveTo(row,0)
         codeArea.showParagraphAtCenter(row)
       }
@@ -210,7 +211,9 @@ final class ForgeIde extends Application:
     editorTabs.getTabs.clear()
     openedFiles.clear()
     selectedCode = None
+    if next.map(_.root) != project.map(_.root) then imports.leaveProject()
     project = next
+    imports.readProject(next)
     access.refresh()
     next.foreach(p => recent.touch(p.root))
     projectPathInput.setText(next.map(_.root.toString).getOrElse(sys.props("user.dir")))
@@ -317,7 +320,7 @@ final class ForgeIde extends Application:
   private val sideContent = VBox()
   private val fileTree = TreeView[String]()
   private val editorTabs = TabPane()
-  private val codeArea = CodeArea()
+  private val codeArea = EditorArea()
   private val breadcrumb = Label()
   private val predictionLabel = Label()
   private val rightPanel = VBox()
@@ -812,12 +815,7 @@ final class ForgeIde extends Application:
     predictionBar.setAlignment(Pos.CENTER_LEFT)
     predictionBar.getStyleClass.add("prediction-bar")
     codeArea.getStyleClass.add("code-area")
-    val numbers = LineNumberFactory.get(codeArea)
-    codeArea.setParagraphGraphicFactory(i =>
-      val node = numbers.apply(i)
-      node.setStyle("")
-      node
-    )
+    codeArea.setParagraphGraphicFactory(i => imports.graphic(i))
     val scroller = new org.fxmisc.flowless.VirtualizedScrollPane[CodeArea](codeArea)
     val editorShell = VBox(predictionBar, scroller)
     editorShell.getStyleClass.add("editor-shell")
@@ -886,12 +884,12 @@ final class ForgeIde extends Application:
     menu.getItems.addAll(runEntry,runSeparator)
     val sendSelection = MenuItem("Ask AI about selection")
     sendSelection.setOnAction(_ => sendSelectionToAi())
-    val autoImport = MenuItem("Auto Import")
-    autoImport.setOnAction(_ => transformCode(ImportTools.autoImport(currentFile.language, _)))
+    val autoImport = MenuItem("Add Missing Imports")
+    autoImport.setOnAction(_ => imports.addMissing())
     val organize = MenuItem("Organize Imports")
-    organize.setOnAction(_ => transformCode(ImportTools.organize(currentFile.language, _)))
+    organize.setOnAction(_ => imports.organize())
     val removeUnused = MenuItem("Remove Unused Imports")
-    removeUnused.setOnAction(_ => transformCode(ImportTools.removeUnused(currentFile.language, _)))
+    removeUnused.setOnAction(_ => imports.removeUnused())
     val quickFix = MenuItem("Quick Fix")
     quickFix.setOnAction(_ => applyQuickFix())
     val breakpoint = MenuItem("Toggle breakpoint on current line")
@@ -920,6 +918,7 @@ final class ForgeIde extends Application:
       created.setGraphic(fileIcon(file))
       created.setOnClosed(_ =>
         openedFiles -= file
+        imports.fileClosed(file.name)
         project.foreach(_.release(file))
         editorTabs.getTabs.forEach(t => t.setClosable(editorTabs.getTabs.size > 1))
       )
@@ -935,6 +934,7 @@ final class ForgeIde extends Application:
     codeArea.replaceText(file.code)
     updatingEditor = false
     codeArea.moveTo(0)
+    imports.fileShown()
     codeArea.requestFollowCaret()
     codeArea.getUndoManager.forgetHistory()
     language.setText(file.language.title)
@@ -979,11 +979,14 @@ final class ForgeIde extends Application:
       related.getChildren.add(item)
     )
 
-  private def transformCode(transform: String => String): Unit =
-    val updated = transform(codeArea.getText)
-    codeArea.replaceText(updated)
-    appendLog("EDITOR", currentFile.name + " transformed")
-    setStatus("Code updated")
+  private lazy val imports: EditorImports = EditorImports(codeArea, state, new EditorImports.Ide:
+    def file: SourceFile = currentFile
+    def loading: Boolean = updatingEditor
+    def filling: Boolean = snippet.nonEmpty
+    def status(text: String): Unit = setStatus(text)
+    def dress(box: javafx.scene.Parent): Unit =
+      box.getStylesheets.setAll(root.getScene.getStylesheets)
+      box.setStyle(themeTokens))
 
   private def scheduleHighlight(): Unit =
     val ticket = generation
@@ -1005,11 +1008,7 @@ final class ForgeIde extends Application:
           diagnostics = found
           diagnosticSummary.setText(if found.isEmpty then "✓    No issues detected" else s"⚠    ${found.size} issues found")
           problemsList.getItems.setAll(found.map(d => s"Line ${d.line}: ${d.message} — ${d.suggestion}")*)
-          var line = 0
-          while line < codeArea.getParagraphs.size() do
-            codeArea.setParagraphStyle(line, Collections.emptyList())
-            line += 1
-          found.foreach(d => if d.line <= codeArea.getParagraphs.size() then codeArea.setParagraphStyle(d.line - 1, Collections.singleton("has-error")))
+          imports.showErrors(found.map(_.line - 1).toSet)
       ))
 
   private def updatePrediction(): Unit =
@@ -1021,7 +1020,7 @@ final class ForgeIde extends Application:
     val caret = codeArea.getCaretPosition
     val before = codeArea.getText.substring(0, caret)
     val prefix = before.reverse.takeWhile(ch => ch.isLetterOrDigit || ch == '.').reverse
-    val completions = active.completions(currentFile.language, prefix) ++ CompletionEngine.completions(currentFile.language, prefix)
+    val completions = active.completions(currentFile.language, prefix) ++ CompletionEngine.completions(currentFile.language, prefix) ++ imports.completions(prefix)
     if completions.isEmpty then return
     val list = ListView[Completion](FXCollections.observableArrayList(completions*))
     list.setCellFactory(_ => new ListCell[Completion]:
@@ -1051,6 +1050,7 @@ final class ForgeIde extends Application:
       completionPopup.hide()
       if completion.fields.isEmpty then codeArea.replaceText(end - prefixLength, end, completion.insert)
       else insertSnippet(end - prefixLength, end, completion)
+      completion.path.foreach(imports.bring)
       codeArea.requestFocus()
       setStatus("Completion: " + completion.label)
 
@@ -1087,7 +1087,7 @@ final class ForgeIde extends Application:
     showField(session)
 
   private def applyQuickFix(): Unit =
-    diagnostics.find(_.fixedCode.nonEmpty) match
+    if !imports.answer() && !imports.askAtCaret() then diagnostics.find(_.fixedCode.nonEmpty) match
       case Some(diagnostic) =>
         codeArea.replaceText(diagnostic.fixedCode.get)
         appendLog("FIX", s"Line ${diagnostic.line}: ${diagnostic.suggestion}")
@@ -1679,9 +1679,11 @@ final class ForgeIde extends Application:
         item("Complete Code")(inEditor(showCompletions())),
         item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())), Line,
         item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())), Line,
-        item("Organize Imports", "Shortcut+Alt+O")(inEditor(transformCode(ImportTools.organize(currentFile.language, _)))),
-        item("Add Missing Imports")(inEditor(transformCode(ImportTools.autoImport(currentFile.language, _)))),
-        item("Remove Unused Imports")(inEditor(transformCode(ImportTools.removeUnused(currentFile.language, _)))), Line,
+        item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
+        item("Add Missing Imports")(inEditor(imports.addMissing())),
+        item("Remove Unused Imports")(inEditor(imports.removeUnused())),
+        item("Expand Star Imports")(inEditor(imports.expandStars())),
+        item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
         item("Rename in This File…", "Shift+F6")(inEditor(renameInFile())),
@@ -1860,6 +1862,7 @@ final class ForgeIde extends Application:
       case None => setStatus("Write the number of a line")
   }
   private def showLine(line: Int): Unit =
+    imports.reveal(line - 1)
     codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
     codeArea.requestFollowCaret()
     codeArea.requestFocus()
@@ -2053,6 +2056,7 @@ final class ForgeIde extends Application:
     tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE)
     tabs.getTabs.addAll(
       Tab("Modules", constructorModules()),
+      Tab("Editor", constructorEditor()),
       Tab("Performance", constructorPerformance()),
       Tab("Appearance", constructorAppearance()),
       Tab("AI Access", constructorPermissions()),
@@ -2419,6 +2423,36 @@ final class ForgeIde extends Application:
     )
     page(
       sectionHeader("Languages", "Enable only what you need"), languages, sectionHeader("Integrations", "Every module is independent"), integrations)
+
+  private def constructorEditor(): ScrollPane =
+    def number(property: javafx.beans.property.SimpleIntegerProperty, title: String): TextField =
+      val field = TextField(property.get().toString)
+      field.setAccessibleText(title)
+      field.setMaxWidth(84)
+      field.setAlignment(Pos.CENTER_RIGHT)
+      field.setTextFormatter(TextFormatter[String]((change: TextFormatter.Change) => if change.getControlNewText.matches("\\d{0,4}") then change else null))
+      field.textProperty().addListener((_, _, text) => text.toIntOption.filter(_ > 0).foreach(property.set))
+      // An empty field or a zero goes back to the number that is in use.
+      field.focusedProperty().addListener((_, _, focused) => if !focused then field.setText(property.get().toString))
+      field
+    page(
+      sectionHeader("Imports", "They appear while you type and stay out of the way"),
+      explainedRow("Add imports while typing", "Only when one class fits. Otherwise aivrelon asks which one you mean.", linkedCheck(state.autoImports, "")),
+      explainedRow("Fold imports when a file opens", "One line instead of many. Click it to see them all.", linkedCheck(state.foldImports, "")),
+      sectionHeader("Star imports in Java and Kotlin", "import java.util.* instead of a line for every class"),
+      explainedRow("Classes of one package", "A star appears from this many imports on", number(state.starClasses, "Classes of one package")),
+      explainedRow("Static names of one class", "The same for import static in Java", number(state.starStatics, "Static names of one class")))
+
+  private def explainedRow(title: String, subtitle: String, control: Control): HBox =
+    control match
+      case check: CheckBox => check.setAccessibleText(title)
+      case _ =>
+    val text = VBox(2, label(title, "row-title"), label(subtitle, "muted small wrap"))
+    HBox.setHgrow(text, Priority.ALWAYS)
+    val box = HBox(16, text, control)
+    box.setAlignment(Pos.CENTER_LEFT)
+    box.getStyleClass.add("card")
+    box
 
   private def constructorPerformance(): ScrollPane =
     val group = ToggleGroup()
@@ -2824,6 +2858,10 @@ final class ForgeIde extends Application:
     state.iconVivid.set(preferences.getInt("icon.vivid", 100).max(0).min(100))
     state.iconDepth.set(preferences.getInt("icon.depth", 0).max(0).min(100))
     state.iconMatchesTheme.set(preferences.getBoolean("icon.theme", true))
+    state.autoImports.set(preferences.getBoolean("imports.auto", true))
+    state.foldImports.set(preferences.getBoolean("imports.fold", true))
+    state.starClasses.set(preferences.getInt("imports.star", StarLimits.usual).max(1))
+    state.starStatics.set(preferences.getInt("imports.star.static", StarLimits.usual).max(1))
     state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
     Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
       refreshNavigation()
@@ -2887,6 +2925,10 @@ final class ForgeIde extends Application:
     preferences.putInt("icon.vivid", state.iconVivid.get())
     preferences.putInt("icon.depth", state.iconDepth.get())
     preferences.putBoolean("icon.theme", state.iconMatchesTheme.get())
+    preferences.putBoolean("imports.auto", state.autoImports.get())
+    preferences.putBoolean("imports.fold", state.foldImports.get())
+    preferences.putInt("imports.star", state.starClasses.get())
+    preferences.putInt("imports.star.static", state.starStatics.get())
     preferences.flush()
 
   private def appendTerminal(text: String): Unit =

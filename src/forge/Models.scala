@@ -51,6 +51,11 @@ final class IdeState:
   val iconVivid = javafx.beans.property.SimpleIntegerProperty(100)
   val iconDepth = javafx.beans.property.SimpleIntegerProperty(0)
   val iconMatchesTheme = SimpleBooleanProperty(true)
+  val autoImports = SimpleBooleanProperty(true)
+  val foldImports = SimpleBooleanProperty(true)
+  /** From how many imports of one package a star is written. */
+  val starClasses = javafx.beans.property.SimpleIntegerProperty(StarLimits.usual)
+  val starStatics = javafx.beans.property.SimpleIntegerProperty(StarLimits.usual)
   val status = SimpleStringProperty("Ready")
 
   def mode: PerformanceMode =

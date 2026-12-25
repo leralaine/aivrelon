@@ -49,6 +49,10 @@ The editor supports UTF-8 files up to 1 MiB. The tree lists up to 5,000 supporte
 files and skips links, hidden paths and common build output folders.
 A change on disk blocks saving over someone else's work.
 
+## Imports
+
+A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Configure → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
+
 ## Source control
 
 Open the branch icon in the left rail. aivrelon uses the Git installed on this
