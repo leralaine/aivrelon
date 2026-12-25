@@ -33,6 +33,11 @@ final class Project(val root: Path, val files: Vector[SourceFile], val paths: Ma
       require(!content.contains(0.toChar), "Binary file")
       saved(file) = content
       file.code = content.replace("\r\n","\n")
+  /** The text on disk, without opening the file. */
+  def peek(file: SourceFile): String =
+    val content = Files.readString(checked(file))
+    require(!content.contains(0.toChar), "Binary file")
+    content.replace("\r\n","\n")
   def dirty(file: SourceFile): Boolean =
     saved.get(file).exists(_.replace("\r\n","\n") != file.code)
   def modified: Vector[SourceFile] = saved.keysIterator.filter(dirty).toVector

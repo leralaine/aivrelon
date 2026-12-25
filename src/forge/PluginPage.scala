@@ -10,8 +10,11 @@ import javafx.stage.{DirectoryChooser, FileChooser, Window}
 import scala.util.{Failure, Success}
 
 /** Settings → Plugins: install, switch, inspect and remove. */
-/** `changed` receives the plugins every time they were read again. */
-final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, changed: Vector[InstalledPlugin] => Unit):
+/** `changed` receives the plugins every time they were read again.
+  * `trouble` tells why a script was switched off. `release` ends the script of a plugin whose folder is about to change; it is called in the background.
+  */
+final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, changed: Vector[InstalledPlugin] => Unit,
+                       trouble: String => Option[String], release: String => Unit):
   import Ui.*
   private val cards = VBox(8)
   private var owner: () => Window = () => null
@@ -39,7 +42,7 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, chang
     InBackground(store.recover())(_ => reload())
     box
 
-  private def reload(): Unit = InBackground(store.list) {
+  def reload(): Unit = InBackground(store.list) {
     case Success(plugins) =>
       changed(plugins)
       val conflicts = ActivePlugins.from(plugins).conflicts
@@ -76,8 +79,9 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, chang
               reload())
             check
         val text = Vector(manifest.description).filter(_.nonEmpty).map(label(_, "small wrap"))
-        VBox(((row(title, space(), switch, remove) +: text :+ label(PluginPage.abilities(manifest), "muted small wrap")) ++
-          PluginPage.commands(manifest).map(label(_, "muted small wrap")) ++ conflicts.map(label(_, "small wrap danger-text")))*)
+        val notes = Vector(PluginPage.abilities(manifest)).filter(_.nonEmpty) ++ PluginPage.commands(manifest)
+        val warnings = conflicts ++ trouble(manifest.id).map("Switched off after a problem. " + _)
+        VBox(((row(title, space(), switch, remove) +: text) ++ notes.map(label(_, "muted small wrap")) ++ warnings.map(label(_, "small wrap danger-text")))*)
     box.setSpacing(6)
     box.getStyleClass.add("card")
     box
@@ -122,10 +126,16 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, chang
       case Some(old) if old.version == manifest.version => s"Install ${manifest.name} ${manifest.version} again?"
       case Some(old) => s"Replace ${manifest.name} ${old.version} with ${manifest.version}?"
     val agreed = consent(headline, manifest, if plugin.replaces.isEmpty then "Install" else "Replace")
-    InBackground(if agreed then store.install(plugin) else store.discard(plugin)) {
+    InBackground {
+      if agreed then
+        release(manifest.id)
+        store.install(plugin)
+      else store.discard(plugin)
+    } {
       case Failure(error) =>
         status("Plugin was not installed")
         ui.error("Cannot install " + manifest.name, InBackground.message(error), owner())
+        reload()
       case Success(_) =>
         status(if agreed then manifest.name + " installed" else "Plugin was not installed")
         reload()
@@ -154,7 +164,10 @@ final class PluginPage(ui: Ui, store: PluginStore, status: String => Unit, chang
   private def askRemove(plugin: InstalledPlugin): Unit =
     val name = plugin.manifest.fold(plugin.folder)(_.name)
     if ui.confirm(s"Remove $name?", "The plugin folder will be deleted from this computer:\n" + plugin.dir, "Remove", owner(), danger = true) then
-      InBackground(store.remove(plugin)) { result =>
+      InBackground {
+        release(plugin.folder)
+        store.remove(plugin)
+      } { result =>
         result.failed.foreach(error => ui.error("Cannot remove " + name, InBackground.message(error), owner()))
         if result.isSuccess then status(name + " removed")
         reload()

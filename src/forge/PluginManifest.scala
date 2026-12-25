@@ -25,6 +25,8 @@ enum PluginAction:
   case Ask(text: String)
   case Insert(text: String)
   case Run(command: Vector[String])
+  /** The script decides what happens. */
+  case Script
 
 case class PluginCommand(id: String, title: String, show: Set[String], shortcut: Option[String], action: PluginAction)
 case class PluginSnippet(name: String, languages: Vector[Language], text: String)
@@ -39,6 +41,8 @@ case class PluginManifest(
     snippets: Vector[PluginSnippet],
     themes: Vector[ThemeDefinition],
     main: Option[String],
+    runtime: Vector[String],
+    events: Set[String],
     jar: Option[String],
     entryClass: Option[String],
     icon: Option[String],
@@ -63,9 +67,11 @@ object PluginManifest:
   val api = 1
   val places: Vector[String] = Vector("editor-menu", "toolbar", "sidebar", "ai-panel", "search")
   val placeholders: Vector[String] = Vector("selection", "file", "fileName", "language", "project")
+  /** What a script can hear about besides its own commands and panel. */
+  val events: Vector[String] = Vector("opened", "changed", "saved", "selection")
   private val maxBytes = 256 * 1024
   private val fields = Vector("id", "name", "version", "api", "description", "author", "commands", "snippets", "themes",
-    "main", "jar", "class", "icon", "permissions")
+    "main", "runtime", "events", "jar", "class", "icon", "permissions")
   private val idPattern = "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?".r
   private val reserved = Set("con", "prn", "aux", "nul") ++ (1 to 9).flatMap(n => Seq("com" + n, "lpt" + n))
 
@@ -100,6 +106,14 @@ object PluginManifest:
       if jar.nonEmpty && entry.isEmpty then reader.fail("class", "Add the class to start, for example \"example.MyPlugin\".")
       if entry.nonEmpty && jar.isEmpty then reader.fail("jar", "Add the .jar file that contains the class.")
       if main.nonEmpty && jar.nonEmpty then reader.fail("main", "Use either \"main\" for a script or \"jar\" for full access, not both.")
+      val runtime = reader.texts("runtime")
+      if reader.has("runtime") && main.isEmpty then reader.fail("runtime", "It is only for plugins with a \"main\" script.")
+      if runtime.exists(_.isBlank) then reader.fail("runtime", "List the program and its options, for example [\"deno\", \"run\"].")
+      if runtime.isEmpty then main.filter(PluginScript.programs(_).isEmpty).foreach(name =>
+        reader.fail("runtime", s"Add the program that runs \"$name\", for example [\"deno\", \"run\"]. Only .py, .js, .rb and .sh are known by themselves."))
+      val heard = reader.texts("events")
+      heard.zipWithIndex.foreach((name, index) => reader.oneOf(s"events[$index]", name, events))
+      if heard.nonEmpty && main.isEmpty then reader.fail("events", "It is only for plugins with a \"main\" script.")
       val permissions = reader.texts("permissions").zipWithIndex.flatMap { (key, index) =>
         val known = PluginPermission.values.find(_.key == key)
         if known.isEmpty then reader.fail(s"permissions[$index]", unknown(key, PluginPermission.values.map(_.key).toVector))
@@ -109,8 +123,8 @@ object PluginManifest:
         reader.fail("permissions", "\"full\" is only for plugins with a \"jar\".")
       val manifest = PluginManifest(
         id, reader.text("name", 60), version, reader.optional("description", 300).getOrElse(""), reader.optional("author", 80).getOrElse(""),
-        reader.objects("commands").map(command), reader.objects("snippets").map(snippet), reader.objects("themes").map(theme),
-        main, jar, entry, file("icon"), permissions)
+        reader.objects("commands").map(command(_, main.nonEmpty)), reader.objects("snippets").map(snippet), reader.objects("themes").map(theme),
+        main, runtime, heard.toSet, jar, entry, file("icon"), permissions)
       def unique(field: String, ids: Vector[String]): Unit =
         ids.filter(_.nonEmpty).diff(ids.distinct).distinct.foreach(id => reader.fail(field, s"\"$id\" is used more than once."))
       unique("commands", manifest.commands.map(_.id))
@@ -121,7 +135,7 @@ object PluginManifest:
       if problems.isEmpty then Right(manifest) else Left(problems.toVector.distinct)
     }
 
-  private def command(reader: Reader): PluginCommand =
+  private def command(reader: Reader, script: Boolean): PluginCommand =
     reader.only(Vector("id", "title", "show", "shortcut", "ask", "insert", "run"))
     val id = reader.text("id")
     if id.nonEmpty && !idPattern.matches(id) then reader.fail("id", "Use lowercase Latin letters, digits and hyphens.")
@@ -135,8 +149,9 @@ object PluginManifest:
         else if command.head.contains("${") then reader.fail("run[0]", "The program name must be fixed. Use ${…} only in its arguments.")
         command.zipWithIndex.foreach((part, index) => reader.checkPlaceholders(s"run[$index]", part))
         PluginAction.Run(command)
+      case Vector() if script => PluginAction.Script
       case found =>
-        reader.fail("", if found.isEmpty then "Add what the command does: \"ask\", \"insert\" or \"run\"."
+        reader.fail("", if found.isEmpty then "Add what the command does: \"ask\", \"insert\", \"run\", or a \"main\" script for the plugin."
           else s"Keep only one of ${found.map(quoted).mkString(", ")}.")
         PluginAction.Insert("")
     val show = reader.texts("show")
@@ -199,11 +214,28 @@ object PluginManifest:
     }.last
 
   /** Reads one JSON object and collects problems under its path. */
-  private final class Reader(json: JsonObject, path: String, problems: mutable.ArrayBuffer[PluginProblem]):
+  private[forge] final class Reader(json: JsonObject, path: String, problems: mutable.ArrayBuffer[PluginProblem]):
     def count: Int = problems.size
     def has(key: String): Boolean = json.has(key)
     def fail(key: String, message: String): Unit =
       problems += PluginProblem(if path.isEmpty then key else if key.isEmpty then path else path + "." + key, message)
+    def oneOf(key: String, value: String, known: Vector[String]): Unit =
+      if !known.contains(value) then fail(key, unknown(value, known))
+    /** Text that may be empty or missing. */
+    def plain(key: String, max: Int): String = Option(json.get(key)).fold("")(value => string(value) match
+      case None => fail(key, "Write text in quotes."); ""
+      case Some(text) if text.length > max => fail(key, s"Keep it under $max characters."); ""
+      case Some(text) => text)
+    def flag(key: String): Boolean = Option(json.get(key)).exists { value =>
+      val known = value.isJsonPrimitive && value.getAsJsonPrimitive.isBoolean
+      if !known then fail(key, "Write true or false without quotes.")
+      known && value.getAsBoolean
+    }
+    def decimal(key: String, default: Double): Double = Option(json.get(key)).fold(default) { value =>
+      val found = Option.when(value.isJsonPrimitive && value.getAsJsonPrimitive.isNumber)(value.getAsDouble).filter(_.isFinite)
+      if found.isEmpty then fail(key, "Write a number without quotes.")
+      found.getOrElse(default)
+    }
     def only(known: Vector[String]): Unit =
       json.keySet().asScala.filterNot(known.contains).foreach(key => fail(key, unknown(key, known)))
     private def string(value: JsonElement): Option[String] =
@@ -238,17 +270,22 @@ object PluginManifest:
         val found = Option.when(value.isJsonPrimitive && value.getAsJsonPrimitive.isNumber)(value.getAsString.toIntOption).flatten
         if found.isEmpty then fail(key, "Write a whole number without quotes.")
         found
-    private def array(key: String): Vector[JsonElement] = Option(json.get(key)) match
+    private def array(key: String, limit: Int): Vector[JsonElement] = Option(json.get(key)) match
       case None => Vector.empty
-      case Some(value: JsonArray) if value.size <= 200 => value.asScala.toVector
-      case Some(_: JsonArray) => fail(key, "Keep it under 200 items."); Vector.empty
+      case Some(value: JsonArray) if value.size <= limit => value.asScala.toVector
+      case Some(_: JsonArray) => fail(key, s"Keep it to $limit items."); Vector.empty
       case Some(_) => fail(key, "Write a list in square brackets."); Vector.empty
-    def texts(key: String): Vector[String] = array(key).zipWithIndex.flatMap { (value, index) =>
+    def texts(key: String, limit: Int = 200): Vector[String] = array(key, limit).zipWithIndex.flatMap { (value, index) =>
       val found = string(value)
       if found.isEmpty then fail(s"$key[$index]", "Write text in quotes.")
       found
     }
-    def objects(key: String): Vector[Reader] = array(key).zipWithIndex.flatMap {
+    /** Rows of a table: lists of text. */
+    def tables(key: String, limit: Int): Vector[Vector[String]] = array(key, limit).zipWithIndex.map {
+      case (row: JsonArray, _) if row.asScala.forall(string(_).isDefined) => row.asScala.toVector.take(20).map(_.getAsString.take(1000))
+      case (_, index) => fail(s"$key[$index]", "Write a list of texts."); Vector.empty
+    }
+    def objects(key: String, limit: Int = 200): Vector[Reader] = array(key, limit).zipWithIndex.flatMap {
       case (value: JsonObject, index) => Some(Reader(value, if path.isEmpty then s"$key[$index]" else s"$path.$key[$index]", problems))
       case (_, index) => fail(s"$key[$index]", "Write an object in curly brackets."); None
     }
