@@ -65,7 +65,8 @@ object SyntaxHighlighter:
 
   /** The file name decides how web languages are read; other languages share one set of rules. */
   def compute(file: String, language: Language, code: String): StyleSpans[Collection[String]] =
-    WebKind.of(file).orElse(WebKind.of(language)) match
+    if language == Language.CSharp then cache.computeIfAbsent("cs" + 0.toChar + code, _ => spans(CSharp.styles(code)))
+    else WebKind.of(file).orElse(WebKind.of(language)) match
       case Some(kind) => cache.computeIfAbsent(kind.ordinal.toString + 0.toChar + code, _ => WebCode.colours(kind, code))
       case None => compute(code)
 
@@ -76,14 +77,16 @@ object SyntaxHighlighter:
       val matcher = pattern.matcher(code)
       while matcher.find() do (matcher.start() until matcher.end()).foreach(i => if styles(i) == null then styles(i) = style)
     }
+    spans(styles)
+  private def spans(styles: Array[String]): StyleSpans[Collection[String]] =
     val spans = new org.fxmisc.richtext.model.StyleSpansBuilder[Collection[String]]()
     var start = 0
-    (1 to code.length).foreach { i =>
-      if i == code.length || styles(i) != styles(start) then
+    if styles.isEmpty then spans.add(java.util.Collections.emptyList(), 0)
+    (1 to styles.length).foreach { i =>
+      if i == styles.length || styles(i) != styles(start) then
         spans.add(Option(styles(start)).fold(java.util.Collections.emptyList[String]())(java.util.List.of(_)), i - start)
         start = i
     }
-    if code.isEmpty then spans.add(java.util.Collections.emptyList(), 0)
     spans.create()
 
   def applyAsync(file: String, language: Language, code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit, rules: Option[Vector[(Pattern, String)]] = None): Unit =

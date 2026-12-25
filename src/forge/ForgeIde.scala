@@ -220,19 +220,27 @@ final class ForgeIde extends Application:
           case TypeScript.Choice.Own(folder, version) => Some(HelpProgram(folder.toString, "TypeScript " + version, true, () => TypeScript.start(choice, at)))
           case TypeScript.Choice.Shared(program) => Some(HelpProgram(program, "TypeScript", false, () => TypeScript.start(choice, at)))
           case TypeScript.Choice.Missing => None
+      else if currentFile.language == Language.CSharp && dotnet.exists(_.of(file).nonEmpty) then
+        val at = root.getOrElse(file.getParent)
+        sharpServer.map((title, command) => HelpProgram("csharp", title, true, () => Dotnet.startServer(at, command)))
       else None
     def problems(found: Vector[ServerProblem]): Unit =
       exactProblems = Some(found.filter(_.serious))
       showProblems()
     def status(text: String): Unit = setStatus(text), trust)
-  /** Reads package.json again: another program may have changed it. */
+  private var dotnet = Option.empty[Dotnet]
+  private var sharpServer = Option.empty[(String, Vector[String])]
+  /** Reads package.json and the .NET projects again: another program may have changed them. */
   private def readNodes(after: () => Unit = () => ()): Unit = project.foreach { open =>
-    CompletableFuture.supplyAsync(() => { sharedTypeScript; NodeProject.find(open.root) }).thenAccept(found => Platform.runLater(() => if project.contains(open) then
-      val before = nodes
+    CompletableFuture.supplyAsync(() => { sharedTypeScript; (NodeProject.find(open.root), Dotnet.find(open.root), Dotnet.server) }).thenAccept((found, sharp, server) => Platform.runLater(() => if project.contains(open) then
+      val before = (nodes.isEmpty, dotnet.isEmpty)
       nodes = found
-      if before.isEmpty != found.isEmpty then
-        if found.isEmpty && sideMode == "node" then sideMode = "project"
+      dotnet = sharp
+      sharpServer = server
+      if before != (nodes.isEmpty, dotnet.isEmpty) then
+        if nodes.isEmpty && sideMode == "node" || dotnet.isEmpty && sideMode == "dotnet" then sideMode = "project"
         refreshNavigation()
+      if sideMode == "dotnet" then dotnetPanel.show(sharp)
       if sideMode == "node" then nodePanel.show(found)
       after()
       help.changed()
@@ -260,19 +268,55 @@ final class ForgeIde extends Application:
       case TypeScript.Choice.Own(_, version) => (s"TypeScript $version of this project" + (if Checks.linted(project.folder) then " and ESLint" else ""), ForgeIde.this.project.exists(open => trust.trusted(open.root)), false)
       case TypeScript.Choice.Shared(_) => ("TypeScript of this computer", true, true)
       case TypeScript.Choice.Missing => ("They need TypeScript, also for JavaScript", false, true)
-    def setHelp(on: Boolean): Unit = ForgeIde.this.project.foreach { open =>
-      trust.set(open.root, on)
-      ForgeIde.this.help.restart()
-      if !on then
-        exactProblems = None
-        lintProblems = Vector.empty
-        showProblems()
-      showNotice()
-    }
+    def setHelp(on: Boolean): Unit = trustProject(on)
     def check(project: NodeProject): Unit = checkProject(project)
     def debug(project: NodeProject, arguments: Vector[String]): Unit = debugProgram(arguments, project.folder)
     def test(project: NodeProject): Unit = runTests(Some(project), None)
     def newProject(): Unit = createProject())
+
+  private lazy val dotnetPanel: DotnetPanel = DotnetPanel(ui, new DotnetPanel.Ide:
+    def run(name: String, folder: Path, command: Vector[String])(done: Boolean => Unit): Unit =
+      saveOpened()
+      runs.runTool(name, folder, Vector(command))(done)
+    def start(project: DotnetProject): Unit = startDotnet(project)
+    def build(project: Option[DotnetProject]): Unit = buildDotnet(project)
+    def test(project: Option[DotnetProject]): Unit = testDotnet(project, None)
+    def browse(url: String): Unit = getHostServices.showDocument(url)
+    def status(text: String): Unit = setStatus(text)
+    def reload(): Unit = readNodes()
+    def changed(): Unit =
+      ForgeIde.this.help.close()
+      readNodes()
+    def help: Option[(String, Boolean)] = sharpServer.map(found => found._1 -> project.exists(open => trust.trusted(open.root)))
+    def setHelp(on: Boolean): Unit = trustProject(on)
+    def newProject(): Unit = createProject())
+  private def startDotnet(project: DotnetProject): Unit =
+    saveOpened()
+    runs.runTool("dotnet run  ·  " + project.name, project.folder, Vector(Vector("dotnet", "run", "--project", project.file.toString)))(_ => ())
+  private def buildDotnet(only: Option[DotnetProject]): Unit = dotnet.foreach { all =>
+    val target = only.map(_.file).orElse(all.whole)
+    // Without a solution every project is built by itself.
+    val targets = target.fold(all.projects.map(_.file))(Vector(_))
+    runChecks(targets.map(file => ".NET" -> Vector("dotnet", "build", file.toString)), all.root, Dotnet.environment)((_, result) => Dotnet.problems(all.root, result.all))
+  }
+  private def testDotnet(only: Option[DotnetProject], file: Option[Path]): Unit = dotnet.foreach { all =>
+    val target = only.orElse(file.flatMap(all.of)).map(_.file).orElse(all.whole).orElse(all.projects.find(_.tests).map(_.file))
+    if !all.projects.exists(_.tests) then setStatus("No project with tests in this folder")
+    else target.foreach { place =>
+      saveOpened()
+      showConsole("Tests")
+      tests.run(() => Dotnet.tests(all, place, file, None))
+    }
+  }
+  private def trustProject(on: Boolean): Unit = project.foreach { open =>
+    trust.set(open.root, on)
+    help.restart()
+    if !on then
+      exactProblems = None
+      lintProblems = Vector.empty
+      showProblems()
+    showNotice()
+  }
 
   /** Commands read the files on the disk, so open changes are saved first. */
   private def saveOpened(): Unit = project.foreach(_.modified.foreach(saveFile))
@@ -282,7 +326,7 @@ final class ForgeIde extends Application:
   private var projectProblems = Vector.empty[Diagnostic]
   private def checkProject(node: NodeProject): Unit =
     runChecks(Checks.commands(node), node.folder)((name, result) => if name == "ESLint" then Checks.eslint(node.folder, result.output) else Checks.compiler(project.fold(node.folder)(_.root), node.folder, result.all))
-  private def runChecks(commands: Vector[(String, Vector[String])], folder: Path)(read: (String, ToolRun.Result) => Vector[Diagnostic]): Unit =
+  private def runChecks(commands: Vector[(String, Vector[String])], folder: Path, environment: Map[String, String] = Map.empty)(read: (String, ToolRun.Result) => Vector[Diagnostic]): Unit =
     if checking.nonEmpty then setStatus("A check is running already")
     else if commands.isEmpty then setStatus("This project has nothing to check with")
     else
@@ -290,7 +334,7 @@ final class ForgeIde extends Application:
       showConsole("Problems")
       setStatus("Checking with " + commands.map(_._1).mkString(" and ") + "…")
       val base = project.map(_.root)
-      Try(commands.map((name, command) => name -> ToolRun(command, folder))).fold(error => setStatus(Option(error.getMessage).getOrElse(error.toString)), tools =>
+      Try(commands.map((name, command) => name -> ToolRun(command, folder, environment = environment))).fold(error => setStatus(Option(error.getMessage).getOrElse(error.toString)), tools =>
         checking = tools.headOption.map(_._2)
         InBackground(tools.map((name, tool) => (name, tool.result()))) { outcome =>
           checking = None
@@ -317,7 +361,9 @@ final class ForgeIde extends Application:
   private def runTests(wanted: Option[NodeProject], file: Option[Path], name: Option[String] = None): Unit =
     val open = file.orElse(project.flatMap(_.paths.get(currentFile)))
     val node = wanted.orElse(open.flatMap(NodeProject.of(nodes, _))).orElse(nodes.headOption)
-    if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then setStatus("This file has no tests. Their names end with .test or .spec")
+    val sharp = wanted.isEmpty && dotnet.nonEmpty && (open.exists(_.toString.endsWith(".cs")) || nodes.isEmpty)
+    if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then setStatus(if sharp then "This file has no tests. Their names end with Tests.cs" else "This file has no tests. Their names end with .test or .spec")
+    else if sharp then testDotnet(None, file)
     else node match
       case None => setStatus("Open a project with tests first")
       case Some(found) =>
@@ -328,7 +374,7 @@ final class ForgeIde extends Application:
   /** The window for a new project; it opens as soon as it is ready. */
   private def createProject(): Unit =
     val folder = project.flatMap(open => Option(open.root.getParent)).getOrElse(Path.of(sys.props("user.home")))
-    NewProject.open(ui, Starter.web, folder, Map("npx" -> ("Node.js" -> NodeProject.site), "npm" -> ("Node.js" -> NodeProject.site)).get, url => getHostServices.showDocument(url)) { (starter, parent, made) =>
+    NewProject.open(ui, Starter.web ++ Dotnet.starters, folder, Map("dotnet" -> ("The .NET SDK" -> Dotnet.site), "npx" -> ("Node.js" -> NodeProject.site), "npm" -> ("Node.js" -> NodeProject.site)).get, url => getHostServices.showDocument(url)) { (starter, parent, made) =>
       val name = made.getFileName.toString
       runs.runTool("New project " + name, if starter.inside then made else parent, starter.commands(name))(ok =>
         if ok && Files.isDirectory(made) then openProject(made) else setStatus("The project was not created. Services shows why"))
@@ -347,8 +393,9 @@ final class ForgeIde extends Application:
     help.close()
     if next.map(_.root) != project.map(_.root) then
       nodes = Vector.empty
+      dotnet = None
       projectProblems = Vector.empty
-      if sideMode == "node" then sideMode = "project"
+      if sideMode == "node" || sideMode == "dotnet" then sideMode = "project"
       tests.clear()
       debugger.stop()
     cancelAi()
@@ -389,7 +436,7 @@ final class ForgeIde extends Application:
     def rank(file: SourceFile) = file.language match
       case Language.Text => 3
       case Language.Json | Language.Html | Language.Css => 2
-      case _ => if file.name.contains(".config.") then 1 else 0
+      case _ => if file.name.contains(".config.") then 1 else if file.name.endsWith("Program.cs") then -1 else 0
     enabled.minByOption(rank).foreach(openFile)
     if enabled.isEmpty then setStatus("No supported files in " + projectName)
     else if next.exists(_.truncated) then setStatus("Showing the first 5,000 files")
@@ -723,6 +770,8 @@ final class ForgeIde extends Application:
       sideButton("Docker", "docker")
     if nodes.nonEmpty && state.mode != PerformanceMode.Notepad then
       sideButton("Node.js", "node")
+    if dotnet.nonEmpty && state.mode != PerformanceMode.Notepad then
+      sideButton(".NET", "dotnet")
     if state.mode != PerformanceMode.Notepad then
       sideButton("Build", "build")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
@@ -783,6 +832,9 @@ final class ForgeIde extends Application:
       case "node" =>
         nodePanel.show(nodes)
         sideContent.getChildren.add(nodePanel.pane)
+      case "dotnet" =>
+        dotnetPanel.show(dotnet)
+        sideContent.getChildren.add(dotnetPanel.pane)
       case _ => sideContent.getChildren.add(projectView())
 
   private def projectView(): VBox =
@@ -1042,7 +1094,7 @@ final class ForgeIde extends Application:
     val runSeparator = SeparatorMenuItem()
     runEntry.setOnAction(_ => runCurrentFile())
     menu.setOnShowing(_ =>
-      val enabled = state.languageEnabled(currentFile.language) && EntryPoint.runnable(currentFile)
+      val enabled = state.languageEnabled(currentFile.language) && (EntryPoint.runnable(currentFile) || currentFile.language == Language.CSharp && dotnet.nonEmpty)
       runEntry.setText("▶  Run " + currentFile.name)
       runEntry.setVisible(enabled)
       runSeparator.setVisible(enabled)
@@ -1118,7 +1170,7 @@ final class ForgeIde extends Application:
     changePause.stop()
     pluginEvent("opened")
 
-  private val declaration = """\b(?:class|struct|record|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
+  private val declaration = """\b(?:class|struct|record(?:\s+(?:class|struct))?|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
   private val webDeclaration = """^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|async\s+|declare\s+)*(?:(?:class|function\s*\*?|interface|enum|type)\s+([\w$]+)|(?:const|let|var)\s+([\w$]+)[^=]*=\s*(?:async\s*)?(?:\([^)]*\)\s*(?::[^=]+)?=>|\w+\s*=>|function\b|\(\s*$|(?:React\.)?(?:memo|forwardRef)\b))""".r
 
   private def refreshOutline(): Unit =
@@ -1286,7 +1338,8 @@ final class ForgeIde extends Application:
     notice.setVisible(asked.nonEmpty)
     notice.setManaged(asked.nonEmpty)
     asked.foreach { title =>
-      val text = label(s"Exact hints and errors come from $title. It is a part of this project and runs on your computer.", "small wrap")
+      val text = label(if currentFile.language == Language.CSharp then s"Exact hints and errors come from $title. It loads this project, and code of the project may run."
+        else s"Exact hints and errors come from $title. It is a part of this project and runs on your computer.", "small wrap")
       HBox.setHgrow(text, Priority.ALWAYS)
       text.setMaxWidth(Double.MaxValue)
       def answer(yes: Boolean): Unit = project.foreach { open =>
@@ -2269,10 +2322,17 @@ final class ForgeIde extends Application:
     bottomTabs.getTabs.asScala.find(_.getText == title).foreach(bottomTabs.getSelectionModel.select)
   private def buildWith(task: BuildTask): Unit = project match
     case None => setStatus("Open a project folder first")
+    case Some(_) if dotnet.nonEmpty =>
+      showSide("dotnet")
+      task match
+        case BuildTask.Build => buildDotnet(None)
+        case BuildTask.Test => testDotnet(None, None)
+        case BuildTask.Run => runDotnet()
+        case _ => dotnet.foreach(all => runs.runTool("dotnet " + task.productPrefix.toLowerCase, all.root, Vector(Vector("dotnet", if task == BuildTask.Clean then "clean" else "restore") ++ all.whole.map(_.toString)))(_ => ()))
     case Some(open) =>
       showSide("build")
       BuildTool.values.find(BuildService.descriptorExists(_, open.root)) match
-        case None => setStatus("No Maven, Gradle, CMake, Cargo or Python project file in this folder")
+        case None => setStatus("No Maven, Gradle, CMake, Cargo, Python or .NET project file in this folder")
         case Some(tool) =>
           buildToolCombo.setValue(tool)
           buildTaskCombo.setValue(task)
@@ -2379,9 +2439,18 @@ final class ForgeIde extends Application:
       ))
     catch case error: Exception => appendTerminal(error.getMessage)
 
+  /** The program of the open file, else the one chosen in the panel. */
+  private def runDotnet(): Unit = dotnet.foreach { all =>
+    project.flatMap(_.paths.get(currentFile)).flatMap(all.of).filter(_.runs).orElse(dotnetPanel.current.filter(_.runs)).orElse(all.projects.find(_.runs)) match
+      case Some(found) => startDotnet(found)
+      case None => setStatus("No project here runs by itself. Libraries are started by their tests")
+  }
   private def runCurrentFile(): Unit =
     if !state.languageEnabled(currentFile.language) then
       setStatus("Language module disabled: " + currentFile.language.title)
+      return
+    if currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty) then
+      runDotnet()
       return
     if !EntryPoint.runnable(currentFile) then
       setStatus("No main entry point in " + currentFile.name)

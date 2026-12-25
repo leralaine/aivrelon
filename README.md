@@ -61,6 +61,12 @@ Exact hints, errors, imports and renaming come from TypeScript, also for JavaScr
 
 Click a line number to set a breakpoint, then press the bug button. This debugs what Node.js runs itself, not pages in a browser or servers started by Vite, Next.js or Angular.
 
+## .NET
+
+A folder with a `.sln`, `.slnx` or `.csproj` file gets the **.NET** panel: build, run, watch, tests, NuGet packages and references. Build errors go to Problems. **File → New Project** makes console programs, web services, sites, Blazor and libraries with tests. All of it uses the .NET SDK on this computer; aivrelon does not install it.
+
+Colours, snippets and missing `using` lines of common types work without the SDK. Exact errors, go to definition and renaming need Microsoft's C# language server: the panel shows the command and installs it after you agree. It loads the project, so aivrelon asks once before it starts. There is no debugger for .NET yet.
+
 ## Source control
 
 Open the branch icon in the left rail. aivrelon uses the Git installed on this

@@ -32,21 +32,21 @@ final class Project(val root: Path, val files: Vector[SourceFile], val paths: Ma
       val content = Files.readString(checked(file))
       require(!content.contains(0.toChar), "Binary file")
       saved(file) = content
-      file.code = content.replace("\r\n","\n")
+      file.code = Project.shown(content)
   /** The text on disk, without opening the file. */
   def peek(file: SourceFile): String =
     val content = Files.readString(checked(file))
     require(!content.contains(0.toChar), "Binary file")
-    content.replace("\r\n","\n")
+    Project.shown(content)
   def dirty(file: SourceFile): Boolean =
-    saved.get(file).exists(_.replace("\r\n","\n") != file.code)
+    saved.get(file).exists(Project.shown(_) != file.code)
   def modified: Vector[SourceFile] = saved.keysIterator.filter(dirty).toVector
   def save(file: SourceFile): Unit =
     if dirty(file) then
       val path = checked(file)
       val original = saved(file)
       require(Files.readString(path) == original, "File changed outside aivrelon. Copy your edits before reopening.")
-      val updated = if original.contains("\r\n") then file.code.replace("\n","\r\n") else file.code
+      val updated = (if original.startsWith(Project.mark) then Project.mark else "") + (if original.contains("\r\n") then file.code.replace("\n","\r\n") else file.code)
       val temp = Files.createTempFile(path.getParent,".aivrelon-", ".tmp")
       try
         if !PlatformTools.windows then Files.setPosixFilePermissions(temp,Files.getPosixFilePermissions(path))
@@ -59,8 +59,11 @@ final class Project(val root: Path, val files: Vector[SourceFile], val paths: Ma
     file.code = ""
 
 object Project:
+  /** Windows programs like to begin a file with it. It is kept but never shown. */
+  private val mark = "\ufeff"
+  private def shown(content: String): String = content.stripPrefix(mark).replace("\r\n","\n")
   private val ignored = Set("node_modules","target","build","out","dist","__pycache__","vendor","Pods","DerivedData")
-  private val text = Set("md","txt","xml","yml","yaml","properties","toml","scala","sbt","gradle","sql","sh","conf","ini","csv","rb","php","c","cs","dart","proto","graphql","lock")
+  private val text = Set("md","txt","xml","yml","yaml","properties","toml","scala","sbt","gradle","sql","sh","conf","ini","csv","rb","php","c","csproj","fsproj","vbproj","sln","slnx","props","targets","config","resx","fs","vb","xaml","axaml","dart","proto","graphql","lock")
   /** Extensions of languages that plugins added. */
   @volatile var added = Set.empty[String]
   private def language(name: String): Option[Language] =
@@ -85,6 +88,8 @@ object Project:
         parts.mkString("/")
       }.toEither.left.map(error => "The file cannot be created: " + error.getMessage)
 
+  /** Only beside a .NET project are these folders surely made by a build. */
+  private def dotnet(folder: Path): Boolean = Try(scala.util.Using.resource(Files.newDirectoryStream(folder,"*.{csproj,fsproj,vbproj}"))(_.iterator.hasNext)).getOrElse(false)
   def scan(folder: Path): Project =
     val root = folder.toRealPath()
     require(Files.isDirectory(root) && Files.isReadable(root),"Cannot open directory")
@@ -93,7 +98,7 @@ object Project:
     Files.walkFileTree(root,new SimpleFileVisitor[Path] {
       override def preVisitDirectory(path: Path, attrs: BasicFileAttributes): FileVisitResult =
         val n = path.getFileName
-        if path != root && (n.toString.startsWith(".") || ignored(n.toString)) then FileVisitResult.SKIP_SUBTREE
+        if path != root && (n.toString.startsWith(".") || ignored(n.toString) || Set("bin","obj")(n.toString) && dotnet(path.getParent)) then FileVisitResult.SKIP_SUBTREE
         else FileVisitResult.CONTINUE
       override def visitFileFailed(path: Path, e: java.io.IOException): FileVisitResult =
         if path == root then throw e
