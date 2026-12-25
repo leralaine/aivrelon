@@ -170,6 +170,10 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
     val name = "AI · " + task.argv.mkString(" ")
     launch(Vector(LaunchPlan(Service(name,dir.toString,task.display),List(task.command))))
 
+  /** A plugin command. Its folder is not added to recent projects. */
+  def runPlugin(name: String, dir: java.nio.file.Path, command: Vector[String]): Unit =
+    launch(Vector(LaunchPlan(Service(name,dir.toString,AiTask(command,command.head).display),List(command))), keep = false)
+
   def runFile(file: SourceFile): Unit =
     if supervisor.active.contains(file.name) then
       show()
@@ -177,12 +181,12 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
       status(file.name + " is already running")
     else launch(Vector(LaunchPlan.file(file)))
 
-  private def launch(plans: => Vector[LaunchPlan]): Unit =
+  private def launch(plans: => Vector[LaunchPlan], keep: Boolean = true): Unit =
     show()
     try
       val batch = plans
       supervisor.start(batch)
-      batch.filterNot(_.temporary).map(_.service.directory).distinct.foreach(path => remember(java.nio.file.Path.of(path)))
+      if keep then batch.filterNot(_.temporary).map(_.service.directory).distinct.foreach(path => remember(java.nio.file.Path.of(path)))
       batch.foreach { p =>
         val name = p.service.name
         if !names.getItems.contains(name) then names.getItems.add(name)
