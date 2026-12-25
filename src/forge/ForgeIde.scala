@@ -55,6 +55,8 @@ final class ForgeIde extends Application:
   private var project = Option.empty[Project]
   private var switching = false
   private val treeFiles = mutable.Map.empty[TreeItem[String],SourceFile]
+  private val treePaths = mutable.Map.empty[TreeItem[String],Path]
+  private val folderItems = mutable.WeakHashMap.empty[TreeItem[String],Path]
   private def files = project.map(_.files).getOrElse(DemoData.files)
   private def shortName(file: SourceFile) = Path.of(file.name).getFileName.toString
   private def projectName = project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
@@ -191,8 +193,10 @@ final class ForgeIde extends Application:
         switchProject(Some(loaded),settled = true)
         showSide(side)
         val byName = files.map(f => f.name -> f).toMap
-        names.flatMap(byName.get).foreach(openFile)
-        byName.get(active).foreach { f =>
+        // Also a file that is not code is opened again.
+        def again(name: String) = byName.get(name).orElse(project.flatMap(open => open.at(open.root.resolve(name)).toOption))
+        names.flatMap(again).foreach(openFile)
+        again(active).foreach { f =>
           openFile(f)
           val row = line.min(codeArea.getParagraphs.size() - 1)
           codeArea.moveTo(row,0)
@@ -645,7 +649,10 @@ final class ForgeIde extends Application:
     )
     applyTheme()
     stage.show()
-    stage.focusedProperty().addListener((_, _, focused) => if focused && project.nonEmpty then vcs.refresh())
+    // Files made or removed by other programs meanwhile are seen on coming back.
+    stage.focusedProperty().addListener((_, _, focused) => if focused && project.nonEmpty then
+      vcs.refresh()
+      if search.getText.isEmpty then refreshFileTree())
     themeWatcher.scheduleWithFixedDelay(() =>
       val dark = SystemTheme.isDark()
       if dark != systemDark && state.theme.get() == "System" then Platform.runLater(() =>
@@ -677,7 +684,13 @@ final class ForgeIde extends Application:
     )
     fileTree.getStyleClass.add("file-tree")
     fileTree.getSelectionModel.selectedItemProperty().addListener((_, _, item) =>
-      if !selectingFile && item != null && !switching then treeFiles.get(item).filter(_ != currentFile).foreach(openFile)
+      if !selectingFile && item != null && !switching then
+        val chosen = treeFiles.get(item).orElse(treePaths.get(item).flatMap(path => project.flatMap(_.at(path) match
+          case Right(file) => Some(file)
+          case Left(reason) =>
+            setStatus(reason)
+            None)))
+        chosen.filter(_ != currentFile).foreach(openFile)
     )
     refreshFileTree()
     refreshNavigation()
@@ -704,12 +717,6 @@ final class ForgeIde extends Application:
   override def stop(): Unit = shutdown()
 
   private def icon(key: String): SVGPath = Ui.icon(key)
-
-  private def fileIcon(file: SourceFile): Label =
-    val mark = label(file.language.title.take(1), "file-icon")
-    mark.setStyle("-fx-background-color: " + file.language.color)
-    mark.setMinSize(16,16)
-    mark
 
   private def createTopBar(): Region =
     projectButton.setOnShowing(_ => projectMenu())
@@ -858,54 +865,96 @@ final class ForgeIde extends Application:
       outline.setManaged(outline.isVisible)
       outlineToggle.setText(if outline.isVisible then "⌄   Outline" else "›   Outline")
     )
-    val box = VBox(header, commandResults, hiddenFiles, fileTree, outlineToggle, outline)
+    val box = VBox(header, commandResults, fileTree, outlineToggle, outline)
     VBox.setVgrow(fileTree, Priority.ALWAYS)
     VBox.setVgrow(box, Priority.ALWAYS)
     box
 
   private def refreshFileTree(filter: String = search.getText): Unit =
+    val open = openFolders
     treeFiles.clear()
+    treePaths.clear()
     val rootItem = TreeItem(projectName, icon("folder"))
     rootItem.setExpanded(true)
-    val folders = mutable.Map("" -> rootItem)
-    files.filter(f => state.languageEnabled(f.language) && f.name.toLowerCase.contains(filter.toLowerCase)).foreach { file =>
-      val pieces = if project.isEmpty then List("src",file.name) else file.name.replace(java.io.File.separatorChar,'/').split("/").toList
-      var parent = rootItem
-      var key = ""
-      pieces.init.foreach { folder =>
-        key += "/" + folder
-        parent = folders.getOrElseUpdate(key, {
-          val node = TreeItem(folder,icon("folder"))
-          node.setExpanded(filter.nonEmpty || project.isEmpty)
-          parent.getChildren.add(node)
-          node
-        })
-      }
-      val leaf = TreeItem(pieces.last,fileIcon(file))
-      parent.getChildren.add(leaf)
-      treeFiles(leaf) = file
-    }
+    project match
+      // Without a filter the tree is the folder on disk, everything in it.
+      case Some(found) if filter.isEmpty => fillFolder(rootItem, found.root, open)
+      case _ =>
+        val folders = mutable.Map("" -> rootItem)
+        def add(name: String): Option[TreeItem[String]] =
+          Option.when(name.toLowerCase.contains(filter.toLowerCase)) {
+            val pieces = if project.isEmpty then List("src",name) else name.split("/").toList
+            var parent = rootItem
+            var key = ""
+            pieces.init.foreach { folder =>
+              key += "/" + folder
+              parent = folders.getOrElseUpdate(key, {
+                val node = TreeItem(folder,icon("folder"))
+                node.setExpanded(true)
+                parent.getChildren.add(node)
+                node
+              })
+            }
+            val leaf = TreeItem(pieces.last,FileIcons(pieces.last))
+            parent.getChildren.add(leaf)
+            leaf
+          }
+        files.foreach(file => add(file.name).foreach(treeFiles(_) = file))
+        project.foreach(found => found.others.foreach(name => add(name).foreach(treePaths(_) = found.root.resolve(name))))
     fileTree.setRoot(rootItem)
     selectCurrent()
-    val hidden = if project.isEmpty then Vector.empty else files.filterNot(file => state.languageEnabled(file.language)).toVector
-    hiddenFiles.setText(s"${hidden.size} hidden: " + hidden.groupBy(_.language.title).toVector.sortBy(-_._2.size).map(_._1).mkString(", "))
-    hiddenFiles.setManaged(hidden.nonEmpty)
-    hiddenFiles.setVisible(hidden.nonEmpty)
 
-  /** Says that files of switched-off languages are missing from the list. */
-  private lazy val hiddenFiles: Button =
-    val b = button("", "link-button", () => setup.detailed("Languages"))
-    b.setMinWidth(0)
-    b.setMaxWidth(Double.MaxValue)
-    b.setAlignment(Pos.CENTER_LEFT)
-    b.setTooltip(Tooltip("These languages are switched off. Click to change it."))
-    b
+  /** Folders stay open when the tree is made again. */
+  private def openFolders: Set[Path] =
+    def under(item: TreeItem[String]): Iterator[Path] =
+      item.getChildren.asScala.iterator.filter(_.isExpanded).flatMap(child => folderItems.get(child).iterator ++ under(child))
+    Option(fileTree.getRoot).fold(Set.empty[Path])(under(_).toSet)
+
+  private def fillFolder(item: TreeItem[String], folder: Path, open: Set[Path]): Unit =
+    item.getChildren.setAll(Project.list(folder).map { (path, isFolder) =>
+      val name = path.getFileName.toString
+      if isFolder then folderItem(name, path, open)
+      else
+        val leaf = TreeItem(name, FileIcons(name))
+        treePaths(leaf) = path
+        leaf
+    }.asJava)
+
+  /** What a folder holds is read when it is first opened, so a huge one costs nothing until then. */
+  private def folderItem(name: String, path: Path, open: Set[Path]): TreeItem[String] =
+    val item = TreeItem(name, icon("folder"))
+    folderItems(item) = path
+    // Something to open. It is replaced by what is really there.
+    item.getChildren.add(TreeItem(""))
+    item.expandedProperty().addListener((_, _, expanded) =>
+      if expanded then
+        val selecting = selectingFile
+        selectingFile = true
+        try fillFolder(item, path, open)
+        finally selectingFile = selecting
+    )
+    if open(path) then item.setExpanded(true)
+    item
+
 
   /** Opening the folders above a file moves the selection for a moment. That must not open other files. */
   private var selectingFile = false
   private def selectCurrent(): Unit =
     selectingFile = true
-    try treeFiles.find(_._2 == currentFile).foreach { case (leaf,_) =>
+    try
+      // In the tree of the disk, the folders above the file are opened one by one, which reads them.
+      if search.getText.isEmpty then for found <- project; path <- found.paths.get(currentFile) do
+        var item = fileTree.getRoot
+        var folder = found.root
+        found.root.relativize(path).iterator.asScala.toVector.dropRight(1).foreach { part =>
+          folder = folder.resolve(part)
+          if item != null then
+            item = item.getChildren.asScala.find(child => folderItems.get(child).contains(folder)).orNull
+            if item != null then item.setExpanded(true)
+        }
+      val wanted = project.flatMap(_.paths.get(currentFile))
+      treeFiles.collectFirst { case (leaf,file) if file == currentFile => leaf }
+        .orElse(treePaths.collectFirst { case (leaf,path) if wanted.contains(path) => leaf }).foreach { leaf =>
       var parent = leaf.getParent
       while parent != null do
         parent.setExpanded(true)
@@ -1138,7 +1187,6 @@ final class ForgeIde extends Application:
     codeArea.setContextMenu(menu)
 
   private def openFile(file: SourceFile): Unit =
-    if !state.languageEnabled(file.language) && !editorTabs.getTabs.asScala.exists(_.getUserData == file) then return
     try project.foreach(_.load(file))
     catch case e: Exception =>
       setStatus("Cannot open " + file.name + " · " + e.getMessage)
@@ -1155,7 +1203,7 @@ final class ForgeIde extends Application:
       created.setOnCloseRequest(e =>
         if !confirmChanges(Vector(file).filter(f => project.exists(_.dirty(f)))) then e.consume()
       )
-      created.setGraphic(fileIcon(file))
+      created.setGraphic(FileIcons(file.name))
       created.setOnClosed(_ =>
         openedFiles -= file
         imports.fileClosed(file.name)
@@ -1221,7 +1269,7 @@ final class ForgeIde extends Application:
     related.getChildren.add(label("Project files", "row-title"))
     files.filter(f => f != currentFile && state.languageEnabled(f.language)).take(3).foreach(f =>
       val item = button(shortName(f), "related-file", () => openFile(f))
-      item.setGraphic(fileIcon(f))
+      item.setGraphic(FileIcons(f.name))
       related.getChildren.add(item)
     )
 
