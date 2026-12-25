@@ -1,7 +1,7 @@
 name: Linux
 on:
   push:
-    branches: ["aivrelon-*"]
+    branches: [main, "aivrelon-*"]
     tags: ["v*"]
   workflow_dispatch:
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
