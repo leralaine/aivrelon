@@ -107,7 +107,7 @@ final class Supervisor(event: (String, String, String) => Unit):
   private val path = PlatformTools.search
   private def executable(name: String): String =
     if name.contains("/") || Path.of(name).isAbsolute || name.contains(java.io.File.separator) then name
-    else PlatformTools.locate(name).getOrElse(throw IllegalArgumentException(s"$name not found. Install the toolchain or specify its full path."))
+    else PlatformTools.program(name).getOrElse(throw IllegalArgumentException(s"$name not found. Install the toolchain or specify its full path."))
   private def open(port: Int): Boolean =
     Try(Using.resource(new Socket())(_.connect(new InetSocketAddress("127.0.0.1", port), 150))).isSuccess
 

@@ -33,7 +33,15 @@ object ServiceStore:
     store.putInt("count",rows.size)
     store.flush()
 
-final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: String => Unit, remember: java.nio.file.Path => Unit):
+object RunPanel:
+  private def over(state: String): Boolean = state.startsWith("Exit") || Set("Failed","Stopped","Skipped","Not ready")(state)
+  /** Colours and cursor moves that programs write for a terminal. */
+  def plain(line: String): String = line.replaceAll("\u001b\\[[0-9;?]*[A-Za-z]","")
+  private val place = """https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::\d{1,5})?(?:/[\w./%~-]*)?""".r
+  /** An address on this computer. */
+  def local(line: String): Option[String] = place.findFirstIn(plain(line)).map(_.replaceAll("://(0\\.0\\.0\\.0|\\[::1?\\])","://localhost"))
+
+final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: String => Unit, remember: java.nio.file.Path => Unit, browse: String => Unit = _ => ()):
   private val store = prefs.node("launchServices")
   private var services = ServiceStore.read(store)
   private val current = "Current file"
@@ -45,6 +53,15 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
   private val names = ListView[String]()
   private val output = TextArea()
   private val states = mutable.Map.empty[String,String]
+  /** Where a running server answers, as it wrote itself. */
+  private val addresses = mutable.Map.empty[String,String]
+  private val ended = mutable.Map.empty[String,Boolean => Unit]
+  private val address = Ui.button("","link-button")(addresses.get(selected).foreach(browse))
+  private def showAddress(): Unit =
+    val found = addresses.get(selected).filter(_ => supervisor.active.contains(selected))
+    address.setText(found.fold("")("Open " + _.replaceFirst("^https?://","").stripSuffix("/")))
+    address.setVisible(found.nonEmpty)
+    address.setManaged(found.nonEmpty)
   private val logs = mutable.Map.empty[String,mutable.ArrayDeque[String]]
   private val queue = new java.util.concurrent.ArrayBlockingQueue[(String,String,String)](3000)
   private val updating = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -65,16 +82,24 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
           states(name) = state
           refresh = true
           status(name + " · " + state)
+          if state == "Queued" then addresses.remove(name)
+          if RunPanel.over(state) then ended.remove(name).foreach(_(state == "Exit 0"))
         val history = logs.getOrElseUpdate(name,mutable.ArrayDeque.empty[String])
         if state == "Queued" then
           history.clear()
           if selected == name then output.clear()
-        val line = if state.isEmpty then text else "› " + state + (if text.isEmpty then "" else "  ·  " + text)
+        if !addresses.contains(name) then RunPanel.local(text).foreach { found =>
+          addresses(name) = found
+          refresh = true
+        }
+        val line = if state.isEmpty then RunPanel.plain(text) else "› " + state + (if text.isEmpty then "" else "  ·  " + text)
         history.append(line)
         while history.size > 500 do history.removeHead()
         if selected == name then lines.append(line).append('\n')
         n += 1
-      if refresh then names.refresh()
+      if refresh then
+        names.refresh()
+        showAddress()
       if lines.nonEmpty then
         output.appendText(lines.toString)
         if output.getLength > 100000 then output.deleteText(0, output.getLength - 80000)
@@ -133,6 +158,7 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
     names.getSelectionModel.selectedItemProperty().addListener((_,_,value) =>
       output.setText(logs.get(value).map(_.mkString("","\n","\n")).getOrElse(""))
       output.positionCaret(output.getLength)
+      showAddress()
     )
     val split = SplitPane(names,output)
     split.getStyleClass.add("service-split")
@@ -143,7 +169,7 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
     val runGroup = button("▶  Start group", launchGroup())
     runGroup.getStyleClass.add("primary-button")
     val toolbar = row(button("Edit services…",edit()),runGroup,
-      button("Start selected", startService(selected)),space,
+      button("Start selected", startService(selected)),address,space,
       button("Stop selected",supervisor.stop(selected)),button("Stop all",supervisor.stopAll()))
     val box = VBox(toolbar, split)
     box.getStyleClass.add("tool-view")
@@ -173,6 +199,17 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
   /** A plugin command. Its folder is not added to recent projects. */
   def runPlugin(name: String, dir: java.nio.file.Path, command: Vector[String]): Unit =
     launch(Vector(LaunchPlan(Service(name,dir.toString,AiTask(command,command.head).display),List(command))), keep = false)
+
+  /** A command of the open project. `done` hears whether it ended well. */
+  def runTool(name: String, dir: java.nio.file.Path, commands: Vector[Vector[String]])(done: Boolean => Unit): Unit =
+    if supervisor.active.contains(name) then
+      show()
+      names.getSelectionModel.select(name)
+      status(name + " is already running")
+    else
+      ended(name) = done
+      launch(Vector(LaunchPlan(Service(name,dir.toString,"",timeout = 3600),commands.toList)), keep = false)
+      if !supervisor.active.contains(name) && !logs.contains(name) then ended.remove(name)
 
   def runFile(file: SourceFile): Unit =
     if supervisor.active.contains(file.name) then

@@ -228,16 +228,127 @@ final class ForgeIde extends Application:
   /** Reads package.json again: another program may have changed it. */
   private def readNodes(after: () => Unit = () => ()): Unit = project.foreach { open =>
     CompletableFuture.supplyAsync(() => { sharedTypeScript; NodeProject.find(open.root) }).thenAccept(found => Platform.runLater(() => if project.contains(open) then
+      val before = nodes
       nodes = found
+      if before.isEmpty != found.isEmpty then
+        if found.isEmpty && sideMode == "node" then sideMode = "project"
+        refreshNavigation()
+      if sideMode == "node" then nodePanel.show(found)
       after()
       help.changed()
       showNotice()))
   }
 
+  private lazy val nodePanel: NodePanel = NodePanel(ui, new NodePanel.Ide:
+    private def inner(project: NodeProject): String = ForgeIde.this.project.fold("")(_.root.relativize(project.folder).toString.replace('\\', '/'))
+    def shown(project: NodeProject): String = project.name + (if inner(project).isEmpty then "" else "  ·  " + inner(project))
+    def shownFolder(project: NodeProject): String = if inner(project).isEmpty then "" else inner(project) + "/"
+    def suffix(project: NodeProject): String = if inner(project).isEmpty then "" else "  ·  " + inner(project)
+    def run(name: String, folder: Path, command: Vector[String])(done: Boolean => Unit): Unit =
+      saveOpened()
+      runs.runTool(name, folder, Vector(command))(done)
+    def browse(url: String): Unit = getHostServices.showDocument(url)
+    def status(text: String): Unit = setStatus(text)
+    def reload(): Unit = readNodes()
+    def packagesChanged(): Unit =
+      ForgeIde.this.help.close()
+      readNodes()
+    def filesChanged(open: Option[String]): Unit = reloadProject(() => open.flatMap(name => files.find(_.name == name)).foreach(openFile))
+    def settle(work: () => Unit): Unit = if bridge.settleEdits() then work()
+    def create(path: String, text: String): Unit = newFile(path, text)
+    def help(project: NodeProject): (String, Boolean, Boolean) = TypeScript.choose(Some(project), sharedTypeScript) match
+      case TypeScript.Choice.Own(_, version) => (s"TypeScript $version of this project" + (if Checks.linted(project.folder) then " and ESLint" else ""), ForgeIde.this.project.exists(open => trust.trusted(open.root)), false)
+      case TypeScript.Choice.Shared(_) => ("TypeScript of this computer", true, true)
+      case TypeScript.Choice.Missing => ("They need TypeScript, also for JavaScript", false, true)
+    def setHelp(on: Boolean): Unit = ForgeIde.this.project.foreach { open =>
+      trust.set(open.root, on)
+      ForgeIde.this.help.restart()
+      if !on then
+        exactProblems = None
+        lintProblems = Vector.empty
+        showProblems()
+      showNotice()
+    }
+    def check(project: NodeProject): Unit = checkProject(project)
+    def test(project: NodeProject): Unit = runTests(Some(project), None)
+    def newProject(): Unit = createProject())
+
+  /** Commands read the files on the disk, so open changes are saved first. */
+  private def saveOpened(): Unit = project.foreach(_.modified.foreach(saveFile))
+
+  private var checking = Option.empty[ToolRun]
+  /** What a check of the whole project found. It stays until the next one. */
+  private var projectProblems = Vector.empty[Diagnostic]
+  private def checkProject(node: NodeProject): Unit =
+    runChecks(Checks.commands(node), node.folder)((name, result) => if name == "ESLint" then Checks.eslint(node.folder, result.output) else Checks.compiler(project.fold(node.folder)(_.root), node.folder, result.all))
+  private def runChecks(commands: Vector[(String, Vector[String])], folder: Path)(read: (String, ToolRun.Result) => Vector[Diagnostic]): Unit =
+    if checking.nonEmpty then setStatus("A check is running already")
+    else if commands.isEmpty then setStatus("This project has nothing to check with")
+    else
+      saveOpened()
+      showConsole("Problems")
+      setStatus("Checking with " + commands.map(_._1).mkString(" and ") + "…")
+      val base = project.map(_.root)
+      Try(commands.map((name, command) => name -> ToolRun(command, folder))).fold(error => setStatus(Option(error.getMessage).getOrElse(error.toString)), tools =>
+        checking = tools.headOption.map(_._2)
+        InBackground(tools.map((name, tool) => (name, tool.result()))) { outcome =>
+          checking = None
+          if project.map(_.root) == base then outcome.fold(error => setStatus("The check did not finish: " + error.getMessage), results =>
+            projectProblems = results.flatMap(read(_, _)).distinct
+            showProblems()
+            val silent = results.filter((name, result) => result.exit != 0 && read(name, result).isEmpty)
+            silent.headOption match
+              case Some((name, result)) =>
+                appendTerminal(result.all.takeRight(8000))
+                showConsole("Terminal")
+                setStatus(name + " could not check the project")
+              case None => setStatus(if projectProblems.isEmpty then "The project has no problems" else s"${projectProblems.size} problems in the project"))
+        })
+
+  private lazy val tests: TestPanel = TestPanel(new TestPanel.Ide:
+    def runAll(): Unit = runTests(None, None)
+    def runFile(): Unit = runTests(None, project.flatMap(_.paths.get(currentFile)))
+    def open(file: Path, line: Option[Int]): Unit = if !bridge.openAt(Try(file.toRealPath()).getOrElse(file), line) then setStatus("This file is outside of the project")
+    def shown(file: Path): String = project.map(_.root).filter(file.startsWith).fold(file.getFileName.toString)(_.relativize(file).toString.replace('\\', '/'))
+    def status(text: String): Unit = setStatus(text))
+  private lazy val testsTab = Tab("Tests", tests.pane)
+  /** All tests of a project, or those of one file. */
+  private def runTests(wanted: Option[NodeProject], file: Option[Path], name: Option[String] = None): Unit =
+    val open = file.orElse(project.flatMap(_.paths.get(currentFile)))
+    val node = wanted.orElse(open.flatMap(NodeProject.of(nodes, _))).orElse(nodes.headOption)
+    if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then setStatus("This file has no tests. Their names end with .test or .spec")
+    else node match
+      case None => setStatus("Open a project with tests first")
+      case Some(found) =>
+        saveOpened()
+        showConsole("Tests")
+        tests.run(() => Tests.plan(found, file, name))
+
+  /** The window for a new project; it opens as soon as it is ready. */
+  private def createProject(): Unit =
+    val folder = project.flatMap(open => Option(open.root.getParent)).getOrElse(Path.of(sys.props("user.home")))
+    NewProject.open(ui, Starter.web, folder, Map("npx" -> ("Node.js" -> NodeProject.site), "npm" -> ("Node.js" -> NodeProject.site)).get, url => getHostServices.showDocument(url)) { (starter, parent, made) =>
+      val name = made.getFileName.toString
+      runs.runTool("New project " + name, if starter.inside then made else parent, starter.commands(name))(ok =>
+        if ok && Files.isDirectory(made) then openProject(made) else setStatus("The project was not created. Services shows why"))
+    }
+
+  /** Goes round the files that belong together: the class, its page, its styles, its tests. */
+  private def openRelated(): Unit = RelatedFiles.of(currentFile.name, files.map(_.name)) match
+    case Vector() => setStatus("No related files beside this one")
+    case Vector(one) => files.find(_.name == one).foreach(openFile)
+    case many =>
+      imports.choose("Related files", many.map(_.split('/').last))(index => files.find(_.name == many(index)).foreach(openFile))
+      imports.answer()
+
   private def switchProject(next: Option[Project], settled: Boolean = false): Unit =
     if !settled && !confirmChanges(project.toVector.flatMap(_.modified)) then return
     help.close()
-    nodes = Vector.empty
+    if next.map(_.root) != project.map(_.root) then
+      nodes = Vector.empty
+      projectProblems = Vector.empty
+      if sideMode == "node" then sideMode = "project"
+      tests.clear()
     cancelAi()
     switching = true
     generation += 1
@@ -271,7 +382,12 @@ final class ForgeIde extends Application:
     updateRelated()
     scheduleDiagnostics()
     val enabled = files.filter(f => state.languageEnabled(f.language))
-    enabled.find(_.language != Language.Text).orElse(enabled.headOption).foreach(openFile)
+    // Settings and pages are rarely what somebody wants to see first.
+    def rank(file: SourceFile) = file.language match
+      case Language.Text => 3
+      case Language.Json | Language.Html | Language.Css => 2
+      case _ => if file.name.contains(".config.") then 1 else 0
+    enabled.minByOption(rank).foreach(openFile)
     if enabled.isEmpty then setStatus("No supported files in " + projectName)
     else if next.exists(_.truncated) then setStatus("Showing the first 5,000 files")
 
@@ -285,6 +401,7 @@ final class ForgeIde extends Application:
       it
     item(if PlatformTools.mac then "Open folder…    ⌘O" else "Open folder…    Ctrl+O")(chooseProject())
     item(if PlatformTools.mac then "Save file           ⌘S" else "Save file           Ctrl+S")(saveFile(currentFile)).setDisable(project.isEmpty || editorTabs.getTabs.isEmpty)
+    item("New project…")(createProject())
     item("Clone repository…")(vcs.cloneDialog())
     item("Reload folder")(project.foreach(p => openProject(p.root,true))).setDisable(project.isEmpty)
     menu.add(SeparatorMenuItem())
@@ -318,7 +435,7 @@ final class ForgeIde extends Application:
   private var activeVoice: Option[CliExecution] = None
   private var debugTimeline: Timeline = scala.compiletime.uninitialized
   private lazy val docks = Docks(root, sideContent, rightPanel, bottomTabs, preferences)
-  private lazy val runs = RunPanel(ui, preferences, () => showRuns(), setStatus, dir => recent.touch(dir))
+  private lazy val runs = RunPanel(ui, preferences, () => showRuns(), setStatus, dir => recent.touch(dir), url => getHostServices.showDocument(url))
   private lazy val servicesTab = Tab("Services",runs.pane)
   private lazy val vcs: GitPanel = GitPanel(ui,() => project.map(_.root),preferences.node("vcs"),bridge)
   private lazy val reviews = PullPanel(ui,vcs,bridge)
@@ -502,7 +619,7 @@ final class ForgeIde extends Application:
     )
     fileTree.getStyleClass.add("file-tree")
     fileTree.getSelectionModel.selectedItemProperty().addListener((_, _, item) =>
-      if item != null && !switching then treeFiles.get(item).filter(_ != currentFile).foreach(openFile)
+      if !selectingFile && item != null && !switching then treeFiles.get(item).filter(_ != currentFile).foreach(openFile)
     )
     refreshFileTree()
     refreshNavigation()
@@ -601,6 +718,8 @@ final class ForgeIde extends Application:
       sideButton("Database", "database")
     if state.dockerEnabled.get() && state.mode != PerformanceMode.Notepad then
       sideButton("Docker", "docker")
+    if nodes.nonEmpty && state.mode != PerformanceMode.Notepad then
+      sideButton("Node.js", "node")
     if state.mode != PerformanceMode.Notepad then
       sideButton("Build", "build")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
@@ -658,6 +777,9 @@ final class ForgeIde extends Application:
       case "docker" => sideContent.getChildren.add(dockerView())
       case key if key.startsWith(panelPrefix) => panelNode(key).foreach(sideContent.getChildren.add(_))
       case "build" => sideContent.getChildren.add(buildView())
+      case "node" =>
+        nodePanel.show(nodes)
+        sideContent.getChildren.add(nodePanel.pane)
       case _ => sideContent.getChildren.add(projectView())
 
   private def projectView(): VBox =
@@ -700,14 +822,18 @@ final class ForgeIde extends Application:
     fileTree.setRoot(rootItem)
     selectCurrent()
 
+  /** Opening the folders above a file moves the selection for a moment. That must not open other files. */
+  private var selectingFile = false
   private def selectCurrent(): Unit =
-    treeFiles.find(_._2 == currentFile).foreach { case (leaf,_) =>
+    selectingFile = true
+    try treeFiles.find(_._2 == currentFile).foreach { case (leaf,_) =>
       var parent = leaf.getParent
       while parent != null do
         parent.setExpanded(true)
         parent = parent.getParent
       fileTree.getSelectionModel.select(leaf)
     }
+    finally selectingFile = false
 
   private def databaseView(): VBox =
     dbTableCombo.setItems(FXCollections.observableArrayList(DemoData.dbTables.keys.toSeq.sorted*))
@@ -981,6 +1107,7 @@ final class ForgeIde extends Application:
     breadcrumb.setText(s"$projectName  /  ${file.name}     ${file.language.title}")
     selectedCode = None
     exactProblems = None
+    lintProblems = Vector.empty
     scheduleHighlight()
     scheduleDiagnostics()
     showNotice()
@@ -1042,6 +1169,7 @@ final class ForgeIde extends Application:
   private def scheduleDiagnostics(): Unit =
     refreshOutline()
     help.changed()
+    lintPause.playFromStart()
     val ticket = generation
     val text = codeArea.getText
     val (name, kind) = (currentFile.name, currentFile.language)
@@ -1062,13 +1190,42 @@ final class ForgeIde extends Application:
   private var plainProblems = Vector.empty[Diagnostic]
   /** What the program of the language says. It knows more, so then the others are not needed. */
   private var exactProblems = Option.empty[Vector[ServerProblem]]
+  private var lintProblems = Vector.empty[Diagnostic]
+  private var linting = Option.empty[ToolRun]
+  private val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
+  lintPause.setOnFinished(_ => lint())
+  /** ESLint of the project looks at the open text. Nothing is written to the disk. */
+  private def lint(): Unit =
+    val file = project.flatMap(_.paths.get(currentFile))
+    val node = file.flatMap(NodeProject.of(nodes, _)).filter(found => Checks.linted(found.folder) && project.exists(open => trust.trusted(open.root)))
+    val program = node.flatMap(_.tool("eslint", "eslint"))
+    if state.mode != PerformanceMode.Notepad && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+      if linting.nonEmpty then lintPause.playFromStart()
+      else
+        val (text, opened) = (codeArea.getText, currentFile)
+        Try(ToolRun(Vector("node", program.get.toString, "--stdin", "--stdin-filename", file.get.toString, "--format", "json", "--no-warn-ignored"), node.get.folder, Some(text), minutes = 1)).foreach { tool =>
+          linting = Some(tool)
+          InBackground(Checks.eslint(node.get.folder, tool.result().output)) { found =>
+            linting = None
+            if currentFile == opened then
+              if codeArea.getText != text then lintPause.playFromStart()
+              else
+                lintProblems = found.getOrElse(Vector.empty).map(_.copy(file = None))
+                showProblems()
+          }
+        }
   private def showProblems(): Unit =
     diagnostics = exactProblems match
       case Some(found) if state.mode != PerformanceMode.Notepad => found.sortBy(item => (item.severity, item.from.line)).map(item =>
         Diagnostic(item.from.line + 1, item.from.column + 1, item.message, "", None, Vector(if item.source == "ts" then "TS" else item.source, item.code).filter(_.nonEmpty).mkString(" "), item.severity > 1))
       case _ => plainProblems
+    // A fresh look at the open file replaces what the check of the whole project said about it.
+    val elsewhere = projectProblems.filter(item => !item.file.contains(currentFile.name) || exactProblems.isEmpty)
+    val here = diagnostics ++ (if state.mode == PerformanceMode.Notepad then Vector.empty else lintProblems)
+    diagnostics = here
+    val shown = here ++ elsewhere
     diagnosticSummary.setText(if diagnostics.isEmpty then "✓    No issues detected" else s"⚠    ${diagnostics.size} issues found")
-    if problemsList.getItems.asScala.toVector != diagnostics then problemsList.getItems.setAll(diagnostics*)
+    if problemsList.getItems.asScala.toVector != shown then problemsList.getItems.setAll(shown*)
     imports.showErrors(diagnostics.filterNot(_.warning).map(_.line - 1).toSet)
   private def showPlace(place: ServerPlace): Unit =
     if !bridge.openAt(place.file, Some(place.at.line + 1)) then setStatus("This place is outside of the project: " + place.file)
@@ -1077,10 +1234,22 @@ final class ForgeIde extends Application:
       codeArea.moveTo(row, place.at.column.min(codeArea.getParagraphLength(row)))
       codeArea.requestFocus()
   private def noHelp(): Unit = setStatus(if help.question.nonEmpty then "Turn on code help for this project first" else "No program for this language knows the project")
-  private def goToDefinition(): Unit = if !help.definition(codeArea.getCaretPosition)(found => found.distinct match
+  private def goToDefinition(): Unit = if currentFile.language == Language.Html then goToTag() else if !help.definition(codeArea.getCaretPosition)(found => found.distinct match
       case Vector() => setStatus("Nothing to go to from here")
       case Vector(one) => showPlace(one)
       case many => choosePlace("Where to?", many)) then noHelp()
+  /** From a tag of an Angular page to the class that draws it. */
+  private def goToTag(): Unit =
+    val (text, at) = (codeArea.getText, codeArea.getCaretPosition)
+    def part(char: Char) = char.isLetterOrDigit || char == '-'
+    val tag = text.take(at).reverseIterator.takeWhile(part).mkString.reverse + text.drop(at).takeWhile(part)
+    if !tag.contains('-') then setStatus("Put the cursor on the tag of a component")
+    else project.foreach { open =>
+      val sources = open.files.filter(_.language == Language.TypeScript)
+      InBackground(sources.find(file => RelatedFiles.selector(tag, Try(open.peek(file)).getOrElse("")))) { found =>
+        found.toOption.flatten.fold(setStatus(s"No component with the tag $tag in this project"))(openFile)
+      }
+    }
   private def findUses(): Unit = if !help.references(codeArea.getCaretPosition)(found => found.distinct match
       case Vector() => setStatus("No uses found")
       case many => choosePlace(s"${many.size} use${if many.size == 1 then "" else "s"}", many)) then noHelp()
@@ -1750,7 +1919,7 @@ final class ForgeIde extends Application:
     metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
     metricsLabel.setPadding(Insets(12))
 
-    bottomTabs.getTabs.addAll(Tab("Terminal", terminalBox), Tab("Debug", debugBox), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,gitTab,pullsTab)
+    bottomTabs.getTabs.addAll(Tab("Terminal", terminalBox), Tab("Debug", debugBox), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()),servicesTab,testsTab,gitTab,pullsTab)
     bottomTabs.getTabs.forEach(_.setClosable(false))
     bottomTabs.getStyleClass.add("bottom-tabs")
     bottomTabs.getSelectionModel.selectedItemProperty().addListener((_,_,tab) =>
@@ -1791,6 +1960,7 @@ final class ForgeIde extends Application:
     Vector(
       "File" -> Vector(
         item("New File…", "Shortcut+N")(newFile()),
+        item("New Project…")(createProject()),
         item("Open Folder…", "Shortcut+O")(chooseProject()),
         Sub("Open Recent", if folders.isEmpty then nothing("No Recent Folders") else folders ++ Vector(Line, item("Clear Menu") { recent.clear(); refreshMenu() })),
         item("Clone Repository…")(vcs.cloneDialog()), Line,
@@ -1832,6 +2002,7 @@ final class ForgeIde extends Application:
         item("Go to Line…", "Shortcut+L")(goToLine()),
         item("Go to Definition", "F12")(inEditor(goToDefinition())),
         item("Find Uses", "Shift+F12")(inEditor(findUses())),
+        item("Go to Related File", "Shortcut+Shift+R")(inEditor(openRelated())),
         item("About This Name", "F1")(inEditor(showDescription())), Line,
         item("Next File", "Shortcut+Alt+Right")(switchTab(1)),
         item("Previous File", "Shortcut+Alt+Left")(switchTab(-1)), Line,
@@ -1869,6 +2040,8 @@ final class ForgeIde extends Application:
         item("Run", "Ctrl+R")(runs.run(runCurrentFile())),
         item("Edit Services…")(runs.edit()),
         item("Show Running Services")(showRuns()), Line,
+        item("Run Tests", "Shortcut+Shift+T")(runTests(None, None)),
+        item("Run Tests of This File")(runTests(None, project.flatMap(_.paths.get(currentFile)))), Line,
         item("Debug", "Ctrl+D")(startDebug()),
         item("Pause or Resume Debugging")(pauseOrResumeDebug()),
         item("Step")(stepDebug()),
@@ -1926,10 +2099,13 @@ final class ForgeIde extends Application:
 
   private def newFile(): Unit = project match
     case None => setStatus("Open a project folder first")
-    case Some(open) => ui.prompt("New file", "src/Main.java", "Create").filter(_ => bridge.settleEdits()).foreach { name =>
+    case Some(_) => ui.prompt("New file", "src/Main.java", "Create").filter(_ => bridge.settleEdits()).foreach(newFile(_, ""))
+  private def newFile(name: String, text: String): Unit = project.foreach { open =>
       Project.create(open.root, name) match
         case Left(reason) => ui.error("Cannot create this file", reason)
-        case Right(path) => reloadProject(() => files.find(_.name == path) match
+        case Right(path) =>
+          if text.nonEmpty then Files.writeString(open.root.resolve(path), text)
+          reloadProject(() => files.find(_.name == path) match
           case Some(file) =>
             openFile(file)
             codeArea.requestFocus()
@@ -2195,7 +2371,13 @@ final class ForgeIde extends Application:
     if !EntryPoint.runnable(currentFile) then
       setStatus("No main entry point in " + currentFile.name)
       return
-    runs.runFile(currentFile)
+    val path = project.flatMap(_.paths.get(currentFile))
+    if path.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+      // It may use its neighbours and packages, so it runs where it lies.
+      saveOpened()
+      val folder = path.flatMap(NodeProject.of(nodes, _)).map(_.folder).getOrElse(project.get.root)
+      runs.runTool("node " + currentFile.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
+    else runs.runFile(currentFile)
 
   private def startDebug(): Unit =
     bottomTabs.setVisible(true)
@@ -3102,6 +3284,9 @@ final class ForgeIde extends Application:
     activeVoice.foreach(_.cancel())
     activeVoice = None
     help.close()
+    tests.close()
+    linting.foreach(_.stop())
+    checking.foreach(_.stop())
     scripts.close()
     modules.close()
     startGuard.done()
