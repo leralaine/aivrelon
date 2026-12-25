@@ -101,7 +101,8 @@ class NodeToolsTest extends FunSuite:
         if Set("Node.js with Express", "TypeScript", "NestJS", "Angular")(starter.title) then
           val result = ToolRun(plan.command, plan.folder, environment = plan.environment).result()
           val found = plan.read(result)
-          assert(found.nonEmpty && found.forall(_.state == TestState.Passed), starter.title + "\n" + found + result.all.takeRight(3000))
+          println(found)
+          assert(found.nonEmpty && found.forall(_.state == TestState.Passed) && found.exists(_.file.nonEmpty), starter.title + "\n" + found + result.all.takeRight(3000))
       }
   }
   test("addresses of a running server are found in its words") {
