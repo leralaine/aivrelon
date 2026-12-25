@@ -433,6 +433,10 @@ final class ForgeIde extends Application:
       )
     , 15, 15, TimeUnit.SECONDS)
     diagnosticsWatcher.scheduleWithFixedDelay(() => memoryHistory.record(), 0, 2, TimeUnit.SECONDS)
+    val fromStudio = PluginTry.default
+    diagnosticsWatcher.execute(() => Option(System.getProperty("jpackage.app-path")).foreach(path => Try(fromStudio.installedAt(Path.of(path)))))
+    diagnosticsWatcher.scheduleWithFixedDelay(() => Try(fromStudio.take()).foreach(_.foreach(folder =>
+      Platform.runLater(() => plugins.tryOut(folder)))), 1, 1, TimeUnit.SECONDS)
 
     configureEditor()
     configureTerminal()
