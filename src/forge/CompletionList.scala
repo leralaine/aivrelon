@@ -56,7 +56,7 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
   private def fill(): Unit =
     val typed = prefix.toLowerCase
     val fitting = CompletionList.order(all, typed)
-    if fitting.isEmpty || fitting.size == 1 && fitting.head.label == prefix then hide()
+    if fitting.isEmpty || fitting.size == 1 && fitting.head.insert == prefix then hide()
     else
       list.getItems.setAll(FXCollections.observableArrayList(fitting.take(200)*))
       list.setPrefHeight(27 * fitting.size.min(9) + 12)
@@ -87,11 +87,27 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
       if area.getCaretPosition < start || !prefix.forall(char => char.isLetterOrDigit || char == '_' || char == '$') then hide() else fill()))
 
 object CompletionList:
-  /** Words that start with the typed letters come first, then those that have them inside. */
+  /** How well a name fits what was typed, the lower the better: its beginning, the first letters of its parts
+    * ("CV" for ContentView), or a piece from the middle. None when it does not fit.
+    */
+  def rank(name: String, typed: String): Option[Int] =
+    if typed.isEmpty then Some(1)
+    else if name == typed then Some(0)
+    else if name.startsWith(typed) then Some(1)
+    else if name.regionMatches(true, 0, typed, 0, typed.length) then Some(2)
+    else if typed.length < 2 then None
+    else if humps(name, typed, 0, 0) then Some(3)
+    else Option.when(name.toLowerCase.contains(typed.toLowerCase))(4)
+  private def humps(name: String, typed: String, at: Int, done: Int): Boolean =
+    done == typed.length || {
+      def starts(i: Int) = i == 0 || name(i).isUpper && !name(i - 1).isUpper || name(i - 1) == '_' || name(i - 1) == ' '
+      // Either the next letter of this part, or the first letter of a later one. The first letter typed begins the name.
+      (at until name.length).exists(i => name(i).toLower == typed(done).toLower && (if done == 0 then i == 0 else i == at || starts(i)) && humps(name, typed, i + 1, done + 1))
+    }
+  /** The list for what is typed. Names with the same fit keep the order they came in. */
   def order(words: Vector[Completion], typed: String): Vector[Completion] =
     if typed.isEmpty then words
-    else
-      val small = typed.toLowerCase
-      val (begin, rest) = words.partition(_.label.toLowerCase.startsWith(small))
-      val same = begin.partition(_.label == typed)
-      same._1 ++ same._2 ++ (if typed.length < 2 then Vector.empty else rest.filter(_.label.toLowerCase.contains(small)))
+    else words.flatMap(word => rank(word.label, typed).map(word -> _)).sortBy((_, fit) => fit match
+      case 2 => 1
+      case other => other
+    ).map(_._1)

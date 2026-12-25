@@ -93,5 +93,5 @@ class ImportsTest extends munit.FunSuite:
     assertEquals(Imports.removeUnused(Language.Go, go), go.replace("\t\"os\"\n", ""))
   }
   test("Classes for completion come with the package") {
-    assert(java.startingWith("HashM", 10).contains("HashMap" -> "java.util.HashMap"))
+    assert(java.matching("HashM", 10).contains("HashMap" -> "java.util.HashMap"))
   }
