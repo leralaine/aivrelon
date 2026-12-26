@@ -3587,7 +3587,7 @@ final class ForgeIde extends Application:
         case None => runs.runFile(file)
 
   /** Node.js or Java can hold these files at a line. */
-  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && Set(Language.JavaScript, Language.TypeScript, Language.Java, Language.Kotlin)(file.language)
+  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && Set(Language.JavaScript, Language.TypeScript, Language.Java, Language.Kotlin, Language.Python)(file.language)
   private val debugArea = StackPane()
   private lazy val debugger: DebugPanel = DebugPanel(new DebugPanel.Ide:
     def points: Map[Path, Set[Int]] = project.fold(Map.empty)(open => open.paths.collect { case (file, path) if imports.breakpoints.get(file.name).exists(_.nonEmpty) => path -> imports.breakpoints(file.name) })
@@ -3608,7 +3608,11 @@ final class ForgeIde extends Application:
   private def debugFile(): Unit =
     val path = project.flatMap(_.paths.get(currentFile))
     if debugger.active then showConsole("Debug")
-    else if !debuggable(currentFile) then setStatus("Debugging works for Java, Kotlin, JavaScript and TypeScript")
+    else if !debuggable(currentFile) then setStatus("Debugging works for Java, Kotlin, Python, JavaScript and TypeScript")
+    else if currentFile.language == Language.Python then for open <- project; file <- path do
+      saveOpened()
+      showConsole("Debug")
+      debugger.startPython(PythonProgram.of(file, codeArea.getText, open.root), open.root)
     else if currentFile.language == Language.Java || currentFile.language == Language.Kotlin then
       if !EntryPoint.runnable(currentFile) then setStatus("Open the file that has main, then start the debugger")
       else for open <- project; file <- path do

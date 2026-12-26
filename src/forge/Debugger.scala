@@ -3,7 +3,7 @@ package forge
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 
-/** What the Debug panel asks of a debugger, of Node.js or of Java. Lines count from 0. */
+/** What the Debug panel asks of a debugger, of Node.js, Java or Python. Lines count from 0. */
 trait Debugger:
   def point(file: Path, line: Int, on: Boolean): Unit
   def stopAtErrors(on: Boolean): Unit

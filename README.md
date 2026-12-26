@@ -96,6 +96,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Test coverage** — Tests → Run with coverage shows which lines of Java, Kotlin (Maven, Gradle; JaCoCo) and Python (coverage.py) the tests ran: a green, yellow or red strip beside each line number and percentages by file.
 
+**Python debugger** — breakpoints, steps, call stack, variables and expressions for Python, also inside FastAPI handlers; Stop at errors. Needs only Python, no packages.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.
