@@ -8,7 +8,7 @@ import scala.util.Try
 /** What the menu of the project tree does with files. Everything stays inside the project folder. */
 object TreeFiles:
   private val jvm = Set("java", "kt", "scala")
-  private val skipped = Set(".git", "node_modules", "target", "build", "out", "dist")
+  private val reserved = "(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?"
 
   def extension(name: String): String = if name.lastIndexOf('.') > 0 then name.substring(name.lastIndexOf('.') + 1).toLowerCase else ""
   private def stem(name: String): String = if name.lastIndexOf('.') > 0 then name.substring(0, name.lastIndexOf('.')) else name
@@ -18,6 +18,7 @@ object TreeFiles:
   def badName(name: String): Option[String] =
     if name.isBlank || name == "." || name == ".." then Some("Write a name.")
     else if name.exists(char => char < ' ' || "/\\:*?\"<>|".contains(char)) then Some("A name cannot contain / \\ : * ? \" < > |")
+    else if name.matches(reserved) then Some(s"Windows keeps the name \"$name\" for itself.")
     else if name.endsWith(".") || name.endsWith(" ") then Some("A name cannot end with a dot or a space.")
     else None
 
@@ -25,6 +26,13 @@ object TreeFiles:
   private def inside(root: Path, path: Path): Boolean =
     val existing = Iterator.iterate(path)(_.getParent).takeWhile(_ != null).find(Files.exists(_, LinkOption.NOFOLLOW_LINKS))
     path.normalize() == path && path.startsWith(root) && existing.exists(at => Try(at.toRealPath().startsWith(root.toRealPath())).getOrElse(false))
+
+  /** What stands in a folder of the project, and not behind a link that leads out of it. */
+  def within(root: Path, path: Path): Boolean = path != root && inside(root, path.getParent)
+
+  /** A junction of Windows: Java takes it for a usual folder, but what is in it belongs to another place. */
+  def leadsAway(folder: Path, attrs: BasicFileAttributes): Boolean =
+    attrs.isSymbolicLink || attrs.isOther && Try(folder.toRealPath() != folder.getParent.toRealPath().resolve(folder.getFileName)).getOrElse(true)
 
   private def attempt[A](what: String)(work: => A): Either[String, A] =
     Try(work).toEither.left.map(error => what + ": " + error.getMessage)
@@ -51,16 +59,30 @@ object TreeFiles:
   /** Renames or moves. Nothing is ever written over. */
   def move(root: Path, from: Path, to: Path): Either[String, Path] =
     if from == root then Left("The project folder itself stays where it is.")
-    else if from == to then Right(to)
+    // As text: for Windows a.txt and A.txt are equal paths.
+    else if from.toString == to.toString then Right(to)
     else if !inside(root, from.getParent) || !inside(root, to.getParent) then Left("This folder is outside the project.")
-    else if to.startsWith(from) then Left("A folder cannot be moved into itself.")
-    // On Mac and Windows a.txt and A.txt are one file, and changing the letters is a rename.
-    else if Files.exists(to, LinkOption.NOFOLLOW_LINKS) && !Try(Files.isSameFile(from, to)).getOrElse(false) then Left(s"\"${to.getFileName}\" exists already.")
+    else if to.startsWith(from) && !letters(from, to) then Left("A folder cannot be moved into itself.")
+    else if letters(from, to) then attempt("It cannot be renamed") {
+      // Java does nothing when both names are one file, so it goes through another name.
+      val between = Iterator.from(1).map(n => from.resolveSibling(s".aivrelon-rename-$n")).find(!Files.exists(_, LinkOption.NOFOLLOW_LINKS)).get
+      Files.move(from, between)
+      try Files.move(between, to)
+      catch case error: Exception =>
+        Files.move(between, from)
+        throw error
+      to
+    }
+    else if Files.exists(to, LinkOption.NOFOLLOW_LINKS) then Left(s"\"${to.getFileName}\" exists already.")
     else attempt("It cannot be moved") {
       Files.createDirectories(to.getParent)
       Files.move(from, to)
       to
     }
+
+  /** On Mac and Windows a.txt and A.txt are one file, and changing the letters is a rename. */
+  private def letters(from: Path, to: Path): Boolean =
+    from.getParent == to.getParent && from.getFileName.toString.equalsIgnoreCase(to.getFileName.toString) && Try(Files.isSameFile(from, to)).getOrElse(false)
 
   /** A name that is free in this folder: Main.java, Main copy.java, Main copy 2.java. */
   def freeName(folder: Path, name: String, isFolder: Boolean): String =
@@ -72,14 +94,24 @@ object TreeFiles:
     target(root, into, name).flatMap { to =>
       if to.startsWith(from) then Left("A folder cannot be copied into itself.")
       else attempt("It cannot be copied") {
-        Files.walkFileTree(from, new SimpleFileVisitor[Path]:
-          override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
-            Files.createDirectory(to.resolve(from.relativize(dir)))
-            FileVisitResult.CONTINUE
-          override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
-            Files.copy(file, to.resolve(from.relativize(file)), LinkOption.NOFOLLOW_LINKS)
-            FileVisitResult.CONTINUE
-        )
+        // The name is taken here, not checked before: if another program made it meanwhile, the copy fails and nothing is removed.
+        if Files.isDirectory(from, LinkOption.NOFOLLOW_LINKS) then
+          Files.createDirectory(to)
+          // Only what this copy has made is removed after a failure.
+          try Files.walkFileTree(from, new SimpleFileVisitor[Path]:
+            override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+              if leadsAway(dir, attrs) then throw java.io.IOException(s"${dir.getFileName} is a link to another folder.")
+              if dir != from then Files.createDirectory(to.resolve(from.relativize(dir)))
+              FileVisitResult.CONTINUE
+            override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
+              Files.copy(file, to.resolve(from.relativize(file)), LinkOption.NOFOLLOW_LINKS)
+              FileVisitResult.CONTINUE
+          )
+          catch case error: Exception =>
+            // Half of a folder looks like a whole one.
+            Try(erase(to))
+            throw error
+        else Files.copy(from, to, LinkOption.NOFOLLOW_LINKS)
         to
       }
     }
@@ -87,6 +119,11 @@ object TreeFiles:
   /** Removes for good. A link is removed, never what it leads to. */
   def erase(path: Path): Unit =
     Files.walkFileTree(path, new SimpleFileVisitor[Path]:
+      override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+        if leadsAway(dir, attrs) then
+          Files.delete(dir)
+          FileVisitResult.SKIP_SUBTREE
+        else FileVisitResult.CONTINUE
       override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
         Files.delete(file)
         FileVisitResult.CONTINUE
@@ -102,9 +139,7 @@ object TreeFiles:
     else new ProcessBuilder("gio", "trash", path.toString).start().waitFor() == 0
   }.getOrElse(false)
 
-  private val packageLine = """(?m)^[ \t]*package[ \t]+([\w.]+)""".r
-  private def declaredPackage(file: Path): Option[String] =
-    Try(Files.readString(file)).toOption.flatMap(packageLine.findFirstMatchIn(_)).map(_.group(1))
+  private def declaredPackage(file: Path): Option[String] = MoveCode.packageOf(file)
 
   /** The folder where packages begin, for this folder or file. */
   def sourceRoot(root: Path, path: Path): Path =
@@ -166,87 +201,6 @@ object TreeFiles:
         case _ => s"package $pack\n\n"
       val body = kinds(extension).find(_._1 == kind).fold("")(_._2(pieces.last))
       createFile(root, into, pieces.last + "." + extension, header + body)
-
-  /** A change of one other file that goes with a rename or a move. */
-  final case class Change(file: Path, text: String)
-
-  private def sources(root: Path): Vector[Path] =
-    val found = Vector.newBuilder[Path]
-    Files.walkFileTree(root, new SimpleFileVisitor[Path]:
-      override def preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
-        if dir != root && skipped(dir.getFileName.toString) then FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
-      override def visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult =
-        if attrs.isRegularFile && attrs.size <= 1024 * 1024 && jvm(extension(file.getFileName.toString)) then found += file
-        FileVisitResult.CONTINUE
-      override def visitFileFailed(file: Path, error: java.io.IOException): FileVisitResult = FileVisitResult.CONTINUE
-    )
-    found.result()
-
-  private def word(text: String) = "(?<![\\p{L}\\p{N}_$])" + java.util.regex.Pattern.quote(text) + "(?![\\p{L}\\p{N}_$])"
-  /** `com.example.Old` as a whole, not the end of `my.com.example.Old`. */
-  private def full(name: String) = "(?<![\\p{L}\\p{N}_$.])" + java.util.regex.Pattern.quote(name) + "(?![\\p{L}\\p{N}_$])"
-  private def replaced(text: String, pattern: String, to: String) = text.replaceAll(pattern, java.util.regex.Matcher.quoteReplacement(to))
-
-  /** What else must change in Java, Kotlin and Scala when `from` becomes `to`. Read before the move, written after it:
-    * the files of the result already have their new places.
-    */
-  def references(root: Path, from: Path, to: Path): Vector[Change] =
-    def moved(path: Path) = if path.startsWith(from) then to.resolve(from.relativize(path)).normalize() else path
-    Try {
-      if Files.isDirectory(from) then folderReferences(root, from, to, moved) else fileReferences(root, from, to, moved)
-    }.getOrElse(Vector.empty)
-
-  private def folderReferences(root: Path, from: Path, to: Path, moved: Path => Path): Vector[Change] =
-    val source = sourceRoot(root, from)
-    if !sources(from).nonEmpty || from == source || !to.startsWith(source) then Vector.empty
-    else
-      val (before, after) = (packageOf(root, from), slashed(source.relativize(to)).replace('/', '.'))
-      sources(root).flatMap { file =>
-        val text = Files.readString(file)
-        val result = replaced(text, full(before), after)
-        Option.when(result != text)(Change(moved(file), result))
-      }
-
-  private def fileReferences(root: Path, from: Path, to: Path, moved: Path => Path): Vector[Change] =
-    val kind = extension(from.getFileName.toString)
-    if !jvm(kind) || extension(to.getFileName.toString) != kind then Vector.empty
-    else
-      val (oldName, newName) = (stem(from.getFileName.toString), stem(to.getFileName.toString))
-      val oldPack = declaredPackage(from).getOrElse("")
-      // The package follows the folder only when it matched the folder before.
-      val follows = from.getParent != to.getParent && oldPack == packageOf(root, from.getParent) && to.startsWith(sourceRoot(root, from))
-      val newPack = if follows then slashed(sourceRoot(root, from).relativize(to.getParent)).replace('/', '.') else oldPack
-      val declares = s"(?<![\\p{L}\\p{N}_$$])(?:class|interface|record|enum|object|trait|@interface)\\s+${word(oldName)}".r
-      sources(root).flatMap { file =>
-        val text = Files.readString(file)
-        val result =
-          if file == from then
-            var own = if oldName != newName && declares.findFirstIn(text).nonEmpty then replaced(text, word(oldName), newName) else text
-            if newPack != oldPack then
-              own =
-                if oldPack.isEmpty then s"package $newPack${if kind == "java" then ";" else ""}\n\n" + own
-                else if newPack.isEmpty then own.replaceFirst("(?m)^[ \\t]*package[ \\t]+[\\w.]+[ \\t]*;?[ \\t]*\\r?\\n(\\r?\\n)?", "")
-                else own.replaceFirst("(?m)^([ \\t]*package[ \\t]+)" + java.util.regex.Pattern.quote(oldPack), "$1" + newPack)
-            own
-          else
-            val pack = declaredPackage(file).getOrElse("")
-            val imported = oldPack.nonEmpty && full(joined(oldPack, oldName)).r.findFirstIn(text).nonEmpty
-            val star = oldPack.nonEmpty && text.contains(s"import $oldPack.*")
-            // Another class of the same name, imported from somewhere else, is left alone.
-            val another = !imported && s"(?m)^[ \\t]*import[ \\t]+[\\w.]+\\.${java.util.regex.Pattern.quote(oldName)}[ \\t]*;?[ \\t]*$$".r.findFirstIn(text).nonEmpty
-            val uses = !another && (imported || star || pack == oldPack) && word(oldName).r.findFirstIn(text).nonEmpty
-            if !uses then text
-            else
-              var changed = if imported then replaced(text, full(joined(oldPack, oldName)), joined(newPack, newName)) else text
-              if oldName != newName then changed = replaced(changed, word(oldName), newName)
-              // It saw the class without an import before, or through a star, and no longer does.
-              if newPack != oldPack && !imported && pack != newPack && newPack.nonEmpty then
-                val line = s"import $newPack.$newName${if extension(file.getFileName.toString) == "java" then ";" else ""}\n"
-                changed = "(?m)^[ \\t]*(import|package)[ \\t].*\\n".r.findAllMatchIn(changed).toVector.lastOption
-                  .fold(line + changed)(last => changed.substring(0, last.end) + (if last.group(1) == "package" then "\n" else "") + line + changed.substring(last.end))
-              changed
-        Option.when(result != text)(Change(moved(file), result))
-      }
 
   /** Shows the file in Finder or Explorer. */
   def reveal(path: Path): Unit =

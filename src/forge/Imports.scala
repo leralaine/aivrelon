@@ -213,6 +213,28 @@ object Imports:
       }
     case _ => code
 
+  /** The imports of one class whose name the code uses, comments too. Stars are not counted: it is not known what they bring. */
+  def inUse(language: Language, code: String): Set[String] =
+    if language != Language.Java && language != Language.Kotlin then Set.empty
+    else
+      val lines = code.split("\n", -1).toVector
+      val words = "\\b\\w+\\b".r.findAllIn(lines.filter(parse(_).isEmpty).mkString("\n")).toSet
+      lines.flatMap(parse).filter(item => !item.star && words(item.alias.getOrElse(item.name))).map(_.path).toSet
+
+  /** The code without the imports of these classes. */
+  def drop(code: String, paths: Set[String]): String =
+    var removed = false
+    code.split("\n", -1).foldLeft(Vector.empty[String]) { (kept, line) =>
+      if parse(line).exists(item => !item.star && paths(item.path)) then
+        removed = true
+        kept
+      // Without the import two empty lines would meet: one is enough.
+      else if removed && line.isBlank && kept.lastOption.exists(_.isBlank) then kept
+      else
+        removed = false
+        kept :+ line
+    }.mkString("\n")
+
   private[forge] def withoutImports(language: Language, code: String): String =
     CodeText.mask(language, code).split("\n", -1).filterNot(text => text.trim.startsWith("import ") || text.trim.startsWith("package ")).mkString("\n")
 
