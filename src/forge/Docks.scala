@@ -18,7 +18,14 @@ final class Docks(root: BorderPane, left: VBox, right: VBox, tabs: TabPane, pref
     val b = bound(if projectWidth > 0 then projectWidth else width * .185, 195, total - (if right.isVisible then a else 0))
     left.setPrefWidth(b)
     right.setPrefWidth(a)
-    tabs.setPrefHeight(bound(if height > 0 then height else 178, 135, root.getHeight.max(700) - 312))
+    fitConsole(if height > 0 then height else 178)
+
+  /** Never taller than what is left: else the bar at the bottom would be pushed out of the window. */
+  private def fitConsole(wanted: Double): Unit =
+    tabs.setPrefHeight(135)
+    // What the window needs with the smallest console tells how much more it may have.
+    val free = if root.getHeight > 0 then root.getHeight - root.minHeight(-1) else wanted
+    tabs.setPrefHeight(bound(wanted, 135, 135 + free))
 
   private def grip(key: String, vertical: Boolean, size: () => Double, set: Double => Unit, sign: Double): Region =
     val handle = Region()
@@ -70,7 +77,9 @@ final class Docks(root: BorderPane, left: VBox, right: VBox, tabs: TabPane, pref
   root.heightProperty().addListener((_,_,_) => resize())
   right.visibleProperty().addListener((_,_,_) => resize())
   def reveal(wanted: Double = 230): Unit =
-    val room = root.getHeight.max(700) - 312
-    if height == 0 && tabs.getPrefHeight < wanted then tabs.setPrefHeight(wanted.min(room))
+    if height == 0 && tabs.getPrefHeight < wanted then fitConsole(wanted)
+  tabs.visibleProperty().addListener((_,_,_) => resize())
+  // The sizes of the parts are known only when the window has been laid out once.
+  def settle(): Unit = javafx.application.Platform.runLater(() => resize())
   resize()
 

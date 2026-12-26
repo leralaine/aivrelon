@@ -111,7 +111,28 @@ final class ServerProcess(command: Vector[String], root: Path, environment: Map[
     val builder = ProcessBuilder(command*).directory(root.toFile)
     PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
     environment.foreach((name, value) => builder.environment().put(name, value))
-    builder.redirectError(ProcessBuilder.Redirect.DISCARD).start()
+    builder.start()
+  /** The last words of the program on its error stream: they say why it failed. */
+  private val complaints = scala.collection.mutable.ArrayDeque.empty[String]
+  private val listener = Thread.ofPlatform().daemon().name("code-server-errors").start(() =>
+    Try {
+      val stream = process.getErrorStream
+      val line = java.io.ByteArrayOutputStream()
+      var next = stream.read()
+      while next >= 0 do
+        if next == '\n' then
+          complaints.synchronized {
+            complaints += line.toString(UTF_8).stripTrailing
+            if complaints.size > 40 then complaints.removeHead()
+          }
+          line.reset()
+        // A line without an end must not fill the memory.
+        else if line.size < 2000 then line.write(next)
+        next = stream.read()
+    })
+  def errors: String =
+    listener.join(500)
+    complaints.synchronized(complaints.mkString("\n"))
   private val output = process.getOutputStream
   // Writing waits when the program is busy, and the window must not wait with it.
   private val writer = java.util.concurrent.Executors.newSingleThreadExecutor(run => Thread.ofPlatform().daemon().name("code-server-writer").unstarted(run))
@@ -120,20 +141,30 @@ final class ServerProcess(command: Vector[String], root: Path, environment: Map[
       Try(JsonParser.parseString(text)).toOption.filter(_.isJsonObject).foreach(message => Try(received(message.getAsJsonObject))))
     catch case _: java.io.IOException => ()
     finally
+      // A program that ended by itself has something to say; one that aivrelon closed does not.
+      val failed = !closing
       close()
+      if failed && errors.nonEmpty then ServerProcess.report(command.head, errors)
       ended())
   def send(bytes: Array[Byte]): Unit = Try(writer.execute(() => Try {
     output.write(bytes)
     output.flush()
   }))
   def alive: Boolean = process.isAlive
+  @volatile private var closing = false
   def close(): Unit =
+    closing = true
     writer.shutdown()
     val all = process.descendants().iterator.asScala.toVector :+ process.toHandle
     all.foreach(_.destroy())
     CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS).execute(() => all.filter(_.isAlive).foreach(_.destroyForcibly()))
 
 object ServerProcess:
+  /** Where the words of a failed program go: the window writes them into its Logs. */
+  @volatile var report: (String, String) => Unit = (_, _) => ()
+  /** No message of a language server comes near these; more means that the stream is broken. */
+  val longestMessage: Int = 64 * 1024 * 1024
+  val longestHeader = 8192
   /** One message: headers, an empty line and as many bytes as the header says. */
   def read(in: InputStream): Option[String] =
     var length = -1
@@ -148,7 +179,8 @@ object ServerProcess:
           if length >= 0 then
             val bytes = in.readNBytes(length)
             return Option.when(bytes.length == length)(String(bytes, UTF_8))
-        else if text.toLowerCase.startsWith("content-length:") then length = text.drop(15).trim.toIntOption.filter(_ <= 256 * 1024 * 1024).getOrElse(return None)
+        else if text.toLowerCase.startsWith("content-length:") then length = text.drop(15).trim.toIntOption.filter(size => size >= 0 && size <= longestMessage).getOrElse(return None)
+      else if line.size >= longestHeader then return None
       else line.write(next)
     None
 
