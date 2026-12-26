@@ -2435,6 +2435,7 @@ final class ForgeIde extends Application:
         item("Find Next", "Shortcut+G")(findAgain(forward = true)),
         item("Find Previous", "Shortcut+Shift+G")(findAgain(forward = false)),
         item("Replace…", "Shortcut+R")(replaceInFile()), Line,
+        item("Find in Files…", "Shortcut+Shift+F")(findInFiles()),
         item("Duplicate Line", "Shortcut+D")(onLines((code, from, to) => Some(LineEdit.duplicate(code, from, to)))),
         item("Delete Line", "Shortcut+Shift+K")(onLines((code, from, to) => Some(LineEdit.delete(code, from, to)))),
         item("Move Line Up", "Alt+Up")(onLines(LineEdit.move(_, _, _, up = true))),
@@ -2837,6 +2838,94 @@ final class ForgeIde extends Application:
           case scala.util.Failure(error) =>
             if currentFile == opened then setStatus("No authors of lines: " + InBackground.message(error))
         }
+
+  private var finder = Option.empty[(Project, Stage)]
+
+  /** Edit → Find in Files: every line of the project with the text, and Replace All. */
+  private def findInFiles(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val selected = oneLineSelection
+      finder.filter(_._1 eq open) match
+        case Some((_, window)) if window.isShowing => window.toFront()
+        case _ => finder = Some(open -> finderWindow(open, selected))
+
+  private def finderWindow(open: Project, initial: String): Stage =
+    val query = TextField(initial)
+    query.setPromptText("Text to find")
+    val replacement = TextField()
+    replacement.setPromptText("Replace with")
+    val matchCase = CheckBox("Match case")
+    val summary = Label()
+    summary.getStyleClass.add("soft")
+    val results = ListView[Hit]()
+    results.setCellFactory(_ => new ListCell[Hit]:
+      override def updateItem(hit: Hit, empty: Boolean): Unit =
+        super.updateItem(hit, empty)
+        setText(if empty || hit == null then null else s"${hit.file}:${hit.line}   ${hit.text}")
+    )
+    var asked = 0
+    def search(): Unit =
+      asked += 1
+      val (mine, wanted, exactly) = (asked, query.getText, matchCase.isSelected)
+      // What is open is searched as the editor has it, the rest as it is on disk.
+      val all = files.map(file => (file, Option.when(file.code.nonEmpty)(file.code)))
+      summary.setText("Searching…")
+      InBackground(FindInFiles.search(all.iterator.map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse(""))), wanted, exactly)) { found =>
+        if mine == asked then
+          val hits = found.getOrElse(Vector.empty)
+          results.getItems.setAll(hits*)
+          summary.setText(if wanted.isEmpty then "" else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines" else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
+      }
+    def show(): Unit = Option(results.getSelectionModel.getSelectedItem).filter(_ => project.contains(open)).foreach { hit =>
+      files.find(_.name == hit.file).foreach { file =>
+        openFile(file)
+        showLine(hit.line)
+      }
+    }
+    def replaceAll(): Unit = if project.contains(open) then
+      val (wanted, next, exactly) = (query.getText, replacement.getText, matchCase.isSelected)
+      val changes = files.flatMap(file => Some(FindInFiles.replace(textOf(file), wanted, next, exactly)).filter(_._2 > 0).map(file -> _))
+      val places = changes.map(_._2._2).sum
+      if changes.isEmpty then summary.setText("Nothing to replace")
+      else if ui.confirm(s"Replace $places place${if places == 1 then "" else "s"} in ${changes.size} file${if changes.size == 1 then "" else "s"}?",
+          changes.map(_._1.name).take(12).mkString("\n") + (if changes.size > 12 then s"\nand ${changes.size - 12} more" else "") +
+          "\n\nFiles other than the one in front are saved at once.", "Replace All") then
+        try
+          changes.foreach { case (file, (text, _)) =>
+            if file == currentFile then imports.edit(text)
+            else
+              val opened = openedFiles.contains(file)
+              open.load(file)
+              file.code = text
+              open.save(file)
+              if !opened then open.release(file)
+              open.paths.get(file).foreach(help.closed)
+          }
+          markTabs()
+          vcs.refresh()
+          setStatus(s"Replaced $places place${if places == 1 then "" else "s"}")
+        catch case error: Exception => ui.error("Cannot replace in every file", Option(error.getMessage).getOrElse(error.toString))
+        search()
+
+    val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(300))
+    pause.setOnFinished(_ => search())
+    query.textProperty().addListener((_, _, _) => pause.playFromStart())
+    matchCase.setOnAction(_ => search())
+    results.getSelectionModel.selectedItemProperty().addListener((_, _, _) => show())
+    val apply = Button("Replace All")
+    apply.setOnAction(_ => replaceAll())
+    val bottom = HBox(10, replacement, apply)
+    HBox.setHgrow(replacement, Priority.ALWAYS)
+    val box = VBox(8, query, bottom, HBox(12, matchCase, summary), results)
+    box.setPadding(Insets(14))
+    VBox.setVgrow(results, Priority.ALWAYS)
+    val window = ui.window("Find in Files", box, 720, 520)
+    window.initModality(Modality.NONE)
+    window.show()
+    query.requestFocus()
+    search()
+    window
 
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
