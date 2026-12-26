@@ -2449,7 +2449,8 @@ final class ForgeIde extends Application:
       "Code" -> Vector(
         // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
         item("Complete Code")(inEditor(showCompletions())),
-        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())), Line,
+        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())),
+        item("Reformat Code", "Shortcut+Alt+L")(inEditor(reformat())), Line,
         item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())), Line,
         item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
         item("Add Missing Imports")(inEditor(imports.addMissing())),
@@ -2712,6 +2713,33 @@ final class ForgeIde extends Application:
     if result._2 > 0 then replaceEditorText(result._1)
     codeArea.requestFocus()
     setStatus(if result._2 == 0 then "Nothing to change" else s"$what ${result._2} place${if result._2 == 1 then "" else "s"}, Undo brings them back")
+  /** Names, indents, line breaks and imports of the open file; a rename also changes the other files. */
+  private def reformat(): Unit =
+    val (opened, text) = (currentFile, codeArea.getText)
+    val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
+    Reformat(Analyzer.Source(opened.name, opened.language, text), others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))) match
+      case Left(problem) => setStatus(problem)
+      case Right(result) =>
+        val changedOthers = others.filter(file => result.others.contains(file.name))
+        if result.text == text && changedOthers.isEmpty then setStatus(if result.kept.isEmpty then "The code already follows the conventions" else "Left as it is: " + result.kept.head)
+        else if changedOthers.isEmpty || ui.confirm(s"Rename in ${changedOthers.size + 1} files?",
+            result.renamed.map(_ + " → " + _).mkString("\n") + "\n\nAlso changed and saved at once:\n" + changedOthers.map(_.name).sorted.take(12).mkString("\n"), "Reformat") then
+          try
+            project.foreach(open => changedOthers.foreach { other =>
+              val wasOpen = openedFiles.contains(other)
+              open.load(other)
+              other.code = result.others(other.name)
+              open.save(other)
+              if !wasOpen then open.release(other)
+              open.paths.get(other).foreach(help.closed)
+            })
+            imports.edit(result.text)
+            markTabs()
+            if changedOthers.nonEmpty then vcs.refresh()
+            val names = if result.renamed.isEmpty then "" else s", renamed ${result.renamed.size}"
+            val left = result.kept.headOption.fold("")(". Left as it is: " + _)
+            setStatus(s"Reformatted$names$left")
+          catch case error: Exception => ui.error("Cannot reformat every file", Option(error.getMessage).getOrElse(error.toString))
   private def commentLines(): Unit =
     val mark = TextTools.commentMark(currentFile.name, currentFile.language)
     val pair = TextTools.commentPair(currentFile.name)

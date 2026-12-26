@@ -37,7 +37,13 @@ jpackage \
   --mac-package-identifier aivrelon.ide.desktop \
   --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http \
   --java-options '-Djavafx.enablePreview=true' \
-  --java-options '--enable-native-access=ALL-UNNAMED'
+  --java-options '--enable-native-access=ALL-UNNAMED' \
+  --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' \
+  --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED' \
+  --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED' \
+  --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED' \
+  --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED' \
+  --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED'
 
 RUNTIME_BIN="$ROOT/$STAGE/aivrelon.app/Contents/runtime/Contents/Home/bin"
 mkdir -p "$RUNTIME_BIN"

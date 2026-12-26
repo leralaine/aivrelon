@@ -115,7 +115,7 @@ object Naming:
       !continues.exists(part => following.startsWith(part))
 
   /** The whole text with the name changed where it is code, not in a string or a comment. */
-  private def renamed(text: String, code: String, name: String, to: String): String =
+  private[forge] def renamed(text: String, code: String, name: String, to: String): String =
     val whole = Pattern.compile("(?<![\\w$])" + Pattern.quote(name) + "(?![\\w$])").matcher(code)
     val result = StringBuilder()
     var last = 0

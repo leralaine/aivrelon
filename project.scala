@@ -8,5 +8,13 @@
 //> using dep org.fxmisc.richtext:richtextfx:0.11.8
 //> using javaOpt "-Djavafx.enablePreview=true"
 //> using javaOpt --enable-native-access=ALL-UNNAMED
+// google-java-format reads Java with the parser of the compiler.
+//> using javaOpt "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"
+//> using javaOpt "--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED"
+//> using javaOpt "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED"
+//> using javaOpt "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED"
+//> using javaOpt "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED"
+//> using javaOpt "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"
+//> using dep com.google.googlejavaformat:google-java-format:2.0.0
 //> using test.dep org.scalameta::munit::1.3.7
 //> using dep com.google.code.gson:gson:2.14.0

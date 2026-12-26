@@ -1,0 +1,30 @@
+package forge
+
+class ReformatTest extends munit.FunSuite:
+  private def java(name: String, text: String) = Analyzer.Source(name, Language.Java, text)
+
+  test("indents, breaks long lines, sorts imports and drops unused ones") {
+    val messy = "import java.util.List;\nimport java.io.File;\nimport java.util.ArrayList;\nclass A{List<String> names(){List<String> all=new ArrayList<>();\n" +
+      "all.add(\"one very long piece of text to break\");all.add(String.valueOf(System.currentTimeMillis()) + \"and another long piece\");return all;}}\n"
+    val result = Reformat(java("A.java", messy), Vector.empty).toOption.get.text
+    assert(!result.contains("java.io.File"), result)
+    assert(result.indexOf("java.util.ArrayList") < result.indexOf("java.util.List;"), result)
+    assert(result.contains("\n    List<String> names() {\n        List<String> all"), result)
+    assert(result.linesIterator.forall(_.length <= 100), result)
+  }
+
+  test("renames to the conventions in every file, but not in strings") {
+    val shop = java("Shop.java", "class Shop {\n    int Count_all() {\n        return 1;\n    }\n}\n")
+    val user = java("User.java", "class User {\n    int use(Shop shop) {\n        log(\"Count_all\");\n        return shop.Count_all();\n    }\n}\n")
+    val result = Reformat(shop, Vector(user)).toOption.get
+    assert(result.text.contains("int countAll()"), result.text)
+    assert(result.others("User.java").contains("shop.countAll();"), result.others)
+    assert(result.others("User.java").contains("\"Count_all\""))
+    assert(result.renamed == Vector("Count_all" -> "countAll"))
+  }
+
+  test("keeps names that must stay, and changes nothing when the code does not parse") {
+    val repository = java("Orders.java", "interface Orders extends JpaRepository<Order, Long> {\n    List<Order> find_By_Status(String status) {}\n}\n")
+    assert(Reformat(repository, Vector.empty).toOption.forall(_.renamed.isEmpty))
+    assert(Reformat(java("B.java", "class B { void f( {"), Vector.empty).isLeft)
+  }

@@ -53,6 +53,7 @@ object Keymap:
     "Shortcut+Period" -> both("Shortcut+Alt+Close Bracket"),
     "Shortcut+Shift+Period" -> both("Shortcut+Alt+Open Bracket"),
     "Shortcut+Alt+O" -> both("Shift+Alt+O"),
+    "Shortcut+Alt+L" -> both("Shift+Alt+F"),
     "Shortcut+B" -> both("Shortcut+Shift+B"),
     "Ctrl+R" -> both("Ctrl+F5"),
     "Ctrl+D" -> both("F5"),
