@@ -81,7 +81,8 @@ enum TestState:
   case Passed, Failed, Skipped
 
 /** How the tests of a project are started and where their report lies. */
-case class TestPlan(title: String, command: Vector[String], folder: Path, environment: Map[String, String], read: ToolRun.Result => Vector[TestResult])
+case class TestPlan(title: String, command: Vector[String], folder: Path, environment: Map[String, String], read: ToolRun.Result => Vector[TestResult],
+  cover: Option[ToolRun.Result => Either[String, Map[Path, FileCoverage]]] = None)
 
 object Tests:
   private def report(): Path =

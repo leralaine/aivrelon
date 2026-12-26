@@ -308,3 +308,8 @@
 .sketch-side { -fx-background-color: -forge-control-hover; }
 .sketch-code { -fx-background-color: -forge-code-bg; }
 .sketch-line { -fx-background-color: -forge-code-muted; -fx-background-radius: 2px; }
+/* Which lines the tests ran: a strip beside the number. */
+.code-area .paragraph-box .coverage { -fx-min-width: 4px; -fx-pref-width: 4px; -fx-background-color: -forge-code-gutter; }
+.code-area .paragraph-box .coverage.covered { -fx-background-color: -forge-success; }
+.code-area .paragraph-box .coverage.partial { -fx-background-color: -forge-warning; }
+.code-area .paragraph-box .coverage.missed { -fx-background-color: -forge-danger; }
