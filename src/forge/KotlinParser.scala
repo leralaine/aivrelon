@@ -1,0 +1,25 @@
+package forge
+
+import org.jetbrains.kotlin.cli.common.messages.MessageCollector
+import org.jetbrains.kotlin.cli.jvm.compiler.{EnvironmentConfigFiles, KotlinCoreEnvironment}
+import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
+import org.jetbrains.kotlin.com.intellij.psi.{PsiElement, PsiErrorElement}
+import org.jetbrains.kotlin.config.{CommonConfigurationKeys, CompilerConfiguration}
+import org.jetbrains.kotlin.psi.{KtFile, KtPsiFactory}
+
+/** The parser of the Kotlin compiler. Its environment is made once, at the first Kotlin file, and lives as long as the program. */
+object KotlinParser:
+  private lazy val factory: KtPsiFactory =
+    // There is no IDEA installation around: the compiler must not look for one.
+    System.setProperty("idea.io.use.nio2", "true")
+    val configuration = CompilerConfiguration()
+    configuration.put(CommonConfigurationKeys.MESSAGE_COLLECTOR_KEY, MessageCollector.Companion.getNONE)
+    val environment = KotlinCoreEnvironment.Companion.createForProduction(Disposer.newDisposable(), configuration, EnvironmentConfigFiles.JVM_CONFIG_FILES)
+    KtPsiFactory(environment.getProject, false)
+
+  def parse(name: String, text: String): KtFile = synchronized(factory.createFile(name.split('/').last, text.replace("\r\n", "\n")))
+
+  /** The element and everything inside it, in the order of the text. */
+  def all(element: PsiElement): Iterator[PsiElement] = Iterator(element) ++ element.getChildren.iterator.flatMap(all)
+
+  def broken(file: KtFile): Boolean = all(file).exists(_.isInstanceOf[PsiErrorElement])

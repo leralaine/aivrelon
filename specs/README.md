@@ -37,5 +37,6 @@
 | [aivrelon-26](aivrelon-26/spec.md) | Правила для нейросетей и сравнение с IntelliJ | Влито |
 | [aivrelon-27](aivrelon-27/spec.md) | Анализатор Hibernate и Spring, оформление кода | Влито |
 | [aivrelon-28](aivrelon-28/spec.md) | Разработка в самой aivrelon и `open-in-view` в анализаторе | Влито |
+| [aivrelon-29](aivrelon-29/spec.md) | Анализатор и оформление Kotlin на его компиляторе | Ветка |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

@@ -48,3 +48,14 @@ class ReformatTest extends munit.FunSuite:
       assertEquals(set.keys("Ctrl+Shortcut+L", mac = true), "Ctrl+Shortcut+L")
       assertEquals(set.keys("Ctrl+Shortcut+L", mac = false), "Ctrl+Alt+L")
   }
+
+  test("lays Kotlin out, sorts its imports and drops unused ones") {
+    val messy = "import java.util.UUID\nimport java.io.File\nclass A{fun id():String{\nval id=UUID.randomUUID()\nreturn id.toString()}}\n"
+    val result = Reformat(Analyzer.Source("A.kt", Language.Kotlin, messy), Vector.empty).toOption.get.text
+    assert(!result.contains("java.io.File"), result)
+    assert(result.contains("class A {\n    fun id(): String {\n        val id = UUID.randomUUID()\n"), result)
+  }
+
+  test("does not touch Kotlin with a mistake in it") {
+    assert(Reformat(Analyzer.Source("A.kt", Language.Kotlin, "class A { fun (((\n"), Vector.empty).isLeft)
+  }
