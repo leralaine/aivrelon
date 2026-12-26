@@ -28,6 +28,15 @@ class ReformatTest extends munit.FunSuite:
     assert(result.text.contains("int countAll() {"), result.text)
   }
 
+  test("an import goes only when the last use of its class goes") {
+    val code = "import java.util.List;\nimport java.util.Map;\nimport java.util.*;\nclass A { List<String> a; }\n"
+    assertEquals(Imports.inUse(Language.Java, code), Set("java.util.List"))
+    val erased = code.replace("List<String> a;", "")
+    val gone = Imports.inUse(Language.Java, code).diff(Imports.inUse(Language.Java, erased))
+    // Map was written but never used, and the star may bring anything: both stay.
+    assertEquals(Imports.drop(erased, gone), "import java.util.Map;\nimport java.util.*;\nclass A {  }\n")
+  }
+
   test("keeps names that must stay, and changes nothing when the code does not parse") {
     val repository = java("Orders.java", "interface Orders extends JpaRepository<Order, Long> {\n    List<Order> find_By_Status(String status) {}\n}\n")
     assert(Reformat(repository, Vector.empty).toOption.forall(_.renamed.isEmpty))

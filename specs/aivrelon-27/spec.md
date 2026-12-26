@@ -8,3 +8,4 @@
 - Анализатор определяет, будет ли подгружена ленивая связь: `JOIN FETCH`, `@EntityGraph`, спецификации, графы через `EntityManager`,
   репозитории `JpaRepository`, `CrudRepository`, `PagingAndSortingRepository`, запросы JPQL и native.
 - Проверить работу со Spring.
+- Импорт появляется при наборе имени и сразу убирается, когда имя стёрли.
