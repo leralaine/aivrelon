@@ -45,9 +45,9 @@ case class SetupChange(text: String, on: Boolean)
 
 object Setup:
   val panels: Vector[(String, String)] = Vector("vcs" -> "Source control", "database" -> "Database", "docker" -> "Docker", "build" -> "Build")
-  val tabs: Vector[String] = Vector("Terminal", "Debug", "Problems", "Logs", "Metrics", "JVM", "Services", "Tests", "Git", "Pull requests")
+  val tabs: Vector[String] = Vector("Terminal", "Output", "Debug", "Problems", "Logs", "Metrics", "JVM", "Services", "Tests", "Git", "Pull requests")
   /** Files, the editor and nothing in the way. */
-  val simple: Setup = Setup(Language.values.toSet, Set("vcs"), Set("Terminal", "Problems", "Services", "Git"), console = false, PerformanceMode.Balanced)
+  val simple: Setup = Setup(Language.values.toSet, Set("vcs"), Set("Terminal", "Output", "Problems", "Services", "Git"), console = false, PerformanceMode.Balanced)
 
   def read(text: String): Option[Setup] = Try {
     val in = JsonParser.parseString(text).getAsJsonObject
@@ -93,7 +93,7 @@ case class Preset(id: String, group: String, title: String, detail: String, lang
 
 object Preset:
   import Language.*
-  private val always = Set("Terminal", "Problems", "Services", "Git", "Pull requests")
+  private val always = Set("Terminal", "Output", "Problems", "Services", "Git", "Pull requests")
   private val plain = Set[Language](Text, Json)
   private val pages = Set[Language](Html, Css, JavaScript)
   private def make(id: String, group: String, title: String, detail: String, languages: Set[Language], panels: String, tabs: String, starter: String = "", tool: Option[BuildTool] = None,
@@ -149,7 +149,7 @@ object Preset:
       make("rust-cli", "Rust", "Command-line programs", "Tools for a terminal", Set(Rust), "build", "", "Rust program", cargo)(Need.rust),
 
       make("learn", "Without a language", "Learning to program", "Every language, hints and the console. No databases, no servers", Language.values.toSet, "build", "")(),
-      Preset("notes", "Without a language", "Only notes and texts", "A light editor without any tools", plain, Set.empty, Set("Terminal"), mode = PerformanceMode.Notepad))
+      Preset("notes", "Without a language", "Only notes and texts", "A light editor without any tools", plain, Set.empty, Set("Terminal", "Output"), mode = PerformanceMode.Notepad))
 
   val groups: Vector[String] = all.map(_.group).distinct
   def find(id: String): Option[Preset] = all.find(_.id == id)

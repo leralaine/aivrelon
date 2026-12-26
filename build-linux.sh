@@ -13,6 +13,8 @@ if [[ -z "${DISPLAY:-}" ]]; then command -v xvfb-run >/dev/null || { echo "Insta
 "${screen[@]}" scala-cli test . --jvm system --server=false
 rm -rf release
 mkdir -p release/input
+# Holds the pseudo-terminal of the Terminal tab.
+cc -O2 -Wall -o release/input/aivrelon-pty native/pty.c -lutil
 scala-cli --power package . --assembly --jvm system --server=false -o release/input/aivrelon.jar --force
 jpackage --type app-image --name aivrelon --app-version "$VERSION" --icon native/aivrelon.png --dest release --input release/input \
   --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent,java.se,jdk.zipfs \
