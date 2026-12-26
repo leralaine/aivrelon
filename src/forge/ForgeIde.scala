@@ -670,6 +670,14 @@ final class ForgeIde extends Application:
   private val pluginTools = HBox(5)
   private val moduleTools = HBox(5)
   private val moduleStatus = HBox(10)
+  private val fileFormat = label("", "small")
+  /** What Tab writes and how lines end, as `.editorconfig` and the file on disk say. */
+  private def showFormat(file: SourceFile): Unit =
+    val path = project.flatMap(_.paths.get(file))
+    val config = path.fold(EditorConfig())(EditorConfig.of(_))
+    val indent = config.indent.filter(_ != "\t").fold("Tab")(unit => "Spaces " + unit.length)
+    val ends = config.endOfLine.getOrElse(if file.code.contains("\r\n") || path.exists(EditorConfig.windowsLines(_)) then "\r\n" else "\n")
+    fileFormat.setText(s"    $indent      UTF-8      ${if ends == "\r\n" then "CRLF" else "LF"}   ")
   private val editorArea = StackPane()
   private val modulePanels = mutable.LinkedHashMap.empty[String, (PluginManifest, Path, String, javafx.scene.Node)]
   private var moduleSyntax = Map.empty[String, Vector[(java.util.regex.Pattern, String)]]
@@ -1345,6 +1353,7 @@ final class ForgeIde extends Application:
     codeArea.requestFollowCaret()
     codeArea.getUndoManager.forgetHistory()
     language.setText(file.language.title)
+    showFormat(file)
     updateCursor()
     updateRelated()
     breadcrumb.setText(s"$projectName  /  ${file.name}     ${file.language.title}")
@@ -2425,7 +2434,7 @@ final class ForgeIde extends Application:
     )
     statusLabel.textProperty().bind(state.status)
     statusLabel.getStyleClass.add("status-label")
-    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), moduleStatus, cursor, label("    Spaces  4      UTF-8      LF   ", "small"), language)
+    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), moduleStatus, cursor, fileFormat, language)
     status.setAlignment(Pos.CENTER_LEFT)
     status.getStyleClass.add("statusbar")
     bottomTabs.managedProperty().bind(bottomTabs.visibleProperty())
@@ -2500,22 +2509,22 @@ final class ForgeIde extends Application:
         item("Move Line Up", "Alt+Up")(onLines(LineEdit.move(_, _, _, up = true))),
         item("Move Line Down", "Alt+Down")(onLines(LineEdit.move(_, _, _, up = false)))),
       "View" -> Vector(
-        item("Project", "Shortcut+Digit1")(showSide("project")),
-        item("Source Control", "Shortcut+Digit2")(showSide("vcs")),
+        item("Project", "Shortcut+1")(showSide("project")),
+        item("Source Control", "Shortcut+2")(showSide("vcs")),
         item("Database")(if state.databaseEnabled.get() then showSide("database") else setStatus("Turn on Database in Settings → Modules")),
         item("Docker")(if state.dockerEnabled.get() then showSide("docker") else setStatus("Turn on Docker in Settings → Modules")), Line,
-        item("AI Assistant", "Shortcut+Digit3")(if !state.aiEnabled.get() || state.mode == PerformanceMode.Notepad then showAi() else toggleAi()),
-        item("Console", "Shortcut+Digit4")(bottomTabs.setVisible(!bottomTabs.isVisible)),
+        item("AI Assistant", "Shortcut+3")(if !state.aiEnabled.get() || state.mode == PerformanceMode.Notepad then showAi() else toggleAi()),
+        item("Console", "Shortcut+4")(bottomTabs.setVisible(!bottomTabs.isVisible)),
         Sub("Console Tab", consoleTabs.map(tab => console(tab.getText))), Line,
         Sub("Theme", (Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast").map(name => name -> name) ++ active.themes.map(t => t.title -> t.key))
           .map((title, key) => item(title)(state.theme.set(key)))),
         item("Lighter Theme")(changeDarkness(-10)),
         item("Darker Theme")(changeDarkness(10)),
         Sub("Profile", PerformanceMode.values.toVector.map(mode => item(mode.title)(state.performance.set(mode.title)))), Line,
-        item("Split Editor", "Shortcut+Back_Slash")(toggleSplit()), Line,
+        item("Split Editor", "Shortcut+Back Slash")(toggleSplit()), Line,
         item("Larger Text", "Shortcut+Equals")(resizeText(1)),
         item("Smaller Text", "Shortcut+Minus")(resizeText(-1)),
-        item("Normal Text Size", "Shortcut+Digit0")(state.fontSize.set("13")), Line,
+        item("Normal Text Size", "Shortcut+0")(state.fontSize.set("13")), Line,
         item("Full Screen", "Ctrl+Shortcut+F") { val stage = root.getScene.getWindow.asInstanceOf[Stage]; stage.setFullScreen(!stage.isFullScreen) }),
       "Navigate" -> Vector(
         item("Search Files and Commands…", "Shortcut+K")(focusSearch()),
@@ -2984,6 +2993,10 @@ final class ForgeIde extends Application:
     VBox.setVgrow(results, Priority.ALWAYS)
     val window = ui.window("Find in Files", box, 720, 520)
     window.initModality(Modality.NONE)
+    // The list and the fields keep Escape for themselves, so it is taken before them.
+    box.addEventFilter(KeyEvent.KEY_PRESSED, event => if event.getCode == KeyCode.ESCAPE then
+      event.consume()
+      window.close())
     window.show()
     query.requestFocus()
     search()
@@ -3109,7 +3122,7 @@ final class ForgeIde extends Application:
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
     if names.isEmpty then setStatus("No other file was open yet")
-    else imports.choose("Recent files", names)(index => files.find(_.name == names(index)).foreach(openFile))
+    else imports.choose("Recent files", names, now = true)(index => files.find(_.name == names(index)).foreach(openFile))
   private def toggleBookmark(): Unit = project match
     case None => setStatus("Open a project folder first")
     case Some(open) =>
@@ -3120,7 +3133,7 @@ final class ForgeIde extends Application:
     case Some(open) =>
       val marks = places.bookmarks(open.root).filter(mark => files.exists(_.name == mark.file))
       if marks.isEmpty then setStatus("No bookmarks yet. Navigate → Toggle Bookmark marks a line")
-      else imports.choose("Bookmarks", marks.map(mark => mark.file + ":" + mark.line)) { index =>
+      else imports.choose("Bookmarks", marks.map(mark => mark.file + ":" + mark.line), now = true) { index =>
         files.find(_.name == marks(index).file).foreach { file =>
           openFile(file)
           showLine(marks(index).line)

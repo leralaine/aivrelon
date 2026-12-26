@@ -15,6 +15,8 @@ class AppMenuTest extends munit.FunSuite:
     // Elsewhere there is no such menu, and Shortcut and Ctrl are the same key.
     if PlatformTools.mac then assertEquals(normal.distinct.size, normal.size)
     AppMenu.keys.foreach(keys => assert(PluginShortcut.reserved(KeyCombination.valueOf(keys)), keys))
+    // A name of a key that is not known, like Back_Slash, is read as a sign to type and never matches a press.
+    AppMenu.keys.foreach(keys => assert(KeyCombination.valueOf(keys).isInstanceOf[javafx.scene.input.KeyCodeCombination], keys))
   }
   test("Entries run, and those of the main window wait while another window is open") {
     import AppMenu.{anywhere, item}

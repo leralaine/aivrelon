@@ -74,10 +74,10 @@ object AppMenu:
   /** Keys of the menu, so that plugins leave them alone. The menu test compares them with the real menu. */
   val keys: Vector[String] = Vector("Shortcut+N", "Shortcut+O", "Shortcut+S", "Shortcut+Alt+S", "Shortcut+W", "Shortcut+Comma",
     "Shortcut+Z", "Shortcut+Shift+Z", "Shortcut+X", "Shortcut+C", "Shortcut+V", "Shortcut+A", "Shortcut+F", "Shortcut+G", "Shortcut+Shift+G", "Shortcut+R",
-    "Shortcut+Equals", "Shortcut+Minus", "Shortcut+Digit0", "Shortcut+Digit1", "Shortcut+Digit2", "Shortcut+Digit3", "Shortcut+Digit4", "Ctrl+Shortcut+F",
+    "Shortcut+Equals", "Shortcut+Minus", "Shortcut+0", "Shortcut+1", "Shortcut+2", "Shortcut+3", "Shortcut+4", "Ctrl+Shortcut+F",
     "Shortcut+K", "Shortcut+L", "Shortcut+Alt+Right", "Shortcut+Alt+Left", "F2", "F12", "Shift+F12", "F1", "F7", "F8", "Shift+F8", "Shortcut+Shift+R", "Shortcut+Alt+T",
     "Shortcut+Slash", "Shortcut+Period", "Shortcut+Shift+Period", "Ctrl+Shortcut+L", "Shortcut+Alt+O", "Alt+Enter", "Shift+F6", "Shortcut+B", "Ctrl+R", "Ctrl+D", "Shortcut+F8", "Shortcut+M",
-    "Shortcut+D", "Shortcut+Shift+K", "Alt+Up", "Alt+Down", "Shortcut+E", "Shortcut+Shift+M", "Shortcut+Shift+J", "Shortcut+Shift+F", "Shortcut+Enter", "Shortcut+Back_Slash", "Shortcut+Alt+N", "Shortcut+Alt+Up", "Shortcut+Alt+Down")
+    "Shortcut+D", "Shortcut+Shift+K", "Alt+Up", "Alt+Down", "Shortcut+E", "Shortcut+Shift+M", "Shortcut+Shift+J", "Shortcut+Shift+F", "Shortcut+Enter", "Shortcut+Back Slash", "Shortcut+Alt+N", "Shortcut+Alt+Up", "Shortcut+Alt+Down")
 
 /** Plain changes of text behind the menu. */
 object TextTools:
