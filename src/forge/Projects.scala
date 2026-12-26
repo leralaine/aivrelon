@@ -83,7 +83,7 @@ object Project:
   private val mark = "\ufeff"
   private def shown(content: String): String = content.stripPrefix(mark).replace("\r\n","\n")
   private val ignored = Set("node_modules","target","build","out","dist","__pycache__","vendor","Pods","DerivedData")
-  private val text = Set("md","txt","xml","yml","yaml","properties","toml","scala","sbt","gradle","sql","sh","conf","ini","csv","rb","php","c","csproj","fsproj","vbproj","sln","slnx","props","targets","config","resx","fs","vb","xaml","axaml","dart","proto","graphql","lock")
+  private val text = Set("md","txt","xml","yml","yaml","properties","toml","scala","sbt","gradle","sql","sh","conf","ini","csv","rb","php","c","csproj","fsproj","vbproj","sln","slnx","props","targets","config","resx","fs","vb","xaml","axaml","dart","proto","graphql","lock","http","rest")
   /** Extensions of languages that plugins added. */
   @volatile var added = Set.empty[String]
   private def language(name: String): Option[Language] =
