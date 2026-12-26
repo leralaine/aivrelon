@@ -44,6 +44,7 @@ final class ForgeIde extends Application:
   private val debugSession = DebugSession()
   private val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
   private lazy val session = SessionMemory(preferences.node("session"))
+  private lazy val places = Places(preferences.node("places"))
   /** The session of the last start, until its project is open. Nothing is remembered before that. */
   private var restoring = Option.empty[SavedSession]
   private def permissionScope: String = project.map(_.root.toString).getOrElse("aivrelon-demo")
@@ -1178,7 +1179,9 @@ final class ForgeIde extends Application:
     predictionBar.setAlignment(Pos.CENTER_LEFT)
     predictionBar.getStyleClass.add("prediction-bar")
     codeArea.getStyleClass.add("code-area")
-    codeArea.setParagraphGraphicFactory(i => imports.graphic(i))
+    drawGutter()
+    codeArea.textProperty().addListener((_, _, _) => if annotating then annotatePause.playFromStart())
+    annotatePause.setOnFinished(_ => annotate())
     val scroller = new org.fxmisc.flowless.VirtualizedScrollPane[CodeArea](codeArea)
     notice.getStyleClass.add("editor-notice")
     notice.setAlignment(Pos.CENTER_LEFT)
@@ -1278,6 +1281,7 @@ final class ForgeIde extends Application:
     codeArea.setEditable(true)
     currentFile = file
     openedFiles += file
+    places.opened(file.name)
     val tab = editorTabs.getTabs.asScala.find(_.getUserData == file).getOrElse {
       val created = Tab(shortName(file))
       created.setUserData(file)
@@ -2431,6 +2435,7 @@ final class ForgeIde extends Application:
         item("Find Next", "Shortcut+G")(findAgain(forward = true)),
         item("Find Previous", "Shortcut+Shift+G")(findAgain(forward = false)),
         item("Replace…", "Shortcut+R")(replaceInFile()), Line,
+        item("Find in Files…", "Shortcut+Shift+F")(findInFiles()),
         item("Duplicate Line", "Shortcut+D")(onLines((code, from, to) => Some(LineEdit.duplicate(code, from, to)))),
         item("Delete Line", "Shortcut+Shift+K")(onLines((code, from, to) => Some(LineEdit.delete(code, from, to)))),
         item("Move Line Up", "Alt+Up")(onLines(LineEdit.move(_, _, _, up = true))),
@@ -2461,7 +2466,10 @@ final class ForgeIde extends Application:
         item("About This Name", "F1")(inEditor(showDescription())), Line,
         item("Next File", "Shortcut+Alt+Right")(switchTab(1)),
         item("Previous File", "Shortcut+Alt+Left")(switchTab(-1)), Line,
-        item("Next Problem", "F2")(nextProblem())),
+        item("Next Problem", "F2")(nextProblem()), Line,
+        item("Recent Files…", "Shortcut+E")(openRecent()),
+        item("Toggle Bookmark", "Shortcut+Shift+M")(inEditor(toggleBookmark())),
+        item("Bookmarks…", "Shortcut+Shift+J")(showBookmarks())),
       "Code" -> Vector(
         // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
         item("Complete Code")(inEditor(showCompletions())),
@@ -2522,7 +2530,8 @@ final class ForgeIde extends Application:
         item("Fetch")(vcs.fetchNow()), Line,
         item("New Branch…")(vcs.startBranch()),
         item("Pull Requests")(showConsole("Pull requests")),
-        item("Git Log")(showConsole("Git")), Line,
+        item("Git Log")(showConsole("Git")),
+        item("Annotate Lines")(toggleAnnotations()), Line,
         item("Clone Repository…")(vcs.cloneDialog())),
       "Window" -> Vector(
         anywhere("Minimize", "Shortcut+M")(root.getScene.getWindow.asInstanceOf[Stage].setIconified(true)),
@@ -2790,6 +2799,154 @@ final class ForgeIde extends Application:
     codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
     codeArea.requestFollowCaret()
     codeArea.requestFocus()
+  private var annotating = false
+  private var authors = (Option.empty[SourceFile], Vector.empty[BlameLine])
+  private val annotatePause = javafx.animation.PauseTransition(javafx.util.Duration.millis(500))
+
+  private def drawGutter(): Unit =
+    val (file, lines) = authors
+    codeArea.setParagraphGraphicFactory { index =>
+      val number = imports.graphic(index)
+      if !annotating || !file.contains(currentFile) then number
+      else
+        val line = lines.lift(index)
+        val who = Label(line.fold("")(_.short))
+        who.getStyleClass.add("blame")
+        line.filter(_.committed).foreach(found => who.setTooltip(Tooltip(found.commit.take(8) + "  " + found.author + "\n" + found.title)))
+        HBox(who, number)
+    }
+
+  /** Git → Annotate Lines: the date and author of every line beside its number. */
+  private def toggleAnnotations(): Unit =
+    annotating = !annotating
+    if annotating then annotate()
+    else
+      authors = (None, Vector.empty)
+      drawGutter()
+
+  private def annotate(): Unit = if annotating then
+    val opened = currentFile
+    project.flatMap(_.paths.get(opened)) match
+      case None => setStatus("Open a project folder first")
+      case Some(path) =>
+        val text = codeArea.getText
+        InBackground(Blame.of(path, text)) {
+          case scala.util.Success(lines) =>
+            if annotating && currentFile == opened && codeArea.getText == text then
+              authors = (Some(opened), lines)
+              drawGutter()
+          case scala.util.Failure(error) =>
+            if currentFile == opened then setStatus("No authors of lines: " + InBackground.message(error))
+        }
+
+  private var finder = Option.empty[(Project, Stage)]
+
+  /** Edit → Find in Files: every line of the project with the text, and Replace All. */
+  private def findInFiles(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val selected = oneLineSelection
+      finder.filter(_._1 eq open) match
+        case Some((_, window)) if window.isShowing => window.toFront()
+        case _ => finder = Some(open -> finderWindow(open, selected))
+
+  private def finderWindow(open: Project, initial: String): Stage =
+    val query = TextField(initial)
+    query.setPromptText("Text to find")
+    val replacement = TextField()
+    replacement.setPromptText("Replace with")
+    val matchCase = CheckBox("Match case")
+    val summary = Label()
+    summary.getStyleClass.add("soft")
+    val results = ListView[Hit]()
+    results.setCellFactory(_ => new ListCell[Hit]:
+      override def updateItem(hit: Hit, empty: Boolean): Unit =
+        super.updateItem(hit, empty)
+        setText(if empty || hit == null then null else s"${hit.file}:${hit.line}   ${hit.text}")
+    )
+    var asked = 0
+    def search(): Unit =
+      asked += 1
+      val (mine, wanted, exactly) = (asked, query.getText, matchCase.isSelected)
+      // What is open is searched as the editor has it, the rest as it is on disk.
+      val all = files.map(file => (file, Option.when(file.code.nonEmpty)(file.code)))
+      summary.setText("Searching…")
+      InBackground(FindInFiles.search(all.iterator.map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse(""))), wanted, exactly)) { found =>
+        if mine == asked then
+          val hits = found.getOrElse(Vector.empty)
+          results.getItems.setAll(hits*)
+          summary.setText(if wanted.isEmpty then "" else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines" else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
+      }
+    def show(): Unit = Option(results.getSelectionModel.getSelectedItem).filter(_ => project.contains(open)).foreach { hit =>
+      files.find(_.name == hit.file).foreach { file =>
+        openFile(file)
+        showLine(hit.line)
+      }
+    }
+    def replaceAll(): Unit = if project.contains(open) then
+      val (wanted, next, exactly) = (query.getText, replacement.getText, matchCase.isSelected)
+      val changes = files.flatMap(file => Some(FindInFiles.replace(textOf(file), wanted, next, exactly)).filter(_._2 > 0).map(file -> _))
+      val places = changes.map(_._2._2).sum
+      if changes.isEmpty then summary.setText("Nothing to replace")
+      else if ui.confirm(s"Replace $places place${if places == 1 then "" else "s"} in ${changes.size} file${if changes.size == 1 then "" else "s"}?",
+          changes.map(_._1.name).take(12).mkString("\n") + (if changes.size > 12 then s"\nand ${changes.size - 12} more" else "") +
+          "\n\nFiles other than the one in front are saved at once.", "Replace All") then
+        try
+          changes.foreach { case (file, (text, _)) =>
+            if file == currentFile then imports.edit(text)
+            else
+              val opened = openedFiles.contains(file)
+              open.load(file)
+              file.code = text
+              open.save(file)
+              if !opened then open.release(file)
+              open.paths.get(file).foreach(help.closed)
+          }
+          markTabs()
+          vcs.refresh()
+          setStatus(s"Replaced $places place${if places == 1 then "" else "s"}")
+        catch case error: Exception => ui.error("Cannot replace in every file", Option(error.getMessage).getOrElse(error.toString))
+        search()
+
+    val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(300))
+    pause.setOnFinished(_ => search())
+    query.textProperty().addListener((_, _, _) => pause.playFromStart())
+    matchCase.setOnAction(_ => search())
+    results.getSelectionModel.selectedItemProperty().addListener((_, _, _) => show())
+    val apply = Button("Replace All")
+    apply.setOnAction(_ => replaceAll())
+    val bottom = HBox(10, replacement, apply)
+    HBox.setHgrow(replacement, Priority.ALWAYS)
+    val box = VBox(8, query, bottom, HBox(12, matchCase, summary), results)
+    box.setPadding(Insets(14))
+    VBox.setVgrow(results, Priority.ALWAYS)
+    val window = ui.window("Find in Files", box, 720, 520)
+    window.initModality(Modality.NONE)
+    window.show()
+    query.requestFocus()
+    search()
+    window
+
+  private def openRecent(): Unit =
+    val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
+    if names.isEmpty then setStatus("No other file was open yet")
+    else imports.choose("Recent files", names)(index => files.find(_.name == names(index)).foreach(openFile))
+  private def toggleBookmark(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val mark = Bookmark(currentFile.name, codeArea.getCurrentParagraph + 1)
+      setStatus((if places.toggle(open.root, mark) then "Bookmark set on line " else "Bookmark removed from line ") + mark.line)
+  private def showBookmarks(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val marks = places.bookmarks(open.root).filter(mark => files.exists(_.name == mark.file))
+      if marks.isEmpty then setStatus("No bookmarks yet. Navigate → Toggle Bookmark marks a line")
+      else imports.choose("Bookmarks", marks.map(mark => mark.file + ":" + mark.line)) { index =>
+        files.find(_.name == marks(index).file).foreach { file =>
+          openFile(file)
+          showLine(marks(index).line)
+        }
+      }
   private def nextProblem(): Unit =
     val lines = diagnostics.map(_.line).sorted
     lines.find(_ > codeArea.getCurrentParagraph + 1).orElse(lines.headOption) match
