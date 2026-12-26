@@ -78,6 +78,8 @@ The demo project exists only in memory. On the first change of a file aivrelon o
 
 A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Configure → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
 
+**Finding your way** — **Edit → Find in Files** (Ctrl/⌘+Shift+F) searches and replaces across the project. **Navigate** has Recent Files (Ctrl/⌘+E) and bookmarks, **Git → Annotate Lines** shows who changed each line.
+
 **Python** — **Code → Install Python Checks** puts [Ruff](https://docs.astral.sh/ruff/) and basedpyright into `~/.aivrelon/python`. Mistakes then show while you type and before a run, with fixes where the programs have them.
 
 **Code → Reformat Code** (Ctrl+Command+L on macOS, Ctrl+Alt+L on Windows and Linux) lays out Java and Kotlin with indents of four spaces and lines up to 100 characters, orders the imports, and renames classes and methods of Java and Kotlin to the usual conventions.
