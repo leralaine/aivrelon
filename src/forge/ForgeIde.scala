@@ -26,6 +26,7 @@ import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
 import java.util.prefs.Preferences
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
 import scala.concurrent.duration.*
 import scala.util.Try
 import scala.util.chaining.*
@@ -42,6 +43,9 @@ final class ForgeIde extends Application:
   private val preferences = Preferences.userNodeForPackage(classOf[ForgeIde])
   private val debugSession = DebugSession()
   private val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
+  private lazy val session = SessionMemory(preferences.node("session"))
+  /** The session of the last start, until its project is open. Nothing is remembered before that. */
+  private var restoring = Option.empty[SavedSession]
   private def permissionScope: String = project.map(_.root.toString).getOrElse("aivrelon-demo")
   private def aiIdentity: String =
     val name = state.provider.get()
@@ -91,15 +95,66 @@ final class ForgeIde extends Application:
     if !reload && project.exists(_.root == dir) then
       showSide("project")
       return
+    // Another project is open: the user decides whether it is replaced here or opened in a new window.
+    if !reload && project.exists(_.root != dir) then
+      val here = ButtonType("This window", ButtonBar.ButtonData.OK_DONE)
+      val newWindow = ButtonType("New window", ButtonBar.ButtonData.OTHER)
+      val name = Option(dir.getFileName).fold(dir.toString)(_.toString)
+      val choice = ui.choose("Open " + name + "?", "Open it in this window, or in a new window? " + projectName + " stays open where it is.",
+        Vector(ButtonType.CANCEL, newWindow, here))
+      if choice == newWindow then
+        openInNewWindow(dir)
+        return
+      if choice != here then return
     projectButton.setDisable(true)
     setStatus("Opening " + dir)
     CompletableFuture.supplyAsync(() => Project.scan(dir)).whenComplete((loaded,error) => Platform.runLater(() =>
       projectButton.setDisable(false)
       if error != null then
+        restoring = None
         setStatus("Unable to open " + dir)
         ui.error("Cannot open this folder",dir.toString + "\nCheck folder access or remove the missing entry from Recent projects.")
-      else switchProject(Some(loaded))
+      else
+        switchProject(Some(loaded))
+        restoreSession(loaded)
     ))
+
+  /** Starts one more window of this program on the folder. The current window is not touched. */
+  private def openInNewWindow(dir: Path): Unit =
+    // The packaged app is started by its launcher. A run from the sources repeats the same java command with the folder added:
+    // the JVM options, the class path and the main class of this run are all that is needed.
+    val command: Option[Seq[String]] = Option(System.getProperty("jpackage.app-path")).map(app => Seq(app, dir.toString))
+      .orElse {
+        val javaExe = Paths.get(System.getProperty("java.home"), "bin", if PlatformTools.windows then "java.exe" else "java").toString
+        for
+          main <- NewWindow.mainClassOf(System.getProperty("sun.java.command", ""))
+          classpath <- Option(System.getProperty("java.class.path")).filter(_.nonEmpty)
+        yield NewWindow.command(javaExe, java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments.asScala.toSeq,
+          classpath, main, dir.toString)
+      }
+    command match
+      case None => ui.error("Cannot open a new window", "This copy of aivrelon cannot start another window. Open the folder in this window instead.")
+      case Some(args) =>
+        Try(ProcessBuilder(args.asJava).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()) match
+          case scala.util.Success(_) => setStatus("Opened " + dir + " in a new window")
+          case scala.util.Failure(error) => ui.error("Cannot open a new window", InBackground.message(error))
+
+  /** Opens the tabs that were open at the last start, in their order, with the one in front last. */
+  private def restoreSession(loaded: Project): Unit =
+    restoring.foreach { saved =>
+      restoring = None
+      if saved.project == loaded.root then
+        saved.files.foreach(name => loaded.at(loaded.root.resolve(name)).foreach(openFile))
+        saved.current.foreach(name => loaded.at(loaded.root.resolve(name)).foreach(openFile))
+    }
+    rememberSession()
+
+  /** Writes what is open now, so the next start shows it again. Nothing is written while the last session is still being restored. */
+  private def rememberSession(): Unit =
+    if restoring.isEmpty then
+      val tabs = editorTabs.getTabs.asScala.toVector.flatMap(tab => Option(tab.getUserData).collect { case file: SourceFile => file })
+      val current = Option(currentFile).filter(openedFiles.contains)
+      session.save(project.map(_.root), tabs.map(_.name), current.map(_.name))
 
   private lazy val bridge: IdeBridge = new IdeBridge:
     def status(text: String): Unit = setStatus(text)
@@ -435,6 +490,7 @@ final class ForgeIde extends Application:
     showSide("project")
     refreshFileTree()
     switching = false
+    rememberSession()
     vcs.refresh()
     refreshMenu()
     language.setText("")
@@ -447,7 +503,8 @@ final class ForgeIde extends Application:
       case Language.Text => 3
       case Language.Json | Language.Html | Language.Css => 2
       case _ => if file.name.contains(".config.") then 1 else if file.name.endsWith("Program.cs") then -1 else 0
-    enabled.minByOption(rank).foreach(openFile)
+    // While the last session is restored, its own tabs are opened instead of one file.
+    if restoring.isEmpty then enabled.minByOption(rank).foreach(openFile)
     if enabled.isEmpty then setStatus("No supported files in " + projectName)
     else if next.exists(_.truncated) then setStatus("Showing the first 5,000 files")
 
@@ -620,6 +677,10 @@ final class ForgeIde extends Application:
     thread
   )
 
+  /** The first argument that is an existing folder, as another window of this program is started with one. */
+  private def startFolder: Option[Path] =
+    Option(getParameters).toVector.flatMap(_.getRaw.asScala).flatMap(raw => Try(Path.of(raw)).toOption).find(Files.isDirectory(_))
+
   override def start(stage: Stage): Unit =
     systemDark = SystemTheme.isDark()
     loadPreferences()
@@ -705,10 +766,18 @@ final class ForgeIde extends Application:
     refreshAiVisibility()
     applyAppearance()
     val available = files.filter(f => state.languageEnabled(f.language))
-    available.headOption.foreach(openFile)
-    if state.mode == PerformanceMode.Full then
-      available.slice(1,3).foreach(openFile)
-      available.headOption.foreach(openFile)
+    // A folder given on the command line wins. Otherwise the last project comes back with its tabs.
+    val fromArgs = startFolder
+    val last = if fromArgs.isEmpty then session.load else None
+    fromArgs.orElse(last.map(_.project)) match
+      case Some(dir) =>
+        restoring = last
+        openProject(dir)
+      case None =>
+        available.headOption.foreach(openFile)
+        if state.mode == PerformanceMode.Full then
+          available.slice(1,3).foreach(openFile)
+          available.headOption.foreach(openFile)
     renderDebug()
     updateMetrics()
     Platform.runLater(() =>
@@ -1218,6 +1287,7 @@ final class ForgeIde extends Application:
       created.setGraphic(FileIcons(file.name))
       created.setOnClosed(_ =>
         openedFiles -= file
+        rememberSession()
         imports.fileClosed(file.name)
         project.flatMap(_.paths.get(file)).foreach(help.closed)
         project.foreach(_.release(file))
@@ -1228,6 +1298,7 @@ final class ForgeIde extends Application:
       created
     }
     editorTabs.getSelectionModel.select(tab)
+    rememberSession()
     selectCurrent()
     generation += 1
     updatingEditor = true
@@ -4042,6 +4113,7 @@ final class ForgeIde extends Application:
     preferences.flush()
 
   private def shutdown(): Unit =
+    rememberSession()
     themeWatcher.shutdownNow()
     iconWorker.shutdown()
     diagnosticsWatcher.shutdownNow()
