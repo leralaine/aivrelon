@@ -24,6 +24,8 @@ final class ProjectHistory(prefs: Preferences):
 final class Project(val root: Path, val files: Vector[SourceFile], known: Map[SourceFile,Path], val truncated: Boolean, val others: Vector[String] = Vector.empty):
   private val saved = mutable.Map.empty[SourceFile,String]
   private var all = known
+  /** Hears what a file had, just before a save replaces it. */
+  var remember: (Path, String) => Unit = (_, _) => ()
   /** `files` are the code of the project. `paths` also has every other file that was opened. */
   def paths: Map[SourceFile,Path] = all
   /** Any file of the project, also one that is not code: hidden, a setting, a built one. */
@@ -64,6 +66,7 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
       // .editorconfig says how lines end; without it they stay as the file had them.
       val ending = EditorConfig.of(path).endOfLine.getOrElse(if original.contains("\r\n") then "\r\n" else "\n")
       val updated = (if original.startsWith(Project.mark) then Project.mark else "") + (if ending == "\n" then file.code else file.code.replace("\n",ending))
+      remember(path, original)
       val temp = Files.createTempFile(path.getParent,".aivrelon-", ".tmp")
       try
         if !PlatformTools.windows then Files.setPosixFilePermissions(temp,Files.getPosixFilePermissions(path))
