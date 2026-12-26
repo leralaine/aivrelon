@@ -17,7 +17,7 @@ import scala.util.Try
   */
 object JavaLazy:
   /** None when this Java has no compiler: then the simpler check of the text is used. */
-  def find(files: Vector[Analyzer.Source]): Option[Vector[Diagnostic]] =
+  def find(files: Vector[Analyzer.Source], openInView: Boolean = false): Option[Vector[Diagnostic]] =
     if files.isEmpty then Some(Vector.empty)
     else Option(ToolProvider.getSystemJavaCompiler).flatMap(compiler => Try {
       val quiet = new DiagnosticListener[JavaFileObject]:
@@ -28,7 +28,7 @@ object JavaLazy:
       }
       val task = compiler.getTask(java.io.Writer.nullWriter, null, quiet, java.util.List.of("-proc:none"), null, sources.asJava).asInstanceOf[JavacTask]
       val units = task.parse().asScala.toVector
-      Walk(units.zip(files), Trees.instance(task)).run()
+      Walk(units.zip(files), Trees.instance(task), openInView).run()
     }.toOption)
 
   private final case class Link(target: String, lazily: Boolean, many: Boolean, hidden: Boolean)
@@ -62,7 +62,7 @@ object JavaLazy:
 
   private val manyTypes = Set("List", "Set", "Collection", "Iterable", "Page", "Slice", "Stream", "Window", "SortedSet", "Map")
 
-  private final class Walk(units: Vector[(CompilationUnitTree, Analyzer.Source)], trees: Trees):
+  private final class Walk(units: Vector[(CompilationUnitTree, Analyzer.Source)], trees: Trees, openInView: Boolean):
     private val types: Vector[Type] = units.flatMap { (unit, file) =>
       val found = mutable.ArrayBuffer.empty[Type]
       unit.accept(new TreeScanner[Unit, Unit]:
@@ -235,10 +235,16 @@ object JavaLazy:
       frame.blame match
         case Some((caller, at)) => report(caller, at, key, message.replace(s"'${frame.method.name}' has no open transaction", s"'${caller.method.name}' has no open transaction"), suggestion)
         case None => add(frame, tree, key, message, suggestion)
+
+    private def controller(kind: Type): Boolean =
+      val marks = of(kind.tree.getModifiers)
+      marks.contains("Controller") || marks.contains("RestController")
+    private lazy val hidden = openInView && types.exists(controller)
     private def add(frame: Frame, tree: Tree, key: String, message: String, suggestion: String): Unit =
       val (line, column) = place(frame, tree)
       val file = frame.owner.file.name
-      found.getOrElseUpdate((file, line, key), Diagnostic(line, column, message, suggestion, None, "analyzer", warning = true, file = Some(file)))
+      val note = if hidden && message.startsWith("LazyInitializationException") then ". A web request hides it: spring.jpa.open-in-view is on" else ""
+      found.getOrElseUpdate((file, line, key), Diagnostic(line, column, message + note, suggestion, None, "analyzer", warning = true, file = Some(file)))
 
     /** The object is used: inside a transaction Hibernate reads it now, outside it throws. */
     private def touch(value: Value, frame: Frame, at: Tree): Value = value match
@@ -568,7 +574,8 @@ object JavaLazy:
         // A private helper is looked at from the methods that call it, with what they pass.
         if !method.tree.getModifiers.getFlags.toString.contains("private") || !called(method.name)
       do
-        val frame = Frame(method, transactional(method), None, 0, Set(method.tree))
+        val web = openInView && controller(kind)
+        val frame = Frame(method, web || transactional(method), None, 0, Set(method.tree))
         method.params.foreach { param =>
           val value = detached(param.getType)
           value match
@@ -579,7 +586,7 @@ object JavaLazy:
         }
         walk(method.tree.getBody, frame)
         val marks = of(kind.tree.getModifiers)
-        if marks.contains("RestController") || of(method.tree.getModifiers).contains("ResponseBody") then
+        if !web && (marks.contains("RestController") || of(method.tree.getModifiers).contains("ResponseBody")) then
           frame.returned.foreach { (value, at) =>
             // What an unknown bean answers is taken as not loaded.
             val answered = if value == Other && at.toString.matches("(?s)return [\\w.]+\\(.*") then detached(method.tree.getReturnType) else value
