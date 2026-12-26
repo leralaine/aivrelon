@@ -1,5 +1,10 @@
 package shop
 
+import org.springframework.data.repository.findByIdOrNull
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
+
 @Service
 class ReportService(
     private val orders: OrderRepository,

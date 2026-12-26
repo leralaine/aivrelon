@@ -247,3 +247,7 @@ The breakpoint and variable debugger remains a demonstration. The demo workspace
 ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input needs access to the microphone (Settings → Privacy & security → Microphone).
 
 The specification and acceptance criteria are in `SPEC.md`.
+
+## Python checks
+
+**Code → Install Python Checks** puts [Ruff](https://docs.astral.sh/ruff/) and basedpyright into `~/.aivrelon/python`. Mistakes then show while you type and before a run, with fixes where the programs have them.

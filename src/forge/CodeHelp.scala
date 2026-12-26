@@ -101,7 +101,7 @@ final class CodeHelp(ide: CodeHelp.Ide, trust: ProjectTrust):
     found.nonEmpty
   def fixes(problem: ServerProblem)(done: Vector[ServerFix] => Unit): Boolean =
     val found = ready(ide.text)
-    found.foreach((one, file) => later(one.fixes(file, problem))(fixes => done(fixes.filter(_.edits.keySet == Set(file)))))
+    found.foreach((one, file) => later(one.fixes(file, problem))(fixes => done(fixes.filter(fix => fix.edits.keySet == Set(file) && !CodeHelp.hides(fix.title)))))
     found.nonEmpty
 
   /** Imports for names the program does not know. Every answer has the name and what may bring it. */
@@ -129,6 +129,8 @@ object CodeHelp:
     def status(text: String): Unit
   /** A name that nothing brings: TypeScript and, without its letters, C#. */
   private val unknown = Set("2304", "2552", "2503", "18004", "2686", "0103", "0246", "0234", "1061")
+  /** Such an answer of basedpyright mends nothing: it only tells the program to keep quiet. */
+  private def hides(title: String): Boolean = title.contains("# pyright: ignore")
   private def brings(title: String): Boolean = title.matches("(?i)(add import|import |update import|using ).*")
   /** Short words for the list: the module instead of the whole sentence. */
   def choice(title: String): String = title.replaceAll("^(?i)(?:add import from|import '[^']*' from|update import from)\\s*", "").replaceAll("^\"(.*)\"$", "$1")

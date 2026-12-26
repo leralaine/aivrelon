@@ -2,3 +2,5 @@
 .bsp/
 release/
 .tools/
+.venv/
+__pycache__/

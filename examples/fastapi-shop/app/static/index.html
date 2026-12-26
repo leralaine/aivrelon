@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Магазин</title>
+</head>
+<body>
+  <h1>Магазин</h1>
+  <form id="add">
+    <input name="title" placeholder="Название" required>
+    <input name="price" type="number" step="0.01" placeholder="Цена" required>
+    <input name="stock" type="number" placeholder="Остаток" required>
+    <button>Добавить</button>
+  </form>
+  <ul id="list"></ul>
+  <script>
+    const list = document.getElementById("list");
+    async function show() {
+      const products = await (await fetch("/products")).json();
+      list.replaceChildren(...products.map(p => {
+        const item = document.createElement("li");
+        item.textContent = `${p.title}: ${p.price} (осталось ${p.stock})`;
+        return item;
+      }));
+    }
+    document.getElementById("add").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = new FormData(event.target);
+      await fetch("/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(form)),
+      });
+      event.target.reset();
+      show();
+    });
+    show();
+  </script>
+</body>
+</html>

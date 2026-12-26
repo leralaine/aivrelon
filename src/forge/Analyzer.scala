@@ -223,12 +223,25 @@ object Analyzer:
 
   // ---- other languages ----
 
-  private def python(file: Source): Vector[Diagnostic] =
+  /** FastAPI fills an argument from the path only when both have the same name. */
+  private def routes(file: Source): Vector[Diagnostic] =
+    """(?m)^[ \t]*@\w+\.(?:get|post|put|patch|delete)\(\s*["']([^"'\n]*\{[^"'\n]*)["'][^\n]*\n(?:[ \t]*@[^\n]*\n)*[ \t]*(?:async\s+)?def\s+\w+\s*\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)""".r
+      .findAllMatchIn(file.text).toVector.flatMap { found =>
+        val arguments = found.group(2)
+        """\{(\w+)(?::[^}]*)?\}""".r.findAllMatchIn(found.group(1)).map(_.group(1))
+          // Another name may be given with Path(alias=…); a Depends may read the path itself.
+          .filterNot(name => ("\\b" + name + "\\b|\\balias\\s*=|\\bRequest\\b|\\bDepends\\b").r.findFirstIn(arguments).nonEmpty)
+          .map(name => Diagnostic(file.text.substring(0, found.start(1)).count(_ == '\n') + 1, 1, s"The path has {$name}, but the function has no argument '$name'",
+            s"Name the argument $name", None, "analyzer", warning = true, file = Some(file.name)))
+      }
+
+  private def python(file: Source): Vector[Diagnostic] = routes(file) ++ {
     val lines = file.text.linesIterator.toVector
     lines.zipWithIndex.flatMap { (line, index) =>
-      """^\s*(\w+)\s*=\s*open\s*\(""".r.findFirstMatchIn(line).filter(found => ("\\b" + found.group(1) + "\\.close\\s*\\(|return\\s+" + found.group(1) + "\\b|with\\s+" + found.group(1) + "\\b").r.findFirstIn(file.text).isEmpty)
+      """^\s*(\w+)\s*=\s*open\s*\(""".r.findFirstMatchIn(line).filter(found => ("\\b" + found.group(1) + "\\.close\\s*\\(|return\\s+" + found.group(1) + "\\b(?!\\s*\\.)|with\\s+" + found.group(1) + "\\b").r.findFirstIn(file.text).isEmpty)
         .map(found => Diagnostic(index + 1, found.start(1) + 1, s"'${found.group(1)}' is opened and never closed", "Use: with open(…) as " + found.group(1), None, "analyzer", warning = true, file = Some(file.name)))
     }
+  }
 
   private def script(file: Source): Vector[Diagnostic] =
     val code = blank(file.text)
