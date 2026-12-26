@@ -483,6 +483,7 @@ final class ForgeIde extends Application:
     cancelAi()
     switching = true
     generation += 1
+    closeSide()
     editorTabs.getTabs.clear()
     openedFiles.clear()
     selectedCode = None
@@ -1228,6 +1229,7 @@ final class ForgeIde extends Application:
         changedBy = editingPlugin
         if pluginWants("changed") then changePause.playFromStart()
       if !updatingEditor then currentFile.code = text
+      if side.exists(_._1.file.contains(currentFile)) then sidePause.playFromStart()
       if !updatingEditor && project.nonEmpty then markTabs()
       if !updatingEditor then
         generation += 1
@@ -1317,6 +1319,7 @@ final class ForgeIde extends Application:
       )
       created.setGraphic(FileIcons(file.name))
       created.setOnClosed(_ =>
+        if side.exists(_._1.file.contains(file)) then closeSide()
         openedFiles -= file
         rememberSession()
         imports.fileClosed(file.name)
@@ -2505,6 +2508,7 @@ final class ForgeIde extends Application:
         item("Lighter Theme")(changeDarkness(-10)),
         item("Darker Theme")(changeDarkness(10)),
         Sub("Profile", PerformanceMode.values.toVector.map(mode => item(mode.title)(state.performance.set(mode.title)))), Line,
+        item("Split Editor", "Shortcut+Back_Slash")(toggleSplit()), Line,
         item("Larger Text", "Shortcut+Equals")(resizeText(1)),
         item("Smaller Text", "Shortcut+Minus")(resizeText(-1)),
         item("Normal Text Size", "Shortcut+Digit0")(state.fontSize.set("13")), Line,
@@ -3053,6 +3057,46 @@ final class ForgeIde extends Application:
             case scala.util.Success(text) => text
             case scala.util.Failure(error) => s"${request.method} ${request.url}\n\nNot sent: " + InBackground.message(error))
         }
+
+  private var side = Option.empty[(SideEditor, javafx.scene.control.SplitPane)]
+  private val sidePause = javafx.animation.PauseTransition(javafx.util.Duration.millis(250))
+  sidePause.setOnFinished(_ => side.foreach((view, _) => view.file.filter(_ == currentFile).foreach(view.show(_))))
+
+  /** View → Split Editor: the file in front also stands beside the editor, then another tab may be chosen on either side. */
+  private def toggleSplit(): Unit = if side.nonEmpty then closeSide()
+  else
+    val shell = editorArea.getChildren.get(0).asInstanceOf[Region]
+    val view = SideEditor(takeSide, () => closeSide())
+    val split = javafx.scene.control.SplitPane()
+    editorArea.getChildren.set(0, split)
+    split.getItems.addAll(shell, view.pane)
+    split.setDividerPositions(0.5)
+    view.show(currentFile, Some(codeArea.firstVisibleParToAllParIndex()))
+    side = Some(view -> split)
+
+  private def closeSide(): Unit = side.foreach { (view, split) =>
+    val shell = split.getItems.asScala.find(_ ne view.pane).get
+    split.getItems.clear()
+    editorArea.getChildren.set(0, shell)
+    side = None
+    codeArea.requestFocus()
+  }
+
+  /** A click in the other file: the editor goes to that side and the file it had stays where the editor was. */
+  private def takeSide(file: SourceFile, at: Int): Unit = side.foreach { (view, split) =>
+    val (left, top) = (currentFile, codeArea.firstVisibleParToAllParIndex())
+    openFile(file)
+    if currentFile == file then
+      val parts = split.getItems.asScala.toVector
+      val divider = split.getDividerPositions.head
+      split.getItems.clear()
+      split.getItems.addAll(parts.reverse*)
+      split.setDividerPositions(divider)
+      view.show(left, Some(top))
+      codeArea.moveTo(at.min(codeArea.getLength))
+      codeArea.requestFollowCaret()
+      codeArea.requestFocus()
+  }
 
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
