@@ -9,10 +9,14 @@ object Analyzer:
   def find(files: Vector[Source]): Vector[Diagnostic] =
     val jvm = files.filter(file => file.language == Language.Java || file.language == Language.Kotlin).map(Parsed(_))
     val entities = jvm.flatMap(entitiesOf).map(entity => entity.name -> entity).toMap
-    // Java is read by the parser of its compiler; Kotlin, and Java without a compiler, by the simpler check of the text.
-    val exact = JavaLazy.find(files.filter(_.language == Language.Java), OpenInView.on(files))
-    (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, exact.nonEmpty && file.source.language == Language.Java)) ++
-      exact.getOrElse(Vector.empty) ++
+    // Each language is read by the parser of its compiler. Where that is not possible, and where Kotlin uses entities
+    // written in Java, the simpler check of the text is left.
+    val open = OpenInView.on(files)
+    val java = JavaLazy.find(files.filter(_.language == Language.Java), open)
+    val kotlin = KotlinLazy.find(files.filter(_.language == Language.Kotlin), open)
+    def followed(file: Parsed) = (if file.source.language == Language.Java then java else kotlin).nonEmpty
+    (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, followed(file))) ++
+      java.getOrElse(Vector.empty) ++ kotlin.getOrElse(Vector.empty) ++
       files.filter(_.language == Language.Python).flatMap(python) ++
       files.filter(file => file.language == Language.JavaScript || file.language == Language.TypeScript).flatMap(script))
       .distinctBy(found => (found.file, found.line, found.message)).sortBy(found => (found.file, found.line))
