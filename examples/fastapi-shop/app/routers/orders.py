@@ -24,6 +24,7 @@ def add_order(order: OrderIn, connection: sqlite3.Connection = Depends(connect))
         "insert into orders (product_id, quantity, total) values (?, ?, ?)",
         (order.product_id, order.quantity, total),
     )
+    assert cursor.lastrowid is not None
     return Order(id=cursor.lastrowid, product_id=order.product_id, quantity=order.quantity, total=total)
 
 

@@ -40,5 +40,6 @@
 | [aivrelon-29](aivrelon-29/spec.md) | Анализатор и оформление Kotlin на его компиляторе | Влито |
 | [aivrelon-30](aivrelon-30/spec.md) | Проверка Kotlin на настоящем Hibernate | Ветка |
 | [aivrelon-31](aivrelon-31/spec.md) | Приложение на FastAPI и проверка ошибок Python | Ветка |
+| [aivrelon-32](aivrelon-32/spec.md) | Ошибки Python до запуска и исправления | Ветка |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

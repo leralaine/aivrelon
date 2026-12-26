@@ -32,6 +32,7 @@ def add_product(product: ProductIn, connection: sqlite3.Connection = Depends(con
         "insert into products (title, price, stock) values (?, ?, ?)",
         (product.title, product.price, product.stock),
     )
+    assert cursor.lastrowid is not None
     return find(connection, cursor.lastrowid)
 
 
