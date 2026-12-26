@@ -1375,7 +1375,7 @@ final class ForgeIde extends Application:
       codeArea.clearStyle(0, codeArea.getLength)
     else
       val (text, name, kind) = (codeArea.getText, currentFile.name, currentFile.language)
-      val warnings = Naming.hits(text, kind, name).map(hit => (hit.from, hit.to))
+      val warnings = Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, analyzerProblems.filter(_.file.contains(name)))
       SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => codeArea.setStyleSpans(0, Naming.overlay(spans, warnings, text.length)),
         moduleSyntax.get(name.split('.').last.toLowerCase))
 
@@ -1406,7 +1406,28 @@ final class ForgeIde extends Application:
   private var lintProblems = Vector.empty[Diagnostic]
   private var linting = Option.empty[ToolRun]
   private val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
-  lintPause.setOnFinished(_ => lint())
+  lintPause.setOnFinished { _ =>
+    lint()
+    analyzeOpenFile()
+  }
+  /** The analyzer looks at the open Java or Kotlin file while it is written; the other files tell it what the names are. */
+  private def analyzeOpenFile(): Unit =
+    val jvm = Set(Language.Java, Language.Kotlin)
+    val opened = currentFile
+    if state.mode != PerformanceMode.Notepad && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
+      val text = codeArea.getText
+      val others = files.filter(file => file != opened && jvm(file.language))
+      // A very large project is read only when Analyze Code is asked for.
+      if others.size <= 1500 then
+        val sources = Analyzer.Source(opened.name, opened.language, text) +: others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))
+        InBackground(Analyzer.find(sources).filter(_.file.contains(opened.name))) { found =>
+          if currentFile == opened && codeArea.getText == text then
+            val now = analyzerProblems.filterNot(_.file.contains(opened.name)) ++ found.getOrElse(Vector.empty)
+            if now != analyzerProblems then
+              analyzerProblems = now
+              showProblems()
+              scheduleHighlight()
+        }
   /** ESLint of the project looks at the open text. Nothing is written to the disk. */
   private def lint(): Unit =
     val file = project.flatMap(_.paths.get(currentFile))
@@ -2428,7 +2449,8 @@ final class ForgeIde extends Application:
       "Code" -> Vector(
         // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
         item("Complete Code")(inEditor(showCompletions())),
-        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())), Line,
+        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())),
+        item("Reformat Code", "Ctrl+Shortcut+L")(inEditor(reformat())), Line,
         item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())), Line,
         item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
         item("Add Missing Imports")(inEditor(imports.addMissing())),
@@ -2691,6 +2713,33 @@ final class ForgeIde extends Application:
     if result._2 > 0 then replaceEditorText(result._1)
     codeArea.requestFocus()
     setStatus(if result._2 == 0 then "Nothing to change" else s"$what ${result._2} place${if result._2 == 1 then "" else "s"}, Undo brings them back")
+  /** Names, indents, line breaks and imports of the open file; a rename also changes the other files. */
+  private def reformat(): Unit =
+    val (opened, text) = (currentFile, codeArea.getText)
+    val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
+    Reformat(Analyzer.Source(opened.name, opened.language, text), others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))) match
+      case Left(problem) => setStatus(problem)
+      case Right(result) =>
+        val changedOthers = others.filter(file => result.others.contains(file.name))
+        if result.text == text && changedOthers.isEmpty then setStatus(if result.kept.isEmpty then "The code already follows the conventions" else "Left as it is: " + result.kept.head)
+        else if changedOthers.isEmpty || ui.confirm(s"Rename in ${changedOthers.size + 1} files?",
+            result.renamed.map(_ + " → " + _).mkString("\n") + "\n\nAlso changed and saved at once:\n" + changedOthers.map(_.name).sorted.take(12).mkString("\n"), "Reformat") then
+          try
+            project.foreach(open => changedOthers.foreach { other =>
+              val wasOpen = openedFiles.contains(other)
+              open.load(other)
+              other.code = result.others(other.name)
+              open.save(other)
+              if !wasOpen then open.release(other)
+              open.paths.get(other).foreach(help.closed)
+            })
+            imports.edit(result.text)
+            markTabs()
+            if changedOthers.nonEmpty then vcs.refresh()
+            val names = if result.renamed.isEmpty then "" else s", renamed ${result.renamed.size}"
+            val left = result.kept.headOption.fold("")(". Left as it is: " + _)
+            setStatus(s"Reformatted$names$left")
+          catch case error: Exception => ui.error("Cannot reformat every file", Option(error.getMessage).getOrElse(error.toString))
   private def commentLines(): Unit =
     val mark = TextTools.commentMark(currentFile.name, currentFile.language)
     val pair = TextTools.commentPair(currentFile.name)

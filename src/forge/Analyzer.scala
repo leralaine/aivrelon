@@ -9,7 +9,10 @@ object Analyzer:
   def find(files: Vector[Source]): Vector[Diagnostic] =
     val jvm = files.filter(file => file.language == Language.Java || file.language == Language.Kotlin).map(Parsed(_))
     val entities = jvm.flatMap(entitiesOf).map(entity => entity.name -> entity).toMap
-    (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities)) ++
+    // Java is read by the parser of its compiler; Kotlin, and Java without a compiler, by the simpler check of the text.
+    val exact = JavaLazy.find(files.filter(_.language == Language.Java))
+    (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, exact.nonEmpty && file.source.language == Language.Java)) ++
+      exact.getOrElse(Vector.empty) ++
       files.filter(_.language == Language.Python).flatMap(python) ++
       files.filter(file => file.language == Language.JavaScript || file.language == Language.TypeScript).flatMap(script))
       .distinctBy(found => (found.file, found.line, found.message)).sortBy(found => (found.file, found.line))
@@ -131,7 +134,18 @@ object Analyzer:
       // A comment inside says that it is meant.
       .filter(found => file.source.text.substring(found.start, found.end).matches("(?s).*\\{\\s*\\}"))
       .map(found => file.report(found.start, "An error is caught and thrown away", "Log it or pass it on")).toVector
-    ignored ++ own ++ compared ++ swallowed
+    // @Async and the cache work through the same proxy of Spring as @Transactional does.
+    val proxied = for
+      mark <- Vector("Async", "Cacheable", "CacheEvict", "CachePut")
+      target <- file.methods if target.has(mark)
+      outer <- file.around(target).toVector
+      warning <- Option.when("""\bprivate\b""".r.findFirstIn(target.header).nonEmpty)(
+        file.report(target.open, s"@$mark on '${target.name}' is ignored: Spring does not see private methods", "Make the method public")).toVector ++
+        file.methods.filter(caller => caller.open != target.open && file.around(caller).contains(outer)).flatMap(caller =>
+          ("(?<![\\w.])(?:this\\s*\\.\\s*)?" + target.name + "\\s*\\(").r.findAllMatchIn(file.body(caller)).map(call =>
+            file.report(caller.open + call.start, s"'${target.name}' is called from its own class, so its @$mark does nothing here", "Call it from another bean")))
+    yield warning
+    ignored ++ own ++ proxied ++ compared ++ swallowed
 
   // ---- Hibernate ----
 
@@ -163,11 +177,11 @@ object Analyzer:
     Entity(name, lazyOnes)
   }.filter(_.lazyFields.nonEmpty)
 
-  private def hibernate(file: Parsed, entities: Map[String, Entity]): Vector[Diagnostic] =
+  private def hibernate(file: Parsed, entities: Map[String, Entity], followed: Boolean): Vector[Diagnostic] =
     if entities.isEmpty then Vector.empty
     else
       val names = entities.keys.map(java.util.regex.Pattern.quote).mkString("|")
-      val used = file.methods.flatMap { method =>
+      def used = file.methods.flatMap { method =>
         val outer = file.around(method)
         val safe = method.has("Transactional") || outer.exists(c => c.has("Transactional") || c.has("Entity")) ||
           """Hibernate\s*\.\s*initialize|EntityGraph|(?i)join\s+fetch""".r.findFirstIn(method.header + file.body(method)).nonEmpty
@@ -192,7 +206,7 @@ object Analyzer:
             }
           }
       }
-      val answered = file.methods.filter(method => file.around(method).exists(c => c.has("RestController")) || method.has("ResponseBody")).flatMap { method =>
+      def answered = file.methods.filter(method => file.around(method).exists(c => c.has("RestController")) || method.has("ResponseBody")).flatMap { method =>
         entities.values.filter(entity => ("\\b" + entity.name + "\\b[\\s>\\]?]*\\s+" + method.name + "\\s*\\(|\\b" + method.name + "\\s*\\([^)]*\\)\\s*:\\s*(?:[\\w.]+<)*" + entity.name + "\\b").r.findFirstIn(method.header).nonEmpty)
           .flatMap(entity => entity.lazyFields.filterNot(_.hidden).headOption.map(field => file.report(method.open,
             s"'${method.name}' answers with ${entity.name}; writing it as JSON reads the lazy field ${field.field}", "Answer with a data class of your own, or mark the field @JsonIgnore")))
@@ -200,7 +214,8 @@ object Analyzer:
       val printed = file.classes.filter(c => c.has("Entity") && (c.has("Data") || c.has("ToString"))).flatMap(block =>
         entities.get(block.name).toVector.flatMap(_.lazyFields.filterNot(_.hidden)).map(field => file.report(block.open,
           s"toString of ${block.name} reads the lazy field ${field.field}", "Mark the field @ToString.Exclude")))
-      used ++ answered ++ printed
+      // Where the code was followed, only toString of Lombok is left to say.
+      if followed then printed else used ++ answered ++ printed
 
   // ---- other languages ----
 

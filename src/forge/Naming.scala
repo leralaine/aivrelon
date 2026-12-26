@@ -115,7 +115,7 @@ object Naming:
       !continues.exists(part => following.startsWith(part))
 
   /** The whole text with the name changed where it is code, not in a string or a comment. */
-  private def renamed(text: String, code: String, name: String, to: String): String =
+  private[forge] def renamed(text: String, code: String, name: String, to: String): String =
     val whole = Pattern.compile("(?<![\\w$])" + Pattern.quote(name) + "(?![\\w$])").matcher(code)
     val result = StringBuilder()
     var last = 0
@@ -123,6 +123,19 @@ object Naming:
       result.append(text.substring(last, whole.start)).append(to)
       last = whole.end
     result.append(text.substring(last)).toString
+
+  /** Adds the places the analyzer warned about: from its column to the end of that name. */
+  def withAnalyzer(names: Vector[(Int, Int)], text: String, found: Vector[Diagnostic]): Vector[(Int, Int)] =
+    if found.isEmpty then names
+    else
+      val starts = 0 +: text.indices.filter(text(_) == '\n').map(_ + 1)
+      val places = found.flatMap { warning =>
+        starts.lift(warning.line - 1).map(_ + warning.column - 1).filter(at => at >= 0 && at < text.length).map { from =>
+          from -> (from + text.drop(from).takeWhile(ch => ch.isLetterOrDigit || ch == '_' || ch == '$' || ch == '@').length.max(1))
+        }
+      }
+      // The underlines must not lie on one another.
+      (names ++ places).sortBy(_._1).foldLeft(Vector.empty[(Int, Int)])((done, next) => if done.lastOption.exists(_._2 > next._1) then done else done :+ next)
 
   /** Yellow underline of the names with a warning, added on top of the colours of the code. */
   def overlay(spans: StyleSpans[java.util.Collection[String]], ranges: Vector[(Int, Int)], length: Int): StyleSpans[java.util.Collection[String]] =
