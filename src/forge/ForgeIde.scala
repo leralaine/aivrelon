@@ -3429,8 +3429,8 @@ final class ForgeIde extends Application:
           runs.runTool(file.name, folder, commands)(_ => ())
         case None => runs.runFile(file)
 
-  /** Node.js can hold these files at a line. */
-  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript)
+  /** Node.js or Java can hold these files at a line. */
+  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && Set(Language.JavaScript, Language.TypeScript, Language.Java, Language.Kotlin)(file.language)
   private val debugArea = StackPane()
   private lazy val debugger: DebugPanel = DebugPanel(new DebugPanel.Ide:
     def points: Map[Path, Set[Int]] = project.fold(Map.empty)(open => open.paths.collect { case (file, path) if imports.breakpoints.get(file.name).exists(_.nonEmpty) => path -> imports.breakpoints(file.name) })
@@ -3451,7 +3451,17 @@ final class ForgeIde extends Application:
   private def debugFile(): Unit =
     val path = project.flatMap(_.paths.get(currentFile))
     if debugger.active then showConsole("Debug")
-    else if !debuggable(currentFile) then setStatus("Debugging works for JavaScript and TypeScript that Node.js runs")
+    else if !debuggable(currentFile) then setStatus("Debugging works for Java, Kotlin, JavaScript and TypeScript")
+    else if currentFile.language == Language.Java || currentFile.language == Language.Kotlin then
+      if !EntryPoint.runnable(currentFile) then setStatus("Open the file that has main, then start the debugger")
+      else for open <- project; file <- path do
+        saveOpened()
+        showConsole("Debug")
+        val known = files.flatMap(other => open.paths.get(other).map(other -> _))
+        val sources = known.map(_._2).filter(at => at.toString.endsWith(".java") || at.toString.endsWith(".kt"))
+        Try(JavaProgram.of(currentFile, file, open.root, known)) match
+          case scala.util.Success(program) => debugger.startJava(program, sources)
+          case scala.util.Failure(error) => setStatus(Option(error.getMessage).getOrElse(error.toString))
     else if !EntryPoint.runnable(currentFile) then setStatus("This file runs in a browser. Debug a file or a command of Node.js")
     else path.foreach(file => debugProgram(Vector(file.toString), NodeProject.of(nodes, file).map(_.folder).getOrElse(project.get.root)))
 
