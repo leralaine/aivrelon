@@ -60,5 +60,6 @@
 | [aivrelon-49](aivrelon-49/spec.md) | Настоящий терминал | Влито |
 | [aivrelon-50](aivrelon-50/spec.md) | Покрытие тестами | Влито |
 | [aivrelon-51](aivrelon-51/spec.md) | Отладчик Python | Влито |
+| [aivrelon-52](aivrelon-52/spec.md) | Исправления по отчёту о проверке | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

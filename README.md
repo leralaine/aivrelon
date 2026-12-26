@@ -98,6 +98,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Python debugger** — breakpoints, steps, call stack, variables and expressions for Python, also inside FastAPI handlers; Stop at errors. Needs only Python, no packages.
 
+**Reliability** — the status bar stays visible, command output is bounded and child processes end with their parent, a crashed language server says why in Logs, and Configure tells what each language really has.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.
@@ -271,8 +273,8 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 - Real local `kimi --prompt` and `claude --print --permission-mode plan` adapters, version checks, stderr reporting and cancellation.
 - App icon settings under Appearance: muted to vivid, flat to deep, and matching the current theme.
 - Native voice input in English and Russian, up to 2 minutes per recording, on macOS 26 or newer. The text appears while you speak, the language is detected automatically, and recognition runs on the Mac. Apple punctuates English; aivrelon adds Russian punctuation from pauses and conjunctions, so check commas before sending. You can also say marks aloud: "запятая", "точка", "вопросительный знак".
-- Demo debugger with breakpoints, pause/resume, step, stop, variables and logs.
-- AI Debug Agent with a validated allowlist: inspect, set/remove demo breakpoints, pause, resume, step and stop. Model output cannot execute shell commands.
+- Real debuggers for Java and Kotlin, Python and Node.js in an opened project. The demo workspace has a debugger of its own that only imitates.
+- AI Debug Agent for the demo debugger, with a validated allowlist: inspect, set/remove demo breakpoints, pause, resume, step and stop. Model output cannot execute shell commands.
 - Live JVM probes through JCMD: heap information and class histograms. JFR can record a 60-second profile into the selected Build project directory. AI can inspect the textual output.
 - Real heap sampling and trend hints for aivrelon itself. A growing heap is reported as a hint, never as proof of a leak.
 - Maven, Gradle, CMake, Cargo and Python build commands with project descriptor checks. Python includes Django, Flask, FastAPI and pytest profiles/snippets.
@@ -282,7 +284,7 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 
 ## Prototype boundaries
 
-The breakpoint and variable debugger remains a demonstration. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database and Docker use local demo data. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they do not turn the demo breakpoint session into a real debugger.
+The debugger of the demo workspace is a demonstration, and so is the AI Debug Agent; in an opened folder the debugger is real. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database and Docker use local demo data. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they are not a debugger.
 
 ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input requires the macOS microphone permission.
 
