@@ -210,7 +210,7 @@
 .code-area .paragraph-box { -fx-padding: 3px 0; }
 .code-area .paragraph-box:has-caret { -fx-background-color: -forge-code-line; }
 .code-area .paragraph-box .text { -fx-fill: -forge-code-text; -fx-font-family: "Menlo"; }
-.code-area .paragraph-box .lineno { -fx-background-color: transparent; -fx-font-family: "Menlo"; -fx-font-size: 13px; -fx-min-width: 52px; -fx-alignment: center-right; -fx-padding: 0 20px 0 12px; -fx-text-fill: -forge-code-muted; }
+.code-area .paragraph-box .lineno { -fx-background-color: -forge-code-gutter; -fx-font-family: "Menlo"; -fx-font-size: 13px; -fx-min-width: 52px; -fx-alignment: center-right; -fx-padding: 0 20px 0 12px; -fx-text-fill: -forge-code-muted; }
 .code-area .paragraph-box .lineno .text { -fx-fill: -forge-code-muted; }
 .code-area .caret { -fx-stroke: -forge-accent; -fx-stroke-width: 1.5; }
 .code-area .main-selection, .code-area .selection { -fx-fill: -forge-selection; }

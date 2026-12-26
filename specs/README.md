@@ -42,5 +42,6 @@
 | [aivrelon-31](aivrelon-31/spec.md) | Приложение на FastAPI и проверка ошибок Python | Влито |
 | [aivrelon-32](aivrelon-32/spec.md) | Ошибки Python до запуска и исправления | Влито |
 | [aivrelon-33](aivrelon-33/spec.md) | Отличия от IntelliJ и предложения | Ветка |
+| [aivrelon-34](aivrelon-34/spec.md) | Отправка ветки и номера строк | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
