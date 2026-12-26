@@ -432,6 +432,15 @@ final class ForgeIde extends Application:
   private def runTests(wanted: Option[NodeProject], file: Option[Path], name: Option[String] = None): Unit =
     val open = file.orElse(project.flatMap(_.paths.get(currentFile)))
     val node = wanted.orElse(open.flatMap(NodeProject.of(nodes, _))).orElse(nodes.headOption)
+    // Java, Kotlin and Python: by the file in front, or when the project has no tests of another kind.
+    val own = open.exists(path => Vector(".java", ".kt", ".py").exists(path.toString.endsWith))
+    val other = Option.when(wanted.isEmpty && (own || node.isEmpty && dotnet.isEmpty))(project.flatMap(found => ProjectTests.find(found.root, open).map(found.root -> _))).flatten
+    if other.nonEmpty then
+      val (root, (kind, folder)) = other.get
+      saveOpened()
+      showConsole("Tests")
+      tests.run(() => ProjectTests.plan(root, kind, folder, file))
+      return
     val sharp = wanted.isEmpty && dotnet.nonEmpty && (open.exists(_.toString.endsWith(".cs")) || nodes.isEmpty)
     if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then setStatus(if sharp then "This file has no tests. Their names end with Tests.cs" else "This file has no tests. Their names end with .test or .spec")
     else if sharp then testDotnet(None, file)
@@ -474,6 +483,7 @@ final class ForgeIde extends Application:
     cancelAi()
     switching = true
     generation += 1
+    closeSide()
     editorTabs.getTabs.clear()
     openedFiles.clear()
     selectedCode = None
@@ -1205,6 +1215,7 @@ final class ForgeIde extends Application:
     box
 
   private def configureEditor(): Unit =
+    codeArea.pasted = cursors.paste
     editorTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
       if !switching && tab != null && tab.getUserData != currentFile then openFile(tab.getUserData.asInstanceOf[SourceFile])
     )
@@ -1219,6 +1230,7 @@ final class ForgeIde extends Application:
         changedBy = editingPlugin
         if pluginWants("changed") then changePause.playFromStart()
       if !updatingEditor then currentFile.code = text
+      if side.exists(_._1.file.contains(currentFile)) then sidePause.playFromStart()
       if !updatingEditor && project.nonEmpty then markTabs()
       if !updatingEditor then
         generation += 1
@@ -1308,6 +1320,7 @@ final class ForgeIde extends Application:
       )
       created.setGraphic(FileIcons(file.name))
       created.setOnClosed(_ =>
+        if side.exists(_._1.file.contains(file)) then closeSide()
         openedFiles -= file
         rememberSession()
         imports.fileClosed(file.name)
@@ -1628,7 +1641,7 @@ final class ForgeIde extends Application:
   /** Opens the list while typing, where a program knows the language. */
   private def completeWhileTyping(inserted: String): Unit =
     val coded = currentFile.language != Language.Text && currentFile.language != Language.Json
-    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && state.mode != PerformanceMode.Notepad && (help.active || coded || springFile) then
+    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && !cursors.active && state.mode != PerformanceMode.Notepad && (help.active || coded || springFile) then
       val before = codeArea.getText(0, codeArea.getCaretPosition.min(codeArea.getLength))
       val word = before.reverseIterator.takeWhile(wordPart).mkString
       val start = before.length - word.length
@@ -2479,6 +2492,9 @@ final class ForgeIde extends Application:
         item("Find Previous", "Shortcut+Shift+G")(findAgain(forward = false)),
         item("Replace…", "Shortcut+R")(replaceInFile()), Line,
         item("Find in Files…", "Shortcut+Shift+F")(findInFiles()),
+        item("Add Next Occurrence", "Shortcut+Alt+N")(inEditor(cursors.nextOccurrence())),
+        item("Add Cursor Above", "Shortcut+Alt+Up")(inEditor(cursors.addLine(up = true))),
+        item("Add Cursor Below", "Shortcut+Alt+Down")(inEditor(cursors.addLine(up = false))),
         item("Duplicate Line", "Shortcut+D")(onLines((code, from, to) => Some(LineEdit.duplicate(code, from, to)))),
         item("Delete Line", "Shortcut+Shift+K")(onLines((code, from, to) => Some(LineEdit.delete(code, from, to)))),
         item("Move Line Up", "Alt+Up")(onLines(LineEdit.move(_, _, _, up = true))),
@@ -2496,6 +2512,7 @@ final class ForgeIde extends Application:
         item("Lighter Theme")(changeDarkness(-10)),
         item("Darker Theme")(changeDarkness(10)),
         Sub("Profile", PerformanceMode.values.toVector.map(mode => item(mode.title)(state.performance.set(mode.title)))), Line,
+        item("Split Editor", "Shortcut+Back_Slash")(toggleSplit()), Line,
         item("Larger Text", "Shortcut+Equals")(resizeText(1)),
         item("Smaller Text", "Shortcut+Minus")(resizeText(-1)),
         item("Normal Text Size", "Shortcut+Digit0")(state.fontSize.set("13")), Line,
@@ -2568,7 +2585,8 @@ final class ForgeIde extends Application:
         item("Local AI…")(localSettings(root.getScene.getWindow)),
         item("Check AI Programs") { showAi(); checkCliVersions() }),
       "Git" -> Vector(
-        item("Commit…")(vcs.writeCommit()), Line,
+        item("Commit…")(vcs.writeCommit()),
+        item("Resolve Conflicts…")(vcs.resolveNow()), Line,
         item("Pull")(vcs.pullNow()),
         item("Push")(vcs.pushNow()),
         item("Fetch")(vcs.fetchNow()), Line,
@@ -3044,6 +3062,49 @@ final class ForgeIde extends Application:
             case scala.util.Success(text) => text
             case scala.util.Failure(error) => s"${request.method} ${request.url}\n\nNot sent: " + InBackground.message(error))
         }
+
+  private var side = Option.empty[(SideEditor, javafx.scene.control.SplitPane)]
+  private val sidePause = javafx.animation.PauseTransition(javafx.util.Duration.millis(250))
+  sidePause.setOnFinished(_ => side.foreach((view, _) => view.file.filter(_ == currentFile).foreach(view.show(_))))
+
+  /** View → Split Editor: the file in front also stands beside the editor, then another tab may be chosen on either side. */
+  private def toggleSplit(): Unit = if side.nonEmpty then closeSide()
+  else
+    val shell = editorArea.getChildren.get(0).asInstanceOf[Region]
+    val view = SideEditor(takeSide, () => closeSide())
+    val split = javafx.scene.control.SplitPane()
+    editorArea.getChildren.set(0, split)
+    split.getItems.addAll(shell, view.pane)
+    split.setDividerPositions(0.5)
+    view.show(currentFile, Some(codeArea.firstVisibleParToAllParIndex()))
+    side = Some(view -> split)
+
+  private def closeSide(): Unit = side.foreach { (view, split) =>
+    val shell = split.getItems.asScala.find(_ ne view.pane).get
+    split.getItems.clear()
+    editorArea.getChildren.set(0, shell)
+    side = None
+    codeArea.requestFocus()
+  }
+
+  /** A click in the other file: the editor goes to that side and the file it had stays where the editor was. */
+  private def takeSide(file: SourceFile, at: Int): Unit = side.foreach { (view, split) =>
+    val (left, top) = (currentFile, codeArea.firstVisibleParToAllParIndex())
+    openFile(file)
+    if currentFile == file then
+      val parts = split.getItems.asScala.toVector
+      val divider = split.getDividerPositions.head
+      split.getItems.clear()
+      split.getItems.addAll(parts.reverse*)
+      split.setDividerPositions(divider)
+      view.show(left, Some(top))
+      codeArea.moveTo(at.min(codeArea.getLength))
+      codeArea.requestFollowCaret()
+      codeArea.requestFocus()
+  }
+
+  private lazy val cursors = MultiCaret(codeArea,
+    () => project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).getOrElse("\t"), setStatus)
 
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))

@@ -21,7 +21,12 @@ import scala.util.Try
 final class EditorArea extends CodeArea:
   private var inside = false
   def pasting: Boolean = inside
+  /** With several cursors the text goes to each of them. */
+  var pasted: String => Boolean = _ => false
   override def paste(): Unit =
+    val text = javafx.scene.input.Clipboard.getSystemClipboard.getString
+    if text == null || !pasted(text) then pasteHere()
+  private def pasteHere(): Unit =
     inside = true
     try super.paste() finally inside = false
 
