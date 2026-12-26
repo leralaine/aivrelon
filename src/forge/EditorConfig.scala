@@ -15,6 +15,8 @@ final case class EditorConfig(indent: Option[String] = None, endOfLine: Option[S
       case _ => trimmed
 
 object EditorConfig:
+  /** Whether the file on disk ends its lines as Windows does; the beginning tells. */
+  def windowsLines(file: Path): Boolean = Try(scala.util.Using.resource(Files.newInputStream(file))(stream => String(stream.readNBytes(8192), "UTF-8").contains("\r\n"))).getOrElse(false)
   /** The nearest file wins, and inside one file the later section. `root = true` ends the search upwards. */
   def of(file: Path): EditorConfig =
     val found = Iterator.iterate(file.toAbsolutePath.getParent)(_.getParent).takeWhile(_ != null).flatMap { folder =>
