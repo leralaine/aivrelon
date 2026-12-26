@@ -53,7 +53,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
   branch.setOnShowing(_ => fillBranches())
   private val fetch = Ui.button("Fetch")(sync("Fetch")((vc,r,_) => vc.fetch(r)))
   private val pull = Ui.button("Pull")(sync("Pull",files = true)((vc,r,b) => vc.pull(r,b)))
-  private val push = Ui.button("Push")(sync("Push")((vc,r,b) => vc.push(r,b)))
+  private val push = Ui.button("Push")(sync("Push",push = true)((vc,r,b) => vc.push(r,b)))
   Seq(fetch,pull,push).foreach { b => b.setMaxWidth(Double.MaxValue); b.setMinWidth(40); grow(b) }
   private val message = TextArea()
   message.setPromptText("Commit message")
@@ -197,11 +197,12 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
     busy = on
     side.setDisable(on)
 
-  private def sync(title: String, files: Boolean = false)(work: (VersionControl,String,String) => Unit): Unit = state.foreach { s =>
+  private def sync(title: String, files: Boolean = false, push: Boolean = false)(work: (VersionControl,String,String) => Unit): Unit = state.foreach { s =>
     s.remote match
       case None => if engine.exists(_.git) then connectRemote() else bridge.status("No remote is configured")
       case Some(r) if s.branch.isEmpty => ui.error("No branch is checked out","Create or switch to a branch first.")
-      case Some(r) => operate(title,files)(vc => work(vc,r,remoteBranch(s,r)))
+      // A branch started from origin/main follows main, but what is pushed goes under its own name.
+      case Some(r) => operate(title,files)(vc => work(vc,r,if push then s.branch else remoteBranch(s,r)))
   }
   private def remoteBranch(s: RepoState, r: String): String =
     if engine.exists(!_.git) then s.branch else s.upstream.map(_.stripPrefix(r + "/")).filter(_ => s.remotes.contains(r)).getOrElse(s.branch)
@@ -222,7 +223,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       }(using Next(() =>
         message.clear()
         if andPush then
-          if pushTo.isEmpty then connectRemote() else sync("Push")((vc,r,b) => vc.push(r,b))
+          if pushTo.isEmpty then connectRemote() else sync("Push",push = true)((vc,r,b) => vc.push(r,b))
       ))
   }
 
