@@ -20,7 +20,7 @@ enum DebugEvent:
   case Ended(exit: Int)
 
 /** Runs a program under Node.js and holds it where the user wants. Speaks the protocol of the V8 inspector, only on this computer. */
-final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit):
+final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit) extends Debugger:
   private val process =
     val node = PlatformTools.program("node").getOrElse(throw IllegalArgumentException("Node.js was not found"))
     val builder = ProcessBuilder((Vector(node, "--inspect-brk=127.0.0.1:0") ++ arguments)*).directory(folder.toFile)

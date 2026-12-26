@@ -59,3 +59,5 @@ sudo pacman -U aivrelon-*.pkg.tar.zst
 **Two files** — **View → Split Editor** (Ctrl/⌘+\\) puts the file beside the editor. A click in either side works there.
 **Several cursors** — Ctrl/⌘+Alt+N selects the next occurrence of the word, Ctrl/⌘+Alt+Up and Down add a cursor above or below, Alt+click adds one anywhere. Esc leaves one.
 **Conflicts** — **Git → Resolve Conflicts** shows yours, theirs and the result side by side, one difference at a time.
+
+**Debugging Java and Kotlin** — click a line number, open the file with `main` and press the bug button: stop at lines and at errors, step over, into and out, look into variables. Works with plain files, Maven and Gradle.

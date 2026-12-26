@@ -9,7 +9,7 @@ import scala.util.{Failure, Success, Try}
 
 /** The debugger of the open project. */
 final class DebugPanel(ide: DebugPanel.Ide):
-  private var debug = Option.empty[NodeDebug]
+  private var debug = Option.empty[Debugger]
   private var again = Option.empty[() => Unit]
   private var frames = Vector.empty[DebugFrame]
   private val state = Ui.label("Not running", "status-pill")
@@ -17,7 +17,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
   private val values = TreeView[DebugValue]()
   private val output = TextArea()
   private val question = TextField()
-  private def tool(text: String, key: String)(work: NodeDebug => Unit): Button =
+  private def tool(text: String, key: String)(work: Debugger => Unit): Button =
     val button = Ui.button(text)(debug.foreach(work))
     button.setTooltip(Tooltip(key))
     button
@@ -35,7 +35,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
     calls.setCellFactory(_ => new ListCell[DebugFrame]:
       override protected def updateItem(item: DebugFrame, empty: Boolean): Unit =
         super.updateItem(item, empty)
-        setText(if empty || item == null then null else item.name + "   " + item.file.fold("Node.js")(_.getFileName.toString + ":" + (item.line + 1))))
+        setText(if empty || item == null then null else item.name + "   " + item.file.fold("library")(_.getFileName.toString + ":" + (item.line + 1))))
     calls.setPlaceholder(Ui.label("Calls appear at a breakpoint", "muted small wrap"))
     calls.getSelectionModel.selectedItemProperty().addListener((_, _, frame) => if frame != null then showFrame(frame))
     values.setShowRoot(false)
@@ -79,18 +79,24 @@ final class DebugPanel(ide: DebugPanel.Ide):
     restart.setDisable(active || again.isEmpty)
 
   def start(arguments: Vector[String], folder: Path): Unit =
+    begin(arguments.filterNot(_.startsWith("-")).headOption.fold("Node.js")(_.split("[/\\\\]").last),
+      (stop, heard) => NodeDebug(arguments, folder, ide.points, stop, heard))
+  def startJava(program: JavaProgram, sources: Vector[Path]): Unit =
+    begin(program.main, (stop, heard) => JavaDebug(program, sources, ide.points, stop, heard))
+
+  private def begin(title: String, make: (Boolean, DebugEvent => Unit) => Debugger): Unit =
     if active then ide.status("The debugger is running already")
     else
-      again = Some(() => start(arguments, folder))
+      again = Some(() => begin(title, make))
       output.clear()
-      var mine: NodeDebug = null
-      Try(NodeDebug(arguments, folder, ide.points, errors.isSelected, event => Platform.runLater(() => if debug.exists(_ eq mine) then heard(event)))) match
+      var mine: Debugger = null
+      Try(make(errors.isSelected, event => Platform.runLater(() => if debug.exists(_ eq mine) then heard(event)))) match
         case Failure(error) => ide.status(Option(error.getMessage).getOrElse(error.toString))
         case Success(one) =>
           mine = one
           debug = Some(one)
           refresh("Running")
-          ide.status("Debugging " + arguments.filterNot(_.startsWith("-")).headOption.fold("Node.js")(_.split("[/\\\\]").last))
+          ide.status("Debugging " + title)
   private def heard(event: DebugEvent): Unit = event match
     case DebugEvent.Output(text) => write(text)
     case DebugEvent.Running =>
@@ -152,7 +158,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
     }
   def point(file: Path, line: Int, on: Boolean): Unit = debug.foreach(_.point(file, line, on))
   def pauseOrResume(): Unit = if active then go.fire()
-  def step(work: NodeDebug => Unit): Unit = if paused then debug.foreach(work)
+  def step(work: Debugger => Unit): Unit = if paused then debug.foreach(work)
   def stop(): Unit = debug.foreach(_.stop())
 
 object DebugPanel:
