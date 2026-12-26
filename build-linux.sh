@@ -15,7 +15,7 @@ rm -rf release
 mkdir -p release/input
 scala-cli --power package . --assembly --jvm system --server=false -o release/input/aivrelon.jar --force
 jpackage --type app-image --name aivrelon --app-version "$VERSION" --icon native/aivrelon.png --dest release --input release/input \
-  --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent \
+  --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent,java.se,jdk.zipfs \
   --java-options '-Djavafx.enablePreview=true' --java-options '--enable-native-access=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED'
 mkdir -p release/aivrelon/lib/runtime/bin
 cp "$JAVA_HOME/bin/java" "$JAVA_HOME/bin/jcmd" "$JAVA_HOME/bin/jfr" release/aivrelon/lib/runtime/bin/
