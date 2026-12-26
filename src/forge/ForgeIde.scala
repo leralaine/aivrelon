@@ -2585,7 +2585,8 @@ final class ForgeIde extends Application:
         item("Local AI…")(localSettings(root.getScene.getWindow)),
         item("Check AI Programs") { showAi(); checkCliVersions() }),
       "Git" -> Vector(
-        item("Commit…")(vcs.writeCommit()), Line,
+        item("Commit…")(vcs.writeCommit()),
+        item("Resolve Conflicts…")(vcs.resolveNow()), Line,
         item("Pull")(vcs.pullNow()),
         item("Push")(vcs.pushNow()),
         item("Fetch")(vcs.fetchNow()), Line,
