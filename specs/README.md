@@ -43,5 +43,6 @@
 | [aivrelon-32](aivrelon-32/spec.md) | Ошибки Python до запуска и исправления | Влито |
 | [aivrelon-33](aivrelon-33/spec.md) | Отличия от IntelliJ и предложения | Ветка |
 | [aivrelon-34](aivrelon-34/spec.md) | Отправка ветки и номера строк | Влито |
+| [aivrelon-35](aivrelon-35/spec.md) | Недавние файлы и закладки | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

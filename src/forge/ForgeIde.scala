@@ -44,6 +44,7 @@ final class ForgeIde extends Application:
   private val debugSession = DebugSession()
   private val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
   private lazy val session = SessionMemory(preferences.node("session"))
+  private lazy val places = Places(preferences.node("places"))
   /** The session of the last start, until its project is open. Nothing is remembered before that. */
   private var restoring = Option.empty[SavedSession]
   private def permissionScope: String = project.map(_.root.toString).getOrElse("aivrelon-demo")
@@ -1278,6 +1279,7 @@ final class ForgeIde extends Application:
     codeArea.setEditable(true)
     currentFile = file
     openedFiles += file
+    places.opened(file.name)
     val tab = editorTabs.getTabs.asScala.find(_.getUserData == file).getOrElse {
       val created = Tab(shortName(file))
       created.setUserData(file)
@@ -2461,7 +2463,10 @@ final class ForgeIde extends Application:
         item("About This Name", "F1")(inEditor(showDescription())), Line,
         item("Next File", "Shortcut+Alt+Right")(switchTab(1)),
         item("Previous File", "Shortcut+Alt+Left")(switchTab(-1)), Line,
-        item("Next Problem", "F2")(nextProblem())),
+        item("Next Problem", "F2")(nextProblem()), Line,
+        item("Recent Files…", "Shortcut+E")(openRecent()),
+        item("Toggle Bookmark", "Shortcut+Shift+M")(inEditor(toggleBookmark())),
+        item("Bookmarks…", "Shortcut+Shift+J")(showBookmarks())),
       "Code" -> Vector(
         // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
         item("Complete Code")(inEditor(showCompletions())),
@@ -2790,6 +2795,26 @@ final class ForgeIde extends Application:
     codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
     codeArea.requestFollowCaret()
     codeArea.requestFocus()
+  private def openRecent(): Unit =
+    val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
+    if names.isEmpty then setStatus("No other file was open yet")
+    else imports.choose("Recent files", names)(index => files.find(_.name == names(index)).foreach(openFile))
+  private def toggleBookmark(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val mark = Bookmark(currentFile.name, codeArea.getCurrentParagraph + 1)
+      setStatus((if places.toggle(open.root, mark) then "Bookmark set on line " else "Bookmark removed from line ") + mark.line)
+  private def showBookmarks(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val marks = places.bookmarks(open.root).filter(mark => files.exists(_.name == mark.file))
+      if marks.isEmpty then setStatus("No bookmarks yet. Navigate → Toggle Bookmark marks a line")
+      else imports.choose("Bookmarks", marks.map(mark => mark.file + ":" + mark.line)) { index =>
+        files.find(_.name == marks(index).file).foreach { file =>
+          openFile(file)
+          showLine(marks(index).line)
+        }
+      }
   private def nextProblem(): Unit =
     val lines = diagnostics.map(_.line).sorted
     lines.find(_ > codeArea.getCurrentParagraph + 1).orElse(lines.headOption) match
