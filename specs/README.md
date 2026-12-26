@@ -36,5 +36,6 @@
 | [aivrelon-24](aivrelon-24/spec.md) | Установка плагинов из репозиториев (архив или git) и каталог `catalog.json` | Влито; сеть и окно не проверены вручную, см. done.md |
 | [aivrelon-26](aivrelon-26/spec.md) | Правила для нейросетей и сравнение с IntelliJ | Влито |
 | [aivrelon-27](aivrelon-27/spec.md) | Анализатор Hibernate и Spring, оформление кода | Влито |
+| [aivrelon-28](aivrelon-28/spec.md) | Разработка в самой aivrelon и `open-in-view` в анализаторе | Не влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

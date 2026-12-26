@@ -10,7 +10,7 @@ object Analyzer:
     val jvm = files.filter(file => file.language == Language.Java || file.language == Language.Kotlin).map(Parsed(_))
     val entities = jvm.flatMap(entitiesOf).map(entity => entity.name -> entity).toMap
     // Java is read by the parser of its compiler; Kotlin, and Java without a compiler, by the simpler check of the text.
-    val exact = JavaLazy.find(files.filter(_.language == Language.Java))
+    val exact = JavaLazy.find(files.filter(_.language == Language.Java), OpenInView.on(files))
     (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, exact.nonEmpty && file.source.language == Language.Java)) ++
       exact.getOrElse(Vector.empty) ++
       files.filter(_.language == Language.Python).flatMap(python) ++
