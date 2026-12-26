@@ -2450,7 +2450,7 @@ final class ForgeIde extends Application:
         // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
         item("Complete Code")(inEditor(showCompletions())),
         item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())),
-        item("Reformat Code", "Shortcut+Alt+L")(inEditor(reformat())), Line,
+        item("Reformat Code", "Ctrl+Shortcut+L")(inEditor(reformat())), Line,
         item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())), Line,
         item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
         item("Add Missing Imports")(inEditor(imports.addMissing())),

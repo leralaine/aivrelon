@@ -33,3 +33,9 @@ class ReformatTest extends munit.FunSuite:
     assert(Reformat(repository, Vector.empty).toOption.forall(_.renamed.isEmpty))
     assert(Reformat(java("B.java", "class B { void f( {"), Vector.empty).isLeft)
   }
+
+  test("Reformat Code is Ctrl+Command+L on a Mac and Ctrl+Alt+L elsewhere") {
+    for set <- Vector(Keymap.Aivrelon, Keymap.IntelliJ) do
+      assertEquals(set.keys("Ctrl+Shortcut+L", mac = true), "Ctrl+Shortcut+L")
+      assertEquals(set.keys("Ctrl+Shortcut+L", mac = false), "Ctrl+Alt+L")
+  }

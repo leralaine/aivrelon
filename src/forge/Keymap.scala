@@ -28,7 +28,7 @@ object Keymap:
 
   private def both(keys: String) = keys -> keys
   /** Without a Mac, Ctrl and Shortcut are one key, so some usual keys would meet. */
-  private val elsewhere = Map("Ctrl+R" -> both("F5"), "Ctrl+D" -> both("F9"), "Ctrl+Shortcut+F" -> both("F11"))
+  private val elsewhere = Map("Ctrl+R" -> both("F5"), "Ctrl+D" -> both("F9"), "Ctrl+Shortcut+F" -> both("F11"), "Ctrl+Shortcut+L" -> both("Ctrl+Alt+L"))
 
   private val vscode: Map[String, (String, String)] = Map(
     "Shortcut+R" -> ("Shortcut+Alt+F", "Shortcut+H"),
@@ -53,7 +53,7 @@ object Keymap:
     "Shortcut+Period" -> both("Shortcut+Alt+Close Bracket"),
     "Shortcut+Shift+Period" -> both("Shortcut+Alt+Open Bracket"),
     "Shortcut+Alt+O" -> both("Shift+Alt+O"),
-    "Shortcut+Alt+L" -> both("Shift+Alt+F"),
+    "Ctrl+Shortcut+L" -> both("Shift+Alt+F"),
     "Shortcut+B" -> both("Shortcut+Shift+B"),
     "Ctrl+R" -> both("Ctrl+F5"),
     "Ctrl+D" -> both("F5"),
