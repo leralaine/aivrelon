@@ -280,7 +280,33 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   private val pause = PauseTransition(Duration.millis(300))
   pause.setOnFinished(_ => look())
 
+  // Imports of a name that was erased
+
+  /** By file: the imported classes that the code used when it was last looked at. Only those can become unused. */
+  private val wereUsed = mutable.Map.empty[String, Set[String]]
+  /** By file and short name: what was removed, so that the same class comes back with the name. */
+  private val dropped = mutable.Map.empty[(String, String), String]
+  private val tidying = PauseTransition(Duration.millis(1200))
+  tidying.setOnFinished(_ => dropUnused())
+  private def dropUnused(): Unit =
+    if ide.filling then tidying.playFromStart()
+    else if !ide.loading && state.autoImports.get() && awake then
+      val (text, name) = (area.getText, file.name)
+      val now = Imports.inUse(language, text)
+      // An import that the person wrote and has not used yet was never in the set, so it stays.
+      val gone = wereUsed.getOrElse(name, Set.empty).diff(now)
+      wereUsed(name) = now
+      val after = Imports.drop(text, gone)
+      if after != text then
+        gone.foreach(path => dropped(name -> path.split('.').last) = path)
+        edit(after)
+        ide.status("Removed the unused import " + gone.toVector.sorted.mkString(", "))
+
   area.plainTextChanges().subscribe { change =>
+    if ide.loading then
+      tidying.stop()
+      wereUsed(file.name) = Imports.inUse(language, area.getText)
+    else if !area.getUndoManager.isPerformingAction then tidying.playFromStart()
     if ide.loading then
       folded = None
       blocks = Map.empty
@@ -351,9 +377,12 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     else
       val (names, text, kind) = (pending, area.getText, language)
       val limits = this.limits
+      val before = dropped.collect { case ((name, short), path) if name == file.name => short -> path }.toMap
       CompletableFuture.supplyAsync { () =>
         val classes = index(kind)
-        val missing = Imports.missing(kind, text, classes, names)
+        // A class that was just removed as unused comes back without a question.
+        val missing = Imports.missing(kind, text, classes, names).map(item =>
+          before.get(item.name).filter(item.choices.contains).fold(item)(path => item.copy(choices = Vector(path))))
         val (sure, open) = missing.partition(Imports.sure(kind, text, _, classes))
         (sure, open.filter(_.choices.size > 1), sure.foldLeft(text)((code, item) => Imports.put(kind, code, item.choices.head, limits)))
       }.thenAccept((sure, open, after) => Platform.runLater { () =>

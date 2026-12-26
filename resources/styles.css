@@ -220,6 +220,8 @@
 .code-area .paragraph-box .call { -fx-fill: -forge-syn-call; }
 .code-area .paragraph-box .string { -fx-fill: -forge-syn-string; }
 .code-area .paragraph-box .comment { -fx-fill: -forge-syn-comment; }
+/* A name that breaks a naming convention: yellow and underlined. JavaFX draws no wavy line in text. Listed after the colours above, so it wins. */
+.code-area .paragraph-box .naming-warning { -fx-fill: -forge-warning; -fx-underline: true; }
 .code-area .has-error { -fx-background-color: rgba(255, 98, 104, 0.16); }
 .code-area .paragraph-box .imports-folded .text { -fx-fill: transparent; }
 .fold-chip { -fx-background-color: -forge-code-line; -fx-background-radius: 6px; -fx-text-fill: -forge-code-muted; -fx-font-family: "Consolas"; -fx-font-size: 12px; -fx-padding: 1px 8px; -fx-cursor: hand; }
