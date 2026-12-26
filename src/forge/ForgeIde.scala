@@ -1179,7 +1179,9 @@ final class ForgeIde extends Application:
     predictionBar.setAlignment(Pos.CENTER_LEFT)
     predictionBar.getStyleClass.add("prediction-bar")
     codeArea.getStyleClass.add("code-area")
-    codeArea.setParagraphGraphicFactory(i => imports.graphic(i))
+    drawGutter()
+    codeArea.textProperty().addListener((_, _, _) => if annotating then annotatePause.playFromStart())
+    annotatePause.setOnFinished(_ => annotate())
     val scroller = new org.fxmisc.flowless.VirtualizedScrollPane[CodeArea](codeArea)
     notice.getStyleClass.add("editor-notice")
     notice.setAlignment(Pos.CENTER_LEFT)
@@ -2527,7 +2529,8 @@ final class ForgeIde extends Application:
         item("Fetch")(vcs.fetchNow()), Line,
         item("New Branch…")(vcs.startBranch()),
         item("Pull Requests")(showConsole("Pull requests")),
-        item("Git Log")(showConsole("Git")), Line,
+        item("Git Log")(showConsole("Git")),
+        item("Annotate Lines")(toggleAnnotations()), Line,
         item("Clone Repository…")(vcs.cloneDialog())),
       "Window" -> Vector(
         anywhere("Minimize", "Shortcut+M")(root.getScene.getWindow.asInstanceOf[Stage].setIconified(true)),
@@ -2795,6 +2798,46 @@ final class ForgeIde extends Application:
     codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
     codeArea.requestFollowCaret()
     codeArea.requestFocus()
+  private var annotating = false
+  private var authors = (Option.empty[SourceFile], Vector.empty[BlameLine])
+  private val annotatePause = javafx.animation.PauseTransition(javafx.util.Duration.millis(500))
+
+  private def drawGutter(): Unit =
+    val (file, lines) = authors
+    codeArea.setParagraphGraphicFactory { index =>
+      val number = imports.graphic(index)
+      if !annotating || !file.contains(currentFile) then number
+      else
+        val line = lines.lift(index)
+        val who = Label(line.fold("")(_.short))
+        who.getStyleClass.add("blame")
+        line.filter(_.committed).foreach(found => who.setTooltip(Tooltip(found.commit.take(8) + "  " + found.author + "\n" + found.title)))
+        HBox(who, number)
+    }
+
+  /** Git → Annotate Lines: the date and author of every line beside its number. */
+  private def toggleAnnotations(): Unit =
+    annotating = !annotating
+    if annotating then annotate()
+    else
+      authors = (None, Vector.empty)
+      drawGutter()
+
+  private def annotate(): Unit = if annotating then
+    val opened = currentFile
+    project.flatMap(_.paths.get(opened)) match
+      case None => setStatus("Open a project folder first")
+      case Some(path) =>
+        val text = codeArea.getText
+        InBackground(Blame.of(path, text)) {
+          case scala.util.Success(lines) =>
+            if annotating && currentFile == opened && codeArea.getText == text then
+              authors = (Some(opened), lines)
+              drawGutter()
+          case scala.util.Failure(error) =>
+            if currentFile == opened then setStatus("No authors of lines: " + InBackground.message(error))
+        }
+
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
     if names.isEmpty then setStatus("No other file was open yet")
