@@ -23,6 +23,11 @@ class ReformatTest extends munit.FunSuite:
     assert(result.renamed == Vector("Count_all" -> "countAll"))
   }
 
+  test("finds the names in code that is all on one line") {
+    val result = Reformat(java("M.java", "class M{int Count_all(){return 1;}}"), Vector.empty).toOption.get
+    assert(result.text.contains("int countAll() {"), result.text)
+  }
+
   test("keeps names that must stay, and changes nothing when the code does not parse") {
     val repository = java("Orders.java", "interface Orders extends JpaRepository<Order, Long> {\n    List<Order> find_By_Status(String status) {}\n}\n")
     assert(Reformat(repository, Vector.empty).toOption.forall(_.renamed.isEmpty))

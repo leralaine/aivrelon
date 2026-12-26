@@ -13,10 +13,15 @@ object Reformat:
 
   def apply(open: Analyzer.Source, others: Vector[Analyzer.Source]): Either[String, Result] =
     if open.language != Language.Java && open.language != Language.Kotlin then Left("Reformat Code works for Java and Kotlin")
+    else if open.language == Language.Kotlin then
+      val (text, changed, renamed, kept) = names(open, others)
+      Right(Result(text, changed, renamed, kept))
     else
-      val (renamedText, changed, renamed, kept) = names(open, others)
-      if open.language == Language.Kotlin then Right(Result(renamedText, changed, renamed, kept))
-      else layout(renamedText).map(Result(_, changed, renamed, kept))
+      // Names are found line by line, so the lines are laid out first, and again after the names change their length.
+      layout(open.text).flatMap { tidy =>
+        val (text, changed, renamed, kept) = names(open.copy(text = tidy), others)
+        layout(text).map(Result(_, changed, renamed, kept))
+      }
 
   /** Left when the code cannot be read: then nothing is changed. */
   def layout(code: String): Either[String, String] =
