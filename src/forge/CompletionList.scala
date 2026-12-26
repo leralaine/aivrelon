@@ -41,8 +41,11 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
   def showing: Boolean = popup.isShowing
   def hide(): Unit = popup.hide()
   private def prefix: String = if area.getCaretPosition < start then "" else area.getText(start, area.getCaretPosition)
-  /** `from` is where the word starts. The words come in the order they should be seen. */
-  def show(words: Vector[Completion], from: Int): Unit =
+  private def wordChar(char: Char): Boolean = char.isLetterOrDigit || char == '_' || char == '$'
+  private var part: Char => Boolean = wordChar
+  /** `from` is where the word starts. The words come in the order they should be seen. `of` says what a word is made of. */
+  def show(words: Vector[Completion], from: Int, of: Char => Boolean = wordChar): Unit =
+    part = of
     all = words
     start = from
     fill()
@@ -90,7 +93,7 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
   area.plainTextChanges().subscribe(change => if showing && !changing then
     // The cursor moves after the change, so the look at the word waits for it.
     javafx.application.Platform.runLater(() => if showing then
-      if area.getCaretPosition < start || !prefix.forall(char => char.isLetterOrDigit || char == '_' || char == '$') then hide() else fill()))
+      if area.getCaretPosition < start || !prefix.forall(part) then hide() else fill()))
 
 object CompletionList:
   /** The list for what is typed. Names with the same fit keep the order they came in. */

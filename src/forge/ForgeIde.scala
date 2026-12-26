@@ -479,6 +479,7 @@ final class ForgeIde extends Application:
     selectedCode = None
     if next.map(_.root) != project.map(_.root) then imports.leaveProject()
     project = next
+    spring = None
     next.foreach(_.remember = LocalHistory.usual.keep(_, _))
     showDebugger()
     imports.readProject(next)
@@ -1569,7 +1570,32 @@ final class ForgeIde extends Application:
   }, insertCompletion)
   private def wordPart(char: Char): Boolean = char.isLetterOrDigit || char == '_' || char == '$'
   /** `typed` is true when nobody asked and the list came by itself. */
-  private def showCompletions(typed: Boolean = false): Unit = if codeArea.isEditable then
+  private var spring = Option.empty[(Path, Vector[SpringSettings.Setting])]
+  private var springReading = Option.empty[Path]
+  private def springFile: Boolean = project.nonEmpty && SpringSettings.isFile(currentFile.name)
+
+  /** Settings of Spring are read from its jars once for a project, away from the window. */
+  private def completeSpring(typed: Boolean): Unit = project.foreach { open =>
+    spring.filter(_._1 == open.root) match
+      case Some((_, settings)) =>
+        SpringSettings.complete(settings, currentFile.name, codeArea.getText, codeArea.getCaretPosition) match
+          case Some((from, words)) if words.nonEmpty =>
+            completionList.show(words, from, char => char.isLetterOrDigit || "_.-[]".contains(char))
+          case _ =>
+            completionList.hide()
+            if !typed then setStatus(if settings.isEmpty then "No Spring Boot settings found. Build the project once, so that its libraries are downloaded" else "Nothing to suggest here")
+      case None if !springReading.contains(open.root) =>
+        springReading = Some(open.root)
+        InBackground(SpringSettings.of(open.root)) { found =>
+          springReading = None
+          if project.exists(_.root == open.root) then
+            spring = Some(open.root -> found.getOrElse(Vector.empty))
+            if springFile then completeSpring(typed)
+        }
+      case None => ()
+  }
+
+  private def showCompletions(typed: Boolean = false): Unit = if codeArea.isEditable then if springFile then completeSpring(typed) else
     val text = codeArea.getText
     val caret = codeArea.getCaretPosition
     val word = text.substring(0, caret).reverseIterator.takeWhile(wordPart).mkString.reverse
@@ -1602,13 +1628,13 @@ final class ForgeIde extends Application:
   /** Opens the list while typing, where a program knows the language. */
   private def completeWhileTyping(inserted: String): Unit =
     val coded = currentFile.language != Language.Text && currentFile.language != Language.Json
-    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && state.mode != PerformanceMode.Notepad && (help.active || coded) then
+    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && state.mode != PerformanceMode.Notepad && (help.active || coded || springFile) then
       val before = codeArea.getText(0, codeArea.getCaretPosition.min(codeArea.getLength))
       val word = before.reverseIterator.takeWhile(wordPart).mkString
       val start = before.length - word.length
       if start != completionList.refused then completionList.refused = -1
       // A dot needs a program that knows the type before it.
-      val wanted = inserted == "." && help.active || word.length >= 2 && !word.last.isDigit && start != completionList.refused
+      val wanted = inserted == "." && (help.active || springFile) || word.length >= 2 && !word.last.isDigit && start != completionList.refused
       if !completionList.showing && wanted && !CompletionEngine.inText(currentFile.language, before.substring(before.lastIndexOf('\n') + 1)) then completionPause.playFromStart()
 
   private def insertCompletion(completion: Completion, from: Int): Unit =
@@ -2521,6 +2547,7 @@ final class ForgeIde extends Application:
         item("Build Settings")(showSide("build"))),
       "Run" -> Vector(
         item("Run", "Ctrl+R")(runs.run(runCurrentFile())),
+        item("Send HTTP Request", "Shortcut+Enter")(sendHttpRequest()),
         item("Run Another Program…")(withMain(ask = true)),
         item("Edit Services…")(runs.edit()),
         item("Show Running Services")(showRuns()), Line,
@@ -2986,6 +3013,38 @@ final class ForgeIde extends Application:
         list.getSelectionModel.select(0)
         window.show()
 
+  private var answer = Option.empty[(Stage, TextArea)]
+  private var sent = 0
+
+  /** Run → Send HTTP Request: the request of a `.http` file around the cursor, and what the server answered. */
+  private def sendHttpRequest(): Unit =
+    if !HttpRequests.isFile(currentFile.name) then setStatus("Open a .http file and put the cursor on a request")
+    else HttpRequests.at(codeArea.getText, codeArea.getCurrentParagraph) match
+      case Left(problem) => setStatus(problem)
+      case Right(request) =>
+        val (window, view) = answer.filter(_._1.isShowing).getOrElse {
+          val view = TextArea()
+          view.setEditable(false)
+          view.setStyle("-fx-font-family: Menlo, Consolas, monospace;")
+          val box = VBox(view)
+          VBox.setVgrow(view, Priority.ALWAYS)
+          box.setPadding(Insets(14))
+          val window = ui.window("HTTP response", box, 720, 540)
+          window.initModality(Modality.NONE)
+          answer = Some(window -> view)
+          window -> view
+        }
+        sent += 1
+        val mine = sent
+        view.setText(s"${request.method} ${request.url}\n\nSending…")
+        window.show()
+        window.toFront()
+        InBackground(HttpRequests.send(request)) { result =>
+          if mine == sent then view.setText(result match
+            case scala.util.Success(text) => text
+            case scala.util.Failure(error) => s"${request.method} ${request.url}\n\nNot sent: " + InBackground.message(error))
+        }
+
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
     if names.isEmpty then setStatus("No other file was open yet")
@@ -3234,7 +3293,7 @@ final class ForgeIde extends Application:
     }
 
   /** The open file when it is a program, else the program of the project. */
-  private def runCurrentFile(): Unit = whenClear(() => runProgram())
+  private def runCurrentFile(): Unit = if HttpRequests.isFile(currentFile.name) then sendHttpRequest() else whenClear(() => runProgram())
 
   private def runProgram(): Unit =
     val dotnetHere = currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty)

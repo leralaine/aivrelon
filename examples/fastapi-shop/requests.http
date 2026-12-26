@@ -1,0 +1,14 @@
+# Начните приложение (см. README), поставьте курсор на запрос и выберите Run → Send HTTP Request.
+@host = http://localhost:8000
+
+### Страница
+GET {{host}}/
+
+### Новый товар
+POST {{host}}/products
+Content-Type: application/json
+
+{"name": "Чай", "price": 2.5, "stock": 10}
+
+### Все товары
+GET {{host}}/products
