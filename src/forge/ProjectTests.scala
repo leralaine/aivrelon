@@ -34,30 +34,60 @@ object ProjectTests:
       case Some(found) => Right(if Files.isExecutable(found) then Vector(found.toString) else Vector("sh", found.toString))
       case None => PlatformTools.locate(name).map(path => Vector(path)).toRight(s"$name was not found. Install it or add the wrapper ($wrapper) to the project")
 
-  /** `file` narrows the run to one file of tests. */
-  def plan(root: Path, kind: Kind, folder: Path, file: Option[Path]): Either[String, TestPlan] =
+  /** `file` narrows the run to one file of tests. `coverage` also counts which lines ran. */
+  def plan(root: Path, kind: Kind, folder: Path, file: Option[Path], coverage: Boolean = false): Either[String, TestPlan] =
     val started = System.currentTimeMillis() - 2000
     val name = file.map(_.getFileName.toString.replaceFirst("\\.[^.]+$", ""))
-    def reports(places: String*)(result: ToolRun.Result): Vector[TestResult] =
-      // Only what this run wrote: an old report must not look like a new one.
-      val found = Using.resource(Files.walk(folder, 8))(_.iterator.asScala.filter { path =>
-        val where = folder.relativize(path).toString.replace('\\', '/')
-        where.endsWith(".xml") && places.exists(place => where.startsWith(place) || where.contains("/" + place)) && Files.getLastModifiedTime(path).toMillis >= started
-      }.toVector)
-      found.sorted.flatMap(path => read(Files.readString(path), folder))
+    // Only what this run wrote: an old report must not look like a new one.
+    def written(places: String*): Vector[(Path, String)] = Using.resource(Files.walk(folder, 8))(_.iterator.asScala.flatMap { path =>
+      val where = folder.relativize(path).toString.replace('\\', '/')
+      places.find(place => where.startsWith(place) || where.contains("/" + place))
+        .filter(_ => where.endsWith(".xml") && Files.getLastModifiedTime(path).toMillis >= started).map(path -> _)
+    }.toVector).sortBy(_._1)
+    def reports(places: String*)(result: ToolRun.Result): Vector[TestResult] = written(places*).flatMap((path, _) => read(Files.readString(path), folder))
+    /** The JaCoCo reports of all modules. Each one lies in `<module>/<place>`. */
+    def jacoco(place: String, advice: String): Option[ToolRun.Result => Either[String, Map[Path, FileCoverage]]] = Option.when(coverage)(_ => Try {
+      written(place).flatMap { (path, _) =>
+        val module = (0 until Path.of(place).getNameCount + 1).foldLeft(path)((at, _) => at.getParent)
+        Coverage.readJacoco(Files.readString(path), module)
+      }.toMap
+    }.toEither.left.map(error => "The coverage report cannot be read: " + error.getMessage).filterOrElse(_.nonEmpty, advice))
     kind match
       case Kind.Maven => program(folder, root, "mvnw", "mvn").map(command => TestPlan("Maven",
-        command ++ Vector("-B", "test") ++ name.toVector.flatMap(test => Vector("-Dtest=" + test, "-Dsurefire.failIfNoSpecifiedTests=false")), folder, Map.empty,
-        reports("target/surefire-reports/")))
+        command ++ (if !coverage then Vector("-B", "test") else {
+          val plugin = "org.jacoco:jacoco-maven-plugin:" + Coverage.jacoco
+          // Failed tests must not stop the report, and lines of an earlier run must not count.
+          Vector("-B", "-Dmaven.test.failure.ignore=true", "-Djacoco.append=false", plugin + ":prepare-agent", "test", plugin + ":report")
+        }) ++ name.toVector.flatMap(test => Vector("-Dtest=" + test, "-Dsurefire.failIfNoSpecifiedTests=false")), folder, Map.empty,
+        reports("target/surefire-reports/"),
+        jacoco("target/site/jacoco/", "Maven made no coverage report. If pom.xml sets argLine for Surefire, begin it with @{argLine}")))
       case Kind.Gradle => program(folder, root, "gradlew", "gradle").map(command => TestPlan("Gradle",
-        command ++ Vector("--console=plain", "cleanTest", "test") ++ name.toVector.flatMap(test => Vector("--tests", "*" + test)), folder, Map.empty,
-        reports("build/test-results/")))
+        command ++ Vector("--console=plain") ++ (if !coverage then Vector.empty else {
+          val script = Files.createTempFile("aivrelon-coverage-", ".gradle")
+          script.toFile.deleteOnExit()
+          Files.writeString(script, Coverage.gradleScript)
+          Vector("--init-script", script.toString, "--continue")
+        }) ++ Vector("cleanTest", "test") ++ name.toVector.flatMap(test => Vector("--tests", "*" + test)), folder, Map.empty,
+        reports("build/test-results/"),
+        jacoco("build/reports/jacoco/test/", "Gradle made no coverage report. Its output says why")))
       case Kind.Pytest =>
         val python = Some(PythonHome.inside(folder)).filter(Files.isExecutable(_)).map(_.toString).getOrElse(PythonHome.name)
         val report = Files.createTempFile("aivrelon-pytest-", ".xml")
         report.toFile.deleteOnExit()
-        Right(TestPlan("pytest", Vector(python, "-m", "pytest", "-q", "-o", "junit_family=xunit1", "--junitxml=" + report) ++ file.map(_.toString), folder, Map.empty,
-          _ => { val text = Try(Files.readString(report)).getOrElse(""); Try(Files.deleteIfExists(report)); read(text, folder) }))
+        val data = Option.when(coverage)(Files.createTempDirectory("aivrelon-coverage-"))
+        // Every file of the project counts, also one that no test imports.
+        val counted = data.toVector.flatMap(temp => Vector("-m", "coverage", "run", "--branch", "--data-file=" + temp.resolve("data"), "--source=" + folder,
+          "--omit=*/.venv/*,*/venv/*,*/site-packages/*"))
+        Right(TestPlan("pytest", Vector(python) ++ counted ++ Vector("-m", "pytest", "-q", "-o", "junit_family=xunit1", "--junitxml=" + report) ++ file.map(_.toString), folder, Map.empty,
+          _ => { val text = Try(Files.readString(report)).getOrElse(""); Try(Files.deleteIfExists(report)); read(text, folder) },
+          data.map(temp => _ => {
+            val json = temp.resolve("report.json")
+            val made = Try(ToolRun(Vector(python, "-m", "coverage", "json", "--data-file=" + temp.resolve("data"), "-o", json.toString), folder).result())
+            val found = Try(Coverage.readPython(Files.readString(json), folder)).toOption.filter(_.nonEmpty)
+              .toRight("coverage.py made no report. " + made.fold(_.getMessage, _.all.takeRight(2000)))
+            Vector(json, temp.resolve("data"), temp).foreach(path => Try(Files.deleteIfExists(path)))
+            found
+          })))
 
   /** A JUnit report: of Maven's Surefire, of Gradle or of pytest. */
   def read(xml: String, folder: Path): Vector[TestResult] = Try {

@@ -427,12 +427,40 @@ final class ForgeIde extends Application:
   private lazy val tests: TestPanel = TestPanel(new TestPanel.Ide:
     def runAll(): Unit = runTests(None, None)
     def runFile(): Unit = runTests(None, project.flatMap(_.paths.get(currentFile)))
+    def runCoverage(): Unit = runTests(None, None, coverage = true)
+    def covered(files: Map[Path, FileCoverage]): Unit =
+      coverage = files.map((file, found) => real(file) -> (found, Try(Files.readString(file).replace("\r\n", "\n")).getOrElse("")))
+      drawGutter()
     def open(file: Path, line: Option[Int]): Unit = if !bridge.openAt(Try(file.toRealPath()).getOrElse(file), line) then setStatus("This file is outside of the project")
     def shown(file: Path): String = project.map(_.root).filter(file.startsWith).fold(file.getFileName.toString)(_.relativize(file).toString.replace('\\', '/'))
     def status(text: String): Unit = setStatus(text))
   private lazy val testsTab = Tab("Tests", tests.pane)
+  /** What the last run with coverage found, with the text of each file as it was then. */
+  private var coverage = Map.empty[Path, (FileCoverage, String)]
+  private var coverageDrawn = Option.empty[FileCoverage]
+  private def real(file: Path): Path = Try(file.toRealPath()).getOrElse(file)
+  /** Nothing for a file that was changed after the run: its line numbers mean other lines now. */
+  private def coverageHere: Option[FileCoverage] = if coverage.isEmpty then None else
+    project.flatMap(_.paths.get(currentFile)).flatMap(path => coverage.get(real(path))).filter(_._2 == codeArea.getText).map(_._1)
+  /** pytest counts lines with coverage.py, which the project may not have yet. */
+  private def withCoveragePy(folder: Path)(then_ : () => Unit): Unit =
+    val python = PythonHome.of(folder)
+    InBackground(ToolRun(Vector(python, "-c", "import coverage"), folder).result().exit == 0) {
+      case scala.util.Success(true) => then_()
+      case _ if !Files.isExecutable(PythonHome.inside(folder)) => setStatus("Coverage needs the package coverage. Make .venv in the project and install it there")
+      case _ =>
+        val ask = Alert(Alert.AlertType.CONFIRMATION, "Coverage of Python needs the package coverage. Install it into .venv of this project (pip install coverage)?", ButtonType.OK, ButtonType.CANCEL)
+        ask.setHeaderText("Install coverage?")
+        ask.initOwner(root.getScene.getWindow)
+        if ask.showAndWait().filter(_ == ButtonType.OK).isPresent then
+          runs.runTool("Install coverage", folder, Vector(Vector(python, "-m", "pip", "install", "coverage")))(ok => if ok then
+            // The installation showed Services; the tests show in their own tab.
+            showConsole("Tests")
+            then_()
+          else setStatus("coverage was not installed. Services shows why"))
+    }
   /** All tests of a project, or those of one file. */
-  private def runTests(wanted: Option[NodeProject], file: Option[Path], name: Option[String] = None): Unit =
+  private def runTests(wanted: Option[NodeProject], file: Option[Path], name: Option[String] = None, coverage: Boolean = false): Unit =
     val open = file.orElse(project.flatMap(_.paths.get(currentFile)))
     val node = wanted.orElse(open.flatMap(NodeProject.of(nodes, _))).orElse(nodes.headOption)
     // Java, Kotlin and Python: by the file in front, or when the project has no tests of another kind.
@@ -442,7 +470,11 @@ final class ForgeIde extends Application:
       val (root, (kind, folder)) = other.get
       saveOpened()
       showConsole("Tests")
-      tests.run(() => ProjectTests.plan(root, kind, folder, file))
+      def start() = tests.run(() => ProjectTests.plan(root, kind, folder, file, coverage))
+      if coverage && kind == ProjectTests.Kind.Pytest then withCoveragePy(folder)(() => start()) else start()
+      return
+    if coverage then
+      setStatus("Coverage works for Java and Kotlin (Maven, Gradle) and for Python (pytest)")
       return
     val sharp = wanted.isEmpty && dotnet.nonEmpty && (open.exists(_.toString.endsWith(".cs")) || nodes.isEmpty)
     if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then setStatus(if sharp then "This file has no tests. Their names end with Tests.cs" else "This file has no tests. Their names end with .test or .spec")
@@ -1250,6 +1282,7 @@ final class ForgeIde extends Application:
         changedBy = editingPlugin
         if pluginWants("changed") then changePause.playFromStart()
       if !updatingEditor then currentFile.code = text
+      if !updatingEditor && coverage.nonEmpty && coverageHere != coverageDrawn then drawGutter()
       if side.exists(_._1.file.contains(currentFile)) then sidePause.playFromStart()
       if !updatingEditor && project.nonEmpty then markTabs()
       if !updatingEditor then
@@ -1362,6 +1395,7 @@ final class ForgeIde extends Application:
     updatingEditor = false
     codeArea.moveTo(0)
     imports.fileShown()
+    if coverage.nonEmpty || coverageDrawn.nonEmpty then drawGutter()
     codeArea.requestFollowCaret()
     codeArea.getUndoManager.forgetHistory()
     language.setText(file.language.title)
@@ -2676,7 +2710,8 @@ final class ForgeIde extends Application:
         item("Edit Services…")(runs.edit()),
         item("Show Running Services")(showRuns()), Line,
         item("Run Tests", "Shortcut+Alt+T")(runTests(None, None)),
-        item("Run Tests of This File")(runTests(None, project.flatMap(_.paths.get(currentFile)))), Line,
+        item("Run Tests of This File")(runTests(None, project.flatMap(_.paths.get(currentFile)))),
+        item("Run Tests with Coverage")(runTests(None, None, coverage = true)), Line,
         item("Debug", "Ctrl+D")(startDebug()),
         item("Pause or Resume Debugging")(pauseOrResumeDebug()),
         item("Step Over", "F8")(stepDebug()),
@@ -2977,8 +3012,16 @@ final class ForgeIde extends Application:
 
   private def drawGutter(): Unit =
     val (file, lines) = authors
+    coverageDrawn = coverageHere
+    val counted = coverageDrawn
     codeArea.setParagraphGraphicFactory { index =>
-      val number = imports.graphic(index)
+      val plain = imports.graphic(index)
+      val number = counted.fold(plain) { found =>
+        val strip = Region()
+        strip.getStyleClass.add("coverage")
+        found.mark(index + 1).foreach(strip.getStyleClass.add(_))
+        HBox(plain, strip)
+      }
       if !annotating || !file.contains(currentFile) then number
       else
         val line = lines.lift(index)
@@ -3700,7 +3743,7 @@ final class ForgeIde extends Application:
     val languages = Direction.all.map(direction => SetupEntry(direction.title, direction.hint, () => directionCard(direction), whole = true,
       words = "language " + direction.languages.map(language => language.title + " " + language.extension).mkString(" ")))
     val tabHints = Map("Terminal" -> "A shell in the folder of the project", "Output" -> "Messages of builds, downloads and aivrelon", "Debug" -> "Stop at a line and look at the values", "Problems" -> "Mistakes in the code", "Logs" -> "What aivrelon and plugins do", "Metrics" -> "How much memory aivrelon takes",
-      "JVM" -> "A look into a running Java or Kotlin program", "Services" -> "Programs you started", "Tests" -> "Tests of JavaScript and .NET projects", "Git" -> "History and output of Git", "Pull requests" -> "Changes that wait for a review")
+      "JVM" -> "A look into a running Java or Kotlin program", "Services" -> "Programs you started", "Tests" -> "Tests of the project and how much of the code they run", "Git" -> "History and output of Git", "Pull requests" -> "Changes that wait for a review")
     def permission(title: String, hint: String, property: javafx.beans.property.SimpleBooleanProperty, rare: Boolean = false) = SetupEntry(title, hint, check(property), rare, "ai access privacy")
     Vector(
       SetupSection("Languages", "project", "What do you make? Tick the languages, and Tools… brings what they need", languages :+
