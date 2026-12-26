@@ -130,7 +130,7 @@ class PresetsTest extends munit.FunSuite:
     Files.writeString(path, text)
     val file = SourceFile("Main.scala", Language.Scala, text)
     assert(EntryPoint.runnable(file) && !EntryPoint.runnable(SourceFile("A.scala", Language.Scala, "class A")))
-    assertEquals(InPlace.of(file, path, root), Some(root -> Vector(Vector(ScalaHome.name, "run", ".", "--server=false"))))
+    assertEquals(InPlace.of(file, path, root), Some(root -> Vector(Vector(ScalaHome.name, "run", ".", "--server=false", "--jvm", "system"))))
     Files.writeString(root.resolve("build.sbt"), "")
     assertEquals(InPlace.of(file, path, root).map(_._2), Some(Vector(Vector("sbt", "run"))))
     assertEquals((Language.of("sc"), Language.of("sbt")), (Some(Language.Scala), Some(Language.Scala)))

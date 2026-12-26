@@ -26,6 +26,7 @@ import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
 import java.util.prefs.Preferences
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
 import scala.concurrent.duration.*
 import scala.util.Try
 import scala.util.chaining.*
@@ -42,6 +43,9 @@ final class ForgeIde extends Application:
   private val preferences = Preferences.userNodeForPackage(classOf[ForgeIde])
   private val debugSession = DebugSession()
   private val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
+  private lazy val session = SessionMemory(preferences.node("session"))
+  /** The session of the last start, until its project is open. Nothing is remembered before that. */
+  private var restoring = Option.empty[SavedSession]
   private def permissionScope: String = project.map(_.root.toString).getOrElse("aivrelon-demo")
   private def aiIdentity: String =
     val name = state.provider.get()
@@ -91,15 +95,66 @@ final class ForgeIde extends Application:
     if !reload && project.exists(_.root == dir) then
       showSide("project")
       return
+    // Another project is open: the user decides whether it is replaced here or opened in a new window.
+    if !reload && project.exists(_.root != dir) then
+      val here = ButtonType("This window", ButtonBar.ButtonData.OK_DONE)
+      val newWindow = ButtonType("New window", ButtonBar.ButtonData.OTHER)
+      val name = Option(dir.getFileName).fold(dir.toString)(_.toString)
+      val choice = ui.choose("Open " + name + "?", "Open it in this window, or in a new window? " + projectName + " stays open where it is.",
+        Vector(ButtonType.CANCEL, newWindow, here))
+      if choice == newWindow then
+        openInNewWindow(dir)
+        return
+      if choice != here then return
     projectButton.setDisable(true)
     setStatus("Opening " + dir)
     CompletableFuture.supplyAsync(() => Project.scan(dir)).whenComplete((loaded,error) => Platform.runLater(() =>
       projectButton.setDisable(false)
       if error != null then
+        restoring = None
         setStatus("Unable to open " + dir)
         ui.error("Cannot open this folder",dir.toString + "\nCheck folder access or remove the missing entry from Recent projects.")
-      else switchProject(Some(loaded))
+      else
+        switchProject(Some(loaded))
+        restoreSession(loaded)
     ))
+
+  /** Starts one more window of this program on the folder. The current window is not touched. */
+  private def openInNewWindow(dir: Path): Unit =
+    // The packaged app is started by its launcher. A run from the sources repeats the same java command with the folder added:
+    // the JVM options, the class path and the main class of this run are all that is needed.
+    val command: Option[Seq[String]] = Option(System.getProperty("jpackage.app-path")).map(app => Seq(app, dir.toString))
+      .orElse {
+        val javaExe = Paths.get(System.getProperty("java.home"), "bin", if PlatformTools.windows then "java.exe" else "java").toString
+        for
+          main <- NewWindow.mainClassOf(System.getProperty("sun.java.command", ""))
+          classpath <- Option(System.getProperty("java.class.path")).filter(_.nonEmpty)
+        yield NewWindow.command(javaExe, java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments.asScala.toSeq,
+          classpath, main, dir.toString)
+      }
+    command match
+      case None => ui.error("Cannot open a new window", "This copy of aivrelon cannot start another window. Open the folder in this window instead.")
+      case Some(args) =>
+        Try(ProcessBuilder(args.asJava).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()) match
+          case scala.util.Success(_) => setStatus("Opened " + dir + " in a new window")
+          case scala.util.Failure(error) => ui.error("Cannot open a new window", InBackground.message(error))
+
+  /** Opens the tabs that were open at the last start, in their order, with the one in front last. */
+  private def restoreSession(loaded: Project): Unit =
+    restoring.foreach { saved =>
+      restoring = None
+      if saved.project == loaded.root then
+        saved.files.foreach(name => loaded.at(loaded.root.resolve(name)).foreach(openFile))
+        saved.current.foreach(name => loaded.at(loaded.root.resolve(name)).foreach(openFile))
+    }
+    rememberSession()
+
+  /** Writes what is open now, so the next start shows it again. Nothing is written while the last session is still being restored. */
+  private def rememberSession(): Unit =
+    if restoring.isEmpty then
+      val tabs = editorTabs.getTabs.asScala.toVector.flatMap(tab => Option(tab.getUserData).collect { case file: SourceFile => file })
+      val current = Option(currentFile).filter(openedFiles.contains)
+      session.save(project.map(_.root), tabs.map(_.name), current.map(_.name))
 
   private lazy val bridge: IdeBridge = new IdeBridge:
     def status(text: String): Unit = setStatus(text)
@@ -110,7 +165,9 @@ final class ForgeIde extends Application:
       Option(chooser.showDialog(root.getScene.getWindow)).map(_.toPath)
     def openFolder(path: Path): Unit = openProject(path)
     def settleEdits(): Boolean = confirmChanges(project.toVector.flatMap(_.modified))
-    def lockEditor(locked: Boolean): Unit = codeArea.setDisable(locked)
+    def lockEditor(locked: Boolean): Unit =
+      editorLocked = locked
+      codeArea.setDisable(locked)
     def reloadFiles(): Unit = reloadProject()
     def reveal(tab: String): Unit =
       showConsole((if tab == "pulls" then pullsTab else gitTab).getText)
@@ -433,6 +490,7 @@ final class ForgeIde extends Application:
     showSide("project")
     refreshFileTree()
     switching = false
+    rememberSession()
     vcs.refresh()
     refreshMenu()
     language.setText("")
@@ -445,7 +503,8 @@ final class ForgeIde extends Application:
       case Language.Text => 3
       case Language.Json | Language.Html | Language.Css => 2
       case _ => if file.name.contains(".config.") then 1 else if file.name.endsWith("Program.cs") then -1 else 0
-    enabled.minByOption(rank).foreach(openFile)
+    // While the last session is restored, its own tabs are opened instead of one file.
+    if restoring.isEmpty then enabled.minByOption(rank).foreach(openFile)
     if enabled.isEmpty then setStatus("No supported files in " + projectName)
     else if next.exists(_.truncated) then setStatus("Showing the first 5,000 files")
 
@@ -606,6 +665,8 @@ final class ForgeIde extends Application:
   private var activeDownload: Option[CliExecution] = None
   private var downloadRunning = false
   private var downloadCancelled = false
+  /** True while a background operation changes files on disk: the editor and its commands wait. */
+  private var editorLocked = false
   private val memoryHistory = MemoryHistory()
   private val targetPidInput = TextField()
   private val jvmList = ListView[JvmProgram]()
@@ -615,6 +676,10 @@ final class ForgeIde extends Application:
     thread.setDaemon(true)
     thread
   )
+
+  /** The first argument that is an existing folder, as another window of this program is started with one. */
+  private def startFolder: Option[Path] =
+    Option(getParameters).toVector.flatMap(_.getRaw.asScala).flatMap(raw => Try(Path.of(raw)).toOption).find(Files.isDirectory(_))
 
   override def start(stage: Stage): Unit =
     systemDark = SystemTheme.isDark()
@@ -701,10 +766,18 @@ final class ForgeIde extends Application:
     refreshAiVisibility()
     applyAppearance()
     val available = files.filter(f => state.languageEnabled(f.language))
-    available.headOption.foreach(openFile)
-    if state.mode == PerformanceMode.Full then
-      available.slice(1,3).foreach(openFile)
-      available.headOption.foreach(openFile)
+    // A folder given on the command line wins. Otherwise the last project comes back with its tabs.
+    val fromArgs = startFolder
+    val last = if fromArgs.isEmpty then session.load else None
+    fromArgs.orElse(last.map(_.project)) match
+      case Some(dir) =>
+        restoring = last
+        openProject(dir)
+      case None =>
+        available.headOption.foreach(openFile)
+        if state.mode == PerformanceMode.Full then
+          available.slice(1,3).foreach(openFile)
+          available.headOption.foreach(openFile)
     renderDebug()
     updateMetrics()
     Platform.runLater(() =>
@@ -1214,6 +1287,7 @@ final class ForgeIde extends Application:
       created.setGraphic(FileIcons(file.name))
       created.setOnClosed(_ =>
         openedFiles -= file
+        rememberSession()
         imports.fileClosed(file.name)
         project.flatMap(_.paths.get(file)).foreach(help.closed)
         project.foreach(_.release(file))
@@ -1224,6 +1298,7 @@ final class ForgeIde extends Application:
       created
     }
     editorTabs.getSelectionModel.select(tab)
+    rememberSession()
     selectCurrent()
     generation += 1
     updatingEditor = true
@@ -1298,8 +1373,11 @@ final class ForgeIde extends Application:
     val ticket = generation
     if state.mode == PerformanceMode.Notepad then
       codeArea.clearStyle(0, codeArea.getLength)
-    else SyntaxHighlighter.applyAsync(currentFile.name, currentFile.language, codeArea.getText, ticket, () => generation, spans => codeArea.setStyleSpans(0, spans),
-      moduleSyntax.get(currentFile.name.split('.').last.toLowerCase))
+    else
+      val (text, name, kind) = (codeArea.getText, currentFile.name, currentFile.language)
+      val warnings = Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, analyzerProblems.filter(_.file.contains(name)))
+      SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => codeArea.setStyleSpans(0, Naming.overlay(spans, warnings, text.length)),
+        moduleSyntax.get(name.split('.').last.toLowerCase))
 
   private def scheduleDiagnostics(): Unit =
     refreshOutline()
@@ -1316,7 +1394,7 @@ final class ForgeIde extends Application:
         // Plain words in a page may hold any bracket or quote.
         if kind == Language.Html then Vector.empty
         else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
-        else DiagnosticsEngine.analyze(text)).thenAccept(found => Platform.runLater(() =>
+        else DiagnosticsEngine.analyze(text) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name)).thenAccept(found => Platform.runLater(() =>
         if ticket == generation then
           plainProblems = found
           showProblems()
@@ -1328,7 +1406,28 @@ final class ForgeIde extends Application:
   private var lintProblems = Vector.empty[Diagnostic]
   private var linting = Option.empty[ToolRun]
   private val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
-  lintPause.setOnFinished(_ => lint())
+  lintPause.setOnFinished { _ =>
+    lint()
+    analyzeOpenFile()
+  }
+  /** The analyzer looks at the open Java or Kotlin file while it is written; the other files tell it what the names are. */
+  private def analyzeOpenFile(): Unit =
+    val jvm = Set(Language.Java, Language.Kotlin)
+    val opened = currentFile
+    if state.mode != PerformanceMode.Notepad && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
+      val text = codeArea.getText
+      val others = files.filter(file => file != opened && jvm(file.language))
+      // A very large project is read only when Analyze Code is asked for.
+      if others.size <= 1500 then
+        val sources = Analyzer.Source(opened.name, opened.language, text) +: others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))
+        InBackground(Analyzer.find(sources).filter(_.file.contains(opened.name))) { found =>
+          if currentFile == opened && codeArea.getText == text then
+            val now = analyzerProblems.filterNot(_.file.contains(opened.name)) ++ found.getOrElse(Vector.empty)
+            if now != analyzerProblems then
+              analyzerProblems = now
+              showProblems()
+              scheduleHighlight()
+        }
   /** ESLint of the project looks at the open text. Nothing is written to the disk. */
   private def lint(): Unit =
     val file = project.flatMap(_.paths.get(currentFile))
@@ -1543,7 +1642,8 @@ final class ForgeIde extends Application:
             setStatus(fixes(index).title)
           }
           imports.answer()) then ()
-    else diagnostics.find(_.fixedCode.nonEmpty) match
+    // The fix on the line of the caret first, then the first one in the file.
+    else diagnostics.find(item => item.fixedCode.nonEmpty && item.line - 1 == line).orElse(diagnostics.find(_.fixedCode.nonEmpty)) match
       case Some(diagnostic) =>
         codeArea.replaceText(diagnostic.fixedCode.get)
         appendLog("FIX", s"Line ${diagnostic.line}: ${diagnostic.suggestion}")
@@ -2131,15 +2231,40 @@ final class ForgeIde extends Application:
       val list = wanted.map(file => s"• ${file.name}, ${file.megabytes} MB, from ${java.net.URI.create(file.url).getHost}").mkString("\n")
       if ui.confirm("Download voice input?", s"Speech is recognized on this computer, nothing you say is sent anywhere. To do that aivrelon downloads once:\n\n$list\n\nto $folder", "Download") then
         fetchingVoice = true
-        def progress(name: String)(percent: Int): Unit = Platform.runLater(() => setStatus(s"Downloading $name · $percent%"))
+        val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+        // What this download adds that was not there before: removed when it is stopped.
+        val whisperWasThere = Files.exists(folder.resolve("whisper"))
+        val bar = ProgressBar(0)
+        bar.setPrefWidth(440)
+        val name = Label(wanted.head.name)
+        val percent = Label("0%")
+        val cancel = Ui.button("Cancel")(stopped.set(true))
+        val body = VBox(12, Ui.label("Downloading voice input", "window-title"), name, bar, percent, Ui.row(Ui.space(), cancel))
+        // The window's cross stops the download too: nothing goes on in the background.
+        val window = ui.window("Voice input", body, 480, 230)
+        window.setOnCloseRequest(_ => stopped.set(true))
+        window.show()
+        def progress(file: String)(value: Int): Unit = Platform.runLater { () =>
+          name.setText(file)
+          bar.setProgress(value / 100.0)
+          percent.setText(s"$value%")
+          setStatus(s"Downloading $file · $value%")
+        }
         InBackground(wanted.foreach { file =>
-          val got = Voice.fetch(file, folder, progress(file.name))
+          val got = Voice.fetch(file, folder, progress(file.name), () => stopped.get)
           if file == Voice.windowsProgram then
             Voice.unpack(got, folder.resolve("whisper"))
             Files.delete(got)
         }) { outcome =>
           fetchingVoice = false
-          outcome.fold(error => voiceError("The download did not finish: " + InBackground.message(error)), _ => setStatus("Voice input is ready · press Voice and speak"))
+          window.close()
+          outcome.fold(
+            error =>
+              if stopped.get then
+                if !whisperWasThere then Try(TreeFiles.erase(folder.resolve("whisper")))
+                setStatus("Voice download stopped. Nothing unfinished is kept.")
+              else voiceError("The download did not finish: " + InBackground.message(error)),
+            _ => setStatus("Voice input is ready · press Voice and speak"))
         }
 
   private def appendChat(role: String, text: String): VBox =
@@ -2324,7 +2449,8 @@ final class ForgeIde extends Application:
       "Code" -> Vector(
         // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
         item("Complete Code")(inEditor(showCompletions())),
-        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())), Line,
+        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())),
+        item("Reformat Code", "Ctrl+Shortcut+L")(inEditor(reformat())), Line,
         item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())), Line,
         item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
         item("Add Missing Imports")(inEditor(imports.addMissing())),
@@ -2402,7 +2528,11 @@ final class ForgeIde extends Application:
       case area: org.fxmisc.richtext.GenericStyledArea[?, ?, ?] => area
       case box: ComboBox[?] if box.isEditable => box.getEditor
     }
-  private def inEditor(work: => Unit): Unit = if codeArea.isEditable && openedFiles.contains(currentFile) then work else setStatus("Open a file first")
+  /** Commands like Duplicate Line change the text without typing: they wait too while files are changed on disk. */
+  private def inEditor(work: => Unit): Unit =
+    if editorLocked then setStatus("Wait: files are being changed on disk")
+    else if codeArea.isEditable && openedFiles.contains(currentFile) then work
+    else setStatus("Open a file first")
 
   private def focusSearch(): Unit =
     search.requestFocus()
@@ -2433,6 +2563,10 @@ final class ForgeIde extends Application:
         None
     def extensions: Set[String] = files.map(file => TreeFiles.extension(file.name)).toSet
     def settle(): Boolean = bridge.settleEdits()
+    def lock(on: Boolean): Unit =
+      editorLocked = on
+      codeArea.setDisable(on)
+      fileTree.setDisable(on)
     def refresh(moved: String => String, show: Option[String], open: Boolean): Unit =
       val wasOpen = project.fold(Set.empty[String])(_ => editorTabs.getTabs.asScala.map(tab => moved(tab.getUserData.asInstanceOf[SourceFile].name)).toSet)
       reloadProject(() =>
@@ -2579,6 +2713,33 @@ final class ForgeIde extends Application:
     if result._2 > 0 then replaceEditorText(result._1)
     codeArea.requestFocus()
     setStatus(if result._2 == 0 then "Nothing to change" else s"$what ${result._2} place${if result._2 == 1 then "" else "s"}, Undo brings them back")
+  /** Names, indents, line breaks and imports of the open file; a rename also changes the other files. */
+  private def reformat(): Unit =
+    val (opened, text) = (currentFile, codeArea.getText)
+    val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
+    Reformat(Analyzer.Source(opened.name, opened.language, text), others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))) match
+      case Left(problem) => setStatus(problem)
+      case Right(result) =>
+        val changedOthers = others.filter(file => result.others.contains(file.name))
+        if result.text == text && changedOthers.isEmpty then setStatus(if result.kept.isEmpty then "The code already follows the conventions" else "Left as it is: " + result.kept.head)
+        else if changedOthers.isEmpty || ui.confirm(s"Rename in ${changedOthers.size + 1} files?",
+            result.renamed.map(_ + " → " + _).mkString("\n") + "\n\nAlso changed and saved at once:\n" + changedOthers.map(_.name).sorted.take(12).mkString("\n"), "Reformat") then
+          try
+            project.foreach(open => changedOthers.foreach { other =>
+              val wasOpen = openedFiles.contains(other)
+              open.load(other)
+              other.code = result.others(other.name)
+              open.save(other)
+              if !wasOpen then open.release(other)
+              open.paths.get(other).foreach(help.closed)
+            })
+            imports.edit(result.text)
+            markTabs()
+            if changedOthers.nonEmpty then vcs.refresh()
+            val names = if result.renamed.isEmpty then "" else s", renamed ${result.renamed.size}"
+            val left = result.kept.headOption.fold("")(". Left as it is: " + _)
+            setStatus(s"Reformatted$names$left")
+          catch case error: Exception => ui.error("Cannot reformat every file", Option(error.getMessage).getOrElse(error.toString))
   private def commentLines(): Unit =
     val mark = TextTools.commentMark(currentFile.name, currentFile.language)
     val pair = TextTools.commentPair(currentFile.name)
@@ -3673,10 +3834,10 @@ final class ForgeIde extends Application:
   private def scalaCliPath(): Option[Path] =
     val sourcePath = Try(Paths.get(getClass.getProtectionDomain.getCodeSource.getLocation.toURI)).toOption
     val candidates = Seq(
-      sys.env.get("AIVRELON_HOME").map(path => Paths.get(path, ".tools", "scala-cli")),
-      Some(Paths.get(System.getProperty("user.dir"), ".tools", "scala-cli")),
-      sourcePath.map(path => (if Files.isDirectory(path) then path else path.getParent).resolve("tools/scala-cli"))
-    ).flatten
+      sys.env.get("AIVRELON_HOME").map(path => Paths.get(path, ".tools")),
+      Some(Paths.get(System.getProperty("user.dir"), ".tools")),
+      sourcePath.map(path => (if Files.isDirectory(path) then path else path.getParent).resolve("tools"))
+    ).flatten.flatMap(folder => Seq("scala-cli", "scala-cli.exe").map(folder.resolve))
     candidates.find(Files.isExecutable(_))
 
   private def startResourceInstall(resource: InstallResource, rawTarget: String): Unit =
@@ -4001,6 +4162,7 @@ final class ForgeIde extends Application:
     preferences.flush()
 
   private def shutdown(): Unit =
+    rememberSession()
     themeWatcher.shutdownNow()
     iconWorker.shutdown()
     diagnosticsWatcher.shutdownNow()

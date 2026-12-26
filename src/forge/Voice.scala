@@ -56,11 +56,15 @@ object Voice:
     }
     digest.digest().map(byte => f"${byte & 0xff}%02x").mkString
 
-  /** Writes beside the target first, so that a half file is never taken for a whole one. */
-  def fetch(wanted: Download, folder: Path, progress: Int => Unit, url: Option[String] = None): Path =
+  /** Thrown when the person stops the download. Nothing of it is kept. */
+  final class Stopped extends java.io.IOException("The download was stopped")
+
+  /** Writes beside the target first, so that a half file is never taken for a whole one. A stopped download leaves no part file. */
+  def fetch(wanted: Download, folder: Path, progress: Int => Unit, stopped: () => Boolean = () => false, url: Option[String] = None): Path =
     Files.createDirectories(folder)
     val part = folder.resolve(wanted.name + ".part")
     try
+      if stopped() then throw Stopped()
       val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
       val response = client.send(HttpRequest.newBuilder(URI.create(url.getOrElse(wanted.url))).header("User-Agent", "aivrelon").build(), HttpResponse.BodyHandlers.ofInputStream())
       require(response.statusCode == 200, s"The download answered ${response.statusCode}")
@@ -69,6 +73,7 @@ object Voice:
         var done = 0L
         var shown = -1
         Iterator.continually(in.read(piece)).takeWhile(_ >= 0).foreach { read =>
+          if stopped() then throw Stopped()
           out.write(piece, 0, read)
           done += read
           require(done <= wanted.size, "The download is larger than expected")

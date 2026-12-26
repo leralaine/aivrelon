@@ -78,6 +78,10 @@ The demo project exists only in memory. On the first change of a file aivrelon o
 
 A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Configure → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
 
+**Code → Reformat Code** (Ctrl+Command+L on macOS, Ctrl+Alt+L on Windows and Linux) lays out Java with indents of four spaces and lines up to 100 characters, orders the imports, and renames classes and methods of Java and Kotlin to the usual conventions.
+
+The analyzer warns while you write about lazy links of Hibernate that nothing has loaded (it reads JOIN FETCH, entity graphs, specifications and transactions) and about annotations of Spring that do nothing.
+
 ## JavaScript and Node.js
 
 A folder with `package.json` gets the **Node.js** panel: its commands, packages, checks and tests. **File → New Project** makes React, Next.js, Angular, NestJS, Express and TypeScript projects with the programs of their own makers. aivrelon does not install Node.js itself.
