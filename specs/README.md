@@ -49,5 +49,6 @@
 | [aivrelon-38](aivrelon-38/spec.md) | Отступы из .editorconfig | Влито |
 | [aivrelon-39](aivrelon-39/spec.md) | Локальная история файла | Влито |
 | [aivrelon-40](aivrelon-40/spec.md) | HTTP-запросы из файлов .http | Влито |
+| [aivrelon-41](aivrelon-41/spec.md) | Подсказки в настройках Spring | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
