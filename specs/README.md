@@ -33,5 +33,6 @@
 | [aivrelon-21](aivrelon-21/spec.md) | Языки по направлениям и их инструменты | Влито |
 | [aivrelon-22](aivrelon-22/spec.md) | Голос на Windows и Linux | Влито |
 | [aivrelon-23](aivrelon-23/spec.md) | Меню файлов в дереве проекта | Влито |
+| [aivrelon-26](aivrelon-26/spec.md) | Правила для нейросетей и сравнение с IntelliJ | Сделано, ждёт слияния |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
