@@ -780,6 +780,8 @@ final class ForgeIde extends Application:
     )
     applyTheme()
     stage.show()
+    docks.settle()
+    ServerProcess.report = (program, words) => Platform.runLater(() => appendLog("SERVER", Path.of(program).getFileName.toString + " ended:\n" + words))
     // Files made or removed by other programs meanwhile are seen on coming back.
     stage.focusedProperty().addListener((_, _, focused) => if focused && project.nonEmpty then
       vcs.refresh()
@@ -4189,7 +4191,7 @@ final class ForgeIde extends Application:
         state.languages(language).set(check.isSelected)
         refreshFileTree()
       )
-      languages.getChildren.add(moduleRow(language.title, "Syntax · completion · diagnostics", check, language.color))
+      languages.getChildren.add(moduleRow(language.title, Abilities.of(language), check, language.color))
     )
     val integrations = VBox(8,
       moduleRow("Database", "Demo tables · SQL console · AI context", linkedCheck(state.databaseEnabled, ""), "#68d5db"),

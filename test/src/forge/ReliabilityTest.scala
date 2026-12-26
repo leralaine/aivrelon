@@ -1,0 +1,58 @@
+package forge
+
+import java.nio.file.{Files, Path}
+import java.util.concurrent.TimeUnit
+import scala.concurrent.duration.*
+
+class ReliabilityTest extends munit.FunSuite:
+  private val here = Path.of(System.getProperty("java.io.tmpdir"))
+
+  test("A huge LIMIT asks for every row instead of failing") {
+    val tables = Map("orders" -> Vector(DbRow("1", "a", "new", "1"), DbRow("2", "b", "new", "2")))
+    assert(DemoSql.execute("select * from orders limit 99999999999999999999", tables).contains("2 row(s)"))
+    assert(DemoSql.execute("select * from orders limit 1", tables).contains("1 row(s)"))
+  }
+
+  test("Output without end is cut, and the program is not left waiting") {
+    assume(!PlatformTools.windows)
+    val result = CliRunner.start(Seq("/bin/sh", "-c", "head -c 9000000 /dev/zero | tr '\\0' x"), here).result.get(60, TimeUnit.SECONDS)
+    assertEquals(result.exitCode, 0)
+    assert(result.stdout.endsWith(CliRunner.cut), result.stdout.takeRight(100))
+    assertEquals(result.stdout.length, CliRunner.most + CliRunner.cut.length)
+  }
+
+  test("A program that runs too long ends with its children") {
+    assume(!PlatformTools.windows)
+    val note = Files.createTempFile("child", ".pid")
+    val result = CliRunner.start(Seq("/bin/sh", "-c", s"sleep 60 & echo $$! > $note; wait"), here, 1.second).result.get(30, TimeUnit.SECONDS)
+    assert(result.timedOut)
+    val child = ProcessHandle.of(Files.readString(note).trim.toLong)
+    Thread.sleep(800)
+    assert(!child.isPresent || !child.get.isAlive)
+    Files.delete(note)
+  }
+
+  test("A broken size in a message of a language server is not believed") {
+    def read(text: String) = ServerProcess.read(java.io.ByteArrayInputStream(text.getBytes("UTF-8")))
+    assertEquals(read("Content-Length: 2\r\n\r\n{}"), Some("{}"))
+    assertEquals(read("Content-Length: -5\r\n\r\n"), None)
+    assertEquals(read("Content-Length: 999999999\r\n\r\n"), None)
+    assertEquals(read("x" * 20000), None)
+  }
+
+  test("The last words of a server that ends by itself are reported") {
+    assume(!PlatformTools.windows)
+    val said = java.util.concurrent.LinkedBlockingQueue[String]()
+    val before = ServerProcess.report
+    ServerProcess.report = (_, words) => said.put(words)
+    try
+      val server = ServerProcess(Vector("/bin/sh", "-c", "echo no java here >&2; exit 1"), here, Map.empty, _ => (), () => ())
+      assertEquals(said.poll(10, TimeUnit.SECONDS), "no java here")
+    finally ServerProcess.report = before
+  }
+
+  test("The settings promise for a language only what there is") {
+    assert(Abilities.of(Language.Scala).contains("no debugger"))
+    assert(Abilities.of(Language.Python).contains("debug"))
+    assertEquals(Language.values.map(Abilities.of).count(_.isEmpty), 0)
+  }
