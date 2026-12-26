@@ -315,6 +315,7 @@ final class ForgeIde extends Application:
       if sideMode == "node" then nodePanel.show(found)
       after()
       help.changed()
+      terminalView.follow()
       showNotice()))
   }
 
@@ -418,7 +419,7 @@ final class ForgeIde extends Application:
             silent.headOption match
               case Some((name, result)) =>
                 appendTerminal(result.all.takeRight(8000))
-                showConsole("Terminal")
+                showConsole("Output")
                 setStatus(name + " could not check the project")
               case None => setStatus(if projectProblems.isEmpty then "The project has no problems" else s"${projectProblems.size} problems in the project"))
         })
@@ -1178,7 +1179,7 @@ final class ForgeIde extends Application:
         else
           val command = if tool == BuildTool.Python && task == BuildTask.Run then pythonFrameworkCombo.getValue.runCommand(executable)
             else BuildService.command(tool, task, executable)
-          showConsole("Terminal")
+          showConsole("Output")
           recent.touch(project)
           appendTerminal(s"$tool $task in $project")
           try
@@ -1882,7 +1883,7 @@ final class ForgeIde extends Application:
         stopAiButton.setDisable(false)
         setStatus("AI Debug Agent is running")
         val prompt = AiDebugAgent.prompt(formatDebugSnapshot(), memoryHistory.summary,
-          if state.aiTerminalAccess.get() then terminalOutput.getText else "", jvmDiagnosticsOutput.getText, inspectOnly)
+          if state.aiTerminalAccess.get() then terminalOutput.getText + "\n" + terminalView.text else "", jvmDiagnosticsOutput.getText, inspectOnly)
         try
           val execution = requestModel(prompt)
           activeAi = Some(execution)
@@ -2121,7 +2122,7 @@ final class ForgeIde extends Application:
     val database = if state.aiDatabaseAccess.get() && state.databaseEnabled.get() then
       Some(DemoData.dbTables.map((name, rows) => s"TABLE $name\n" + rows.map(r => Seq(r.id, r.name, r.status, r.value).mkString(" | ")).mkString("\n")).mkString("\n\n"))
     else None
-    val terminal = if state.aiTerminalAccess.get() then Some(terminalOutput.getText.takeRight(12000)) else None
+    val terminal = if state.aiTerminalAccess.get() then Some((terminalOutput.getText + "\n" + terminalView.text).takeRight(12000)) else None
     val debug = if state.aiDebugAccess.get() then Some(formatDebugSnapshot()) else None
     AiContext.buildPrompt(userPrompt, AiContext.Parts(code, database, terminal, debug))
 
@@ -2460,6 +2461,7 @@ final class ForgeIde extends Application:
     Platform.runLater(() => chatScroll.setVvalue(1.0))
     bubble
 
+  private lazy val terminalView: TerminalView = TerminalView(() => project.map(_.root).getOrElse(Path.of(System.getProperty("user.home"))))
   private def createBottomPanel(): VBox =
     terminalOutput.setEditable(false)
     terminalOutput.getStyleClass.add("terminal-output")
@@ -2513,7 +2515,7 @@ final class ForgeIde extends Application:
     metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
     metricsLabel.setPadding(Insets(12))
 
-    consoleTabs = Vector(Tab("Terminal", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then listJvms())),servicesTab,testsTab,gitTab,pullsTab)
+    consoleTabs = Vector(Tab("Terminal", terminalView).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then Platform.runLater(() => terminalView.open()))), Tab("Output", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then listJvms())),servicesTab,testsTab,gitTab,pullsTab)
     consoleTabs.foreach(_.setClosable(false))
     refreshTabs()
     bottomTabs.setVisible(state.consoleAtStart.get())
@@ -2536,7 +2538,8 @@ final class ForgeIde extends Application:
   private lazy val menuBar = AppMenu.bar()
   private def refreshMenu(): Unit = if PlatformTools.mac then menuBar.getMenus.setAll(AppMenu.build(menus, () => otherWindow.isEmpty, menuKeys, work => Platform.runLater(work))*)
   private lazy val menuKeys: KeyGate =
-    val gate = KeyGate(() => focusedText.nonEmpty, work => Platform.runLater(work))
+    // In the terminal Ctrl+R, Ctrl+D and the F keys belong to the shell. On a Mac the keys with ⌘ stay with the menu.
+    val gate = KeyGate(() => focusedText.nonEmpty, work => Platform.runLater(work), event => terminalView.isFocused && !(PlatformTools.mac && event.isMetaDown))
     def watch(window: javafx.stage.Window): Unit = window.addEventFilter(KeyEvent.KEY_PRESSED, event => if event.getTarget != null then gate.pressed(event))
     javafx.stage.Window.getWindows.forEach(watch(_))
     javafx.stage.Window.getWindows.addListener((change: javafx.collections.ListChangeListener.Change[? <: javafx.stage.Window]) =>
@@ -2584,9 +2587,9 @@ final class ForgeIde extends Application:
         typing("Undo", "Shortcut+Z")(editFocused(_.undo(), _.undo(), otherwise = true)),
         typing("Redo", "Shortcut+Shift+Z")(editFocused(_.redo(), _.redo(), otherwise = true)), Line,
         typing("Cut", "Shortcut+X")(if fileTree.isFocused then treeMenu.cut() else editFocused(_.cut(), _.cut())),
-        typing("Copy", "Shortcut+C")(if fileTree.isFocused then treeMenu.copy() else editFocused(_.copy(), _.copy())),
-        typing("Paste", "Shortcut+V")(if fileTree.isFocused then treeMenu.paste() else editFocused(_.paste(), _.paste())),
-        typing("Select All", "Shortcut+A")(editFocused(_.selectAll(), _.selectAll())), Line,
+        typing("Copy", "Shortcut+C")(if fileTree.isFocused then treeMenu.copy() else if terminalView.isFocused then terminalView.copy() else editFocused(_.copy(), _.copy())),
+        typing("Paste", "Shortcut+V")(if fileTree.isFocused then treeMenu.paste() else if terminalView.isFocused then terminalView.paste() else editFocused(_.paste(), _.paste())),
+        typing("Select All", "Shortcut+A")(if terminalView.isFocused then terminalView.selectAll() else editFocused(_.selectAll(), _.selectAll())), Line,
         item("Find…", "Shortcut+F")(findInFile()),
         item("Find Next", "Shortcut+G")(findAgain(forward = true)),
         item("Find Previous", "Shortcut+Shift+G")(findAgain(forward = false)),
@@ -2721,6 +2724,7 @@ final class ForgeIde extends Application:
       case input: TextInputControl => input
       case area: org.fxmisc.richtext.GenericStyledArea[?, ?, ?] => area
       case box: ComboBox[?] if box.isEditable => box.getEditor
+      case shell: TerminalView => shell
     }
   /** Commands like Duplicate Line change the text without typing: they wait too while files are changed on disk. */
   private def inEditor(work: => Unit): Unit =
@@ -3695,7 +3699,7 @@ final class ForgeIde extends Application:
       card
     val languages = Direction.all.map(direction => SetupEntry(direction.title, direction.hint, () => directionCard(direction), whole = true,
       words = "language " + direction.languages.map(language => language.title + " " + language.extension).mkString(" ")))
-    val tabHints = Map("Terminal" -> "Commands and their answers", "Debug" -> "Stop at a line and look at the values", "Problems" -> "Mistakes in the code", "Logs" -> "What aivrelon and plugins do", "Metrics" -> "How much memory aivrelon takes",
+    val tabHints = Map("Terminal" -> "A shell in the folder of the project", "Output" -> "Messages of builds, downloads and aivrelon", "Debug" -> "Stop at a line and look at the values", "Problems" -> "Mistakes in the code", "Logs" -> "What aivrelon and plugins do", "Metrics" -> "How much memory aivrelon takes",
       "JVM" -> "A look into a running Java or Kotlin program", "Services" -> "Programs you started", "Tests" -> "Tests of JavaScript and .NET projects", "Git" -> "History and output of Git", "Pull requests" -> "Changes that wait for a review")
     def permission(title: String, hint: String, property: javafx.beans.property.SimpleBooleanProperty, rare: Boolean = false) = SetupEntry(title, hint, check(property), rare, "ai access privacy")
     Vector(
@@ -4365,7 +4369,7 @@ final class ForgeIde extends Application:
             case Right(steps) =>
               downloadRunning = true
               downloadCancelled = false
-              showConsole("Terminal")
+              showConsole("Output")
               appendTerminal(s"Installing ${resource.title} into $target")
               setStatus("Downloading " + resource.title + "…")
               runDownloadSteps(steps, 0, target, DownloadService.environment(resource, target), resource.title + " installed")
@@ -4384,7 +4388,7 @@ final class ForgeIde extends Application:
           case Right(command) =>
             downloadRunning = true
             downloadCancelled = false
-            showConsole("Terminal")
+            showConsole("Output")
             appendTerminal(s"Resolving ${value.trim} into ${target.resolve("maven-cache")}")
             setStatus("Resolving Maven library…")
             val environment = DownloadService.libraryEnvironment(target) + ("JAVA_HOME" -> System.getProperty("java.home"))
@@ -4542,6 +4546,8 @@ final class ForgeIde extends Application:
 
   /** Colours only, cheap enough to run on every slider step. */
   private def applyTheme(): Unit =
+    // The terminal draws itself, so it must be told that the colours changed.
+    Platform.runLater(() => terminalView.requestLayout())
     val custom = if state.theme.get() == "Custom" then customTheme else active.themes.find(_.key == state.theme.get()).map(_.theme)
     val name = state.theme.get() match
       case "aivrelon" => if state.mode == PerformanceMode.Full then "Graphite" else "Light"
@@ -4628,6 +4634,7 @@ final class ForgeIde extends Application:
     state.accent.addListener((_, _, _) => applyTheme())
     state.fontSize.addListener((_, _, _) => applyTheme())
     state.glass.addListener((_, _, _) => applyTheme())
+    state.fontSize.addListener((_, _, size) => terminalView.resizeText(size.toDouble - 1))
     state.strength.addListener((_, _, _) => applyTheme())
     state.darkness.addListener((_, _, _) =>
       keepDarkness()
@@ -4687,6 +4694,7 @@ final class ForgeIde extends Application:
     recording.foreach(_.stop())
     recording = None
     help.close()
+    terminalView.close()
     tests.close()
     debugger.stop()
     linting.foreach(_.stop())
