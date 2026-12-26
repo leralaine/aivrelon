@@ -221,7 +221,8 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     stands = None
     look(area.getText, file)
     errors = Set.empty
-    head = -1
+    // Redraws the line where the file before had its folded imports.
+    paint()
     learnShown()
     shown = Some(file)
     if state.foldImports.get() && awake && !opened(file.name) then fold()
@@ -472,13 +473,14 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     next()
   }
   /** A small list under the cursor. The keyboard comes to it with `answer`. */
-  def choose(question: String, choices: Vector[String], refused: () => Unit = () => ())(pick: Int => Unit): Unit =
+  def choose(question: String, choices: Vector[String], refused: () => Unit = () => (), now: Boolean = false)(pick: Int => Unit): Unit =
     hideQuestion()
     val list = ListView[String](FXCollections.observableArrayList(choices*))
     list.getStyleClass.add("import-choices")
     list.setFocusTraversable(false)
     list.setPrefSize(360, 26 * choices.size.min(8) + 8)
-    val title = Label(question + s"   ${if PlatformTools.mac then "⌥⏎" else "Alt+Enter"}")
+    // A list that was asked for takes the keyboard at once; one that offers itself waits for Alt+Enter.
+    val title = Label(if now then question else question + s"   ${if PlatformTools.mac then "⌥⏎" else "Alt+Enter"}")
     title.getStyleClass.add("import-question")
     val box = VBox(6, title, list)
     box.getStyleClass.add("completion-popup")
@@ -511,6 +513,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     else
       val bounds = area.localToScreen(area.getBoundsInLocal)
       popup.show(area, bounds.getMinX + 90, bounds.getMinY + 60)
+    if now then answer()
   area.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event =>
     if event.getCode == KeyCode.ESCAPE then hideQuestion())
 
