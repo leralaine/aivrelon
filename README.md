@@ -80,6 +80,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Finding your way** — **Edit → Find in Files** (Ctrl/⌘+Shift+F) searches and replaces across the project. **Navigate** has Recent Files (Ctrl/⌘+E) and bookmarks, **Git → Annotate Lines** shows who changed each line.
 
+**Local history** — every save keeps what the file had. **File → Local History** shows the versions and brings one back, without Git. They stay in `~/.aivrelon/history`, up to 50 for a file and 30 days.
+
 **.editorconfig** — Tab and Shift+Tab use the indentation of the project, and saving follows its rules for line ends, the last line and spaces at the ends of lines.
 
 **Python** — **Code → Install Python Checks** puts [Ruff](https://docs.astral.sh/ruff/) and basedpyright into `~/.aivrelon/python`. Mistakes then show while you type and before a run, with fixes where the programs have them.

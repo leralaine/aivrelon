@@ -479,6 +479,7 @@ final class ForgeIde extends Application:
     selectedCode = None
     if next.map(_.root) != project.map(_.root) then imports.leaveProject()
     project = next
+    next.foreach(_.remember = LocalHistory.usual.keep(_, _))
     showDebugger()
     imports.readProject(next)
     readNodes()
@@ -2434,7 +2435,8 @@ final class ForgeIde extends Application:
         item("Clone Repository…")(vcs.cloneDialog()), Line,
         item("Save", "Shortcut+S")(saveCurrent()),
         item("Save All", "Shortcut+Alt+S")(saveAll()),
-        item("Reload Folder")(if project.isEmpty then setStatus("Open a project folder first") else project.foreach(p => openProject(p.root, true))), Line,
+        item("Reload Folder")(if project.isEmpty then setStatus("Open a project folder first") else project.foreach(p => openProject(p.root, true))),
+        item("Local History…")(showHistory()), Line,
         anywhere("Close", "Shortcut+W")(closeFront()), Line,
         item("Settings…", "Shortcut+Comma")(openConstructor()),
         item("My Setup…")(setup.detailed()),
@@ -2941,6 +2943,48 @@ final class ForgeIde extends Application:
     query.requestFocus()
     search()
     window
+
+  /** File → Local History: what the file in front had before its saves. */
+  private def showHistory(): Unit = project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match
+    case None => setStatus("Open a file of a project first")
+    case Some((open, path)) =>
+      val (file, versions) = (currentFile, LocalHistory.usual.versions(path))
+      if versions.isEmpty then setStatus("No earlier versions yet. Every save keeps one")
+      else
+        val format = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
+        val list = ListView[Version](FXCollections.observableArrayList(versions*))
+        list.setPrefWidth(190)
+        list.setMinWidth(190)
+        list.setCellFactory(_ => new ListCell[Version]:
+          override def updateItem(version: Version, empty: Boolean): Unit =
+            super.updateItem(version, empty)
+            setText(if empty || version == null then null else format.format(java.time.Instant.ofEpochMilli(version.time)))
+        )
+        val view = DiffView()
+        def text(): Option[String] = Option(list.getSelectionModel.getSelectedItem).flatMap(version => Try(version.text).toOption)
+          .map(_.stripPrefix("\ufeff").replace("\r\n", "\n"))
+        list.getSelectionModel.selectedItemProperty().addListener((_, _, _) => text().foreach { old =>
+          val changes = LocalHistory.diff(old, if openedFiles.contains(file) then file.code else textOf(file))
+          view.show(if changes.isEmpty then "The same as now" else changes)
+        })
+        val note = Label("Green lines appeared after this version, red ones were removed.")
+        note.getStyleClass.add("soft")
+        val restore = Button("Restore This Version")
+        val row = HBox(10, list, view.pane)
+        HBox.setHgrow(view.pane, Priority.ALWAYS)
+        val box = VBox(8, note, row, restore)
+        box.setPadding(Insets(14))
+        VBox.setVgrow(row, Priority.ALWAYS)
+        val window = ui.window("History of " + shortName(file), box, 820, 540)
+        restore.setOnAction(_ => text().filter(_ => project.contains(open) && open.paths.contains(file)).foreach { old =>
+          openFile(file)
+          if currentFile == file then
+            imports.edit(old)
+            window.close()
+            setStatus("Restored in the editor. Undo takes it back, Save writes it")
+        })
+        list.getSelectionModel.select(0)
+        window.show()
 
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
