@@ -432,6 +432,15 @@ final class ForgeIde extends Application:
   private def runTests(wanted: Option[NodeProject], file: Option[Path], name: Option[String] = None): Unit =
     val open = file.orElse(project.flatMap(_.paths.get(currentFile)))
     val node = wanted.orElse(open.flatMap(NodeProject.of(nodes, _))).orElse(nodes.headOption)
+    // Java, Kotlin and Python: by the file in front, or when the project has no tests of another kind.
+    val own = open.exists(path => Vector(".java", ".kt", ".py").exists(path.toString.endsWith))
+    val other = Option.when(wanted.isEmpty && (own || node.isEmpty && dotnet.isEmpty))(project.flatMap(found => ProjectTests.find(found.root, open).map(found.root -> _))).flatten
+    if other.nonEmpty then
+      val (root, (kind, folder)) = other.get
+      saveOpened()
+      showConsole("Tests")
+      tests.run(() => ProjectTests.plan(root, kind, folder, file))
+      return
     val sharp = wanted.isEmpty && dotnet.nonEmpty && (open.exists(_.toString.endsWith(".cs")) || nodes.isEmpty)
     if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then setStatus(if sharp then "This file has no tests. Their names end with Tests.cs" else "This file has no tests. Their names end with .test or .spec")
     else if sharp then testDotnet(None, file)
