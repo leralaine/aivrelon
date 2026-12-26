@@ -289,6 +289,7 @@ final class ForgeIde extends Application:
           case TypeScript.Choice.Shared(program) => Some(HelpProgram(program, "TypeScript", false, () => TypeScript.start(choice, at)))
           case TypeScript.Choice.Missing => None
       else if currentFile.language == Language.Python && root.nonEmpty then PythonHelp.server(root.get, trust.trusted(root.get))
+      else if (currentFile.language == Language.Java || currentFile.language == Language.Kotlin) && root.nonEmpty then JvmHelp.server(currentFile.language, root.get)
       else if currentFile.language == Language.CSharp && dotnet.exists(_.of(file).nonEmpty) then
         val at = root.getOrElse(file.getParent)
         sharpServer.map((title, command) => HelpProgram("csharp", title, true, () => Dotnet.startServer(at, command)))
@@ -296,6 +297,7 @@ final class ForgeIde extends Application:
     def problems(found: Vector[ServerProblem]): Unit =
       exactProblems = Some(found.filter(_.serious))
       showProblems()
+      refreshHint()
     def status(text: String): Unit = setStatus(text), trust)
   private var dotnet = Option.empty[Dotnet]
   private var sharpServer = Option.empty[(String, Vector[String])]
@@ -1216,7 +1218,16 @@ final class ForgeIde extends Application:
     val editorShell = VBox(notice, predictionBar, scroller)
     editorShell.getStyleClass.add("editor-shell")
     VBox.setVgrow(scroller, Priority.ALWAYS)
-    editorArea.getChildren.setAll(editorShell)
+    hintLabel.getStyleClass.add("line-hint")
+    hintLabel.setManaged(false)
+    hintLabel.setVisible(false)
+    hintLayer.setMouseTransparent(true)
+    editorArea.getChildren.setAll(editorShell, hintLayer)
+    codeArea.currentParagraphProperty().addListener((_, _, _) => refreshHint())
+    codeArea.textProperty().addListener((_, _, _) => refreshHint())
+    codeArea.estimatedScrollYProperty().addListener((_, _, _) => refreshHint())
+    codeArea.estimatedScrollXProperty().addListener((_, _, _) => refreshHint())
+    hintPause.setOnFinished(_ => showHint())
     val box = VBox(editorTabs, editorArea)
     VBox.setVgrow(editorArea, Priority.ALWAYS)
     box.getStyleClass.add("editor-workspace")
@@ -1521,7 +1532,34 @@ final class ForgeIde extends Application:
       val row = place.at.line.min(codeArea.getParagraphs.size - 1)
       codeArea.moveTo(row, place.at.column.min(codeArea.getParagraphLength(row)))
       codeArea.requestFocus()
-  private def noHelp(): Unit = setStatus(if help.question.nonEmpty then "Turn on code help for this project first" else "No program for this language knows the project")
+  private def noHelp(): Unit =
+    if help.question.nonEmpty then setStatus("Turn on code help for this project first")
+    else if !offerJvmHelp(currentFile.language) then setStatus("No program for this language knows the project")
+
+  private var installingHelp = Set.empty[Language]
+  /** True when the person was asked about the program for Java or Kotlin that is not there yet. */
+  private def offerJvmHelp(language: Language): Boolean =
+    (language == Language.Java || language == Language.Kotlin) && !JvmHelp.installed(language) && {
+      val wanted = if language == Language.Java then JvmHelp.javaServer else JvmHelp.kotlin()
+      if installingHelp(language) then setStatus(wanted.title + " is on its way")
+      else
+        val install = ButtonType("Download", ButtonBar.ButtonData.OK_DONE)
+        val later = ButtonType("Not now", ButtonBar.ButtonData.CANCEL_CLOSE)
+        val terms = if language == Language.Java then "It comes from download.eclipse.org under the Eclipse Public License."
+          else "It comes from download.jetbrains.com. It is an alpha version, a part of it is closed source, and it takes about 1.1 GB on disk. No statistics are sent."
+        if ui.choose(wanted.title + " is not installed", "Mistakes before the program runs, methods of objects, Go to Definition and Rename by meaning.\n" +
+          s"$terms\nThe download is ${wanted.megabytes} MB, into ${JvmHelp.home}.", Vector(install, later)) == install then installJvmHelp(language, wanted)
+      true
+    }
+  private def installJvmHelp(language: Language, wanted: JvmHelp.Package): Unit =
+    installingHelp += language
+    InBackground(JvmHelp.install(wanted, text => Platform.runLater(() => setStatus(text)))) { done =>
+      installingHelp -= language
+      done.failed.foreach(error => ui.error("Cannot install " + wanted.title, InBackground.message(error)))
+      if done.isSuccess then
+        help.restart()
+        setStatus(wanted.title + " is installed. It reads the project now, the first time takes a while")
+    }
   private def goToDefinition(): Unit = if currentFile.language == Language.Html then goToTag() else if !help.definition(codeArea.getCaretPosition)(found => found.distinct match
       case Vector() => setStatus("Nothing to go to from here")
       case Vector(one) => showPlace(one)
@@ -1570,6 +1608,7 @@ final class ForgeIde extends Application:
     notice.setManaged(asked.nonEmpty)
     asked.foreach { title =>
       val text = label(if currentFile.language == Language.CSharp then s"Exact hints and errors come from $title. It loads this project, and code of the project may run."
+        else if currentFile.language == Language.Java || currentFile.language == Language.Kotlin then s"Exact hints and errors come from the $title. It reads the build of this project, and code of the build may run."
         else s"Exact hints and errors come from $title. It is a part of this project and runs on your computer.", "small wrap")
       HBox.setHgrow(text, Priority.ALWAYS)
       text.setMaxWidth(Double.MaxValue)
@@ -1580,6 +1619,58 @@ final class ForgeIde extends Application:
       }
       notice.getChildren.setAll(text, button("Not now", "", () => answer(false)), button("Turn on", "primary-button", () => answer(true)))
     }
+
+  private val hintLabel = Label()
+  private val hintLayer = Pane(hintLabel)
+  private val hintPause = javafx.animation.PauseTransition(Duration.millis(400))
+  private var lineHints = preferences.getBoolean("lineHints", true)
+  private def refreshHint(): Unit =
+    hintLabel.setVisible(false)
+    hintPause.playFromStart()
+  /** Names of parameters and types of the current line, after its end. */
+  private def showHint(): Unit =
+    val (row, text) = (codeArea.getCurrentParagraph, codeArea.getText)
+    if lineHints && row < codeArea.getParagraphs.size && codeArea.getParagraphLength(row) > 0 then help.hints(row) { found =>
+      if codeArea.getText == text && codeArea.getCurrentParagraph == row then
+        val words = LineHints.text(codeArea.getParagraph(row).getText, found.filter(_._1.line == row).map((at, hint) => at.column -> hint))
+        val end = codeArea.getAbsolutePosition(row, codeArea.getParagraphLength(row))
+        val bounds = codeArea.getCharacterBoundsOnScreen(end - 1, end)
+        if words.nonEmpty && bounds.isPresent then
+          val last = hintLayer.screenToLocal(bounds.get)
+          if last != null && last.getMaxX + 40 < hintLayer.getWidth then
+            hintLabel.setText(words)
+            hintLabel.applyCss()
+            hintLabel.resizeRelocate(last.getMaxX + 24, last.getMinY, hintLabel.prefWidth(-1).min(hintLayer.getWidth - last.getMaxX - 32), last.getHeight)
+            hintLabel.setVisible(true)
+    }
+  private def toggleLineHints(): Unit =
+    lineHints = !lineHints
+    preferences.putBoolean("lineHints", lineHints)
+    refreshHint()
+    setStatus(if lineHints then "Line hints are on" else "Line hints are off")
+
+  private def refactorThis(): Unit =
+    val (text, selection) = (codeArea.getText, codeArea.getSelection)
+    if !help.refactors(selection.getStart, selection.getEnd) { found =>
+      if codeArea.getText == text then
+        if found.isEmpty then setStatus("Nothing to rewrite here: select an expression or put the cursor on a name")
+        else
+          imports.choose("Refactor", found.map(_.title))(index => help.perform(found(index)) {
+            case Some(edits) if codeArea.getText == text =>
+              imports.edit(TextEdit(text, edits))
+              setStatus(found(index).title)
+            case _ => setStatus("This change could not be made")
+          })
+          imports.answer()
+    } then noHelp()
+  private def showCallers(): Unit = if !help.callers(codeArea.getCaretPosition)(showNamed("Called by", "Nothing calls it, or the cursor is not on a function", _)) then noHelp()
+  private def showRelatives(): Unit = if !help.relatives(codeArea.getCaretPosition)(showNamed("Classes above and below", "No classes of this project above or below", _)) then noHelp()
+  private def showNamed(title: String, none: String, found: Vector[(String, ServerPlace)]): Unit =
+    if found.isEmpty then setStatus(none)
+    else
+      val base = project.map(_.root)
+      imports.choose(title, found.map((name, place) => name + "  ·  " + base.filter(place.file.startsWith).fold(place.file.toString)(_.relativize(place.file).toString) + ":" + (place.at.line + 1)))(index => showPlace(found(index)._2))
+      imports.answer()
 
   private def updatePrediction(): Unit =
     predicted = if state.mode == PerformanceMode.Notepad then None else CompletionEngine.predict(currentFile.language, codeArea.getText.substring(0, codeArea.getCaretPosition))
@@ -2521,7 +2612,8 @@ final class ForgeIde extends Application:
         item("Lighter Theme")(changeDarkness(-10)),
         item("Darker Theme")(changeDarkness(10)),
         Sub("Profile", PerformanceMode.values.toVector.map(mode => item(mode.title)(state.performance.set(mode.title)))), Line,
-        item("Split Editor", "Shortcut+Back Slash")(toggleSplit()), Line,
+        item("Split Editor", "Shortcut+Back Slash")(toggleSplit()),
+        item("Line Hints")(toggleLineHints()), Line,
         item("Larger Text", "Shortcut+Equals")(resizeText(1)),
         item("Smaller Text", "Shortcut+Minus")(resizeText(-1)),
         item("Normal Text Size", "Shortcut+0")(state.fontSize.set("13")), Line,
@@ -2531,6 +2623,8 @@ final class ForgeIde extends Application:
         item("Go to Line…", "Shortcut+L")(goToLine()),
         item("Go to Definition", "F12")(inEditor(goToDefinition())),
         item("Find Uses", "Shift+F12")(inEditor(findUses())),
+        item("Who Calls This")(inEditor(showCallers())),
+        item("Class Hierarchy")(inEditor(showRelatives())),
         item("Go to Related File", "Shortcut+Shift+R")(inEditor(openRelated())),
         item("About This Name", "F1")(inEditor(showDescription())), Line,
         item("Next File", "Shortcut+Alt+Right")(switchTab(1)),
@@ -2557,6 +2651,7 @@ final class ForgeIde extends Application:
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
         item("Rename…", "Shift+F6")(if fileTree.isFocused then treeMenu.rename() else inEditor(renameInFile())),
+        item("Refactor This…")(inEditor(refactorThis())),
         item("Ask AI to Refactor Selection") {
           sendSelectionToAi()
           if selectedCode.nonEmpty then aiInput.setText("Refactor the selected code: make it simpler and clearer without changing what it does. Explain the changes.")
@@ -2587,6 +2682,8 @@ final class ForgeIde extends Application:
         item("Stop Debugging")(stopDebug()),
         item("Toggle Breakpoint", "Shortcut+F8")(inEditor(toggleBreakpoint()))),
       "Tools" -> Vector(
+        item("Install Java Code Help…")(if !offerJvmHelp(Language.Java) then setStatus("Java code help is installed")),
+        item("Install Kotlin Code Help…")(if !offerJvmHelp(Language.Kotlin) then setStatus("Kotlin code help is installed")),
         Sub("Plugin Commands", if pluginItems.isEmpty then nothing("No Plugin Commands") else pluginItems),
         item("Plugins…")(openConstructor("Plugins")), Line,
         item("AI Setup…")(openConstructor("AI Setup")),

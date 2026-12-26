@@ -35,7 +35,7 @@ jpackage \
   --main-jar aivrelon.jar \
   --main-class forge.Main \
   --mac-package-identifier aivrelon.ide.desktop \
-  --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent \
+  --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent,java.se,jdk.zipfs \
   --java-options '-Djavafx.enablePreview=true' \
   --java-options '--enable-native-access=ALL-UNNAMED' \
   --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' \

@@ -104,6 +104,21 @@ final class CodeHelp(ide: CodeHelp.Ide, trust: ProjectTrust):
     found.foreach((one, file) => later(one.fixes(file, problem))(fixes => done(fixes.filter(fix => fix.edits.keySet == Set(file) && !CodeHelp.hides(fix.title)))))
     found.nonEmpty
 
+  def refactors(from: Int, until: Int)(done: Vector[ServerFix] => Unit): Boolean =
+    val text = ide.text
+    val found = ready(text)
+    found.foreach((one, file) => later(one.refactors(file, spot(text, from), spot(text, until)))(fixes => done(fixes.filter(fix => fix.edits.keySet.subsetOf(Set(file))))))
+    found.nonEmpty
+  /** The edits of a chosen change. Only one of the open file is made. */
+  def perform(fix: ServerFix)(done: Option[Vector[TextEdit]] => Unit): Unit =
+    ready(ide.text).foreach((one, file) => later(one.perform(fix))(edits => done(edits.get(file).filter(_ => edits.size == 1))))
+  def hints(line: Int)(done: Vector[(Spot, String)] => Unit): Boolean =
+    val found = ready(ide.text)
+    found.foreach((one, file) => later(one.hints(file, line, line + 1))(done))
+    found.nonEmpty
+  def callers(at: Int)(done: Vector[(String, ServerPlace)] => Unit): Boolean = asked(at)(_.callers(_, _))(done)
+  def relatives(at: Int)(done: Vector[(String, ServerPlace)] => Unit): Boolean = asked(at)(_.relatives(_, _))(done)
+
   /** Imports for names the program does not know. Every answer has the name and what may bring it. */
   def missing(text: String, only: String => Boolean): Option[CompletableFuture[Vector[(String, Vector[ServerFix])]]] = ready(text).map { (one, file) =>
     one.problems(file).thenCompose { found =>

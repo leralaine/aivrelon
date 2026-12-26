@@ -56,5 +56,6 @@
 | [aivrelon-45](aivrelon-45/spec.md) | Окно разрешения конфликтов Git | Влито |
 | [aivrelon-46](aivrelon-46/spec.md) | Отладчик Java и Kotlin | Влито |
 | [aivrelon-47](aivrelon-47/spec.md) | Исправления после проверки команд в окне | Влито |
+| [aivrelon-48](aivrelon-48/spec.md) | Понимание кода Java и Kotlin | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
