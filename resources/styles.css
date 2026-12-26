@@ -204,6 +204,7 @@
 .editor-tabs { -fx-min-height: 42px; -fx-pref-height: 42px; -fx-max-height: 42px; }
 .editor-tabs .tab-label { -fx-graphic-text-gap: 8px; }
 .editor-shell { -fx-background-color: -forge-code-bg; }
+.line-hint { -fx-text-fill: -forge-code-muted; -fx-font-family: "Consolas"; -fx-font-size: 11px; }
 .prediction-bar { -fx-min-height: 30px; -fx-padding: 4px 14px; -fx-border-color: transparent transparent -forge-code-line transparent; }
 .prediction-bar .label { -fx-text-fill: -forge-code-muted; -fx-font-family: "Consolas"; -fx-font-size: 0.88em; }
 .code-area { -fx-background-color: transparent; -fx-font-family: "Consolas"; -fx-font-size: 1.12em; -fx-padding: 9px 0; }
