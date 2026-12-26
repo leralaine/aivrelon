@@ -146,6 +146,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
           val menu = ContextMenu(
             item(if c.staged then "Unstage" else if c.code == "!" then "Mark as resolved" else "Stage")(flipStage(c)),
             item("Open file",c.code == "D")(engine.foreach(vc => bridge.openAt(vc.root.resolve(c.path),None))),
+            item("Resolve conflicts…",c.code != "!")(resolve(c)),
             SeparatorMenuItem(),
             item("Discard edits…",c.staged || c.code == "?" || c.code == "!")(
               if ui.confirm("Discard edits in " + path.getFileName + "?","The file returns to its last staged or committed version. This cannot be undone.","Discard",danger = true) then
@@ -153,6 +154,31 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
             )
           )
           setContextMenu(menu)
+
+  /** Git → Resolve Conflicts: the first file that waits for a decision. */
+  def resolveNow(): Unit = withRepository(state.flatMap(_.conflicts.headOption) match
+    case Some(change) => resolve(change)
+    case None => bridge.status("No conflicts to resolve"))
+
+  private def resolve(change: Change): Unit = engine.filter(_ => !busy && bridge.settleEdits()).foreach { vc =>
+    val path = vc.root.resolve(change.path)
+    val read = scala.util.Try {
+      require(Files.size(path) <= 1024 * 1024, "File exceeds 1 MiB")
+      Files.readString(path)
+    }
+    read match
+      case Failure(error) => ui.error("Cannot read " + change.path,InBackground.message(error))
+      case Success(original) =>
+        Conflicts.read(original.replace("\r\n","\n")) match
+          case None => ui.error("No conflict marks in " + change.path,"Mend the file in the editor, then choose Mark as resolved.")
+          case Some(parts) => ConflictWindow.open(ui,change.path,parts,result =>
+            operate("Resolve " + change.path,files = true) { vc =>
+              require(Files.readString(path) == original,"The file changed meanwhile. Open the window again")
+              LocalHistory.usual.keep(path,original)
+              Files.writeString(path,if original.contains("\r\n") then result.replace("\n","\r\n") else result)
+              vc.stage(change,state.exists(_.hasHead))
+            })
+  }
 
   private def flipStage(c: Change): Unit = state.foreach(s => operate(if c.staged then "Unstage" else "Stage")(_.stage(c,s.hasHead)))
 
