@@ -80,6 +80,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Finding your way** — **Edit → Find in Files** (Ctrl/⌘+Shift+F) searches and replaces across the project. **Navigate** has Recent Files (Ctrl/⌘+E) and bookmarks, **Git → Annotate Lines** shows who changed each line.
 
+**.editorconfig** — Tab and Shift+Tab use the indentation of the project, and saving follows its rules for line ends, the last line and spaces at the ends of lines.
+
 **Python** — **Code → Install Python Checks** puts [Ruff](https://docs.astral.sh/ruff/) and basedpyright into `~/.aivrelon/python`. Mistakes then show while you type and before a run, with fixes where the programs have them.
 
 **Code → Reformat Code** (Ctrl+Command+L on macOS, Ctrl+Alt+L on Windows and Linux) lays out Java and Kotlin with indents of four spaces and lines up to 100 characters, orders the imports, and renames classes and methods of Java and Kotlin to the usual conventions.

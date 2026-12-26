@@ -61,7 +61,9 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
       val path = checked(file)
       val original = saved(file)
       require(Files.readString(path) == original, "File changed outside aivrelon. Copy your edits before reopening.")
-      val updated = (if original.startsWith(Project.mark) then Project.mark else "") + (if original.contains("\r\n") then file.code.replace("\n","\r\n") else file.code)
+      // .editorconfig says how lines end; without it they stay as the file had them.
+      val ending = EditorConfig.of(path).endOfLine.getOrElse(if original.contains("\r\n") then "\r\n" else "\n")
+      val updated = (if original.startsWith(Project.mark) then Project.mark else "") + (if ending == "\n" then file.code else file.code.replace("\n",ending))
       val temp = Files.createTempFile(path.getParent,".aivrelon-", ".tmp")
       try
         if !PlatformTools.windows then Files.setPosixFilePermissions(temp,Files.getPosixFilePermissions(path))

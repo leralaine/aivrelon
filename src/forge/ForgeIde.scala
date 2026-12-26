@@ -68,7 +68,13 @@ final class ForgeIde extends Application:
   private def projectName = project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
   private def saveFile(file: SourceFile): Boolean =
     try
-      project.foreach(_.save(file))
+      project.foreach { open =>
+        if open.dirty(file) then
+          val tidy = open.paths.get(file).fold(file.code)(EditorConfig.of(_).tidy(file.code))
+          if tidy != file.code then
+            if file == currentFile then imports.edit(tidy) else file.code = tidy
+        open.save(file)
+      }
       markTabs()
       if project.nonEmpty then vcs.refresh()
       setStatus("Saved " + file.name)
@@ -1232,6 +1238,15 @@ final class ForgeIde extends Application:
         event.consume()
       else if event.getCode == KeyCode.ESCAPE then snippet = None
     })
+    // Tab follows .editorconfig. Without it the key does what it always did.
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event =>
+      if event.getCode == KeyCode.TAB && !event.isConsumed && !event.isShortcutDown && !event.isAltDown && !event.isControlDown && predicted.isEmpty && !completionList.showing && codeArea.isEditable then
+        project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).foreach { unit =>
+          if oneLineSelection.isEmpty && codeArea.getSelectedText.contains('\n') || event.isShiftDown then
+            onLines((code, from, to) => Some(LineEdit.indent(code, from, to, unit, back = event.isShiftDown)))
+          else codeArea.replaceSelection(unit)
+          event.consume()
+        })
     codeArea.addEventHandler(KeyEvent.KEY_PRESSED, event =>
       if event.getCode == KeyCode.SPACE && event.isControlDown then
         showCompletions()

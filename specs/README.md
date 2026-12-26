@@ -46,5 +46,6 @@
 | [aivrelon-35](aivrelon-35/spec.md) | Недавние файлы и закладки | Влито |
 | [aivrelon-36](aivrelon-36/spec.md) | Кто и когда менял строку | Влито |
 | [aivrelon-37](aivrelon-37/spec.md) | Поиск и замена по проекту | Влито |
+| [aivrelon-38](aivrelon-38/spec.md) | Отступы из .editorconfig | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

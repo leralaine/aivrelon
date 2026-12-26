@@ -107,6 +107,16 @@ object LineEdit:
     val end = code.indexOf('\n', last)
     (if from == 0 then 0 else start, if end < 0 then code.length else end)
 
+  /** Moves the lines of the selection one step of indentation right, or back. */
+  def indent(code: String, from: Int, to: Int, unit: String, back: Boolean): Change =
+    val (start, end) = block(code, from, to)
+    val changed = code.substring(start, end).split("\n", -1).map { line =>
+      if !back then if line.isEmpty then line else unit + line
+      else if line.startsWith("\t") then line.drop(1)
+      else line.drop(line.takeWhile(_ == ' ').length.min(if unit == "\t" then 4 else unit.length))
+    }.mkString("\n")
+    Change(start, end, changed, start, start + changed.length)
+
   def duplicate(code: String, from: Int, to: Int): Change =
     val (start, end) = block(code, from, to)
     val lines = code.substring(start, end)
