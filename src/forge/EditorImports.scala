@@ -138,7 +138,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     breakpoints(file.name) = if on then points + line else points - line
     area.recreateParagraphGraphic(line)
     ide.breakpoint(line, on)
-  else ide.status("Breakpoints work in JavaScript and TypeScript that Node.js runs")
+  else ide.status("Breakpoints work in Java, Kotlin, JavaScript and TypeScript")
   private var stands = Option.empty[Int]
   /** The line where the program stands now. */
   def stand(line: Option[Int]): Unit = if stands != line then
