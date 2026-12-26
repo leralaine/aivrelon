@@ -1215,6 +1215,7 @@ final class ForgeIde extends Application:
     box
 
   private def configureEditor(): Unit =
+    codeArea.pasted = cursors.paste
     editorTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
       if !switching && tab != null && tab.getUserData != currentFile then openFile(tab.getUserData.asInstanceOf[SourceFile])
     )
@@ -1640,7 +1641,7 @@ final class ForgeIde extends Application:
   /** Opens the list while typing, where a program knows the language. */
   private def completeWhileTyping(inserted: String): Unit =
     val coded = currentFile.language != Language.Text && currentFile.language != Language.Json
-    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && state.mode != PerformanceMode.Notepad && (help.active || coded || springFile) then
+    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && !cursors.active && state.mode != PerformanceMode.Notepad && (help.active || coded || springFile) then
       val before = codeArea.getText(0, codeArea.getCaretPosition.min(codeArea.getLength))
       val word = before.reverseIterator.takeWhile(wordPart).mkString
       val start = before.length - word.length
@@ -2491,6 +2492,9 @@ final class ForgeIde extends Application:
         item("Find Previous", "Shortcut+Shift+G")(findAgain(forward = false)),
         item("Replace…", "Shortcut+R")(replaceInFile()), Line,
         item("Find in Files…", "Shortcut+Shift+F")(findInFiles()),
+        item("Add Next Occurrence", "Shortcut+Alt+N")(inEditor(cursors.nextOccurrence())),
+        item("Add Cursor Above", "Shortcut+Alt+Up")(inEditor(cursors.addLine(up = true))),
+        item("Add Cursor Below", "Shortcut+Alt+Down")(inEditor(cursors.addLine(up = false))),
         item("Duplicate Line", "Shortcut+D")(onLines((code, from, to) => Some(LineEdit.duplicate(code, from, to)))),
         item("Delete Line", "Shortcut+Shift+K")(onLines((code, from, to) => Some(LineEdit.delete(code, from, to)))),
         item("Move Line Up", "Alt+Up")(onLines(LineEdit.move(_, _, _, up = true))),
@@ -3097,6 +3101,9 @@ final class ForgeIde extends Application:
       codeArea.requestFollowCaret()
       codeArea.requestFocus()
   }
+
+  private lazy val cursors = MultiCaret(codeArea,
+    () => project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).getOrElse("\t"), setStatus)
 
   private def openRecent(): Unit =
     val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))

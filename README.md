@@ -84,6 +84,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Two files** — **View → Split Editor** (Ctrl/⌘+\\) puts the file beside the editor. A click in either side works there.
 
+**Several cursors** — Ctrl/⌘+Alt+N selects the next occurrence of the word, Ctrl/⌘+Alt+Up and Down add a cursor above or below, Alt+click adds one anywhere. Esc leaves one.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.

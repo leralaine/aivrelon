@@ -77,7 +77,7 @@ object AppMenu:
     "Shortcut+Equals", "Shortcut+Minus", "Shortcut+Digit0", "Shortcut+Digit1", "Shortcut+Digit2", "Shortcut+Digit3", "Shortcut+Digit4", "Ctrl+Shortcut+F",
     "Shortcut+K", "Shortcut+L", "Shortcut+Alt+Right", "Shortcut+Alt+Left", "F2", "F12", "Shift+F12", "F1", "F7", "F8", "Shift+F8", "Shortcut+Shift+R", "Shortcut+Alt+T",
     "Shortcut+Slash", "Shortcut+Period", "Shortcut+Shift+Period", "Ctrl+Shortcut+L", "Shortcut+Alt+O", "Alt+Enter", "Shift+F6", "Shortcut+B", "Ctrl+R", "Ctrl+D", "Shortcut+F8", "Shortcut+M",
-    "Shortcut+D", "Shortcut+Shift+K", "Alt+Up", "Alt+Down", "Shortcut+E", "Shortcut+Shift+M", "Shortcut+Shift+J", "Shortcut+Shift+F", "Shortcut+Enter", "Shortcut+Back_Slash")
+    "Shortcut+D", "Shortcut+Shift+K", "Alt+Up", "Alt+Down", "Shortcut+E", "Shortcut+Shift+M", "Shortcut+Shift+J", "Shortcut+Shift+F", "Shortcut+Enter", "Shortcut+Back_Slash", "Shortcut+Alt+N", "Shortcut+Alt+Up", "Shortcut+Alt+Down")
 
 /** Plain changes of text behind the menu. */
 object TextTools:
