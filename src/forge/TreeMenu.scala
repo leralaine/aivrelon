@@ -66,28 +66,41 @@ final class TreeMenu(ui: Ui, tree: TreeView[String], ide: TreeMenu.Ide):
       done(TreeFiles.createType(root, folderOf(path), extension, kind.getValue, name.getText))(show(root, _, true))
   }
 
+  /** Works away from the window. Nobody writes in the editor meanwhile, so nothing typed gets lost when the folder is read again. */
+  private def busy[A](what: String)(work: => A)(after: A => Unit): Unit =
+    val root = ide.root
+    ide.status(what + "…")
+    ide.lock(true)
+    InBackground(work) { result =>
+      ide.lock(false)
+      result.failed.foreach(error => ui.error("This did not work", InBackground.message(error)))
+      // Another project may be open by now.
+      if ide.root == root then result.foreach(after)
+    }
+
   /** Moves a file or folder and, when asked, the Java, Kotlin and Scala code that names it. */
   private def relocate(root: Path, from: Path, to: Path): Unit =
-    if to != from && ide.settle() then
-      val changes = TreeFiles.references(root, from, to)
-      val update = ButtonType("Update code", ButtonBar.ButtonData.OK_DONE)
-      val only = ButtonType("Only the file", ButtonBar.ButtonData.OTHER)
-      val choice =
-        if changes.isEmpty then only
-        // The class inside follows its file without a question.
-        else if changes.map(_.file) == Vector(to) then update
-        else
-          val names = changes.map(change => TreeFiles.slashed(root.relativize(change.file))).sorted
-          ui.choose("Also update the code that names it?", names.take(12).mkString("\n") + (if names.size > 12 then s"\nand ${names.size - 12} more" else "") + "\n\nThese files are saved at once. Comments and texts with the same word change too.", Vector(ButtonType.CANCEL, only, update))
-      if choice != ButtonType.CANCEL then
-        done(TreeFiles.move(root, from, to)) { _ =>
-          if choice == update then
-            try changes.foreach(change => Files.writeString(change.file, change.text))
-            catch case error: Exception => ui.error("Not every file was updated", InBackground.message(error))
-          val (before, after) = (TreeFiles.slashed(root.relativize(from)), TreeFiles.slashed(root.relativize(to)))
-          clipboard = None
-          ide.refresh(name => if name == before then after else if name.startsWith(before + "/") then after + name.substring(before.length) else name, Some(after), false)
-        }
+    if to.toString != from.toString && ide.settle() then busy("Looking for code that names " + from.getFileName)(MoveCode.plan(root, from, to)) {
+      case Left(reason) =>
+        if ui.confirm("The code cannot be updated", reason + "\n\nMove or rename only the file?", "Only the file") then finish(root, from, to, Vector.empty)
+      case Right(changes) =>
+        val update = ButtonType("Update code", ButtonBar.ButtonData.OK_DONE)
+        val only = ButtonType("Only the file", ButtonBar.ButtonData.OTHER)
+        val choice =
+          if changes.isEmpty then only
+          // The class inside follows its file without a question.
+          else if changes.map(_.file) == Vector(to) then update
+          else
+            val names = changes.map(change => TreeFiles.slashed(root.relativize(change.file))).sorted
+            ui.choose("Also update the code that names it?", names.take(12).mkString("\n") + (if names.size > 12 then s"\nand ${names.size - 12} more" else "") + "\n\nThese files are saved at once. Comments with the same word change too.", Vector(ButtonType.CANCEL, only, update))
+        if choice != ButtonType.CANCEL then finish(root, from, to, if choice == update then changes else Vector.empty)
+    }
+  private def finish(root: Path, from: Path, to: Path, changes: Vector[MoveCode.Change]): Unit =
+    busy("Moving " + from.getFileName)(MoveCode.run(root, from, to, changes))(done(_) { _ =>
+      val (before, after) = (TreeFiles.slashed(root.relativize(from)), TreeFiles.slashed(root.relativize(to)))
+      clipboard = None
+      ide.refresh(name => if name == before then after else if name.startsWith(before + "/") then after + name.substring(before.length) else name, Some(after), false)
+    })
 
   def rename(place: String = chosen): Unit = onDisk(place) { (root, path) =>
     if path == root then ide.status("The project folder keeps its name")
@@ -111,10 +124,13 @@ final class TreeMenu(ui: Ui, tree: TreeView[String], ide: TreeMenu.Ide):
 
   private def moveTo(place: String): Unit = onDisk(place) { (root, path) =>
     if path == root then ide.status("The project folder stays where it is")
-    else ask("Move " + path.getFileName, "Folder in the project, empty for the top", "Move", TreeFiles.slashed(root.relativize(path.getParent))) match
-      case Some(folder) => relocate(root, path, root.resolve(folder).resolve(path.getFileName).normalize())
-      // An empty answer means the top folder.
-      case None => ()
+    // The box cannot be empty, so the top folder is written as a slash.
+    else ask("Move " + path.getFileName, "Folder in the project, / for the top", "Move", Some(TreeFiles.slashed(root.relativize(path.getParent))).filter(_.nonEmpty).getOrElse("/")).foreach { answer =>
+      val parts = answer.split("[/\\\\]").toVector.filter(_.nonEmpty)
+      parts.flatMap(TreeFiles.badName).headOption match
+        case Some(reason) => ui.error("This did not work", reason)
+        case None => relocate(root, path, parts.foldLeft(root)(_.resolve(_)).resolve(path.getFileName))
+    }
   }
 
   def cut(place: String = chosen): Unit = remember(place, move = true)
@@ -139,28 +155,30 @@ final class TreeMenu(ui: Ui, tree: TreeView[String], ide: TreeMenu.Ide):
     pasted match
       case Vector() => ide.status("There is no file to paste")
       case Vector((from, true)) => relocate(root, from, into.resolve(from.getFileName))
-      case found => if ide.settle() then found.foreach { (from, _) =>
-        val name = TreeFiles.freeName(into, from.getFileName.toString, Files.isDirectory(from))
-        done(TreeFiles.copy(root, from, into, name))(show(root, _, false))
-      }
+      case found => copies(root, found.map(_._1), into)
   }
 
+  private def copies(root: Path, from: Vector[Path], into: Path): Unit =
+    if ide.settle() then busy("Copying")(from.map(path => TreeFiles.copy(root, path, into, TreeFiles.freeName(into, path.getFileName.toString, Files.isDirectory(path))))) { results =>
+      results.collectFirst { case Left(reason) => reason }.foreach(ui.error("This did not work", _))
+      results.collect { case Right(path) => path }.lastOption.foreach(show(root, _, false))
+    }
+
   private def duplicate(place: String): Unit = onDisk(place) { (root, path) =>
-    if path != root && ide.settle() then
-      val name = TreeFiles.freeName(path.getParent, path.getFileName.toString, Files.isDirectory(path))
-      done(TreeFiles.copy(root, path, path.getParent, name))(show(root, _, false))
+    if path != root then copies(root, Vector(path), path.getParent)
   }
 
   def delete(place: String = chosen): Unit = onDisk(place) { (root, path) =>
     if path == root then ide.status("The project folder itself is not deleted here")
+    else if !TreeFiles.within(root, path) then ui.error("This did not work", "This folder is outside the project.")
     else
       val what = if Files.isDirectory(path) then "folder " + path.getFileName + " with everything in it" else path.getFileName.toString
       if ui.confirm("Delete " + what + "?", path.toString + "\n\nIt goes to the Trash of this computer.", "Delete", danger = true) && ide.settle() then
         def gone() = ide.refresh(identity, None, false)
-        InBackground(TreeFiles.trash(path)) { moved =>
-          if moved.getOrElse(false) then gone()
+        busy("Deleting " + path.getFileName)(TreeFiles.trash(path)) { moved =>
+          if moved then gone()
           else if ui.confirm("The Trash is not available", "Delete " + path.getFileName + " for good? It cannot be brought back.", "Delete for good", danger = true) then
-            InBackground(TreeFiles.erase(path)) { erased =>
+            busy("Deleting " + path.getFileName)(scala.util.Try(TreeFiles.erase(path))) { erased =>
               erased.failed.foreach(error => ui.error("It cannot be deleted", InBackground.message(error)))
               gone()
             }
@@ -218,7 +236,7 @@ final class TreeMenu(ui: Ui, tree: TreeView[String], ide: TreeMenu.Ide):
       item("Delete…", if PlatformTools.mac then "Meta+Back_Space" else "Delete", top)(delete(place)), SeparatorMenuItem(),
       item(if PlatformTools.mac then "Reveal in Finder" else "Show in Explorer")(onDisk(place)((_, file) => ide.outside(TreeFiles.reveal(file)))),
       item("Open in Terminal")(onDisk(place)((_, file) => ide.outside(TreeFiles.terminal(folderOf(file))))),
-      item("Reload from Disk", disabled = root.isEmpty)(ide.refresh(identity, Some(place).filter(_.nonEmpty), false)))
+      item("Reload from Disk", disabled = root.isEmpty)(if ide.settle() then ide.refresh(identity, Some(place).filter(_.nonEmpty), false)))
 
   /** Rows the menu cannot work with, like the placeholder of a closed folder. */
   private def real(item: TreeItem[String]): Boolean = item != null && item.getValue.nonEmpty
@@ -281,6 +299,8 @@ object TreeMenu:
     def extensions: Set[String]
     /** Saves the open files before others change them on disk. False when the person said no. */
     def settle(): Boolean
+    /** While files are changed on disk, the editor and the tree wait. */
+    def lock(on: Boolean): Unit
     /** Reads the folder again. Open tabs follow their files through `moved`; `show` is chosen in the tree. */
     def refresh(moved: String => String, show: Option[String], open: Boolean): Unit
     /** Chooses a row without opening it. */
