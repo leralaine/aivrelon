@@ -1416,7 +1416,7 @@ final class ForgeIde extends Application:
     val opened = currentFile
     if state.mode != PerformanceMode.Notepad && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
       val text = codeArea.getText
-      val others = files.filter(file => file != opened && jvm(file.language))
+      val others = files.filter(file => file != opened && (jvm(file.language) || OpenInView.isSettings(file.name)))
       // A very large project is read only when Analyze Code is asked for.
       if others.size <= 1500 then
         val sources = Analyzer.Source(opened.name, opened.language, text) +: others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))
@@ -2943,7 +2943,7 @@ final class ForgeIde extends Application:
   /** Reads every file of the project for leaks, lazy loading and their kind. */
   private def analyze(): Vector[Diagnostic] =
     val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
-    analyzerProblems = Analyzer.find(files.filter(file => wanted(file.language) && state.languageEnabled(file.language)).map(file => Analyzer.Source(file.name, file.language, textOf(file))))
+    analyzerProblems = Analyzer.find(files.filter(file => wanted(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)).map(file => Analyzer.Source(file.name, file.language, textOf(file))))
     showProblems()
     analyzerProblems
   private def analyzeNow(): Unit = if project.isEmpty then setStatus("Open a project folder first") else

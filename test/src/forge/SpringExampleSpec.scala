@@ -42,6 +42,15 @@ class SpringExampleSpec extends munit.FunSuite:
     assert(messages.exists(_.contains("@Cacheable on 'name' is ignored")), messages)
   }
 
+  test("knows that spring.jpa.open-in-view keeps the database open in web requests") {
+    def settings(text: String) = Analyzer.Source("src/main/resources/application.properties", Language.Text, text)
+    val on = Analyzer.find(sources :+ settings("spring.jpa.show-sql=false")).filter(_.message.contains("Lazy"))
+    assert(!on.exists(_.file.contains("OrderController.java")), on)
+    assert(on.nonEmpty && on.forall(_.message.endsWith("spring.jpa.open-in-view is on")), on.map(_.message))
+    val off = Analyzer.find(sources :+ settings("spring.jpa.open-in-view=false")).filter(_.message.contains("Lazy"))
+    assert(off.exists(_.file.contains("OrderController.java")), off)
+  }
+
   test("says that a native query cannot use an entity graph") {
     assert(Analyzer.find(sources).exists(found => found.file.contains("OrderCrudRepository.java") && found.message.contains("native query")))
   }
