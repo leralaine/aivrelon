@@ -134,7 +134,18 @@ object Analyzer:
       // A comment inside says that it is meant.
       .filter(found => file.source.text.substring(found.start, found.end).matches("(?s).*\\{\\s*\\}"))
       .map(found => file.report(found.start, "An error is caught and thrown away", "Log it or pass it on")).toVector
-    ignored ++ own ++ compared ++ swallowed
+    // @Async and the cache work through the same proxy of Spring as @Transactional does.
+    val proxied = for
+      mark <- Vector("Async", "Cacheable", "CacheEvict", "CachePut")
+      target <- file.methods if target.has(mark)
+      outer <- file.around(target).toVector
+      warning <- Option.when("""\bprivate\b""".r.findFirstIn(target.header).nonEmpty)(
+        file.report(target.open, s"@$mark on '${target.name}' is ignored: Spring does not see private methods", "Make the method public")).toVector ++
+        file.methods.filter(caller => caller.open != target.open && file.around(caller).contains(outer)).flatMap(caller =>
+          ("(?<![\\w.])(?:this\\s*\\.\\s*)?" + target.name + "\\s*\\(").r.findAllMatchIn(file.body(caller)).map(call =>
+            file.report(caller.open + call.start, s"'${target.name}' is called from its own class, so its @$mark does nothing here", "Call it from another bean")))
+    yield warning
+    ignored ++ own ++ proxied ++ compared ++ swallowed
 
   // ---- Hibernate ----
 

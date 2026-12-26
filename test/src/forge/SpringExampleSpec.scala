@@ -27,6 +27,21 @@ class SpringExampleSpec extends munit.FunSuite:
     assertEquals(places.toVector.sorted, expected.toVector.sorted)
   }
 
+  test("says when @Async and @Cacheable of Spring do nothing") {
+    val service = Analyzer.Source("Mail.java", Language.Java, """@Service
+      |public class Mail {
+      |  public void all() { send(); }
+      |  @Async
+      |  public void send() {}
+      |  @Cacheable("names")
+      |  private String name() { return "x"; }
+      |}
+      |""".stripMargin)
+    val messages = Analyzer.find(Vector(service)).map(_.message)
+    assert(messages.exists(_.contains("'send' is called from its own class")), messages)
+    assert(messages.exists(_.contains("@Cacheable on 'name' is ignored")), messages)
+  }
+
   test("says that a native query cannot use an entity graph") {
     assert(Analyzer.find(sources).exists(found => found.file.contains("OrderCrudRepository.java") && found.message.contains("native query")))
   }

@@ -1375,7 +1375,7 @@ final class ForgeIde extends Application:
       codeArea.clearStyle(0, codeArea.getLength)
     else
       val (text, name, kind) = (codeArea.getText, currentFile.name, currentFile.language)
-      val warnings = Naming.hits(text, kind, name).map(hit => (hit.from, hit.to))
+      val warnings = Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, analyzerProblems.filter(_.file.contains(name)))
       SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => codeArea.setStyleSpans(0, Naming.overlay(spans, warnings, text.length)),
         moduleSyntax.get(name.split('.').last.toLowerCase))
 
@@ -1406,7 +1406,28 @@ final class ForgeIde extends Application:
   private var lintProblems = Vector.empty[Diagnostic]
   private var linting = Option.empty[ToolRun]
   private val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
-  lintPause.setOnFinished(_ => lint())
+  lintPause.setOnFinished { _ =>
+    lint()
+    analyzeOpenFile()
+  }
+  /** The analyzer looks at the open Java or Kotlin file while it is written; the other files tell it what the names are. */
+  private def analyzeOpenFile(): Unit =
+    val jvm = Set(Language.Java, Language.Kotlin)
+    val opened = currentFile
+    if state.mode != PerformanceMode.Notepad && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
+      val text = codeArea.getText
+      val others = files.filter(file => file != opened && jvm(file.language))
+      // A very large project is read only when Analyze Code is asked for.
+      if others.size <= 1500 then
+        val sources = Analyzer.Source(opened.name, opened.language, text) +: others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))
+        InBackground(Analyzer.find(sources).filter(_.file.contains(opened.name))) { found =>
+          if currentFile == opened && codeArea.getText == text then
+            val now = analyzerProblems.filterNot(_.file.contains(opened.name)) ++ found.getOrElse(Vector.empty)
+            if now != analyzerProblems then
+              analyzerProblems = now
+              showProblems()
+              scheduleHighlight()
+        }
   /** ESLint of the project looks at the open text. Nothing is written to the disk. */
   private def lint(): Unit =
     val file = project.flatMap(_.paths.get(currentFile))
