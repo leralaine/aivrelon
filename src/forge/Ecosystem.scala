@@ -17,7 +17,7 @@ case class Ecosystem(language: Language, panels: Set[String], tabs: Set[String],
 object Ecosystem:
   import Language.*
   private def make(language: Language, panels: String, tabs: String, tool: Option[BuildTool] = None)(needs: Need*) =
-    Ecosystem(language, panels.split(' ').filter(_.nonEmpty).toSet + "vcs", Set("Terminal", "Problems", "Services", "Git", "Pull requests") ++ tabs.split(' ').filter(_.nonEmpty), tool, needs.toVector)
+    Ecosystem(language, panels.split(' ').filter(_.nonEmpty).toSet + "vcs", Set("Terminal", "Output", "Problems", "Services", "Git", "Pull requests") ++ tabs.split(' ').filter(_.nonEmpty), tool, needs.toVector)
 
   /** Plain text and JSON need nothing, so they have none. */
   lazy val all: Map[Language, Ecosystem] = Vector(

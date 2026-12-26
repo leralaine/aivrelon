@@ -57,5 +57,6 @@
 | [aivrelon-46](aivrelon-46/spec.md) | Отладчик Java и Kotlin | Влито |
 | [aivrelon-47](aivrelon-47/spec.md) | Исправления после проверки команд в окне | Влито |
 | [aivrelon-48](aivrelon-48/spec.md) | Понимание кода Java и Kotlin | Влито |
+| [aivrelon-49](aivrelon-49/spec.md) | Настоящий терминал | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

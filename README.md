@@ -92,6 +92,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Java and Kotlin** — **Tools → Install Java Code Help** and **Install Kotlin Code Help** download the servers of Eclipse and JetBrains (the second is an alpha). Then mistakes show before a run, with completion of methods, Go to Definition, Rename by meaning, **Refactor This**, **Who Calls This**, **Class Hierarchy** and hints for the current line. Kotlin finds type errors in Maven and Gradle projects only.
 
+**Terminal** — the Terminal tab runs your own shell in the folder of the project: git, vim, Tab, history and Ctrl+C work, with colours, scrollback, ⌘C and ⌘V. Messages of builds moved to the **Output** tab. macOS and Linux only; Windows has no terminal yet.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.

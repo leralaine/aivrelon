@@ -258,6 +258,7 @@
 .bottom-tabs > .tab-content-area { -fx-background-color: -forge-console; }
 .tool-view { -fx-padding: 8px 12px; -fx-spacing: 8px; }
 .terminal-output, .terminal-input, .code-output { -fx-font-family: "Menlo"; }
+.terminal-sample { -fx-text-fill: -forge-code-text; }
 .terminal-output, .terminal-input { -fx-background-color: transparent; -fx-border-color: transparent; }
 .terminal-input { -fx-border-color: -forge-border transparent transparent transparent; -fx-border-radius: 0; -fx-background-radius: 0; }
 .code-output { -fx-background-color: -forge-console; }

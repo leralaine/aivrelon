@@ -13,7 +13,7 @@ enum MenuEntry:
 /** One press of keys runs a command once. On a Mac the same press can reach both the window and the menu,
   * and a text pasted twice would be a nasty surprise. `inText`: the cursor is in something that handles text keys itself.
   */
-final class KeyGate(inText: () => Boolean, later: Runnable => Unit):
+final class KeyGate(inText: () => Boolean, later: Runnable => Unit, taken: KeyEvent => Boolean = _ => false):
   private var press = Option.empty[KeyEvent]
   private var ran = Set.empty[String]
   /** A window got this press. It counts until the current event is over, the menu included. */
@@ -24,7 +24,7 @@ final class KeyGate(inText: () => Boolean, later: Runnable => Unit):
   def allows(keys: String, typing: Boolean): Boolean =
     val same = keys.nonEmpty && press.exists(event => KeyCombination.valueOf(keys).`match`(event))
     if !same then true
-    else if ran(keys) || typing && inText() then false
+    else if press.exists(taken) || ran(keys) || typing && inText() then false
     else
       ran += keys
       true

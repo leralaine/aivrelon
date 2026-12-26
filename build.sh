@@ -11,6 +11,9 @@ cd "$ROOT"
 
 swiftc -O -parse-as-library -swift-version 5 native/VoiceCapture.swift -o native/VoiceCapture -framework AVFoundation -framework Speech
 chmod +x native/VoiceCapture
+# Holds the pseudo-terminal of the Terminal tab.
+mkdir -p .tools
+cc -O2 -Wall -o .tools/aivrelon-pty native/pty.c
 
 "$SCALA_CLI" test . --jvm system --server=false
 mkdir -p release/aivrelon-input/native release/aivrelon-input/tools
@@ -18,6 +21,7 @@ mkdir -p release/aivrelon-input/native release/aivrelon-input/tools
 cp native/VoiceCapture release/aivrelon-input/native/VoiceCapture
 cp -L "$SCALA_CLI" release/aivrelon-input/tools/scala-cli
 chmod +x release/aivrelon-input/tools/scala-cli
+cp .tools/aivrelon-pty release/aivrelon-input/aivrelon-pty
 
 # Build beside the current app and replace it only when everything succeeded.
 # Spotlight and Launchpad skip folders that end with .noindex, so they show only the installed app.
