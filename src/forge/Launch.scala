@@ -45,8 +45,8 @@ object EntryPoint:
         val src = noise.replaceAllIn(f.code," ")
         val pkg = """(?m)^\s*package\s+([\w.]+)\s*;""".r.findFirstMatchIn(src).map(_.group(1) + ".").getOrElse("")
         val cls = """\b(?:class|record|enum|interface)\s+(\w+)""".r.findFirstMatchIn(src).map(_.group(1)).getOrElse(n.stripSuffix(".java"))
-        List(Seq("javac","-d",".",n),Seq("java","-cp",".",pkg + cls))
-      case Language.Kotlin => List(Seq("kotlinc",n,"-include-runtime","-d","program.jar"), Seq("java","-jar","program.jar"))
+        List(Seq("javac","-d",".",n),Seq("java","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-cp",".",pkg + cls))
+      case Language.Kotlin => List(KotlinHome.compile(Seq(n,"-include-runtime","-d","program.jar")), Seq("java","-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-jar","program.jar"))
       // The Java on this computer runs the program; without --jvm system Scala CLI downloads its own JDK first.
       case Language.Scala => List(Seq(ScalaHome.name, "run", n, "--server=false", "--jvm", "system"))
       case Language.Go => List(Seq("go","build","-o",run.head.stripPrefix("./"),n), run)
@@ -116,10 +116,10 @@ object InPlace:
     Option.when(sources.size > 1)(file.language).collect {
       case Language.Java =>
         val out = built
-        Vector(Vector("javac", "-d", out.toString) ++ sources, Vector("java", "-cp", out.toString, JvmMain.name(file)))
+        Vector(Vector("javac", "-d", out.toString) ++ sources, Vector("java", "-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-cp", out.toString, JvmMain.name(file)))
       case Language.Kotlin =>
         val jar = built.resolve("program.jar").toString
-        Vector(Vector("kotlinc") ++ sources ++ Vector("-include-runtime", "-d", jar), Vector("java", "-cp", jar, JvmMain.name(file)))
+        Vector(KotlinHome.compile(sources ++ Vector("-include-runtime", "-d", jar)), Vector("java", "-Dstdout.encoding=UTF-8","-Dstderr.encoding=UTF-8","-cp", jar, JvmMain.name(file)))
       case Language.Scala => Vector(Vector(ScalaHome.name, "run") ++ sources ++ Vector("--main-class", JvmMain.name(file), "--server=false", "--jvm", "system"))
       case Language.Cpp =>
         val program = built.resolve(if PlatformTools.windows then "program.exe" else "program").toString
@@ -281,7 +281,7 @@ final class Supervisor(event: (String, String, String) => Unit):
             child
           }
           if !it.hasNext && spec.gate == Gate.Started then signal()
-          Using.resource(process.inputReader()) { reader =>
+          Using.resource(process.inputReader(java.nio.charset.StandardCharsets.UTF_8)) { reader =>
             val pending = StringBuilder()
             def emit(text: String): Unit =
               report("", text)
