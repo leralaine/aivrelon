@@ -1,0 +1,56 @@
+package forge
+
+import java.nio.file.{Files, Path}
+import java.util.UUID
+import java.util.prefs.Preferences
+import munit.FunSuite
+
+class SessionMemoryTest extends FunSuite:
+  private def node(): Preferences = Preferences.userRoot().node("aivrelon-test-" + UUID.randomUUID())
+  private def folder(): Path = Files.createTempDirectory("aivrelon-session-")
+
+  test("A saved project comes back with its tabs and the one in front") {
+    val prefs = node()
+    val dir = folder()
+    SessionMemory(prefs).save(Some(dir), Vector("src/Main.java", "README.md"), Some("README.md"))
+    assertEquals(SessionMemory(prefs).load, Some(SavedSession(dir, Vector("src/Main.java", "README.md"), Some("README.md"))))
+  }
+
+  test("Demo open last means nothing is restored") {
+    val prefs = node()
+    val dir = folder()
+    SessionMemory(prefs).save(Some(dir), Vector("a.txt"), Some("a.txt"))
+    SessionMemory(prefs).save(None, Vector.empty, None)
+    assertEquals(SessionMemory(prefs).load, None)
+  }
+
+  test("A folder that no longer exists is not restored") {
+    val prefs = node()
+    val dir = folder()
+    SessionMemory(prefs).save(Some(dir), Vector("a.txt"), None)
+    Files.delete(dir)
+    assertEquals(SessionMemory(prefs).load, None)
+  }
+
+  test("No tab in front is kept as no tab in front") {
+    val prefs = node()
+    val dir = folder()
+    SessionMemory(prefs).save(Some(dir), Vector.empty, None)
+    assertEquals(SessionMemory(prefs).load, Some(SavedSession(dir, Vector.empty, None)))
+  }
+
+class NewWindowTest extends FunSuite:
+  test("The main class is the first word of sun.java.command") {
+    assertEquals(NewWindow.mainClassOf("forge.Main --check-plugin x"), Some("forge.Main"))
+    assertEquals(NewWindow.mainClassOf("forge.Main"), Some("forge.Main"))
+  }
+
+  test("A jar run and an empty command give no class to repeat") {
+    assertEquals(NewWindow.mainClassOf("aivrelon.jar"), None)
+    assertEquals(NewWindow.mainClassOf(""), None)
+  }
+
+  test("The command keeps the JVM options and the class path, then the main class and the folder") {
+    assertEquals(NewWindow.command("java", Seq("-Dx=1", "--enable-native-access=ALL-UNNAMED"), "a.jar;b.jar", "forge.Main", "C:/p"),
+      Seq("java", "-Dx=1", "--enable-native-access=ALL-UNNAMED", "-cp", "a.jar;b.jar", "forge.Main", "C:/p"))
+  }
