@@ -3,3 +3,5 @@
 release/
 __pycache__/
 .tools/
+.venv/
+__pycache__/

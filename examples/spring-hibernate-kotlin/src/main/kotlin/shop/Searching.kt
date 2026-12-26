@@ -1,5 +1,11 @@
 package shop
 
+import jakarta.persistence.EntityManager
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
+import org.springframework.stereotype.Service
+
 /** What a specification fetches is loaded together with the orders; what it only joins is not. */
 object OrderSpecs {
     fun withItems(): Specification<Order> = Specification { root, _, builder ->

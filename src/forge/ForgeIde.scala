@@ -281,6 +281,7 @@ final class ForgeIde extends Application:
           case TypeScript.Choice.Own(folder, version) => Some(HelpProgram(folder.toString, "TypeScript " + version, true, () => TypeScript.start(choice, at)))
           case TypeScript.Choice.Shared(program) => Some(HelpProgram(program, "TypeScript", false, () => TypeScript.start(choice, at)))
           case TypeScript.Choice.Missing => None
+      else if currentFile.language == Language.Python && root.nonEmpty then PythonHelp.server(root.get, trust.trusted(root.get))
       else if currentFile.language == Language.CSharp && dotnet.exists(_.of(file).nonEmpty) then
         val at = root.getOrElse(file.getParent)
         sharpServer.map((title, command) => HelpProgram("csharp", title, true, () => Dotnet.startServer(at, command)))
@@ -1433,7 +1434,15 @@ final class ForgeIde extends Application:
     val file = project.flatMap(_.paths.get(currentFile))
     val node = file.flatMap(NodeProject.of(nodes, _)).filter(found => Checks.linted(found.folder) && project.exists(open => trust.trusted(open.root)))
     val program = node.flatMap(_.tool("eslint", "eslint"))
-    if state.mode != PerformanceMode.Notepad && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+    if state.mode != PerformanceMode.Notepad && currentFile.language == Language.Python && project.nonEmpty && PythonHelp.tool("ruff").nonEmpty && file.nonEmpty then
+      val (text, opened, root) = (codeArea.getText, currentFile, project.get.root)
+      InBackground(PythonHelp.lint(root, file.get, text)) { found =>
+        // An answer about an older text is dropped: the newer one is on its way.
+        if currentFile == opened && codeArea.getText == text then
+          lintProblems = found.getOrElse(Vector.empty)
+          showProblems()
+      }
+    else if state.mode != PerformanceMode.Notepad && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
       if linting.nonEmpty then lintPause.playFromStart()
       else
         val (text, opened) = (codeArea.getText, currentFile)
@@ -1455,7 +1464,9 @@ final class ForgeIde extends Application:
       case _ => plainProblems
     // A fresh look at the open file replaces what the check of the whole project said about it.
     val elsewhere = projectProblems.filter(item => !item.file.contains(currentFile.name) || exactProblems.isEmpty)
-    val here = diagnostics ++ (if state.mode == PerformanceMode.Notepad then Vector.empty else lintProblems)
+    val here = if state.mode == PerformanceMode.Notepad then diagnostics
+      else if exactProblems.nonEmpty && currentFile.language == Language.Python then PythonHelp.merge(diagnostics, lintProblems)
+      else diagnostics ++ lintProblems
     diagnostics = here
     val shown = here ++ elsewhere ++ analyzerProblems
     diagnosticSummary.setText(if diagnostics.isEmpty then "✓    No issues detected" else s"⚠    ${diagnostics.size} issues found")
@@ -1634,7 +1645,12 @@ final class ForgeIde extends Application:
   private def fixProblem(): Unit =
     val line = codeArea.getCurrentParagraph
     val exact = exactProblems.toVector.flatten.filter(_.from.line == line).minByOption(item => (item.from.column - codeArea.getCaretColumn).abs)
-    if exact.nonEmpty && help.fixes(exact.get)(fixes => fixes match
+    val mended = lintProblems.find(item => item.line - 1 == line && item.fixedCode.nonEmpty && !PythonHelp.repeats(item.source))
+    if mended.nonEmpty then
+      codeArea.replaceText(mended.get.fixedCode.get)
+      appendLog("FIX", s"Line ${mended.get.line}: ${mended.get.suggestion}")
+      setStatus(mended.get.suggestion)
+    else if exact.nonEmpty && help.fixes(exact.get)(fixes => fixes match
         case Vector() => setStatus("There is no ready fix for this problem")
         case _ =>
           imports.choose("Fix", fixes.map(_.title)) { index =>
@@ -2459,7 +2475,8 @@ final class ForgeIde extends Application:
         item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())),
         item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
         item("Open All Blocks")(inEditor(imports.openBlocks())), Line,
-        item("Analyze Code")(analyzeNow()), Line,
+        item("Analyze Code")(analyzeNow()),
+        item("Install Python Checks")(if project.isEmpty then setStatus("Open a project folder first") else installPythonChecks()), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
         item("Rename…", "Shift+F6")(if fileTree.isFocused then treeMenu.rename() else inEditor(renameInFile())),
@@ -2940,34 +2957,68 @@ final class ForgeIde extends Application:
       case Some(found) => startDotnet(found)
       case None => setStatus("No project here runs by itself. Libraries are started by their tests")
   }
-  /** Reads every file of the project for leaks, lazy loading and their kind. */
-  private def analyze(): Vector[Diagnostic] =
+  /** Reads every file of the project for leaks, lazy loading and their kind. Python is also checked by its own programs, which
+    * takes a moment: `done` gets everything.
+    */
+  private def analyze(done: Vector[Diagnostic] => Unit): Unit =
     val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
     analyzerProblems = Analyzer.find(files.filter(file => wanted(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)).map(file => Analyzer.Source(file.name, file.language, textOf(file))))
     showProblems()
-    analyzerProblems
-  private def analyzeNow(): Unit = if project.isEmpty then setStatus("Open a project folder first") else
-    val found = analyze()
-    showConsole("Problems")
-    setStatus(if found.isEmpty then "The analyzer found nothing. It does not see every mistake" else s"The analyzer found ${found.size} likely problem${if found.size == 1 then "" else "s"}")
+    val python = project.filter(_ => state.languageEnabled(Language.Python) && files.exists(_.language == Language.Python) && PythonHelp.installed)
+    python match
+      case None => done(analyzerProblems)
+      case Some(open) =>
+        saveOpened()
+        setStatus("Checking Python…")
+        InBackground(PythonHelp.check(open.root, trust.trusted(open.root))) { found =>
+          if project.contains(open) then
+            found.failed.foreach(error => setStatus("Python was not checked: " + InBackground.message(error)))
+            projectProblems = projectProblems.filterNot(item => item.source.startsWith("Ruff") || item.source.startsWith("basedpyright")) ++ found.getOrElse(Vector.empty)
+            showProblems()
+            done(analyzerProblems ++ found.getOrElse(Vector.empty))
+        }
 
-  /** True when Run goes on: the analyzer is off, found nothing, or the person says so. */
-  private def clearToRun(): Boolean =
-    if !state.analyzeBeforeRun.get() || project.isEmpty then true
-    else
-      val found = analyze()
-      found.isEmpty || {
+  /** True when Python checks were offered and the person took them. */
+  private def offerPythonChecks(): Boolean =
+    project.nonEmpty && files.exists(_.language == Language.Python) && !PythonHelp.installed && {
+      val install = ButtonType("Install", ButtonBar.ButtonData.OK_DONE)
+      val later = ButtonType("Not now", ButtonBar.ButtonData.CANCEL_CLOSE)
+      val yes = ui.choose("Python checks are not installed", "Ruff and basedpyright find mistakes before the program runs and mend many of them.\n" +
+        "They are downloaded from PyPI into " + PythonHelp.home + " (about 80 MB).", Vector(install, later)) == install
+      if yes then installPythonChecks()
+      yes
+    }
+  private def installPythonChecks(): Unit = project.foreach { open =>
+    runs.runTool("Python checks", open.root, PythonHelp.install) { done =>
+      if done then
+        help.restart()
+        scheduleDiagnostics()
+        setStatus("Python checks are installed")
+    }
+  }
+
+  private def analyzeNow(): Unit = if project.isEmpty then setStatus("Open a project folder first") else if !offerPythonChecks() then
+    analyze { found =>
+      showConsole("Problems")
+      setStatus(if found.isEmpty then "The analyzer found nothing. It does not see every mistake" else s"The analyzer found ${found.size} likely problem${if found.size == 1 then "" else "s"}")
+    }
+
+  /** Runs `go` when the analyzer is off, found nothing, or the person says so. */
+  private def whenClear(go: () => Unit): Unit =
+    if !state.analyzeBeforeRun.get() || project.isEmpty then go()
+    else analyze { found =>
+      if found.isEmpty then go()
+      else
         val run = ButtonType("Run anyway", ButtonBar.ButtonData.OK_DONE)
         val look = ButtonType("Show them", ButtonBar.ButtonData.CANCEL_CLOSE)
         val first = found.take(5).map(item => "• " + item.file.getOrElse("") + ":" + item.line + "  " + item.message).mkString("\n")
         val more = if found.size > 5 then s"\n… and ${found.size - 5} more" else ""
         val answer = ui.choose(s"${found.size} likely problem${if found.size == 1 then "" else "s"} before the start", first + more, Vector(run, look))
-        if answer != run then showConsole("Problems")
-        answer == run
-      }
+        if answer == run then go() else showConsole("Problems")
+    }
 
   /** The open file when it is a program, else the program of the project. */
-  private def runCurrentFile(): Unit = if clearToRun() then runProgram()
+  private def runCurrentFile(): Unit = whenClear(() => runProgram())
 
   private def runProgram(): Unit =
     val dotnetHere = currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty)

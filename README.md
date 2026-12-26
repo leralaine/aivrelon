@@ -40,3 +40,7 @@ sudo pacman -U aivrelon-*.pkg.tar.zst
 ```bash
 ./run.sh
 ```
+
+## Python checks
+
+**Code → Install Python Checks** puts [Ruff](https://docs.astral.sh/ruff/) and basedpyright into `~/.aivrelon/python`. Mistakes then show while you type and before a run, with fixes where the programs have them.
