@@ -38,8 +38,8 @@
 | [aivrelon-27](aivrelon-27/spec.md) | Анализатор Hibernate и Spring, оформление кода | Влито |
 | [aivrelon-28](aivrelon-28/spec.md) | Разработка в самой aivrelon и `open-in-view` в анализаторе | Влито |
 | [aivrelon-29](aivrelon-29/spec.md) | Анализатор и оформление Kotlin на его компиляторе | Влито |
-| [aivrelon-30](aivrelon-30/spec.md) | Проверка Kotlin на настоящем Hibernate | Ветка |
-| [aivrelon-31](aivrelon-31/spec.md) | Приложение на FastAPI и проверка ошибок Python | Ветка |
-| [aivrelon-32](aivrelon-32/spec.md) | Ошибки Python до запуска и исправления | Ветка |
+| [aivrelon-30](aivrelon-30/spec.md) | Проверка Kotlin на настоящем Hibernate | Влито |
+| [aivrelon-31](aivrelon-31/spec.md) | Приложение на FastAPI и проверка ошибок Python | Влито |
+| [aivrelon-32](aivrelon-32/spec.md) | Ошибки Python до запуска и исправления | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
