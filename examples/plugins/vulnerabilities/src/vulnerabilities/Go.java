@@ -29,7 +29,7 @@ public final class Go extends Ecosystem {
 
     public List<String> apply(List<Model.Change> changes, Runner runner) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of("go", "get"));
-        changes.forEach(change -> command.add(change.name() + "@" + (change.to().equals("latest") ? "latest" : "v" + change.to())));
+        changes.forEach(change -> command.add(change.name() + "@v" + change.to()));
         if (!changes.isEmpty()) must(runner, folder, command);
         must(runner, folder, List.of("go", "mod", "tidy"));
         return List.of();
