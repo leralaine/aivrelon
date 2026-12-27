@@ -55,6 +55,9 @@ abstract class UiSuite extends munit.FunSuite:
     found.fire()
   }
 
+  /** Windows the test works with itself. Every other one is answered or closed. */
+  protected def keeps(opened: Stage): Boolean = false
+
   private def answer(opened: Stage): Unit =
     asked :+= Option(opened.getTitle).getOrElse("")
     Option(replies.poll()) match
@@ -76,7 +79,7 @@ abstract class UiSuite extends munit.FunSuite:
       case opened: Stage if opened ne stage =>
         opened.setOpacity(0)
         val later = javafx.animation.PauseTransition(javafx.util.Duration.millis(250))
-        later.setOnFinished(_ => if opened.isShowing then answer(opened))
+        later.setOnFinished(_ => if opened.isShowing && !keeps(opened) then answer(opened))
         later.play()
       case _ =>
     }
