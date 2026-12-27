@@ -193,7 +193,9 @@ private[forge] trait IdeEditor:
   /** No colours, checks or hints: in the Notepad profile, and for a file too large for them. */
   private[forge] def plain: Boolean = state.mode == PerformanceMode.Notepad || codeArea.getLength > Project.plainFrom
 
-  private[forge] def openFile(file: SourceFile): Unit =
+  private[forge] def openFile(requested: SourceFile): Unit =
+    // The project's own one for this file: an equal copy, left from before a reload, has no text and would show an empty editor.
+    val file = project.flatMap(p => p.paths.get(requested).flatMap(path => p.at(path).toOption)).getOrElse(requested)
     try project.foreach(_.load(file))
     catch case e: Exception =>
       setStatus("Cannot open " + file.name + " · " + e.getMessage)

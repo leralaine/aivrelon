@@ -34,6 +34,7 @@ object MacAccessibility:
     call(askAbout, name, named("initWithUTF8String:"), text("AXEnabled"))
 
   /** Called by macOS for one element. An error here would end the program, so it answers "enabled" instead. */
+  @scala.annotation.nowarn("id=E235")
   def enabled(element: MemorySegment, command: MemorySegment): Boolean =
     try
       val answer: MemorySegment = call(askAbout, element, request, attribute)

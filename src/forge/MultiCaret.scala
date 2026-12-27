@@ -19,6 +19,12 @@ final class MultiCaret(area: CodeArea, tab: () => String, told: String => Unit):
       Range(area.getAnchor, area.getCaretPosition)
 
   def clear(): Unit = if active then
+    // The text may have just become shorter, as with another file. All of them go to the start before any is taken
+    // away: taking one away lays the text out, and that looks for the lines of those that are still there.
+    others.foreach { (selection, caret) =>
+      selection.selectRange(0, 0)
+      caret.moveTo(0)
+    }
     others.foreach { (selection, caret) =>
       area.removeSelection(selection)
       area.removeCaret(caret)

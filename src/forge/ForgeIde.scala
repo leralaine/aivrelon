@@ -61,7 +61,8 @@ final class ForgeIde extends Application,
   IdeDownloads,
   IdeAppearance:
   private[forge] val state = IdeState()
-  private[forge] val preferences = Preferences.userNodeForPackage(classOf[ForgeIde])
+  // A test keeps its own settings, so that it never touches those of the person.
+  private[forge] val preferences = sys.props.get("aivrelon.prefs").fold(Preferences.userNodeForPackage(classOf[ForgeIde]))(Preferences.userRoot().node(_))
   private[forge] val debugSession = DebugSession()
   private[forge] val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
   private[forge] lazy val session = SessionMemory(preferences.node("session"))
