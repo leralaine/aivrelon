@@ -82,5 +82,6 @@
 | [aivrelon-71](aivrelon-71/spec.md) | Отладка страницы в браузере | Влито |
 | [aivrelon-72](aivrelon-72/spec.md) | Поиск по структуре кода и Safe Delete | Влито |
 | [aivrelon-73](aivrelon-73/spec.md) | Слежение за плагинами, которые держат окно | Влито |
+| [aivrelon-74](aivrelon-74/spec.md) | Начало разделения ForgeIde | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
