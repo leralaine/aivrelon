@@ -13,7 +13,7 @@ import scala.util.Try
 /** Builds a program of Java or Kotlin, starts it on this computer and holds it where the user wants. Speaks JDWP through
   * the debugging library of the JDK. `sources` are the files of the project: they give the places of the calls.
   */
-final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit) extends Debugger:
+final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit, initial: Map[Path, Map[Int, String]] = Map.empty) extends Debugger:
   @volatile private var process = Option.empty[Process]
   @volatile private var machine = Option.empty[VirtualMachine]
   @volatile private var stopped = false
@@ -128,7 +128,8 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
         wanted.keys.foreach(watch(vm, _))
         watchErrors(vm)
       case prepared: ClassPrepareEvent => wanted.foreach((file, lines) => lines.foreach(put(vm, prepared.referenceType(), file, _)))
-      case hit: BreakpointEvent => if !stay then stay = paused(vm, hit.thread(), "")
+      case hit: BreakpointEvent =>
+        if !stay then whether(hit).foreach(reason => stay = paused(vm, hit.thread(), reason))
       case step: StepEvent =>
         vm.eventRequestManager().deleteEventRequest(step.request())
         if !stay then stay = paused(vm, step.thread(), "")
@@ -143,6 +144,24 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
     }
     if alive && !stay then set.resume()
     alive
+
+  private val conditions = scala.collection.mutable.Map.from(initial)
+  /** Why a breakpoint stops here: empty when it does, None when its condition does not hold. */
+  private def whether(hit: BreakpointEvent): Option[String] =
+    val text = fileOf(hit.location()).flatMap(conditions.get).flatMap(_.get(hit.location().lineNumber() - 1))
+    text match
+      case None => Some("")
+      case Some(condition) =>
+        Condition.holds(condition, path => Try(read(hit.thread().frame(0), path)).toOption.map(show(path, _).value)) match
+          case Right(true) => Some("")
+          case Right(false) => None
+          case Left(why) => Some("Condition failed: " + why)
+
+  def condition(file: Path, line: Int, text: Option[String]): Unit =
+    ask(()) {
+      val now = conditions.getOrElse(file, Map.empty)
+      conditions(file) = text.fold(now - line)(now.updated(line, _))
+    }
 
   private def watch(vm: VirtualMachine, file: Path): Unit =
     val name = file.getFileName.toString
@@ -239,31 +258,31 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
 
   def values(id: String): CompletableFuture[Vector[DebugValue]] = ask(Vector.empty[DebugValue])(opened.get(id).fold(Vector.empty)(_()))
 
+  private def read(at: StackFrame, text: String): Value =
+    val parts = "[\\w$]+|\\[\\d+\\]".r.findAllIn(text).toVector
+    require(parts.nonEmpty && parts.mkString(".").replace(".[", "[") == text.replace(" ", ""))
+    def member(of: ObjectReference, name: String): Value = of match
+      case array: ArrayReference if name == "length" => of.virtualMachine().mirrorOf(array.length())
+      case _ => of.getValue(Option(of.referenceType().fieldByName(name)).get)
+    val first = parts.head match
+      case "this" => at.thisObject()
+      case name => Option(Try(at.visibleVariableByName(name)).getOrElse(null)).map(at.getValue(_)).getOrElse {
+        Option(at.thisObject()).filter(_.referenceType().fieldByName(name) != null).map(member(_, name))
+          .getOrElse { val kind = at.location().declaringType(); kind.getValue(Option(kind.fieldByName(name)).get) }
+      }
+    parts.tail.foldLeft(first: Value) { (value, part) =>
+      if part.startsWith("[") then
+        val index = part.drop(1).dropRight(1).toInt
+        value match
+          case array: ArrayReference => array.getValue(index)
+          case list: ObjectReference => member(list, "elementData").asInstanceOf[ArrayReference].getValue(index)
+      else member(value.asInstanceOf[ObjectReference], part)
+    }
+
   /** Not every expression: a name, then fields and places of arrays and lists, as in `order.items[0].price`. */
   def evaluate(frame: Option[String], text: String): CompletableFuture[DebugValue] =
     ask(DebugValue(text, "Cannot be read here. Write a name, a field or a place, like order.items[0]", None)) {
-      val thread = held.get
-      val at = thread.frame(frame.get.toInt)
-      val parts = "[\\w$]+|\\[\\d+\\]".r.findAllIn(text).toVector
-      require(parts.nonEmpty && parts.mkString(".").replace(".[", "[") == text.replace(" ", ""))
-      def member(of: ObjectReference, name: String): Value = of match
-        case array: ArrayReference if name == "length" => of.virtualMachine().mirrorOf(array.length())
-        case _ => of.getValue(Option(of.referenceType().fieldByName(name)).get)
-      val first = parts.head match
-        case "this" => at.thisObject()
-        case name => Option(Try(at.visibleVariableByName(name)).getOrElse(null)).map(at.getValue(_)).getOrElse {
-          Option(at.thisObject()).filter(_.referenceType().fieldByName(name) != null).map(member(_, name))
-            .getOrElse { val kind = at.location().declaringType(); kind.getValue(Option(kind.fieldByName(name)).get) }
-        }
-      val found = parts.tail.foldLeft(first: Value) { (value, part) =>
-        if part.startsWith("[") then
-          val index = part.drop(1).dropRight(1).toInt
-          value match
-            case array: ArrayReference => array.getValue(index)
-            case list: ObjectReference => member(list, "elementData").asInstanceOf[ArrayReference].getValue(index)
-        else member(value.asInstanceOf[ObjectReference], part)
-      }
-      show(text, found)
+      show(text, read(held.get.frame(frame.get.toInt), text))
     }
 
   def point(file: Path, line: Int, on: Boolean): Unit =

@@ -50,6 +50,20 @@ class NodeDebugTest extends FunSuite:
       assertEquals(Iterator.continually(events.poll(20, TimeUnit.SECONDS)).takeWhile(_ != null).collectFirst { case DebugEvent.Ended(exit) => exit }, Some(1))
     finally debug.stop()
   }
+  test("a breakpoint with a condition stops only when it holds") {
+    assume(PlatformTools.program("node").nonEmpty, "Node is not installed")
+    val root = Files.createTempDirectory("aivrelon-debug").toRealPath()
+    val file = root.resolve("loop.js")
+    Files.writeString(file, "for (let one = 0; one < 10; one++) {\n  console.log(one);\n}\n")
+    val events = LinkedBlockingQueue[DebugEvent]()
+    val debug = NodeDebug(Vector(file.toString), root, Map(file -> Set(1)), false, events.add(_), Map(file -> Map(1 -> "one === 7")))
+    def paused(): Vector[DebugFrame] = events.poll(20, TimeUnit.SECONDS) match
+      case DebugEvent.Paused(frames, _) => frames
+      case DebugEvent.Output(_) | DebugEvent.Running => paused()
+      case other => fail(s"$other")
+    try assertEquals(debug.evaluate(Some(paused().head.id), "one").get(10, TimeUnit.SECONDS).value, "7")
+    finally debug.stop()
+  }
   test("addresses are written like Node.js writes them") {
     assume(PlatformTools.program("node").nonEmpty, "Node is not installed")
     val file = Files.createTempDirectory("aivrelon-url").toRealPath().resolve("мой проект [id] ~é#1").resolve("a+b (1)&'%20.ts")

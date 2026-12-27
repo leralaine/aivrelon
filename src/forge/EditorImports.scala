@@ -133,9 +133,24 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   /** Lines where the debugger stops, by file. They move with the text. */
   val breakpoints = mutable.Map.empty[String, Set[Int]]
   private def points: Set[Int] = breakpoints.getOrElse(file.name, Set.empty)
+  /** Conditions of breakpoints, by file and line. */
+  val conditions = mutable.Map.empty[String, Map[Int, String]]
+  private def texts: Map[Int, String] = conditions.getOrElse(file.name, Map.empty)
+  /** A condition is asked for and set; a line without a breakpoint gets one. */
+  def editCondition(line: Int): Unit = if ide.canStop then
+    ide.askCondition(line, texts.getOrElse(line, "")).map(_.trim).foreach { text =>
+      conditions(file.name) = if text.isEmpty then texts - line else texts.updated(line, text)
+      ide.condition(line, Option(text).filter(_.nonEmpty))
+      if !points(line) then toggleBreakpoint(line)
+      area.recreateParagraphGraphic(line)
+    }
+  else ide.status("Breakpoints work in Java, Kotlin, Python, JavaScript and TypeScript")
   def toggleBreakpoint(line: Int): Unit = if ide.canStop then
     val on = !points(line)
     breakpoints(file.name) = if on then points + line else points - line
+    if !on && texts.contains(line) then
+      conditions(file.name) = texts - line
+      ide.condition(line, None)
     area.recreateParagraphGraphic(line)
     ide.breakpoint(line, on)
   else ide.status("Breakpoints work in Java, Kotlin, Python, JavaScript and TypeScript")
@@ -176,6 +191,15 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     val number = numbers.apply(line)
     number.setStyle("")
     if points(line) then number.getStyleClass.add("breakpoint")
+    texts.get(line).foreach { text =>
+      number.getStyleClass.add("conditional")
+      number match
+        case drawn: Label => drawn.setTooltip(javafx.scene.control.Tooltip("Stops when " + text))
+        case _ =>
+    }
+    number.setOnContextMenuRequested(event =>
+      event.consume()
+      editCondition(line))
     number.setOnMouseClicked(event => if event.getButton == javafx.scene.input.MouseButton.PRIMARY && !event.isConsumed then toggleBreakpoint(line))
     folded.filter(_.first == line) match
       case None =>
@@ -231,6 +255,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     refused -= name
   def leaveProject(): Unit =
     breakpoints.clear()
+    conditions.clear()
     opened.clear()
     refused.clear()
 
@@ -346,7 +371,9 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
       val start = at == area.getAbsolutePosition(line, 0)
       val (gone, come) = (removed.count(_ == '\n'), inserted.count(_ == '\n'))
       val before = points
-      breakpoints(file.name) = points.flatMap(point => if point < line || point == line && !start then Some(point) else if point < line + gone then None else Some(point + come - gone))
+      def moved(point: Int): Option[Int] = if point < line || point == line && !start then Some(point) else if point < line + gone then None else Some(point + come - gone)
+      if texts.nonEmpty then conditions(file.name) = texts.flatMap((point, text) => moved(point).map(_ -> text))
+      breakpoints(file.name) = points.flatMap(moved)
       if before != points then Platform.runLater(() => (before ++ points).filter(_ < area.getParagraphs.size).foreach(area.recreateParagraphGraphic))
     if blocks.nonEmpty then
       val line = area.offsetToPosition(at.min(area.getLength), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
@@ -606,6 +633,9 @@ object EditorImports:
     /** Whether a debugger can stop in this file. */
     def canStop: Boolean = false
     def breakpoint(line: Int, on: Boolean): Unit = ()
+    def condition(line: Int, text: Option[String]): Unit = ()
+    /** Asks for the condition of a line; None when the user changes nothing. A condition goes away with its breakpoint. */
+    def askCondition(line: Int, now: String): Option[String] = None
     /** A program that knows the language exactly and says what brings the unknown names. None when there is none. */
     def exact(text: String, only: String => Boolean): Option[CompletableFuture[Vector[(String, Vector[ServerFix])]]] = None
     /** False when no program does it. */

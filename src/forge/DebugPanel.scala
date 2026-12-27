@@ -80,11 +80,11 @@ final class DebugPanel(ide: DebugPanel.Ide):
 
   def start(arguments: Vector[String], folder: Path): Unit =
     begin(arguments.filterNot(_.startsWith("-")).headOption.fold("Node.js")(_.split("[/\\\\]").last),
-      (stop, heard) => NodeDebug(arguments, folder, ide.points, stop, heard))
+      (stop, heard) => NodeDebug(arguments, folder, ide.points, stop, heard, ide.conditions))
   def startPython(program: PythonProgram, root: Path): Unit =
-    begin(program.title, (stop, heard) => PythonDebug(program, root, ide.points, stop, heard))
+    begin(program.title, (stop, heard) => PythonDebug(program, root, ide.points, stop, heard, ide.conditions))
   def startJava(program: JavaProgram, sources: Vector[Path]): Unit =
-    begin(program.main, (stop, heard) => JavaDebug(program, sources, ide.points, stop, heard))
+    begin(program.main, (stop, heard) => JavaDebug(program, sources, ide.points, stop, heard, ide.conditions))
 
   private def begin(title: String, make: (Boolean, DebugEvent => Unit) => Debugger): Unit =
     if active then ide.status("The debugger is running already")
@@ -159,6 +159,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
       one.evaluate(Option(calls.getSelectionModel.getSelectedItem).filter(_ => paused).map(_.id), text).thenAccept(found => Platform.runLater(() => write(found.value)))
     }
   def point(file: Path, line: Int, on: Boolean): Unit = debug.foreach(_.point(file, line, on))
+  def condition(file: Path, line: Int, text: Option[String]): Unit = debug.foreach(_.condition(file, line, text))
   def pauseOrResume(): Unit = if active then go.fire()
   def step(work: Debugger => Unit): Unit = if paused then debug.foreach(work)
   def stop(): Unit = debug.foreach(_.stop())
@@ -167,6 +168,8 @@ object DebugPanel:
   trait Ide:
     /** Every breakpoint of the project; lines count from 0. */
     def points: Map[Path, Set[Int]]
+    /** The conditions of those breakpoints that have one. */
+    def conditions: Map[Path, Map[Int, String]]
     /** Shows the line where the program stands, or takes the mark away. */
     def stand(place: Option[(Path, Int)]): Unit
     def status(text: String): Unit
