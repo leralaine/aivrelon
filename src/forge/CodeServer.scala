@@ -183,7 +183,8 @@ object ServerProcess:
           if length >= 0 then
             val bytes = in.readNBytes(length)
             return Option.when(bytes.length == length)(String(bytes, UTF_8))
-        else if text.toLowerCase.startsWith("content-length:") then length = text.drop(15).trim.toIntOption.filter(size => size >= 0 && size <= longestMessage).getOrElse(return None)
+        else if text.toLowerCase.startsWith("content-length:") then length = text.drop(15).trim.toIntOption.filter(size => size >= 0 && size <= longestMessage).getOrElse(-2)
+        if length == -2 then return None
       else if line.size >= longestHeader then return None
       else line.write(next)
     None
