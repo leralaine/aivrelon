@@ -1,0 +1,96 @@
+name: Linux
+on:
+  push:
+    branches: [main, "aivrelon-*"]
+    tags: ["v*"]
+  workflow_dispatch:
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+permissions:
+  contents: write
+jobs:
+  # A fresh Arch every time, because Arch changes every day.
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 30
+    steps:
+      - name: Get what Arch needs
+        run: pacman -Syu --noconfirm base-devel git xorg-server-xvfb xorg-xauth xdotool imagemagick github-cli nodejs npm python go gtk3 libxtst libxxf86vm libglvnd alsa-lib ttf-dejavu desktop-file-utils shared-mime-info
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        run: |
+          curl -fsSL -o cli.gz https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-linux.gz
+          echo "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29  cli.gz" | sha256sum -c
+          gunzip -c cli.gz > /usr/local/bin/scala-cli && chmod +x /usr/local/bin/scala-cli && rm cli.gz
+      - name: Test and build
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then export AIVRELON_VERSION="${GITHUB_REF_NAME#v}"; fi
+          # makepkg and some tests refuse to work as the administrator.
+          useradd -m builder && chown -R builder .
+          runuser -u builder -- env HOME=/home/builder PATH="$PATH" JAVA_HOME="$JAVA_HOME" AIVRELON_VERSION="${AIVRELON_VERSION:-1.0.0}" ./build-linux.sh
+      - name: Install the package
+        run: |
+          desktop-file-validate packaging/aivrelon.desktop
+          pacman -U --noconfirm release/aivrelon-*.pkg.tar.zst
+          test -x /usr/bin/aivrelon
+      - name: Start 15 times and check the plugins
+        timeout-minutes: 10
+        run: |
+          cat > /tmp/starts.sh <<'S'
+          # A start that hangs only sometimes would hurt real people, so one good start proves too little.
+          for try in $(seq 15); do
+            setsid aivrelon > /tmp/start.log 2>&1 & app=$!
+            found=""
+            for wait in $(seq 80); do
+              sleep 0.5
+              found=$(xdotool search --name '^aivrelon —' 2>/dev/null | head -1)
+              [ -n "$found" ] && break
+            done
+            echo "Start $try: ${found:+window after $((wait / 2)) s}"
+            if [ -z "$found" ]; then cat /tmp/start.log; exit 1; fi
+            if [ "$try" = 15 ]; then sleep 3; import -window root /tmp/window.png; fi
+            kill -- -$app; wait $app
+          done
+          # The programs were closed on purpose, so how they ended does not count.
+          exit 0
+          S
+          chmod 755 /tmp/starts.sh
+          runuser -u builder -- env HOME=/home/builder xvfb-run -a -s "-screen 0 1600x1000x24" bash /tmp/starts.sh
+          cp /tmp/window.png release/window.png
+          for plugin in plugin-kit examples/plugins/*/; do
+            runuser -u builder -- env HOME=/home/builder aivrelon --check-plugin "$plugin" /tmp/check.txt || { cat /tmp/check.txt; exit 1; }
+            cat /tmp/check.txt; rm /tmp/check.txt
+          done
+      - name: Remove the package
+        run: |
+          pacman -R --noconfirm aivrelon
+          test ! -e /opt/aivrelon && test ! -e /usr/bin/aivrelon && test ! -e /usr/share/applications/aivrelon.desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aivrelon-linux
+          path: |
+            release/*.pkg.tar.zst
+            release/*.tar.gz
+            release/window.png
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release upload "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber || gh release create "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Arch: sudo pacman -U the .pkg.tar.zst file. Other systems: unpack the archive and run aivrelon/bin/aivrelon."
+
+  # A fresh download on a computer without Java and Scala: one command gets everything.
+  setup:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    timeout-minutes: 30
+    steps:
+      - name: Only what the system must provide
+        run: pacman -Syu --noconfirm git xorg-server-xvfb xorg-xauth gtk3 libxtst libxxf86vm libglvnd alsa-lib ttf-dejavu binutils fakeroot nodejs npm python
+      - uses: actions/checkout@v7
+      - name: One command
+        run: |
+          # makepkg refuses to work as the administrator.
+          useradd -m builder && chown -R builder .
+          runuser -u builder -- env HOME=/home/builder ./setup.sh

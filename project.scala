@@ -4,7 +4,8 @@
 //> using exclude examples
 //> using exclude tools
 //> using resourceDir resources
-//> using dep org.openjfx:javafx-controls:25.0.1,classifier=mac-aarch64
+// Without a classifier JavaFX takes the build for the system it is resolved on.
+//> using dep org.openjfx:javafx-controls:25.0.1
 //> using dep org.fxmisc.richtext:richtextfx:0.11.8
 //> using javaOpt "-Djavafx.enablePreview=true"
 //> using javaOpt --enable-native-access=ALL-UNNAMED

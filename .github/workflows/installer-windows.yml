@@ -1,0 +1,148 @@
+name: Installer for Windows
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o cli.zip https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-win32.zip
+          if ((Get-FileHash cli.zip).Hash -ne 'f436105a56e5ba110b39a6963fe4923f20a150bad80c6d057aa2e2fe38764b5c') { throw 'checksum' }
+          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli"
+          Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter *.exe | Select-Object -First 1 | Rename-Item -NewName scala-cli.exe -ErrorAction SilentlyContinue
+          (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter scala-cli.exe).DirectoryName | Out-File -Append $env:GITHUB_PATH
+          if ($env:WIX) { Join-Path $env:WIX bin | Out-File -Append $env:GITHUB_PATH }
+      - name: Test and build
+        shell: cmd
+        run: |
+          if "%GITHUB_REF_TYPE%"=="tag" set AIVRELON_VERSION=%GITHUB_REF_NAME:~1%
+          call build.cmd
+      - name: Install and start
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\chosen"
+          $p = Start-Process release\aivrelon-setup.exe -ArgumentList '/quiet','/norestart',"INSTALLDIR=`"$dir`"" -PassThru
+          if (-not $p.WaitForExit(240000)) { throw 'Setup is waiting for something' }
+          if ($p.ExitCode) { throw "Setup failed: $($p.ExitCode)" }
+          $exe = Get-ChildItem $dir,"$env:LOCALAPPDATA" -Recurse -Filter aivrelon.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          "Installed to $($exe.FullName)"
+          # A start that hangs only sometimes would hurt real people, so one good start proves too little.
+          foreach ($try in 1..15) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $app = Start-Process $exe.FullName -PassThru
+            do { Start-Sleep -Milliseconds 500; $w = Get-Process aivrelon -ErrorAction SilentlyContinue | Where-Object MainWindowTitle } while (-not $w -and $clock.Elapsed.TotalSeconds -lt 40)
+            "Start ${try}: $($w.MainWindowTitle) after $([int]$clock.Elapsed.TotalSeconds) s"
+            if (-not $w) {
+              "Exited: $($app.HasExited) $($app.ExitCode)"
+              Get-Process aivrelon -ErrorAction SilentlyContinue | ForEach-Object { $_ | Format-Table Id,CPU,WorkingSet; & "$(Split-Path $exe.FullName)\runtime\bin\jcmd.exe" $_.Id Thread.print }
+              throw 'The app did not open a window'
+            }
+            Get-Process aivrelon | Stop-Process
+            Start-Sleep 1
+          }
+          foreach ($plugin in 'plugin-kit','examples\plugins\todo-list','examples\plugins\tidy-text','examples\plugins\markdown-view','examples\plugins\focus-mode') {
+            $check = Start-Process -Wait -PassThru $exe.FullName -ArgumentList '--check-plugin',$plugin,'check.txt'
+            Get-Content check.txt -Encoding UTF8
+            if ($check.ExitCode) { throw "Plugin check failed: $plugin" }
+            Remove-Item check.txt
+          }
+          Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *aivrelon*.lnk | ForEach-Object FullName
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload $env:GITHUB_REF_NAME release/aivrelon-setup.exe --clobber; if ($LASTEXITCODE) { gh release create $env:GITHUB_REF_NAME release/aivrelon-setup.exe --title "aivrelon $($env:GITHUB_REF_NAME.Substring(1))" --notes "Download aivrelon-setup.exe and run it. You choose the folder during setup." }
+
+  # Makes real projects with the programs of their makers, because only the internet knows how those work today.
+  packages:
+    if: github.ref_type != 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        starters: ["React;React, JavaScript", "Next.js", "Angular", "NestJS", "Node.js with Express;TypeScript"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - name: Get scala-cli
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o cli.zip https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-win32.zip
+          if ((Get-FileHash cli.zip).Hash -ne 'f436105a56e5ba110b39a6963fe4923f20a150bad80c6d057aa2e2fe38764b5c') { throw 'checksum' }
+          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli"
+          Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter *.exe | Select-Object -First 1 | Rename-Item -NewName scala-cli.exe -ErrorAction SilentlyContinue
+          (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter scala-cli.exe).DirectoryName | Out-File -Append $env:GITHUB_PATH
+      - name: Make the projects
+        shell: cmd
+        env: { AIVRELON_REAL_PACKAGES: "${{ matrix.starters }}", NG_CLI_ANALYTICS: "false", NEXT_TELEMETRY_DISABLED: "1" }
+        run: scala-cli test . --jvm system --server=false --test-only forge.NodeToolsTest
+
+  dotnet:
+    if: github.ref_type != 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - name: Get scala-cli
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o cli.zip https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-win32.zip
+          if ((Get-FileHash cli.zip).Hash -ne 'f436105a56e5ba110b39a6963fe4923f20a150bad80c6d057aa2e2fe38764b5c') { throw 'checksum' }
+          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli"
+          Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter *.exe | Select-Object -First 1 | Rename-Item -NewName scala-cli.exe -ErrorAction SilentlyContinue
+          (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter scala-cli.exe).DirectoryName | Out-File -Append $env:GITHUB_PATH
+      - name: Make, build and test the projects
+        shell: cmd
+        env: { AIVRELON_REAL_DOTNET: "1", DOTNET_CLI_TELEMETRY_OPTOUT: "1" }
+        run: |
+          call dotnet tool install --global roslyn-language-server --prerelease || exit /b 1
+          scala-cli test . --jvm system --server=false --test-only forge.DotnetTest
+
+  # Python, Rust, Gradle and CMake are on this computer already.
+  languages:
+    if: github.ref_type != 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o cli.zip https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-win32.zip
+          if ((Get-FileHash cli.zip).Hash -ne 'f436105a56e5ba110b39a6963fe4923f20a150bad80c6d057aa2e2fe38764b5c') { throw 'checksum' }
+          Expand-Archive cli.zip "$env:RUNNER_TEMP\cli"
+          Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter *.exe | Select-Object -First 1 | Rename-Item -NewName scala-cli.exe -ErrorAction SilentlyContinue
+          (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter scala-cli.exe).DirectoryName | Out-File -Append $env:GITHUB_PATH
+      - name: Make and run the projects
+        shell: cmd
+        env: { AIVRELON_REAL_LANGUAGES: "1" }
+        run: scala-cli test . --jvm system --server=false --test-only forge.PresetsTest
+
+  # A fresh download without JDK 25 and Scala CLI: one command gets them and builds.
+  setup:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: .\setup.cmd
+        shell: cmd

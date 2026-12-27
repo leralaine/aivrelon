@@ -27,6 +27,55 @@ open it and drag aivrelon to Applications or any other folder. The app is not si
 a paid Apple certificate. If you trust the person who gave you the link, allow it once under
 System Settings → Privacy & Security → Open Anyway. Needs Apple silicon and GitHub access to this repository.
 
+## Установка на Windows
+
+**[Скачать aivrelon для Windows](https://github.com/leralaine/aivrelon-windows/releases/latest/download/aivrelon-setup.exe)**
+
+1. Откройте скачанный файл `aivrelon-setup.exe`.
+2. В окне установки выберите папку и нажмите Install.
+3. Запустите aivrelon с рабочего стола или из меню «Пуск».
+
+Windows может показать синее окно «Система Windows защитила ваш компьютер»: у программы нет
+платной подписи издателя. Если вы доверяете тому, кто дал вам ссылку, нажмите «Подробнее» →
+«Выполнить в любом случае».
+
+Нужна 64-разрядная Windows 10 или 11. Java уже внутри. Удалить программу можно в
+«Параметры» → «Приложения».
+
+Ссылка работает, если вы вошли в GitHub и вам открыли доступ к этому репозиторию.
+
+### Install on Windows
+
+Download [aivrelon-setup.exe](https://github.com/leralaine/aivrelon-windows/releases/latest/download/aivrelon-setup.exe),
+run it and choose a folder. The setup is not signed with a paid certificate. If you trust the
+person who gave you the link, choose More info → Run anyway. Needs 64-bit Windows 10 or 11
+and GitHub access to this repository.
+
+Пока в этом репозитории не выпущена общая версия, установщик для Windows берётся из старого репозитория по ссылке выше.
+
+## Установка на Arch
+
+Скачайте файл `aivrelon-<версия>-x86_64.pkg.tar.zst` со страницы Releases и выполните в папке с ним:
+
+```bash
+sudo pacman -U aivrelon-*.pkg.tar.zst
+```
+
+Программа появится в меню приложений, команда — `aivrelon`. Своя Java внутри. Удаление: `sudo pacman -R aivrelon`. Настройки остаются.
+
+## Установка на другие Linux
+
+Распакуйте `aivrelon-<версия>-linux-x86_64.tar.gz` и запустите `aivrelon/bin/aivrelon`.
+
+### Что знать заранее про Linux
+
+- На Wayland программа работает через XWayland (пакет `xorg-xwayland`). При масштабе 125% или 150% текст может быть размытым.
+- Чтобы вход в GitHub запоминался: `git config --global credential.helper /usr/lib/git-core/git-credential-libsecret`.
+- Голосовой ввод (кнопка Voice): русский и английский, распознаёт Whisper на этом компьютере. При первом нажатии aivrelon предложит поставить `whisper-cpp` через pacman и скачать модель (574 МБ).
+- Центра загрузок здесь нет: программы на Arch ставит `pacman`.
+
+Готовых файлов для Linux ещё не выпускали: пока нужна сборка из исходников (`./setup.sh`).
+
 ## First start and My setup
 
 The first start shows files and the editor, nothing more, and a small window with three ways to go on:
@@ -315,7 +364,7 @@ The build runs unit tests, compiles the native Swift voice helper, bundles Scala
 
 `./installer.sh` then packs the app into `release/aivrelon-mac.dmg`.
 
-`portable.py` packs the same build for Windows. It needs runtimes in `.tools/portable`, which are not in this repository. The Linux package for Arch is built in the private `aivrelon-linux` repository.
+`portable.py` packs the same build for Windows. It needs runtimes in `.tools/portable`, which are not in this repository. On Arch `./build.sh` also makes the package; on Windows run `setup.cmd` or `build.cmd`.
 
 Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the installer.
 

@@ -1,4 +1,4 @@
-name: Installer
+name: Installer for Mac
 on:
   push:
     tags: ["v*"]

@@ -1,0 +1,22 @@
+# The program is built before: build-linux.sh puts it into the folder "app" beside this file.
+pkgname=aivrelon
+pkgver=${AIVRELON_VERSION:-1.0.0}
+pkgrel=1
+pkgdesc="Code editor and IDE with AI, plugins and presets"
+arch=('x86_64')
+url="https://github.com/leralaine/aivrelon-mac"
+license=('custom')
+# Java comes inside. These are the parts of the system that its windows use.
+depends=('gtk3' 'libx11' 'libxtst' 'libxxf86vm' 'libglvnd' 'alsa-lib' 'freetype2' 'fontconfig' 'ttf-dejavu' 'hicolor-icon-theme')
+optdepends=('git: source control' 'libsecret: keeps sign-in tokens' 'xdg-utils: open folders and links' 'xorg-xwayland: needed on Wayland')
+# The program and its Java stay exactly as they were built.
+options=('!strip' '!debug')
+
+package() {
+  install -d "$pkgdir/opt" "$pkgdir/usr/bin"
+  cp -a "$startdir/app" "$pkgdir/opt/aivrelon"
+  ln -s /opt/aivrelon/bin/aivrelon "$pkgdir/usr/bin/aivrelon"
+  install -Dm644 "$startdir/aivrelon.desktop" "$pkgdir/usr/share/applications/aivrelon.desktop"
+  install -Dm644 "$startdir/aivrelon.xml" "$pkgdir/usr/share/mime/packages/aivrelon.xml"
+  install -Dm644 "$startdir/aivrelon.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/aivrelon.png"
+}

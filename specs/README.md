@@ -91,5 +91,6 @@
 | [aivrelon-80](aivrelon-80/spec.md) | Изменение сигнатуры метода Java | Влито |
 | [aivrelon-81](aivrelon-81/spec.md) | Поиск повторяющегося кода | Влито |
 | [aivrelon-82](aivrelon-82/spec.md) | Список оставшегося | Влито |
+| [aivrelon-83](aivrelon-83/spec.md) | Один репозиторий для Mac, Windows и Linux | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

@@ -779,7 +779,7 @@ final class ForgeIde extends Application:
     root.setBottom(createBottomPanel())
     val bounds = javafx.stage.Screen.getPrimary.getVisualBounds
     val scene = Scene(root, math.min(1450, bounds.getWidth - 40), math.min(920, bounds.getHeight - 38))
-    scene.getStylesheets.add(getClass.getResource("/styles.css").toExternalForm)
+    scene.getStylesheets.add(Stylesheet.address)
     appIcon.addListener((_, _, image) => stage.getIcons.setAll(image))
     if appIcon.get() != null then stage.getIcons.setAll(appIcon.get())
     stage.setTitle("aivrelon — aivrelon-demo")

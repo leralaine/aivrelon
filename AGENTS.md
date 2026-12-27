@@ -34,4 +34,4 @@ IntelliJ IDEA нужна только для сравнения (раздел 2)
 - На каждую задачу папка `specs/aivrelon-<номер>/` (`spec.md`, `done.md`) и строка в `specs/README.md`.
 - Вливать в `main` и выпускать релиз — только с разрешения человека.
 - Репозитории закрытые. Не делай их открытыми и никого не приглашай.
-- Windows и Linux живут в соседних репозиториях `aivrelon-windows` и `aivrelon-linux`, Plugin Studio — в `aivrelon-plugin-studio` (берёт часть файлов отсюда; после `sync.sh` прогоняй её тесты).
+- Mac, Windows и Linux — один этот репозиторий: общий код в `src/`, для каждой системы свои сценарии сборки (`build-mac.sh`, `build-linux.sh`, `build.cmd`) и проверки в `.github/workflows/`. Старые репозитории `aivrelon-windows` и `aivrelon-linux` больше не обновляются. Plugin Studio — в `aivrelon-plugin-studio` (берёт часть файлов отсюда; после `sync.sh` прогоняй её тесты).

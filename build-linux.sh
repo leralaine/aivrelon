@@ -1,0 +1,32 @@
+#!/bin/bash
+# Tests and builds aivrelon for Linux: release/aivrelon-<version>-linux-x86_64.tar.gz, and a package on Arch.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+command -v scala-cli >/dev/null || { echo "Install scala-cli first: https://scala-cli.virtuslab.org/install"; exit 1; }
+[[ -x "${JAVA_HOME:-}/bin/jpackage" ]] || { echo "Set JAVA_HOME to a full JDK 25"; exit 1; }
+export PATH="$JAVA_HOME/bin:$PATH"
+VERSION="${AIVRELON_VERSION:-1.0.0}"
+# Tests and windows need a screen. Without one they get an invisible one.
+screen=()
+if [[ -z "${DISPLAY:-}" ]]; then command -v xvfb-run >/dev/null || { echo "Install xorg-server-xvfb"; exit 1; }; screen=(xvfb-run -a); fi
+
+"${screen[@]}" scala-cli test . --jvm system --server=false
+rm -rf release
+mkdir -p release/input
+# Holds the pseudo-terminal of the Terminal tab.
+cc -O2 -Wall -o release/input/aivrelon-pty native/pty.c -lutil
+scala-cli --power package . --assembly --jvm system --server=false -o release/input/aivrelon.jar --force
+jpackage --type app-image --name aivrelon --app-version "$VERSION" --icon native/aivrelon.png --dest release --input release/input \
+  --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent,java.se,jdk.zipfs \
+  --java-options '-Djavafx.enablePreview=true' --java-options '--enable-native-access=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED'
+mkdir -p release/aivrelon/lib/runtime/bin
+cp "$JAVA_HOME/bin/java" "$JAVA_HOME/bin/jcmd" "$JAVA_HOME/bin/jfr" release/aivrelon/lib/runtime/bin/
+tar -C release -czf "release/aivrelon-$VERSION-linux-x86_64.tar.gz" aivrelon
+echo "Built: $PWD/release/aivrelon-$VERSION-linux-x86_64.tar.gz"
+
+if command -v makepkg >/dev/null; then
+  rm -rf release/package && mkdir -p release/package
+  cp packaging/PKGBUILD packaging/aivrelon.desktop packaging/aivrelon.xml native/aivrelon.png release/package/
+  cp -a release/aivrelon release/package/app
+  (cd release/package && AIVRELON_VERSION="$VERSION" PKGDEST="$PWD/.." makepkg --force --nodeps)
+fi
