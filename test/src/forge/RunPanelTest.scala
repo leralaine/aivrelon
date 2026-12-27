@@ -61,6 +61,19 @@ class RunPanelTest extends UiSuite:
     assertEquals(result, Some(false))
   }
 
+  test("a command that is over before the panel has listed it is still reported") {
+    var result = Option.empty[Boolean]
+    val list = on(find(panel.pane) { case list: ListView[?] => list }.head.asInstanceOf[ListView[String]])
+    // The panel is slow between starting the program and remembering it, as on a busy computer.
+    val slow: javafx.beans.value.ChangeListener[String] = (_, _, name) => if name == "quick" then Thread.sleep(3000)
+    on(list.getSelectionModel.selectedItemProperty.addListener(slow))
+    try
+      on(panel.runTool("quick", folder, Vector(Vector(javaBin, "--no-such-option")))(ok => result = Some(ok)))
+      waitFor("the end is heard")(result.nonEmpty)
+    finally on(list.getSelectionModel.selectedItemProperty.removeListener(slow))
+    assertEquals(result, Some(false))
+  }
+
   test("a program that is not there says so instead of running") {
     on(panel.runTool("missing", folder, Vector(Vector("/no/such/program")))(_ => ()))
     waitFor("something is said")(said.exists(s => s.contains("missing") || s.contains("/no/such/program")))

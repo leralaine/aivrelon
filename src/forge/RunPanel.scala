@@ -224,8 +224,8 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
       status(name + " is already running")
     else
       ended(name) = done
-      launch(Vector(LaunchPlan(Service(name,dir.toString,"",timeout = 3600),commands.toList)), keep = false)
-      if !supervisor.active.contains(name) && !logs.contains(name) then ended.remove(name)
+      // A command may be over already: only one that never started has nobody to tell.
+      if !launch(Vector(LaunchPlan(Service(name,dir.toString,"",timeout = 3600),commands.toList)), keep = false) then ended.remove(name)
 
   def runFile(file: SourceFile): Unit =
     if supervisor.active.contains(file.name) then
@@ -234,7 +234,8 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
       status(file.name + " is already running")
     else launch(Vector(LaunchPlan.file(file)))
 
-  private def launch(plans: => Vector[LaunchPlan], keep: Boolean = true): Unit =
+  /** Whether the programs were started. */
+  private def launch(plans: => Vector[LaunchPlan], keep: Boolean = true): Boolean =
     show()
     try
       val batch = plans
@@ -246,9 +247,11 @@ final class RunPanel(ui: Ui, prefs: Preferences, show: () => Unit, status: Strin
       }
       names.getSelectionModel.select(batch.head.service.name)
       names.scrollTo(names.getSelectionModel.getSelectedIndex)
+      true
     catch case NonFatal(e) =>
       status(e.getMessage)
       output.setText(e.getMessage)
+      false
 
 
   def edit(): Unit =
