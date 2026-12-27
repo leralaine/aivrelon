@@ -74,3 +74,33 @@ class WindowTest extends munit.FunSuite:
       def stand(place: Option[(Path, Int)]) = ()
       def status(text: String) = ()).pane, 1000, 260)
   }
+
+  test("the console never pushes the bar at the bottom out of the window") {
+    val memory = java.util.prefs.Preferences.userRoot().node("aivrelon-test-docks")
+    try
+      onWindowThread {
+        memory.putDouble("dock.console", 2000)
+        val root = javafx.scene.layout.BorderPane()
+        val tabs = TabPane(Tab("Terminal"))
+        val docks = Docks(root, javafx.scene.layout.VBox(), javafx.scene.layout.VBox(), tabs, memory)
+        val bar = Label("status")
+        root.setCenter(javafx.scene.layout.Region())
+        root.setBottom(javafx.scene.layout.VBox(docks.console, bar))
+        val scene = Scene(root, 1200, 700)
+        // Not 700 first: the scene gave that height before the bar had its look.
+        for height <- Vector(720.0, 900.0, 600.0) do
+          // The look first: the real window settles its docks only after it was laid out once.
+          root.applyCss()
+          root.resize(1200, height)
+          root.layout()
+          val bottom = bar.localToScene(bar.getBoundsInLocal).getMaxY
+          assert(bottom <= height + 1, s"the bar ends at $bottom in a window of $height")
+      }
+    finally memory.removeNode()
+  }
+
+  test("macOS is told whether buttons are enabled") {
+    assume(System.getProperty("os.name", "").startsWith("Mac"), "only macOS asks this way")
+    // False would mean that this JavaFX answers by itself and the workaround can go.
+    assert(onWindowThread(MacAccessibility.install()))
+  }

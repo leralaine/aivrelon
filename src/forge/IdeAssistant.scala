@@ -300,6 +300,7 @@ private[forge] trait IdeAssistant:
   private[forge] def toggleAi(): Unit =
     rightPanel.setVisible(!rightPanel.isVisible)
     rightPanel.setManaged(rightPanel.isVisible)
+    preferences.putBoolean("assistantHidden", !rightPanel.isVisible)
     refreshNavigation()
 
   private[forge] def showAi(): Unit =
@@ -307,6 +308,7 @@ private[forge] trait IdeAssistant:
     if state.mode == PerformanceMode.Notepad then state.performance.set(PerformanceMode.Balanced.title)
     rightPanel.setVisible(true)
     rightPanel.setManaged(true)
+    preferences.putBoolean("assistantHidden", false)
 
   /** What the editor focus hid, so that the same comes back: the side panel, the assistant and the console. */
   private[forge] var beforeFocus = Option.empty[(Boolean, Boolean, Boolean)]
@@ -332,10 +334,11 @@ private[forge] trait IdeAssistant:
       codeArea.requestFocus()
 
   private[forge] def refreshAiVisibility(): Unit =
-    val visible = state.aiEnabled.get() && state.mode != PerformanceMode.Notepad
+    val allowed = state.aiEnabled.get() && state.mode != PerformanceMode.Notepad
+    val visible = allowed && !preferences.getBoolean("assistantHidden", false)
     rightPanel.setVisible(visible)
     rightPanel.setManaged(visible)
-    if !visible then cancelAi()
+    if !allowed then cancelAi()
 
   private[forge] def buildAiPrompt(userPrompt: String): String =
     val code = if state.aiCodeAccess.get() then selectedCode.orElse(Some(codeArea.getText)) else None

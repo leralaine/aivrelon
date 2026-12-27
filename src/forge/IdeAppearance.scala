@@ -50,6 +50,21 @@ private[forge] trait IdeAppearance:
     box.getStyleClass.add("card")
     box
 
+  /** A long list shows more of itself: a smaller picture and less space around. */
+  private[forge] def compact(row: HBox): Unit =
+    row.getStyleClass.add("compact-row")
+    row.getChildren.get(0) match
+      case icon: StackPane =>
+        icon.getChildren.get(0).setScaleX(30.0 / 44)
+        icon.getChildren.get(0).setScaleY(30.0 / 44)
+        // The shape keeps its size for the layout, so it is taken out of it.
+        icon.getChildren.get(0).setManaged(false)
+        icon.getChildren.get(0).relocate(-7, -7)
+        icon.setPrefSize(30, 30)
+        icon.setMinSize(30, 30)
+        icon.setMaxSize(30, 30)
+      case _ =>
+
   private[forge] def settingRow(title: String, control: Region): HBox =
     val box = HBox(16, label(title, "row-title"), spacerHBox(), control)
     box.setAlignment(Pos.CENTER_LEFT)

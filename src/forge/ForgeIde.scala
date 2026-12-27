@@ -136,6 +136,8 @@ final class ForgeIde extends Application,
     applyTheme()
     stage.show()
     docks.settle()
+    // Without it macOS takes every button for disabled.
+    Try(MacAccessibility.install()).failed.foreach(Problems.note("Accessibility", _))
     Problems.report = line => Platform.runLater(() => appendLog("PROBLEM", line))
     ServerProcess.report = (program, words) => Platform.runLater(() => appendLog("SERVER", Path.of(program).getFileName.toString + " ended:\n" + words))
     // Files made or removed by other programs meanwhile are seen on coming back.

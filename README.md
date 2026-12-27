@@ -187,7 +187,7 @@ computer. A folder inside a repository works too.
 
 - Stage files with + and unstage them with −. Commit records the staged files.
   With nothing staged the button becomes Commit all.
-- Fetch, Pull and Push use the current branch. Pull merges; it never rebases.
+- Fetch, Pull and Push use the current branch. Pull merges; **Pull with Rebase** rebases instead.
 - The branch menu creates, switches, merges and deletes branches.
 - A conflicted merge pauses. Fix the files, stage them and commit, or abort the merge.
 - The Git tab shows history and the diff of the selected change or commit.

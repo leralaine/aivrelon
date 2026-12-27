@@ -48,7 +48,8 @@ class ReliabilityTest extends munit.FunSuite:
   }
 
   test("The settings promise for a language only what there is") {
-    assert(Abilities.of(Language.Scala).contains("no debugger"))
+    assert(Abilities.of(Language.Scala).contains("debug") && !Abilities.of(Language.Scala).contains("no debugger"))
+    assert(Abilities.of(Language.CSharp).contains("no debugger"))
     assert(Abilities.of(Language.Python).contains("debug"))
     assertEquals(Language.values.map(Abilities.of).count(_.isEmpty), 0)
   }

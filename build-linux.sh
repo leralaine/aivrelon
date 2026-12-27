@@ -14,7 +14,12 @@ if [[ -z "${DISPLAY:-}" ]]; then command -v xvfb-run >/dev/null || { echo "Insta
 
 scala-cli run tools/FetchKtfmt.scala --jvm system --server=false
 
-"${screen[@]}" scala-cli test . --jvm system --server=false
+mkdir -p .tools
+"${screen[@]}" scala-cli test . --jvm system --server=false 2>&1 | tee .tools/test.log
+# A green run does not mean everything was checked: these need a program or a setting that is not here.
+sed $'s/\033\\[[0-9;]*m//g' .tools/test.log | sed -n 's/^==> s \(.*\) skipped .*/  \1/p' > .tools/skipped.log
+echo "Skipped tests: $(grep -c . .tools/skipped.log || true)"
+cat .tools/skipped.log
 rm -rf release
 mkdir -p release/input
 # Holds the pseudo-terminal of the Terminal tab.

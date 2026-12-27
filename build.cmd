@@ -6,7 +6,13 @@ if not defined JAVA_HOME (echo Install JDK 25 and set JAVA_HOME & exit /b 1)
 if not exist "%JAVA_HOME%\bin\jpackage.exe" (echo JAVA_HOME must point to a full JDK 25 & exit /b 1)
 
 call scala-cli run tools/FetchKtfmt.scala --jvm system --server=false || exit /b 1
-call scala-cli test . --jvm system --server=false || exit /b 1
+if not exist .tools mkdir .tools
+call scala-cli test . --jvm system --server=false > .tools\test.log 2>&1 || (type .tools\test.log & exit /b 1)
+type .tools\test.log
+rem A green run does not mean everything was checked: these need a program or a setting that is not here.
+echo Skipped tests:
+findstr /c:" skipped " .tools\test.log
+ver >nul
 rem A build of one's own carries the number of the last release, so it is not offered that release as news.
 if not defined AIVRELON_VERSION for /f "tokens=1 delims=-" %%v in ('git describe --tags --abbrev^=0 2^>nul') do set TAG=%%v
 if not defined AIVRELON_VERSION if defined TAG set AIVRELON_VERSION=%TAG:~1%

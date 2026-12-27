@@ -382,6 +382,7 @@ private[forge] trait IdePlugins:
         refreshFileTree()
       )
       val row = moduleRow(language.title, Abilities.of(language), check, language.color)
+      compact(row)
       row.setUserData((language.title + " " + Abilities.of(language)).toLowerCase)
       row.managedProperty().bind(row.visibleProperty())
       languages.getChildren.add(row)
