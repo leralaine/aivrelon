@@ -102,9 +102,10 @@ final class VersionControl(val root: Path,val kind: Vcs):
 
   private[forge] def invoke(args: String*): String = execute(args.toVector,"",120)
   private def network(args: String*): String = execute(args.toVector,"",1800)
-  private[forge] def execute(args: Vector[String], input: String, seconds: Long): String =
+  /** `literal` = false for the commands of Git that need its own patterns of paths inside. */
+  private[forge] def execute(args: Vector[String], input: String, seconds: Long, literal: Boolean = true): String =
     val bin = PlatformTools.locate(kind.cli).getOrElse(throw IllegalStateException("Install " + kind.cli + " and add it to PATH."))
-    val pb = new ProcessBuilder((Vector(bin) ++ base ++ args).asJava).directory(root.toFile)
+    val pb = new ProcessBuilder((Vector(bin) ++ (if literal then base else base.filterNot(_ == "--literal-pathspecs")) ++ args).asJava).directory(root.toFile)
     val env = pb.environment()
     List("GIT_DIR","GIT_WORK_TREE","GIT_INDEX_FILE","GIT_COMMON_DIR").foreach(k => env.remove(k))
     env.put("GIT_TERMINAL_PROMPT","0")
@@ -288,12 +289,13 @@ final class VersionControl(val root: Path,val kind: Vcs):
   def stash(): Unit =
     require(git, "Stash needs Git")
     if invoke("status","--porcelain").isBlank then throw IllegalStateException("There are no changes to stash")
-    invoke("stash","push","--include-untracked")
+    // With literal paths Git sets new files aside but leaves them in the folder.
+    execute(Vector("stash","push","--include-untracked"),"",120,literal = false)
     ()
   /** Brings the changes stashed last back. With a conflict Git keeps the stash. */
   def unstash(): Unit =
     require(git, "Stash needs Git")
-    invoke("stash","pop")
+    execute(Vector("stash","pop"),"",120,literal = false)
     ()
   def push(remote: String, branch: String): Unit =
     if git then
