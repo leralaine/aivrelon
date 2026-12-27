@@ -97,3 +97,9 @@ class ProjectLimitsTest extends munit.FunSuite:
       intercept[IllegalArgumentException](project.load(project.files(1)))
     finally scala.util.Using.resource(Files.walk(root))(_.sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete(_)))
   }
+
+class OutlineTest extends munit.FunSuite:
+  test("The outline finds declarations and passes over endless lines") {
+    assertEquals(Outline.of("A.java", "// x\nclass A {\n  record B() {}\n}\n"), Vector("A" -> 1, "B" -> 2))
+    assertEquals(Outline.of("a.ts", "export const run = () => 1\n" + "class X " * 1000 + "\n"), Vector("run" -> 0))
+  }
