@@ -152,12 +152,6 @@ final class TerminalView(folder: () => Path) extends Region:
   private def color(value: Int, usual: Color): Color =
     if value < 0 then usual else if value < 256 then palette(value) else Color.rgb((value >> 16) & 255, (value >> 8) & 255, value & 255)
 
-  private def selected(row: Int, column: Int): Boolean = mark.exists { (one, two) =>
-    val Vector(from, to) = Vector(one, two).sorted: @unchecked
-    val at = (row, column)
-    Ordering[(Int, Int)].gteq(at, from) && Ordering[(Int, Int)].lt(at, to)
-  }
-
   private var drawingBar = false
   private def draw(): Unit =
     sample.applyCss()
@@ -168,7 +162,11 @@ final class TerminalView(folder: () => Path) extends Region:
     g.clearRect(0, 0, canvas.getWidth, canvas.getHeight)
     g.setTextBaseline(VPos.CENTER)
     val past = screen.scrollback
-    for row <- 0 until screen.rows do paint(g, row, screen.line(row, up), past - up + row)
+    // The ends of the selection are put in order once for the whole picture.
+    val span = mark.map((one, two) => if Ordering[(Int, Int)].lteq(one, two) then (one, two) else (two, one))
+    for row <- 0 until screen.rows do
+      val cells = screen.line(row, up)
+      paint(g, row, cells, TerminalView.marked(span, past - up + row, cells.length))
     val (cursorRow, cursorColumn) = screen.cursor
     val seen = cursorRow + up
     if screen.cursorVisible && shell.nonEmpty && seen < screen.rows then
@@ -187,7 +185,7 @@ final class TerminalView(folder: () => Path) extends Region:
     bar.setVisible(past > 0)
     drawingBar = false
 
-  private def paint(g: GraphicsContext, row: Int, cells: Array[TerminalCell], line: Int): Unit =
+  private def paint(g: GraphicsContext, row: Int, cells: Array[TerminalCell], selected: Range): Unit =
     val y = 4 + row * cellHeight
     cells.indices.foreach { column =>
       val cell = cells(column)
@@ -203,7 +201,7 @@ final class TerminalView(folder: () => Path) extends Region:
         g.setFill(fill)
         g.fillRect(x, y, cellWidth + 0.5, cellHeight)
       }
-      if selected(line, column) then
+      if selected.contains(column) then
         g.setFill(Color.web("#7c6fe0", 0.45))
         g.fillRect(x, y, cellWidth + 0.5, cellHeight)
       if cell.text.nonEmpty && cell.text != " " then
@@ -364,6 +362,12 @@ final class TerminalView(folder: () => Path) extends Region:
     event.consume())
 
 object TerminalView:
+  /** The selected columns of one line. `span` goes from a (line, column) to a later one, which is not included. */
+  def marked(span: Option[((Int, Int), (Int, Int))], line: Int, width: Int): Range =
+    span match
+      case Some((from, to)) if line >= from._1 && line <= to._1 =>
+        (if line == from._1 then from._2 else 0) until (if line == to._1 then to._2 else width)
+      case _ => 0 until 0
   private val onDark = Vector("#4a4a5e", "#ff7b85", "#8fd694", "#e8c87a", "#82a8ff", "#d49aee", "#73d2de", "#d8d8e8",
     "#7a7a90", "#ff9aa2", "#a9e8ad", "#f5dc9a", "#a4c0ff", "#e5b8f8", "#98e4ee", "#ffffff")
   private val onLight = Vector("#24242e", "#c0313f", "#237a35", "#8a6400", "#2357c6", "#8b37ad", "#0d7480", "#6b6b7a",
