@@ -4049,7 +4049,7 @@ final class ForgeIde extends Application:
     def editor: EditorState =
       val opened = openedFiles.contains(currentFile)
       EditorState(Option.when(opened)(currentFile.name), currentFile.language.title, textVersion, codeArea.getText,
-        Option(codeArea.getSelectedText).getOrElse(""), codeArea.getCurrentParagraph + 1, project.map(_.root))
+        Option(codeArea.getSelectedText).getOrElse(""), codeArea.getCurrentParagraph + 1, project.map(_.root), codeArea.getCaretColumn + 1)
     def message(plugin: PluginManifest, text: String): Unit = setStatus(plugin.name + ": " + text.linesIterator.mkString(" "))
     def log(plugin: PluginManifest, line: String): Unit = appendLog("PLUGIN", plugin.name + " · " + line)
     private def visible: Vector[SourceFile] = ForgeIde.this.files.toVector.filter(file => state.languageEnabled(file.language))
