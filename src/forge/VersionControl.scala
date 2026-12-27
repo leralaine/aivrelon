@@ -268,6 +268,33 @@ final class VersionControl(val root: Path,val kind: Vcs):
     if git then network("pull","--no-rebase","--no-edit","--no-autostash",checked(remote),"refs/heads/"+checked(branch))
     else network("pull","--update",checked(remote))
     ()
+  /** Puts your commits on top of what the server has. A conflict undoes everything, so the branch is never left half done. */
+  def pullRebase(remote: String, branch: String): Unit =
+    require(git, "Rebase needs Git")
+    undone("rebase", "Pull with rebase")(network("pull","--rebase","--no-autostash",checked(remote),"refs/heads/"+checked(branch)))
+  /** Takes the changes of one commit, or of the last commit of a branch, into this branch. */
+  def cherryPick(name: String): Unit =
+    require(git, "Cherry-pick needs Git")
+    undone("cherry-pick", "Cherry-pick")(invoke("cherry-pick",checked(name.trim)))
+  private def undone(command: String, title: String)(work: => Any): Unit =
+    try
+      work
+      ()
+    catch case failed: IllegalStateException =>
+      // Nothing to abort when it did not even start, for example because of changes that are not committed.
+      if Try(invoke(command,"--abort")).isSuccess then throw IllegalStateException(title + " met a conflict and was undone; nothing changed.")
+      else throw failed
+  /** Sets the changes aside, new files too, and leaves the files as the last commit has them. */
+  def stash(): Unit =
+    require(git, "Stash needs Git")
+    if invoke("status","--porcelain").isBlank then throw IllegalStateException("There are no changes to stash")
+    invoke("stash","push","--include-untracked")
+    ()
+  /** Brings the changes stashed last back. With a conflict Git keeps the stash. */
+  def unstash(): Unit =
+    require(git, "Stash needs Git")
+    invoke("stash","pop")
+    ()
   def push(remote: String, branch: String): Unit =
     if git then
       require(invoke("symbolic-ref","--short","HEAD").trim == branch,"Branch changed. Refresh before pushing.")
