@@ -41,8 +41,14 @@ object MacAccessibility:
       answer.address == 0 || call[java.lang.Boolean](askYes, answer, truth)
     catch case _: Throwable => true
 
+  private var added = false
+
   /** To be called on the thread of the window, after JavaFX has started. False when there was nothing to add. */
   def install(): Boolean =
+    if !added then added = add()
+    added
+
+  private def add(): Boolean =
     System.getProperty("os.name", "").startsWith("Mac") && {
       val elements: MemorySegment = call(findClass, text("AccessibleBase"))
       val system: MemorySegment = call(findClass, text("NSAccessibilityElement"))
