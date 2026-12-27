@@ -7,8 +7,32 @@ import java.util.function.Consumer
 import scala.concurrent.duration.*
 import scala.util.Try
 
+/** A plugin with full access runs on the thread of the window, so while it works the window does not answer. It cannot
+  * be taken off that thread (it builds parts of the window there) or stopped from outside. So it is watched: a slow
+  * call is told about, and one that hangs is written down at once, to switch the plugin off at the next start.
+  */
+final class PluginWatch(slow: (PluginManifest, Long) => Unit, hung: (PluginManifest, Boolean) => Unit, noticed: Long = 1000, endless: Long = 15000):
+  private val clock = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("plugin-watch").factory())
+  private var inside = false
+  def apply[A](plugin: PluginManifest)(work: => A): A =
+    // A call inside a call is part of the outer one.
+    if inside then work
+    else
+      inside = true
+      @volatile var marked = false
+      val alarm = clock.schedule((() => { marked = true; hung(plugin, true) }): Runnable, endless, java.util.concurrent.TimeUnit.MILLISECONDS)
+      val started = System.nanoTime()
+      try work
+      finally
+        inside = false
+        alarm.cancel(false)
+        val millis = (System.nanoTime() - started) / 1_000_000
+        // It came back after all.
+        if marked then hung(plugin, false)
+        if millis >= noticed then slow(plugin, millis)
+
 /** Remembers what a plugin added, so that nothing stays behind when it stops. */
-final class PluginLifetime(val plugin: PluginManifest, val dir: Path, broke: Throwable => Unit):
+final class PluginLifetime(val plugin: PluginManifest, val dir: Path, broke: Throwable => Unit, val watch: PluginWatch = PluginWatch((_, _) => (), (_, _) => ())):
   private var removals = List.empty[Runnable]
   private var commands = Map.empty[String, Runnable]
   private var listeners = Vector.empty[(String, Consumer[PluginEditorState])]
@@ -26,7 +50,7 @@ final class PluginLifetime(val plugin: PluginManifest, val dir: Path, broke: Thr
     removal
   // A plugin must not take the window down, whatever it throws; survivable() lets the fatal errors through.
   @nowarn("id=E235")
-  def guard(work: => Unit): Unit = try work catch case error: Throwable if PluginModules.survivable(error) => broke(error)
+  def guard(work: => Unit): Unit = try watch(plugin)(work) catch case error: Throwable if PluginModules.survivable(error) => broke(error)
 
   def onCommand(id: String, action: Runnable): Runnable =
     if !plugin.commands.exists(command => command.id == id && command.action == PluginAction.Script) then
@@ -55,6 +79,10 @@ trait ModuleHost:
   def starting(): Unit
   def stumbled(plugin: PluginManifest, reason: String): Unit
   def gaveUp(plugin: PluginManifest, reason: String): Unit
+  /** A call of the plugin held the window this long. */
+  def slow(plugin: PluginManifest, millis: Long): Unit = ()
+  /** Called from another thread: true when a call does not end, false when it ended after all. */
+  def hung(plugin: PluginManifest, still: Boolean): Unit = ()
 
 /** Runs plugins with full access inside aivrelon. Everything here happens on the interface thread. */
 final class PluginModules(host: ModuleHost):
@@ -81,6 +109,7 @@ final class PluginModules(host: ModuleHost):
       failures -= manifest.id
       launch(manifest, dir, stamp)
     }
+  private val watch = PluginWatch(host.slow, host.hung)
   private def stamp(manifest: PluginManifest, dir: Path): Long =
     manifest.jar.flatMap(jar => Try(Files.getLastModifiedTime(dir.resolve(jar)).toMillis).toOption).getOrElse(0L)
 
@@ -88,11 +117,11 @@ final class PluginModules(host: ModuleHost):
   private def launch(manifest: PluginManifest, dir: Path, stamp: Long): Unit =
     host.starting()
     val loader = PluginLoader(manifest.id, dir.resolve(manifest.jar.get))
-    val life = PluginLifetime(manifest, dir, error => stumble(manifest.id, error))
+    val life = PluginLifetime(manifest, dir, error => stumble(manifest.id, error), watch)
     try
       val module = PluginLoader.create(loader, manifest.entryClass.get)
       running += manifest.id -> Running(life, stamp, loader, module)
-      module.start(host.context(life))
+      watch(manifest)(module.start(host.context(life)))
     catch case error: Throwable if survivable(error) =>
       if running.contains(manifest.id) then stop(manifest.id)
       else

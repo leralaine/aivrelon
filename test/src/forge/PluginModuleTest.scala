@@ -156,3 +156,16 @@ class PluginModuleTest extends munit.FunSuite:
     assertEquals(spans, Vector((3, "keyword"), (3, ""), (2, "number")))
     assertEquals(SyntaxHighlighter.compute("", rules).length(), 0)
   }
+
+class PluginWatchTest extends munit.FunSuite:
+  test("a slow call of a plugin is told, and one that does not end is written down while it runs") {
+    val manifest = PluginManifest("slow", "Slow", "1.0.0", "d", "", Vector.empty, Vector.empty, Vector.empty, None, Vector.empty, Set.empty, None, None, None, Set.empty)
+    var told = Vector.empty[String]
+    val watch = PluginWatch((_, millis) => told :+= "slow", (_, still) => told :+= s"hung $still", noticed = 30, endless = 80)
+    assertEquals(watch(manifest)(1), 1)
+    assertEquals(told, Vector.empty[String])
+    watch(manifest)(watch(manifest)(Thread.sleep(40)))
+    assertEquals(told, Vector("slow"))
+    watch(manifest)(Thread.sleep(200))
+    assertEquals(told.drop(1), Vector("hung true", "hung false", "slow"))
+  }
