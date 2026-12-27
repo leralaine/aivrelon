@@ -10,12 +10,14 @@ object Replacement:
     def places: Int = changes.map(_.places).sum
 
   /** `files` come with the text the editor holds, taken on the interface thread. The others are read from the disk. */
-  def plan(open: Project, files: Vector[(SourceFile, Option[String])], query: String, replacement: String, matchCase: Boolean): Plan =
-    val replace = FindInFiles.replacer(query, replacement, matchCase)
+  def plan(open: Project, files: Vector[(SourceFile, Option[String])], query: String, replacement: String, matchCase: Boolean, structural: Boolean = false): Plan =
+    val exact = FindInFiles.replacer(query, replacement, matchCase)
+    def replace(file: SourceFile, text: String): (String, Int) =
+      if structural then Structural.replace(text, query, replacement, hash = file.language == Language.Python) else exact(text)
     val results = files.map { (file, held) =>
       held.map(Success(_)).getOrElse(Try(open.peek(file))) match
         case Success(before) =>
-          val (after, places) = replace(before)
+          val (after, places) = replace(file, before)
           Right(Option.when(places > 0)(Change(file, before, after, places)))
         case Failure(_) => Left(file.name)
     }
