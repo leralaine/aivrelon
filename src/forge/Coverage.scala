@@ -17,7 +17,7 @@ case class FileCoverage(covered: Set[Int], partial: Set[Int], missed: Set[Int]):
 
 /** Reads the reports of JaCoCo (Java, Kotlin) and of coverage.py (Python). */
 object Coverage:
-  val jacoco = "0.8.14"
+  val jacoco = "0.8.16"
   /** Rounded down: 100% means that every line ran. */
   def percent(run: Int, lines: Int): Int = if lines == 0 then 100 else run * 100 / lines
 

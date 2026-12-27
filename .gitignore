@@ -6,3 +6,4 @@ native/VoiceCapture
 __pycache__/
 .DS_Store
 .venv/
+resources/ktfmt/

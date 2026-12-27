@@ -5,6 +5,7 @@ where scala-cli >nul 2>nul || (echo Install scala-cli first: https://scala-cli.v
 if not defined JAVA_HOME (echo Install JDK 25 and set JAVA_HOME & exit /b 1)
 if not exist "%JAVA_HOME%\bin\jpackage.exe" (echo JAVA_HOME must point to a full JDK 25 & exit /b 1)
 
+call scala-cli run tools/FetchKtfmt.scala --jvm system --server=false || exit /b 1
 call scala-cli test . --jvm system --server=false || exit /b 1
 rem A build of one's own carries the number of the last release, so it is not offered that release as news.
 if not defined AIVRELON_VERSION for /f "tokens=1 delims=-" %%v in ('git describe --tags --abbrev^=0 2^>nul') do set TAG=%%v

@@ -24,4 +24,6 @@ jobs:
           (Get-ChildItem "$env:RUNNER_TEMP\cli" -Recurse -Filter scala-cli.exe).DirectoryName | Out-File -Append $env:GITHUB_PATH
       - name: Test
         shell: cmd
-        run: scala-cli test . --jvm system --server=false
+        run: |
+          scala-cli run tools/FetchKtfmt.scala --jvm system --server=false
+          scala-cli test . --jvm system --server=false

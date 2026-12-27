@@ -1,6 +1,8 @@
 package forge
 
+import org.jetbrains.kotlin.cli.FrontendConfigurationKeysKt
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector
+import org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar
 import org.jetbrains.kotlin.cli.jvm.compiler.{EnvironmentConfigFiles, KotlinCoreEnvironment}
 import org.jetbrains.kotlin.com.intellij.openapi.util.Disposer
 import org.jetbrains.kotlin.com.intellij.psi.{PsiElement, PsiErrorElement}
@@ -14,6 +16,8 @@ object KotlinParser:
     System.setProperty("idea.io.use.nio2", "true")
     val configuration = CompilerConfiguration()
     configuration.put(CommonConfigurationKeys.MESSAGE_COLLECTOR_KEY, MessageCollector.Companion.getNONE)
+    // The compiler asks for the list of its plugins, and there are none.
+    FrontendConfigurationKeysKt.setExtensionsStorage(configuration, CompilerPluginRegistrar.ExtensionStorage())
     val environment = KotlinCoreEnvironment.Companion.createForProduction(Disposer.newDisposable(), configuration, EnvironmentConfigFiles.JVM_CONFIG_FILES)
     KtPsiFactory(environment.getProject, false)
 

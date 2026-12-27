@@ -19,6 +19,5 @@
 //> using dep com.google.googlejavaformat:google-java-format:2.0.0
 //> using test.dep org.scalameta::munit::1.3.7
 //> using dep com.google.code.gson:gson:2.15.0
-// The parser of Kotlin and its formatter. ktfmt is built against this very version of the compiler.
-//> using dep com.facebook:ktfmt:0.64
-//> using dep org.jetbrains.kotlin:kotlin-compiler-embeddable:2.3.20
+// The parser of Kotlin. Its formatter needs an older one and is fetched by tools/FetchKtfmt.scala, see Ktfmt.
+//> using dep org.jetbrains.kotlin:kotlin-compiler-embeddable:2.5.0

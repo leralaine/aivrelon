@@ -1,6 +1,5 @@
 package forge
 
-import com.facebook.ktfmt.format.{Formatter as KotlinFormatter, ParseError}
 import com.google.googlejavaformat.java.{Formatter, FormatterException, JavaFormatterOptions}
 import java.util.regex.Pattern
 import scala.util.control.NonFatal
@@ -28,14 +27,13 @@ object Reformat:
     guarded(Formatter(JavaFormatterOptions.builder().style(JavaFormatterOptions.Style.AOSP).build()).formatSourceAndFixImports(code))
 
   def kotlin(code: String): Either[String, String] =
-    guarded(KotlinFormatter.format(KotlinFormatter.KOTLINLANG_FORMAT, code.replace("\r\n", "\n")))
+    guarded(Ktfmt.format(code.replace("\r\n", "\n"))).flatMap(_.left.map("Fix the mistake in the code first: " + _))
 
-  private def guarded(format: => String): Either[String, String] =
+  private def guarded[A](format: => A): Either[String, A] =
     def first(error: Throwable) = Option(error.getMessage).flatMap(_.linesIterator.nextOption()).getOrElse("")
     try Right(format)
     catch
       case error: FormatterException => Left("Fix the mistake in the code first: " + first(error))
-      case error: ParseError => Left("Fix the mistake in the code first: " + first(error))
       case NonFatal(error) => Left("The formatter failed: " + error)
       case error: LinkageError => Left("This Java does not let the formatter read its compiler: " + error.getMessage)
 

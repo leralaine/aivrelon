@@ -12,6 +12,8 @@ VERSION="${AIVRELON_VERSION:-${TAG:-1.0.0}}"
 screen=()
 if [[ -z "${DISPLAY:-}" ]]; then command -v xvfb-run >/dev/null || { echo "Install xorg-server-xvfb"; exit 1; }; screen=(xvfb-run -a); fi
 
+scala-cli run tools/FetchKtfmt.scala --jvm system --server=false
+
 "${screen[@]}" scala-cli test . --jvm system --server=false
 rm -rf release
 mkdir -p release/input

@@ -77,7 +77,7 @@ object Starter:
     simple("Java and Kotlin", "Java program", "Gradle and tests", "gradle", "my-program", _ => Vector.empty, _ => Vector(Vector("gradle", "init", "--type", "java-application", "--dsl", "kotlin", "--use-defaults"))),
     simple("Java and Kotlin", "Kotlin program", "Gradle and tests", "gradle", "my-kotlin", _ => Vector.empty, _ => Vector(Vector("gradle", "init", "--type", "kotlin-application", "--dsl", "kotlin", "--use-defaults"))),
     simple("Scala", "Scala program", "A program and its tests, with Scala CLI", "scala-cli", "my-scala", _ => Vector(
-      "project.scala" -> "//> using scala 3\n//> using test.dep org.scalameta::munit::1.1.0\n",
+      "project.scala" -> "//> using scala 3\n//> using test.dep org.scalameta::munit::1.3.7\n",
       ".gitignore" -> ".scala-build/\n.bsp/\n",
       "src/Main.scala" -> "def greet(name: String): String = s\"Hello, $name\"\n\n@main def run(): Unit =\n  println(greet(\"world\"))\n",
       "test/Main.test.scala" -> "class MainTest extends munit.FunSuite:\n  test(\"greets by name\") {\n    assertEquals(greet(\"Ada\"), \"Hello, Ada\")\n  }\n"),
