@@ -120,6 +120,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 Замена по проекту не блокирует окно и не затирает чужие правки; дерево и терминал не делают лишней работы.
 
+Предупреждения о null и неиспользуемом коде, поиск методов, профиль проверок, действия при сохранении и цвета кода.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.
