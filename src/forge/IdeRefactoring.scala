@@ -34,15 +34,34 @@ import scala.util.chaining.*
 private[forge] trait IdeRefactoring:
   app: ForgeIde =>
 
-  /** Writes new texts into files of the project that are not in front. */
-  private[forge] def rewrite(changes: Vector[(SourceFile, String)]): Unit = project.foreach(open => changes.foreach { (file, text) =>
-    val wasOpen = openedFiles.contains(file)
-    open.load(file)
-    file.code = text
-    open.save(file)
-    if !wasOpen then open.release(file)
-    open.paths.get(file).foreach(help.closed)
-  })
+  /** Writes new texts into files of the project that are not in front. Each comes with the text the new one was made from:
+    * when one of them has another by now, nothing is written. When one cannot be written, the others get their old text back.
+    */
+  private[forge] def rewrite(changes: Vector[(SourceFile, String, String)]): Unit = project.foreach { open =>
+    val wasOpen = changes.map(_._1).filter(openedFiles.contains).toSet
+    var written = Vector.empty[(SourceFile, String)]
+    try
+      changes.foreach { (file, before, _) =>
+        open.load(file)
+        open.unchanged(file)
+        require(file.code == before, "File changed in the meantime: " + file.name)
+      }
+      changes.foreach { (file, before, after) =>
+        file.code = after
+        try open.save(file)
+        catch case error: Exception =>
+          file.code = before
+          throw error
+        written :+= file -> before
+      }
+    catch case error: Exception =>
+      written.foreach((file, before) => Try { file.code = before; open.save(file) })
+      throw error
+    finally changes.foreach { (file, _, _) =>
+      if !wasOpen(file) then open.release(file)
+      open.paths.get(file).foreach(help.closed)
+    }
+  }
 
   /** What is declared by this name and where the name stands, so the person sees it before deciding. */
   private[forge] def renameContext(word: String): String =
@@ -66,17 +85,15 @@ private[forge] trait IdeRefactoring:
           val (known, unknown) = edits.toVector.partition((path, _) => places.contains(path))
           val others = known.filter((path, _) => places(path) != file)
           if unknown.nonEmpty then ui.error("Cannot rename " + word, "It is also used outside of this project: " + unknown.head._1)
-          else if others.isEmpty || ui.confirm(s"Rename $word in ${known.size} files?", others.map((path, _) => places(path).name).sorted.take(12).mkString("\n") + (if others.size > 12 then s"\nand ${others.size - 12} more" else "") + "\n\nThese files are saved at once.", "Rename") then
+          else
+            // Read before the question, so a change made while it is open is noticed.
+            val texts = others.map { (path, changes) =>
+              val before = textOf(places(path))
+              (places(path), before, TextEdit(before, changes))
+            }
+            if others.isEmpty || ui.confirm(s"Rename $word in ${known.size} files?", others.map((path, _) => places(path).name).sorted.take(12).mkString("\n") + (if others.size > 12 then s"\nand ${others.size - 12} more" else "") + "\n\nThese files are saved at once.", "Rename") then
             try
-              others.foreach { (path, changes) =>
-                val other = places(path)
-                val opened = openedFiles.contains(other)
-                open.load(other)
-                other.code = TextEdit(other.code, changes)
-                open.save(other)
-                if !opened then open.release(other)
-                help.closed(path)
-              }
+              rewrite(texts)
               known.find((path, _) => places(path) == file).foreach((_, changes) => imports.edit(TextEdit(text, changes)))
               markTabs()
               if others.nonEmpty then vcs.refresh()
@@ -93,7 +110,8 @@ private[forge] trait IdeRefactoring:
   private[forge] def reformat(): Unit =
     val (opened, text) = (currentFile, codeArea.getText)
     val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
-    Reformat(Analyzer.Source(opened.name, opened.language, text), others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))) match
+    val read = others.map(file => file -> textOf(file)).toMap
+    Reformat(Analyzer.Source(opened.name, opened.language, text), others.map(file => Analyzer.Source(file.name, file.language, read(file)))) match
       case Left(problem) => setStatus(problem)
       case Right(result) =>
         val changedOthers = others.filter(file => result.others.contains(file.name))
@@ -101,7 +119,7 @@ private[forge] trait IdeRefactoring:
         else if changedOthers.isEmpty || ui.confirm(s"Rename in ${changedOthers.size + 1} files?",
             result.renamed.map(_ + " → " + _).mkString("\n") + "\n\nAlso changed and saved at once:\n" + changedOthers.map(_.name).sorted.take(12).mkString("\n"), "Reformat") then
           try
-            rewrite(changedOthers.map(other => other -> result.others(other.name)))
+            rewrite(changedOthers.map(other => (other, read(other), result.others(other.name))))
             imports.edit(result.text)
             markTabs()
             if changedOthers.nonEmpty then vcs.refresh()

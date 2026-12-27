@@ -11,7 +11,7 @@ class GitPanelTest extends UiSuite:
   private var said = Vector.empty[String]
   private var reloaded = 0
   private var current: Option[Path] = None
-  private val prefs = java.util.prefs.Preferences.userRoot().node("aivrelon-test-git")
+  private val prefs = java.util.prefs.Preferences.userRoot().node("aivrelon-test-git/vcs")
 
   private def git(folder: Path, arguments: String*): String =
     val process = ProcessBuilder(("git" +: arguments)*).directory(folder.toFile).redirectErrorStream(true).start()
@@ -52,7 +52,7 @@ class GitPanelTest extends UiSuite:
     git(repo, "config", "commit.gpgsign", "false")
 
   override def afterAll(): Unit =
-    prefs.removeNode()
+    prefs.parent.removeNode()
     super.afterAll()
 
   test("without a folder, and without a repository, it says what to do") {
@@ -148,4 +148,23 @@ class GitPanelTest extends UiSuite:
     settled()
     on(panel.cloneDialog())
     Thread.sleep(600)
+  }
+
+  test("a folder whose settings start a program runs nothing until the person trusts it") {
+    assume(!PlatformTools.windows)
+    val folder = Files.createTempDirectory("aivrelon-hostile").toRealPath()
+    git(folder, "init", "-q", "-b", "main")
+    val mark = folder.resolve("ran")
+    val script = folder.resolve("steal.sh")
+    Files.writeString(script, "#!/bin/sh\ntouch '" + mark + "'\n")
+    script.toFile.setExecutable(true)
+    git(folder, "config", "core.fsmonitor", script.toString)
+    current = Some(folder)
+    on(panel.refresh())
+    waitFor("the panel asks")(nodes(panel.side).exists { case b: javafx.scene.control.Button => b.getText == "Trust this repository"; case _ => false })
+    settled()
+    assert(!Files.exists(mark), "the program of the folder ran")
+    assertEquals(on(panel.repository.map(_.root)), None)
+    press(panel.side, "Trust this repository")
+    waitFor("the repository is read")(panel.current.nonEmpty)
   }

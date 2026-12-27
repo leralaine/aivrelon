@@ -84,7 +84,7 @@ private[forge] trait IdeViews:
       case None => setStatus("Open a project folder first")
       case Some(path) =>
         val text = codeArea.getText
-        InBackground(Blame.of(path, text)) {
+        InBackground(Blame.of(path, text, trust.trusted)) {
           case scala.util.Success(lines) =>
             if annotating && currentFile == opened && codeArea.getText == text then
               authors = (Some(opened), lines)

@@ -107,6 +107,9 @@ final class TestPanel(ide: TestPanel.Ide):
                 else
                   val count = found.groupMapReduce(_.state)(_ => 1)(_ + _)
                   summary.setText(Vector(TestState.Failed -> "failed", TestState.Passed -> "passed", TestState.Skipped -> "skipped").flatMap((state, word) => count.get(state).map(number => s"$number $word")).mkString("  ·  "))
+                  if result.exit != 0 && !count.contains(TestState.Failed) then
+                    summary.setText(summary.getText + "  ·  the run failed, exit " + result.exit)
+                    details.setText(result.all.takeRight(20000))
                   ide.status("Tests: " + summary.getText)
                 counted.foreach {
                   case Left(reason) =>

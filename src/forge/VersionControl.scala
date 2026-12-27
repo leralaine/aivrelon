@@ -81,6 +81,36 @@ object VersionControl:
         Some("https://github.com/" + path.stripSuffix(".git"))
       case _ => None
 
+  private val lfs = Set("git-lfs clean -- %f", "git-lfs smudge -- %f", "git-lfs filter-process")
+  private def startsProgram(key: String, value: String): Boolean =
+    val (section, last) = (key.takeWhile(_ != '.'), key.substring(key.lastIndexOf('.') + 1))
+    section match
+      case "core" => Set("sshcommand", "gitproxy", "askpass")(last) ||
+        last == "fsmonitor" && !Set("", "true", "false", "yes", "no", "on", "off", "0", "1")(value.toLowerCase)
+      case "filter" => Set("clean", "smudge", "process")(last) && !lfs(value)
+      case "diff" => Set("external", "textconv", "command")(last)
+      case "gpg" => last == "program"
+      case "credential" => last == "helper"
+      case "remote" => Set("uploadpack", "receivepack")(last)
+      case _ => false
+
+  /** Settings of the repository itself that make Git or Mercurial start programs while it only looks. A clone has none of
+    * them: they arrive with a folder that was copied as a whole, for example from an archive. Never on the window's thread.
+    */
+  def ownPrograms(root: Path, kind: Vcs): Vector[String] =
+    if kind == Vcs.Git then
+      // Settings of this computer are the person's own. Listing settings runs nothing.
+      val listed = VersionControl(root, kind).execute(Vector("config", "--list", "--show-scope", "-z"), "", 20)
+      val found = listed.split("\u0000").grouped(2).collect { case Array(scope, entry) if scope == "local" || scope == "worktree" =>
+        (entry.takeWhile(_ != '\n'), entry.dropWhile(_ != '\n').drop(1))
+      }.collect { case (key, value) if startsProgram(key, value) => key }.toVector
+      val hook = Option.when(java.nio.file.Files.isRegularFile(root.resolve(".git/hooks/post-index-change")))("hooks/post-index-change")
+      (found ++ hook).distinct
+    else
+      val settings = root.resolve(".hg").resolve("hgrc")
+      Try(java.nio.file.Files.readString(settings)).toOption.toVector.flatMap(_.linesIterator.map(_.trim))
+        .filter(Set("[hooks]", "[extensions]", "[alias]", "[defaults]", "[merge-tools]", "[diff-tools]", "[ui]"))
+
   def gitChanges(raw: String): Vector[Change] =
     raw.split("\u0000").iterator.filter(_.length >= 4).flatMap { line =>
       val xy = line.take(2)

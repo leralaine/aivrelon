@@ -58,6 +58,11 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
   def dirty(file: SourceFile): Boolean =
     saved.get(file).exists(Project.shown(_) != file.code)
   def modified: Vector[SourceFile] = saved.keysIterator.filter(dirty).toVector
+  /** What the file had when it was read or saved last, as the editor shows it. */
+  def original(file: SourceFile): Option[String] = saved.get(file).map(Project.shown)
+  /** Fails when the file was changed on disk since it was read. */
+  def unchanged(file: SourceFile): Unit =
+    saved.get(file).foreach(known => require(Files.readString(checked(file, Project.largestOpened)) == known, "File changed outside aivrelon: " + file.name))
   /** The text the editor holds, also an empty one; None when the file is not loaded. */
   def loaded(file: SourceFile): Option[String] = Option.when(saved.contains(file))(file.code)
   def save(file: SourceFile): Unit =
@@ -75,7 +80,7 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
   /** Replaces the file in one step and returns what it has now. */
   private def write(path: Path, original: String, code: String): String =
     // .editorconfig says how lines end; without it they stay as the file had them.
-    val ending = EditorConfig.of(path).endOfLine.getOrElse(if original.contains("\r\n") then "\r\n" else "\n")
+    val ending = EditorConfig.of(path).endOfLine.getOrElse(if original.contains("\r\n") then "\r\n" else if original.contains('\r') then "\r" else "\n")
     val updated = (if original.startsWith(Project.mark) then Project.mark else "") + (if ending == "\n" then code else code.replace("\n",ending))
     remember(path, original)
     val temp = Files.createTempFile(path.getParent,".aivrelon-", ".tmp")
@@ -92,7 +97,7 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
 object Project:
   /** Windows programs like to begin a file with it. It is kept but never shown. */
   private val mark = "\ufeff"
-  private def shown(content: String): String = content.stripPrefix(mark).replace("\r\n","\n")
+  private def shown(content: String): String = content.stripPrefix(mark).replace("\r\n","\n").replace('\r','\n')
   private val ignored = Set("node_modules","target","build","out","dist","__pycache__","vendor","Pods","DerivedData")
   /** Caches and downloaded tools in hidden folders: they can hold many thousands of files that are not the project. */
   private val caches = Set(".git",".venv",".tools",".gradle",".scala-build",".bsp",".metals",".bloop",".mypy_cache",".pytest_cache",".ruff_cache",".tox",".next",".angular",".cache")

@@ -69,12 +69,16 @@ private[forge] trait IdeProjects:
       tab.setText(shortName(f) + (if project.exists(_.dirty(f)) then " •" else ""))
     }
 
+  /** What the person chose not to save, until the folder is read again. */
+  private[forge] var discarded = Map.empty[String, String]
+
   private[forge] def confirmChanges(dirty: Vector[SourceFile]): Boolean =
     if dirty.isEmpty then true
     else
       val save = ButtonType("Save",ButtonBar.ButtonData.OK_DONE)
       val discard = ButtonType("Don't save",ButtonBar.ButtonData.OTHER)
       val choice = ui.choose("Save changes before continuing?",dirty.map(_.name).mkString("\n"),Vector(ButtonType.CANCEL,discard,save))
+      if choice == discard then discarded ++= dirty.map(file => file.name -> file.code)
       choice == discard || (choice == save && dirty.forall(saveFile(_)))
 
   private[forge] def openProject(dir: Path, reload: Boolean = false): Unit =
@@ -236,12 +240,28 @@ private[forge] trait IdeProjects:
       codeArea.setDisable(false)
       if error != null then setStatus("Unable to reload " + p.root)
       else if project.contains(p) then
+        // Typed after the question about saving, for example while a generator or an install ran.
+        val unsaved = p.modified.filterNot(file => discarded.get(file.name).contains(file.code))
+          .map(file => (moved(file.name), p.paths.get(file), p.original(file), file.code))
+        discarded = Map.empty
         switchProject(Some(loaded),settled = true)
         showSide(side)
         val byName = files.map(f => f.name -> f).toMap
         // Also a file that is not code is opened again.
         def again(name: String) = byName.get(name).orElse(project.flatMap(open => open.at(open.root.resolve(name)).toOption))
         names.flatMap(again).foreach(openFile)
+        unsaved.foreach { (name, path, before, text) => again(name) match
+          case Some(file) =>
+            openFile(file)
+            if currentFile.name == name && codeArea.getText != text then
+              val both = before.exists(_ != codeArea.getText)
+              codeArea.replaceText(text)
+              if both then ui.error("Changed in two places", name + " was changed on disk while you were editing it. The editor keeps your text; the other one is in Local History once you save.")
+          case None =>
+            path.foreach(LocalHistory.usual.keep(_, text))
+            ui.error("The file is gone", name + " was removed while you were editing it. Your text is kept in Local History.")
+        }
+        markTabs()
         again(active).foreach { f =>
           openFile(f)
           val row = line.min(codeArea.getParagraphs.size() - 1)
@@ -306,8 +326,8 @@ private[forge] trait IdeProjects:
     def shownFolder(project: NodeProject): String = if inner(project).isEmpty then "" else inner(project) + "/"
     def suffix(project: NodeProject): String = if inner(project).isEmpty then "" else "  ·  " + inner(project)
     def run(name: String, folder: Path, command: Vector[String])(done: Boolean => Unit): Unit =
-      saveOpened()
-      runs.runTool(name, folder, Vector(command))(done)
+      if saveOpened() then runs.runTool(name, folder, Vector(command))(done)
+      else done(false)
     def browse(url: String): Unit = getHostServices.showDocument(url)
     def status(text: String): Unit = setStatus(text)
     def reload(): Unit = readNodes()
@@ -329,8 +349,8 @@ private[forge] trait IdeProjects:
 
   private[forge] lazy val dotnetPanel: DotnetPanel = DotnetPanel(ui, new DotnetPanel.Ide:
     def run(name: String, folder: Path, command: Vector[String])(done: Boolean => Unit): Unit =
-      saveOpened()
-      runs.runTool(name, folder, Vector(command))(done)
+      if saveOpened() then runs.runTool(name, folder, Vector(command))(done)
+      else done(false)
     def start(project: DotnetProject): Unit = startDotnet(project)
     def build(project: Option[DotnetProject]): Unit = buildDotnet(project)
     def test(project: Option[DotnetProject]): Unit = testDotnet(project, None)
@@ -344,8 +364,8 @@ private[forge] trait IdeProjects:
     def setHelp(on: Boolean): Unit = trustProject(on)
     def newProject(): Unit = createProject())
   private[forge] def startDotnet(project: DotnetProject): Unit =
-    saveOpened()
-    runs.runTool("dotnet run  ·  " + project.name, project.folder, Vector(Vector("dotnet", "run", "--project", project.file.toString)))(_ => ())
+    whenSaved:
+      runs.runTool("dotnet run  ·  " + project.name, project.folder, Vector(Vector("dotnet", "run", "--project", project.file.toString)))(_ => ())
   private[forge] def buildDotnet(only: Option[DotnetProject]): Unit = dotnet.foreach { all =>
     val target = only.map(_.file).orElse(all.whole)
     // Without a solution every project is built by itself.
@@ -356,9 +376,9 @@ private[forge] trait IdeProjects:
     val target = only.orElse(file.flatMap(all.of)).map(_.file).orElse(all.whole).orElse(all.projects.find(_.tests).map(_.file))
     if !all.projects.exists(_.tests) then setStatus("No project with tests in this folder")
     else target.foreach { place =>
-      saveOpened()
-      showConsole("Tests")
-      tests.run(() => Dotnet.tests(all, place, file, None))
+      whenSaved:
+        showConsole("Tests")
+        tests.run(() => Dotnet.tests(all, place, file, None))
     }
   }
   private[forge] def trustProject(on: Boolean): Unit = project.foreach { open =>
@@ -372,7 +392,9 @@ private[forge] trait IdeProjects:
   }
 
   /** Commands read the files on the disk, so open changes are saved first. */
-  private[forge] def saveOpened(): Unit = project.foreach(_.modified.foreach(saveFile(_)))
+  private[forge] def saveOpened(): Boolean = project.forall(_.modified.forall(saveFile(_)))
+  /** A command started after a failed save would run other code than the editor shows. */
+  private[forge] def whenSaved(work: => Unit): Unit = if saveOpened() then work
 
   private[forge] var checking = Option.empty[ToolRun]
   /** What a check of the whole project found. It stays until the next one. */
@@ -385,19 +407,19 @@ private[forge] trait IdeProjects:
     if checking.nonEmpty then setStatus("A check is running already")
     else if commands.isEmpty then setStatus("This project has nothing to check with")
     else
-      saveOpened()
-      showConsole("Problems")
-      setStatus("Checking with " + commands.map(_._1).mkString(" and ") + "…")
-      val base = project.map(_.root)
-      Try(commands.map((name, command) => name -> ToolRun(command, folder, environment = environment))).fold(error => setStatus(Problems.text(error)), tools =>
-        checking = tools.headOption.map(_._2)
-        InBackground(tools.map((name, tool) => (name, tool.result()))) { outcome =>
-          checking = None
-          if project.map(_.root) == base then outcome.fold(error => setStatus("The check did not finish: " + error.getMessage), results =>
-            projectProblems = results.flatMap(read(_, _)).distinct
-            showProblems()
-            val silent = results.filter((name, result) => result.exit != 0 && read(name, result).isEmpty)
-            silent.headOption match
+      whenSaved:
+        showConsole("Problems")
+        setStatus("Checking with " + commands.map(_._1).mkString(" and ") + "…")
+        val base = project.map(_.root)
+        Try(commands.map((name, command) => name -> ToolRun(command, folder, environment = environment))).fold(error => setStatus(Problems.text(error)), tools =>
+          checking = tools.headOption.map(_._2)
+          InBackground(tools.map((name, tool) => (name, tool.result()))) { outcome =>
+            checking = None
+            if project.map(_.root) == base then outcome.fold(error => setStatus("The check did not finish: " + error.getMessage), results =>
+              projectProblems = results.flatMap(read(_, _)).distinct
+              showProblems()
+              val silent = results.filter((name, result) => result.exit != 0 && read(name, result).isEmpty)
+              silent.headOption match
               case Some((name, result)) =>
                 appendTerminal(result.all.takeRight(8000))
                 showConsole("Output")
@@ -409,9 +431,13 @@ private[forge] trait IdeProjects:
     def runAll(): Unit = runTests(None, None)
     def runFile(): Unit = runTests(None, project.flatMap(_.paths.get(currentFile)))
     def runCoverage(): Unit = runTests(None, None, coverage = true)
-    def covered(files: Map[Path, FileCoverage]): Unit =
-      coverage = files.map((file, found) => real(file) -> (found, Try(Files.readString(file).replace("\r\n", "\n")).getOrElse("")))
-      drawGutter()
+    def covered(files: Map[Path, FileCoverage]): Unit = project.foreach { open =>
+      InBackground(Coverage.texts(open.root, files)) { read =>
+        if project.exists(_.root == open.root) then
+          coverage = read.getOrElse(Map.empty)
+          drawGutter()
+      }
+    }
     def open(file: Path, line: Option[Int]): Unit = if !bridge.openAt(Try(file.toRealPath()).getOrElse(file), line) then setStatus("This file is outside of the project")
     def shown(file: Path): String = project.map(_.root).filter(file.startsWith).fold(file.getFileName.toString)(_.relativize(file).toString.replace('\\', '/'))
     def status(text: String): Unit = setStatus(text))
@@ -449,11 +475,11 @@ private[forge] trait IdeProjects:
     val other = Option.when(wanted.isEmpty && (own || node.isEmpty && dotnet.isEmpty))(project.flatMap(found => ProjectTests.find(found.root, open).map(found.root -> _))).flatten
     if other.nonEmpty then
       val (root, (kind, folder)) = other.get
-      saveOpened()
-      showConsole("Tests")
-      def start() = tests.run(() => ProjectTests.plan(root, kind, folder, file, coverage))
-      if coverage && kind == ProjectTests.Kind.Pytest then withCoveragePy(folder)(() => start()) else start()
-      return
+      whenSaved:
+        showConsole("Tests")
+        def start() = tests.run(() => ProjectTests.plan(root, kind, folder, file, coverage))
+        if coverage && kind == ProjectTests.Kind.Pytest then withCoveragePy(folder)(() => start()) else start()
+        return
     if coverage then
       setStatus("Coverage works for Java and Kotlin (Maven, Gradle) and for Python (pytest)")
       return
@@ -463,9 +489,9 @@ private[forge] trait IdeProjects:
     else node match
       case None => setStatus("Open a project with tests first")
       case Some(found) =>
-        saveOpened()
-        showConsole("Tests")
-        tests.run(() => Tests.plan(found, file, name))
+        whenSaved:
+          showConsole("Tests")
+          tests.run(() => Tests.plan(found, file, name))
 
   /** The window for a new project; it opens as soon as it is ready. */
   private[forge] def createProject(): Unit =

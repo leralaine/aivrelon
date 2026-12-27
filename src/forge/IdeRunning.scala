@@ -96,15 +96,15 @@ private[forge] trait IdeRunning:
     python match
       case None => done(inspections.apply(analyzerProblems))
       case Some(open) =>
-        saveOpened()
-        setStatus("Checking Python…")
-        InBackground(PythonHelp.check(open.root, trust.trusted(open.root))) { found =>
-          if project.contains(open) then
-            found.failed.foreach(error => setStatus("Python was not checked: " + InBackground.message(error)))
-            projectProblems = projectProblems.filterNot(item => item.source.startsWith("Ruff") || item.source.startsWith("basedpyright")) ++ found.getOrElse(Vector.empty)
-            showProblems()
-            done(inspections.apply(analyzerProblems ++ found.getOrElse(Vector.empty)))
-        }
+        whenSaved:
+          setStatus("Checking Python…")
+          InBackground(PythonHelp.check(open.root, trust.trusted(open.root))) { found =>
+            if project.contains(open) then
+              found.failed.foreach(error => setStatus("Python was not checked: " + InBackground.message(error)))
+              projectProblems = projectProblems.filterNot(item => item.source.startsWith("Ruff") || item.source.startsWith("basedpyright")) ++ found.getOrElse(Vector.empty)
+              showProblems()
+              done(inspections.apply(analyzerProblems ++ found.getOrElse(Vector.empty)))
+          }
 
   /** True when Python checks were offered and the person took them. */
   private[forge] def offerPythonChecks(): Boolean =
@@ -161,8 +161,10 @@ private[forge] trait IdeRunning:
   private[forge] def programs: Vector[SourceFile] =
     FindMain.in(files.filter(file => state.languageEnabled(file.language)), Some(currentFile.language), textOf)
   /** The text of a file, also of one that was never opened. */
-  private[forge] def textOf(file: SourceFile): String =
-    project.fold(file.code)(open => open.loaded(file).orElse(Try(open.peek(file)).toOption).getOrElse(""))
+  private[forge] def textOf(file: SourceFile): String = textOrNone(file).getOrElse("")
+  /** None when the file cannot be read: too large, not text or gone. */
+  private[forge] def textOrNone(file: SourceFile): Option[String] =
+    project.fold(Some(file.code))(open => open.loaded(file).orElse(Try(open.peek(file)).toOption))
 
   /** Runs a program of the project. With several the person chooses once, and it is remembered. */
   private[forge] def withMain(ask: Boolean): Unit = project match
@@ -193,8 +195,8 @@ private[forge] trait IdeRunning:
   /** A web project without a single main has its scripts. */
   private[forge] def runScript(): Boolean =
     nodes.sortBy(_.folder.getNameCount).iterator.flatMap(node => Vector("dev", "start").find(name => node.scripts.exists(_._1 == name)).map(node -> _)).nextOption().exists { (node, name) =>
-      saveOpened()
-      runs.runTool(node.manager.toString.toLowerCase + " run " + name, node.folder, Vector(Vector(node.manager.toString.toLowerCase, "run", name)))(_ => ())
+      if saveOpened() then
+        runs.runTool(node.manager.toString.toLowerCase + " run " + name, node.folder, Vector(Vector(node.manager.toString.toLowerCase, "run", name)))(_ => ())
       true
     }
 
@@ -212,15 +214,15 @@ private[forge] trait IdeRunning:
     val path = project.flatMap(_.paths.get(file))
     if path.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript) then
       // It may use its neighbours and packages, so it runs where it lies.
-      saveOpened()
-      val folder = path.flatMap(NodeProject.of(nodes, _)).map(_.folder).getOrElse(project.get.root)
-      runs.runTool("node " + file.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
+      whenSaved:
+        val folder = path.flatMap(NodeProject.of(nodes, _)).map(_.folder).getOrElse(project.get.root)
+        runs.runTool("node " + file.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
     else
       def neighbours = files.filter(_.language == file.language).flatMap(other => project.flatMap(_.paths.get(other)).map(SourceFile(other.name, other.language, textOf(other)) -> _))
       path.flatMap(at => InPlace.of(file, at, project.get.root, neighbours)) match
         case Some((folder, commands)) =>
-          saveOpened()
-          runs.runTool(file.name, folder, commands)(_ => ())
+          whenSaved:
+            runs.runTool(file.name, folder, commands)(_ => ())
         case None => runs.runFile(file)
 
   /** A page of the project in Chrome, held at the breakpoints of its scripts. */
@@ -234,25 +236,25 @@ private[forge] trait IdeRunning:
           ui.prompt("Debug a page in the browser", "http://localhost:3000", "Debug", here.getOrElse("http://localhost:3000"),
             "Start your server first. Breakpoints work in JavaScript files that the page loads as they are; built or TypeScript code is not mapped back.")
             .map(_.trim).filter(_.matches("(https?|file)://.+")).foreach { url =>
-              saveOpened()
-              showConsole("Debug")
-              debugger.startBrowser(BrowserPage(url, browser), open.root)
+              whenSaved:
+                showConsole("Debug")
+                debugger.startBrowser(BrowserPage(url, browser), open.root)
             }
 
   /** Shows what every line of the open Scala file gives. */
   private[forge] def runWorksheet(): Unit =
     project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match
       case Some((open, path)) if currentFile.language == Language.Scala =>
-        saveOpened()
-        setStatus("Running the worksheet…")
-        val name = currentFile.name
-        InBackground(Worksheet.run(path, open.root)) { done =>
-          val result = done.toEither.left.map(InBackground.message).flatten
-          setStatus(if result.isRight then "Worksheet finished" else "The worksheet did not run")
-          val text = TextArea(result.fold(identity, identity))
-          text.setEditable(false)
-          text.getStyleClass.add("code-output")
-          VBox.setVgrow(text, Priority.ALWAYS)
-          ui.window("Worksheet · " + name, VBox(text), 640, 460).show()
-        }
+        whenSaved:
+          setStatus("Running the worksheet…")
+          val name = currentFile.name
+          InBackground(Worksheet.run(path, open.root)) { done =>
+            val result = done.toEither.left.map(InBackground.message).flatten
+            setStatus(if result.isRight then "Worksheet finished" else "The worksheet did not run")
+            val text = TextArea(result.fold(identity, identity))
+            text.setEditable(false)
+            text.getStyleClass.add("code-output")
+            VBox.setVgrow(text, Priority.ALWAYS)
+            ui.window("Worksheet · " + name, VBox(text), 640, 460).show()
+          }
       case _ => setStatus("Open a Scala file of a project, then run the worksheet")

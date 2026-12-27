@@ -154,12 +154,41 @@ object MoveCode:
       val (old, next) = (TreeFiles.packageOf(root, from), TreeFiles.slashed(source.relativize(to)).replace('/', '.'))
       val all = sources(root)
       // A folder is a package only when the code in it says so.
-      if !all.exists(file => file.path.startsWith(from) && (file.pack == old || file.pack.startsWith(old + "."))) then Vector.empty
+      def under(pack: String) = pack == old || pack.startsWith(old + ".")
+      val (moved, others) = all.partition(_.path.startsWith(from))
+      if !moved.exists(file => under(file.pack)) then Vector.empty
       else
         val lines = Pattern.compile("(?m)^([ \\t]*(?:package|import(?:[ \\t]+static)?)[ \\t]+)" + Pattern.quote(old) + s"(?!$part)")
+        // Only the directives themselves: a text block may hold a line that looks like one.
+        def directives(text: String, kind: String) =
+          pieces(text, kind).map((piece, quoted) => if quoted then piece else lines.matcher(piece).replaceAll("$1" + Matcher.quoteReplacement(next))).mkString
         // One word like `demo` may be a variable too, so elsewhere a class must follow it.
         val elsewhere = if old.contains('.') then full(old) else Pattern.compile(full(old).pattern + "(?=\\.\\p{Lu})")
-        all.map(file => file -> replacedInCode(lines.matcher(file.text).replaceAll("$1" + Matcher.quoteReplacement(next)), file.kind, elsewhere, next))
+        val staying = others.filter(file => under(file.pack))
+        if staying.isEmpty then all.map(file => file -> replacedInCode(directives(file.text, file.kind), file.kind, elsewhere, next))
+        else
+          // The package goes on elsewhere, for example with the tests: only what was moved gets the new name.
+          def declared(files: Vector[Source]) = files.groupMap(_.pack)(file => file -> (types(file) ++ values(file))).map((pack, found) => pack -> found.flatMap(_._2).toSet)
+          val gone = declared(moved.filter(file => under(file.pack)))
+          val kept = declared(staying)
+          def renamedPack(pack: String) = next + pack.stripPrefix(old)
+          val outside = others.map { file =>
+            val text = gone.foldLeft(file.text) { case (text, (pack, names)) =>
+              follow(Source(file.path, file.encoded(text)), pack, renamedPack(pack), names, identity)
+            }
+            file -> text
+          }
+          val inside = moved.map { file =>
+            var text = file.text
+            if under(file.pack) then
+              text = text.replaceFirst("(?m)^([ \\t]*package[ \\t]+)" + Pattern.quote(old) + s"(?!$part)", "$1" + Matcher.quoteReplacement(next))
+            for (pack, names) <- gone; name <- names do text = replacedInCode(text, file.kind, full(joined(pack, name)), joined(renamedPack(pack), name))
+            // What stayed in the old package needs an import now.
+            val needed = if !under(file.pack) then Vector.empty else
+              kept.getOrElse(file.pack, Set.empty).filter(name => uses(file, name) && !another(file.text, file.pack, name) && !imports(file.text, file.pack)(name)).toVector.map(joined(file.pack, _))
+            file -> withImports(text, needed, file.kind, file.eol)
+          }
+          outside ++ inside
 
   private def ofFile(root: Path, from: Path, to: Path): Vector[(Source, String)] =
     def stem(path: Path) = path.getFileName.toString.take(path.getFileName.toString.lastIndexOf('.'))

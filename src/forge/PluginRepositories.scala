@@ -60,19 +60,35 @@ object PluginRepositories:
             val file = root.resolve(inner).normalize()
             if inner.startsWith("/") || !file.startsWith(root) then throw RepositoryError(s"The archive has a file outside the plugin folder: $name")
             Files.createDirectories(file.getParent)
-            bytes += Files.copy(zip, file, StandardCopyOption.REPLACE_EXISTING)
-            if bytes > maxBytes then throw RepositoryError("The repository is larger than 200 MB.")
+            bytes += copy(zip, file, maxBytes - bytes)
           entry = zip.getNextEntry
       }
     }.toEither.left.map(_.getMessage).map(_ => ())
+
+  /** Writes at most `left` bytes and stops at the first byte more. */
+  private[forge] def copy(from: java.io.InputStream, file: Path, left: Long): Long =
+    Using.resource(Files.newOutputStream(file)) { out =>
+      val buffer = new Array[Byte](65536)
+      var written = 0L
+      var count = from.read(buffer)
+      while count >= 0 do
+        written += count
+        if written > left then throw RepositoryError("The repository is larger than 200 MB.")
+        out.write(buffer, 0, count)
+        count = from.read(buffer)
+      written
+    }
 
   /** Downloads the archive of a repository into `into/code`. Returns the commit GitHub names for the ref, when it answers. */
   def fetchArchive(repository: String, ref: String, into: Path): Option[String] =
     val url = PluginSource.archiveUrl(repository, ref).fold(message => throw RepositoryError(message), identity)
     val zip = into.resolve("archive.zip")
     val request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(3)).header("User-Agent", "aivrelon").GET().build()
-    val response = http.send(request, HttpResponse.BodyHandlers.ofFile(zip))
-    if response.statusCode != 200 then throw RepositoryError(s"GitHub answered ${response.statusCode}. Check the repository and the ref.")
+    val response = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+    Using.resource(response.body) { body =>
+      if response.statusCode != 200 then throw RepositoryError(s"GitHub answered ${response.statusCode}. Check the repository and the ref.")
+      copy(body, zip, maxBytes)
+    }
     val code = into.resolve("code")
     Files.createDirectories(code)
     unpack(zip, code).left.foreach(message => throw RepositoryError(message))
@@ -96,27 +112,34 @@ object PluginRepositories:
     val url = s"https://github.com/$owner/$name.git"
     val code = into.resolve("code")
     val pinned = commitPattern.matches(ref)
-    val clone =
-      if pinned then Seq("git", "clone", "--quiet", url, code.toString)
-      else Seq("git", "clone", "--quiet", "--depth", "1", "--branch", ref, url, code.toString)
-    git(clone)
+    git(cloneCommand(url, ref, pinned, code))
     if pinned then git(Seq("git", "-C", code.toString, "checkout", "--quiet", ref))
     val commit = git(Seq("git", "-C", code.toString, "rev-parse", "HEAD")).trim
     deleteTree(code.resolve(".git"))
     Option.when(commitPattern.matches(commit))(commit)
 
-  private def git(command: Seq[String]): String =
+  /** Links are checked out as plain files: a link of a repository could lead the build or the record to any file. */
+  private[forge] def cloneCommand(url: String, ref: String, pinned: Boolean, code: Path): Seq[String] =
+    Seq("git", "clone", "--quiet", "-c", "core.symlinks=false") ++ (if pinned then Nil else Seq("--depth", "1", "--branch", ref)) ++ Seq(url, code.toString)
+
+  private[forge] def git(command: Seq[String], minutes: Int = 3): String =
     val process = Try {
       val builder = ProcessBuilder(command.asJava).redirectErrorStream(true)
       builder.environment().put("GIT_TERMINAL_PROMPT", "0")
       builder.start()
     }.recover { case _: IOException => throw RepositoryError("git is not installed. Install git, or choose the archive.") }.get
-    val output = Using.resource(process.getInputStream)(stream => String(stream.readAllBytes(), "UTF-8"))
-    if !process.waitFor(3, java.util.concurrent.TimeUnit.MINUTES) then
+    val output = java.util.concurrent.CompletableFuture[String]()
+    Thread.ofVirtual().start(() =>
+      output.complete(Try(Using.resource(process.getInputStream)(stream => String(stream.readNBytes(1 << 20), "UTF-8"))).getOrElse(""))
+      ()
+    )
+    if !process.waitFor(minutes.toLong, java.util.concurrent.TimeUnit.MINUTES) then
+      process.descendants().forEach(child => { child.destroyForcibly(); () })
       process.destroyForcibly()
       throw RepositoryError("git took too long to answer.")
-    if process.exitValue != 0 then throw RepositoryError("git failed: " + output.linesIterator.take(3).mkString(" "))
-    output
+    val said = Try(output.get(10, java.util.concurrent.TimeUnit.SECONDS)).getOrElse("")
+    if process.exitValue != 0 then throw RepositoryError("git failed: " + said.linesIterator.take(3).mkString(" "))
+    said
 
   /** The catalog from the main repository. Without a network the last saved copy is used, and the answer says so. */
   def catalog(cache: Path): Either[String, (Vector[CatalogEntry], Boolean)] =

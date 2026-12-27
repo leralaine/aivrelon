@@ -18,6 +18,10 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
   private var shownFolder = Option.empty[Path]
   private var remoteRepo = Option.empty[RemoteRepo]
   private var busy = false
+  private var reading = 0
+  /** The repository that is not read yet, and the settings of its own that would start programs. */
+  private var blocked = Option.empty[(Path, Vector[String])]
+  private val trust = ProjectTrust(prefs.parent.node("trust"))
   private var watchers = Vector.empty[() => Unit]
   def onChange(f: () => Unit): Unit = watchers :+= f
 
@@ -226,6 +230,8 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
 
   private def working(on: Boolean): Unit =
     busy = on
+    // What was being read before the operation began is old news.
+    if on then reading += 1
     side.setDisable(on)
 
   private def sync(title: String, files: Boolean = false, push: Boolean = false)(work: (VersionControl,String,String) => Unit): Unit = state.foreach { s =>
@@ -400,6 +406,10 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       if folder().isEmpty then VBox(Ui.label("Open a project folder to use version control, or clone a repository.","soft wrap"),
         Ui.button("Open folder…","primary-button")(bridge.chooseFolder("Open project folder").foreach(bridge.openFolder)),
         Ui.button("Clone repository…")(cloneDialog()))
+      else if blocked.nonEmpty then
+        val (root, own) = blocked.get
+        VBox(Ui.label("The settings of this repository start programs on this computer: " + own.mkString(", ") + ". Source control waits until you trust it. Do so only if you know where the folder comes from.","soft wrap"),
+          Ui.button("Trust this repository")({ trust.set(root,true); refresh() }))
       else if engine.isEmpty then VBox(Ui.label("This folder is not under version control yet.","soft wrap"),
         Ui.button("Create Git repository","primary-button")(folder().foreach { dir =>
           InBackground(VersionControl(dir,Vcs.Git).init()) {
@@ -457,33 +467,43 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       engine = None
       state = None
       remoteRepo = None
+      blocked = None
       message.clear()
       layout()
       show()
       watchers.foreach(_())
     if busy then ()
     else dir.foreach { d =>
+      reading += 1
+      val mine = reading
       InBackground {
         VersionControl.locate(d).map { (root,kind) =>
-          val vc = VersionControl(root,kind)
-          val s = vc.snapshot()
-          (vc,s,s.remote.filter(_ => vc.git).flatMap(r => Try(vc.remoteUrl(r)).toOption).flatMap(RemoteRepo.parse))
+          val own = if trust.trusted(root) then Vector.empty else VersionControl.ownPrograms(root,kind)
+          if own.nonEmpty then Left(root -> own)
+          else
+            val vc = VersionControl(root,kind)
+            val s = vc.snapshot()
+            Right((vc,s,s.remote.filter(_ => vc.git).flatMap(r => Try(vc.remoteUrl(r)).toOption).flatMap(RemoteRepo.parse)))
         }
       } { outcome =>
-        if folder().contains(d) then
+        if mine == reading && folder().contains(d) then
           val had = engine.map(_.root)
           val before = (remoteRepo,state.map(_.branch))
+          val held = blocked
+          blocked = outcome match
+            case Success(Some(Left(found))) => Some(found)
+            case _ => None
           outcome match
-            case Success(Some((vc,s,r))) =>
+            case Success(Some(Right((vc,s,r)))) =>
               engine = Some(vc)
               state = Some(s)
               remoteRepo = r
-            case Success(None) =>
+            case Success(_) =>
               engine = None
               state = None
               remoteRepo = None
             case Failure(e) => bridge.status("Source control · " + InBackground.message(e).linesIterator.nextOption().getOrElse(""))
-          if had != engine.map(_.root) then layout()
+          if had != engine.map(_.root) || held != blocked then layout()
           show()
           if before != (remoteRepo,state.map(_.branch)) then watchers.foreach(_())
       }

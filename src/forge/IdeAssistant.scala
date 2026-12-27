@@ -381,6 +381,11 @@ private[forge] trait IdeAssistant:
           val execution = requestModel(fullPrompt)
           activeAi = Some(execution)
           execution.result.whenComplete((result, throwable) => Platform.runLater(() =>
+            // Stopped and followed by another one: the controls and the answer belong to that one now.
+            if !activeAi.contains(execution) then
+              chatMessages.getChildren.remove(pending)
+              appendChat("system", "Request cancelled.")
+            else
             activeAi = None
             sendButton.setDisable(false)
             stopAiButton.setDisable(true)

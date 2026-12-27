@@ -177,8 +177,16 @@ private[forge] trait IdeFiles:
       case Some((name, from, to)) =>
         val word = ("(?<![\\w$])" + java.util.regex.Pattern.quote(name) + "(?![\\w$])").r
         val rest = text.substring(0, from) + text.substring(to)
-        val places = files.map(file => file.name -> word.findAllIn(Analyzer.blank(if file == currentFile then rest else textOf(file))).size).filter(_._2 > 0)
-        if places.nonEmpty then
+        var unread = Vector.empty[String]
+        val places = files.map(file => file.name -> word.findAllIn(Analyzer.blank(if file == currentFile then rest else textOrNone(file).getOrElse {
+          unread :+= file.name
+          ""
+        })).size).filter(_._2 > 0)
+        if places.isEmpty && project.exists(_.truncated) then
+          ui.error(s"Cannot tell whether $name is used", "The project is very large and not all of its files are searched.")
+        else if places.isEmpty && unread.nonEmpty then
+          ui.error(s"Cannot tell whether $name is used", "These files cannot be read:\n" + unread.take(12).mkString("\n"))
+        else if places.nonEmpty then
           ui.error(s"$name is still used", places.take(12).map((file, count) => s"$file ($count)").mkString("\n"))
         else if ui.confirm(s"Delete the method $name?", "Nothing in the project names it. Undo brings it back.", "Delete", danger = true) && codeArea.getText == text then
           imports.edit(rest)
@@ -194,7 +202,8 @@ private[forge] trait IdeFiles:
         ui.prompt("Change signature of " + found.name, "int count, String name = \"x\"", "Preview", found.parameters.mkString(", "),
           "Parameters in their new order. A new one needs a value for the existing calls after =. Comments are not changed.").foreach { wanted =>
           val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
-          JavaCode.change(here +: others.map(file => Analyzer.Source(file.name, file.language, textOf(file))), opened.name, line, wanted) match
+          val read = others.map(file => file -> textOf(file)).toMap
+          JavaCode.change(here +: others.map(file => Analyzer.Source(file.name, file.language, read(file))), opened.name, line, wanted) match
             case Left(reason) => ui.error("The signature cannot be changed", reason)
             case Right(result) =>
               val changedOthers = others.filter(file => result.texts.contains(file.name))
@@ -203,7 +212,7 @@ private[forge] trait IdeFiles:
                 (if changedOthers.isEmpty then "" else "\n\nOther files are saved at once.")
               if result.texts.nonEmpty && ui.confirm(s"Change ${found.name}?", words, "Change") && currentFile == opened && codeArea.getText == text then
                 try
-                  rewrite(changedOthers.map(file => file -> result.texts(file.name)))
+                  rewrite(changedOthers.map(file => (file, read(file), result.texts(file.name))))
                   result.texts.get(opened.name).foreach(imports.edit)
                   markTabs()
                   if changedOthers.nonEmpty then vcs.refresh()

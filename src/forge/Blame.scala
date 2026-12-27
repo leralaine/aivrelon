@@ -30,8 +30,9 @@ object Blame:
     found.result()
 
   /** `text` is what the editor shows, so lines that are not saved are marked as not committed. Never call it on the window's thread. */
-  def of(file: Path, text: String): Vector[BlameLine] =
+  def of(file: Path, text: String, trusted: Path => Boolean = _ => false): Vector[BlameLine] =
     val (root, kind) = VersionControl.locate(file.getParent).getOrElse(throw IllegalStateException("This project is not a Git repository"))
     require(kind == Vcs.Git, "Authors of lines are shown for Git only")
+    require(trusted(root) || VersionControl.ownPrograms(root, kind).isEmpty, "The settings of this repository start programs. Trust it in Source control first")
     val path = root.toRealPath().relativize(file.toRealPath()).toString.replace('\\', '/')
     read(VersionControl(root, kind).execute(Vector("blame", "--line-porcelain", "--contents", "-", "--", path), text, 60))

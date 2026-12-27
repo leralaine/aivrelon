@@ -28,7 +28,8 @@ object JavaCode:
     def report(at: Int, message: String, suggestion: String): Diagnostic =
       Diagnostic(line(at), tree.getLineMap.getColumnNumber(at).toInt, message, suggestion, None, "analyzer", warning = true, file = Some(source.name))
 
-  private def parse(files: Vector[Analyzer.Source]): Vector[Unit_] =
+  /** `attributed`: also find out what every name means, as far as the project and the JDK tell. */
+  private def parse(files: Vector[Analyzer.Source], attributed: Boolean = false): Vector[Unit_] =
     if files.isEmpty then Vector.empty
     else Option(ToolProvider.getSystemJavaCompiler).flatMap(compiler => Try {
       val quiet = new DiagnosticListener[JavaFileObject]:
@@ -39,7 +40,9 @@ object JavaCode:
       }
       val task = compiler.getTask(java.io.Writer.nullWriter, null, quiet, java.util.List.of("-proc:none"), null, sources.asJava).asInstanceOf[JavacTask]
       val trees = Trees.instance(task)
-      task.parse().asScala.toVector.zip(files).map((tree, file) => Unit_(tree, file, trees))
+      val parsed = task.parse().asScala.toVector.zip(files).map((tree, file) => Unit_(tree, file, trees))
+      if attributed then Try(task.analyze())
+      parsed
     }.toOption).getOrElse(Vector.empty)
 
   def symbols(files: Vector[Analyzer.Source]): Vector[Symbol] =
@@ -133,7 +136,7 @@ object JavaCode:
     */
   def change(files: Vector[Analyzer.Source], file: String, line: Int, wanted: String): Either[String, Changed] =
     val java = files.filter(_.language == Language.Java)
-    val units = parse(java)
+    val units = parse(java, attributed = true)
     for
       unit <- units.find(_.source.name == file).toRight("Only a Java method can be changed")
       method <- around(unit, line).toRight("Put the cursor in the method to change")
@@ -169,18 +172,27 @@ object JavaCode:
         val text = one.source.text
         // Each change: the brackets of a call or of the declaration, and what stands there afterwards.
         val changes = mutable.ArrayBuffer.empty[(Int, Int, Vector[Either[(Int, Int), String]])]
-        one.tree.accept(new TreeScanner[Unit, Unit]:
+        new TreePathScanner[Unit, Unit]:
+          /** A method of a library with the same name, like String.replace: its calls stay as they are. */
+          private def foreign: Boolean = Try {
+            val called = getCurrentPath.getLeaf.asInstanceOf[MethodInvocationTree].getMethodSelect
+            one.trees.getElement(com.sun.source.util.TreePath(getCurrentPath, called)) match
+              case found: javax.lang.model.element.ExecutableElement =>
+                val owner = found.getEnclosingElement
+                owner.asType.getKind != javax.lang.model.`type`.TypeKind.ERROR && one.trees.getPath(owner) == null
+              case _ => false
+          }.getOrElse(false)
           override def visitMethodInvocation(node: MethodInvocationTree, p: Unit): Unit =
             val called = node.getMethodSelect match
               case found: IdentifierTree => found.getName.toString
               case found: MemberSelectTree => found.getIdentifier.toString
               case _ => ""
-            if called == name && node.getArguments.size == old.size && one.end(node) > 0 then
+            if called == name && node.getArguments.size == old.size && one.end(node) > 0 && !foreign then
               val values = node.getArguments.asScala.toVector.map(value => one.at(value) -> one.end(value))
               val open = text.indexOf('(', one.end(node.getMethodSelect))
               changes += ((open, one.end(node), order.map((from, value) => if from >= 0 then Left(values(from)) else Right(value))))
             super.visitMethodInvocation(node, p)
-        , ())
+        .scan(one.tree, ())
         val found = changes.toVector
         if one == unit then
           val open = text.indexOf('(', one.nameAt(method, name) + name.length)

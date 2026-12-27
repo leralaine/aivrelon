@@ -174,7 +174,12 @@ object Service:
     require(args.headOption.exists(_.nonEmpty), "Enter a launch command")
     args
 
-case class LaunchPlan(service: Service, commands: List[Seq[String]], temporary: Boolean = false)
+case class LaunchPlan(service: Service, commands: List[Seq[String]], temporary: Boolean = false):
+  /** Folders that were made for what the compiler builds, wherever a command names them. */
+  def built: List[Path] =
+    val temp = Path.of(System.getProperty("java.io.tmpdir")).toAbsolutePath.normalize
+    commands.flatten.flatMap(word => Try(Path.of(word)).toOption).filter(path => path.isAbsolute && path.startsWith(temp) && path != temp)
+      .map(path => temp.resolve(temp.relativize(path).getName(0))).filter(_.getFileName.toString.startsWith("aivrelon-build-")).distinct
 object LaunchPlan:
   def file(f: SourceFile): LaunchPlan =
     require(EntryPoint.runnable(f), "No main entry point found")
@@ -232,20 +237,31 @@ final class Supervisor(event: (String, String, String) => Unit):
     @volatile private var stdin: java.io.OutputStream = null
     private val ready = CompletableFuture[Boolean]()
     private val dir = Path.of(spec.directory)
-    private var done = false
+    @volatile private var done = false
     def report(status: String, text: String = ""): Unit = event(spec.name, status, text)
+    private val inbox = java.util.concurrent.LinkedBlockingQueue[(java.io.OutputStream, String)](200)
+    /** A program that does not read fills its input, and the writing waits: so it waits here and not in the window. */
+    private lazy val writer = Thread.ofVirtual().start(() =>
+      while !done do
+        Option(inbox.poll(200, TimeUnit.MILLISECONDS)).foreach((out, text) => Try { out.write((text + "\n").getBytes("UTF-8")); out.flush() })
+    )
     /** Writes a line to the program's input. False when the program has no open input. */
     def write(text: String): Boolean =
       val out = stdin
-      out != null && Try { out.write((text + "\n").getBytes("UTF-8")); out.flush() }.isSuccess
+      val taken = out != null && !done && child != null && child.isAlive && inbox.offer(out -> text)
+      if taken then writer
+      taken
     def finish(status: String, reason: String = ""): Unit = Supervisor.this.synchronized {
       if !done then
         done = true
-        Try(stdin.close())
+        // Closing waits while a line is being written.
+        val input = stdin
+        if input != null then Thread.ofVirtual().start(() => Try(input.close()))
         running.remove(spec.name)
         report(status, reason)
         ready.complete(false)
-        if plan.temporary then Try(Using.resource(Files.walk(dir))(_.iterator.asScala.toList.reverse.foreach(Files.deleteIfExists(_))))
+        (Option.when(plan.temporary)(dir).toList ++ plan.built).foreach(folder =>
+          Try(Using.resource(Files.walk(folder))(_.iterator.asScala.toList.reverse.foreach(Files.deleteIfExists(_)))))
     }
     def cancel(): Unit =
       stopped = true

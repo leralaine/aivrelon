@@ -58,6 +58,15 @@ object Coverage:
       folder.resolve(entry.getKey).normalize() -> FileCoverage(executed -- half, executed & half, numbers("missing_lines"))
     }.toMap
 
+  /** Each covered file of the project with its text. A report may name any path: only regular files inside `root` are read. */
+  def texts(root: Path, files: Map[Path, FileCoverage]): Map[Path, (FileCoverage, String)] =
+    val inside = Try(root.toRealPath()).getOrElse(root)
+    files.toVector.flatMap { (file, found) =>
+      Try(file.toRealPath()).toOption
+        .filter(at => at.startsWith(inside) && java.nio.file.Files.isRegularFile(at) && java.nio.file.Files.size(at) <= Project.largestScanned)
+        .flatMap(at => Try(at -> (found, java.nio.file.Files.readString(at).replace("\r\n", "\n"))).toOption)
+    }.toMap
+
   /** Gradle has JaCoCo of its own; this script turns it on without a change in the project. */
   val gradleScript: String =
     s"""allprojects {
