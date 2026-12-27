@@ -80,6 +80,28 @@ class NodeDebugTest extends FunSuite:
     try assert(paused().contains("RangeError"))
     finally debug.stop()
   }
+  test("a breakpoint of a written file stops in the built one") {
+    assume(PlatformTools.program("node").nonEmpty, "Node is not installed")
+    val root = Files.createTempDirectory("aivrelon-debug").toRealPath()
+    Files.createDirectory(root.resolve("dist"))
+    val written = root.resolve("main.ts")
+    Files.writeString(written, "const total: number = 2 + 3;\nconsole.log(total);\n")
+    val built = root.resolve("dist/main.js")
+    // The built text has one line more, so the lines differ.
+    Files.writeString(built, "// built\nconst total = 2 + 3;\nconsole.log(total);\n//# sourceMappingURL=main.js.map\n")
+    Files.writeString(root.resolve("dist/main.js.map"), """{"version":3,"sources":["../main.ts"],"mappings":";AAAA;AACA"}""")
+    val events = LinkedBlockingQueue[DebugEvent]()
+    val debug = NodeDebug(Vector(built.toString), root, Map(written -> Set(1)), false, events.add(_))
+    def paused(): DebugFrame = events.poll(20, TimeUnit.SECONDS) match
+      case DebugEvent.Paused(frames, _) => frames.head
+      case DebugEvent.Output(_) | DebugEvent.Running => paused()
+      case other => fail(s"$other")
+    try
+      val first = paused()
+      assertEquals((first.file, first.line), (Some(written), 1))
+      assertEquals(debug.evaluate(Some(first.id), "total").get(10, TimeUnit.SECONDS).value, "5")
+    finally debug.stop()
+  }
   test("addresses are written like Node.js writes them") {
     assume(PlatformTools.program("node").nonEmpty, "Node is not installed")
     val file = Files.createTempDirectory("aivrelon-url").toRealPath().resolve("мой проект [id] ~é#1").resolve("a+b (1)&'%20.ts")

@@ -43,7 +43,11 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
   private val answers = Answers()
   private val scripts = ConcurrentHashMap[String, String]()
   /** Breakpoints that the program knows, by file and line. */
-  private val known = ConcurrentHashMap[(Path, Int), String]()
+  private val known = ConcurrentHashMap[(Path, Int), Vector[String]]()
+  /** Where the breakpoints are wanted, to be set again in every built script that comes. */
+  private val wanted = ConcurrentHashMap.newKeySet[(Path, Int)]()
+  /** Source maps of the scripts that have one, being read or read. */
+  private val maps = ConcurrentHashMap[String, CompletableFuture[Option[SourceMap]]]()
   private val socket = CompletableFuture[WebSocket]()
   @volatile private var started = false
   @volatile private var closing = false
@@ -111,6 +115,8 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
         socket.complete(web)
         ask("Runtime.enable")
         ask("Debugger.enable")
+        // A built script stops before its first line, so that breakpoints of the written files are set in time.
+        ask("Debugger.setInstrumentationBreakpoint", obj("instrumentation" -> "beforeScriptWithSourceMapExecution"))
         // A pause at every step inside of Node.js itself helps nobody.
         ask("Debugger.setBlackboxPatterns", obj("patterns" -> Vector("^node:")))
         stopAtErrors(atErrors)
@@ -136,7 +142,13 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
     case None =>
       val params = message.child("params").getOrElse(JsonObject())
       message.word("method") match
-        case Some("Debugger.scriptParsed") => for id <- params.word("scriptId"); url <- params.word("url") do scripts.put(id, url)
+        case Some("Debugger.scriptParsed") =>
+          for id <- params.word("scriptId"); url <- params.word("url") do
+            scripts.put(id, url)
+            params.word("sourceMapURL").filter(_.nonEmpty).foreach { address =>
+              maps.put(id, CompletableFuture.supplyAsync(() => sourceMap(url, address), task => Thread.ofVirtual().start(task)))
+            }
+        case Some("Debugger.paused") if params.word("reason").contains("instrumentation") => settle()
         case Some("Debugger.resumed") => event(DebugEvent.Running)
         case Some("Runtime.consoleAPICalled") if page.nonEmpty =>
           event(DebugEvent.Output(params.items("args").flatMap(_.objects).map(item => item.word("value").orElse(item.word("description")).getOrElse("")).mkString(" ")))
@@ -145,7 +157,7 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
           // The first stop is only there to set the breakpoints in time.
           if !started && reason == "Break on start" && params.items("hitBreakpoints").isEmpty then
             started = true
-            ask("Debugger.resume")
+            settle()
           else
             started = true
             val frames = params.items("callFrames").flatMap(_.objects).map { frame =>
@@ -153,7 +165,10 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
               val url = at.flatMap(_.word("scriptId")).flatMap(id => Option(scripts.get(id))).orElse(frame.word("url")).getOrElse("")
               val scopes = frame.items("scopeChain").flatMap(_.objects).filter(scope => Set("local", "block", "closure", "catch", "module", "script")(scope.word("type").getOrElse(""))).flatMap(scope =>
                 scope.child("object").flatMap(_.word("objectId")).map(id => scope.word("type").getOrElse("").capitalize + scope.word("name").filter(_.nonEmpty).fold("")(" · " + _) -> id))
-              DebugFrame(frame.word("callFrameId").getOrElse(""), frame.word("functionName").filter(_.nonEmpty).getOrElse("(top level)"), path(url), at.flatMap(_.count("lineNumber")).getOrElse(0), scopes)
+              val line = at.flatMap(_.count("lineNumber")).getOrElse(0)
+              val written = at.flatMap(_.word("scriptId")).flatMap(id => ready(id)).flatMap(_.original(line, at.flatMap(_.count("columnNumber")).getOrElse(0)))
+              DebugFrame(frame.word("callFrameId").getOrElse(""), frame.word("functionName").filter(_.nonEmpty).getOrElse("(top level)"),
+                written.map(_._1).orElse(path(url)), written.fold(line)(_._2), scopes)
             }
             val failure = reason == "exception" || reason == "promiseRejection"
             val own = frames.headOption.flatMap(_.file).exists(file => !file.toString.replace('\\', '/').contains("/node_modules/"))
@@ -167,13 +182,53 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
   override def ignoreErrors(names: Set[String]): Unit = ignored = names
   private val conditions = java.util.concurrent.ConcurrentHashMap[(Path, Int), String]()
   initial.foreach((file, lines) => lines.foreach((line, text) => conditions.put((file, line), text)))
+  /** Waits for the maps that are being read, sets the breakpoints in the built scripts and lets the program go on. */
+  private def settle(): Unit =
+    CompletableFuture.allOf(maps.values.asScala.toVector*).orTimeout(10, TimeUnit.SECONDS).whenComplete { (_, _) =>
+      val set = wanted.asScala.toVector.flatMap((file, line) => mapped(file, line))
+      CompletableFuture.allOf(set*).orTimeout(10, TimeUnit.SECONDS).whenComplete((_, _) => resume())
+    }
+  private def ready(script: String): Option[SourceMap] = Option(maps.get(script)).flatMap(found => Option(found.getNow(None)).flatten)
+  private def sourceMap(script: String, address: String): Option[SourceMap] = Try {
+    val (at, json) =
+      if address.startsWith("data:") then
+        val (kind, body) = address.splitAt(address.indexOf(',') + 1)
+        URI.create(script) -> (if kind.contains(";base64") then String(java.util.Base64.getDecoder.decode(body), "UTF-8") else java.net.URLDecoder.decode(body.replace("+", "%2B"), "UTF-8"))
+      else
+        val whole = URI.create(script).resolve(address)
+        whole -> (if whole.getScheme == "file" then java.nio.file.Files.readString(Path.of(whole))
+          // Only the server of the page itself is asked.
+          else if page.nonEmpty && whole.getAuthority == URI.create(script).getAuthority then
+            client.send(java.net.http.HttpRequest.newBuilder(whole).timeout(java.time.Duration.ofSeconds(5)).build(), java.net.http.HttpResponse.BodyHandlers.ofString()).body()
+          else "")
+    SourceMap.parse(json, name => SourceMap.source(folder, at, name, NodeDebug.served(folder, _)))
+  }.toOption.flatten
+
+  private def remember(key: (Path, Int), found: JsonObject): Unit =
+    found.word("breakpointId").foreach(id => known.merge(key, Vector(id), _ ++ _))
+  /** The breakpoint in every built script that holds this line. */
+  private def mapped(file: Path, line: Int): Vector[CompletableFuture[?]] =
+    maps.keySet.asScala.toVector.flatMap(script => ready(script).flatMap(_.generated(file, line)).map { (built, column) =>
+      // One set by the address of the file would stand at the wrong line of the built text.
+      forget(file -> line)
+      val params = obj("location" -> obj("scriptId" -> script, "lineNumber" -> built, "columnNumber" -> column))
+      Option(conditions.get((file, line))).foreach(params.addProperty("condition", _))
+      ask("Debugger.setBreakpoint", params).handle((found, _) => Option(found).foreach(remember(file -> line, _)))
+    })
+  private def forget(key: (Path, Int)): Unit =
+    Option(known.remove(key)).foreach(_.foreach(id => ask("Debugger.removeBreakpoint", obj("breakpointId" -> id))))
+
   def point(file: Path, line: Int, on: Boolean): Unit =
     if on then
-      val address = if page.isEmpty then NodeDebug.address(file) else NodeDebug.address(file) + "|" + NodeDebug.pageAddress(folder, file)
-      val params = obj("lineNumber" -> line, "urlRegex" -> address)
-      Option(conditions.get((file, line))).foreach(params.addProperty("condition", _))
-      ask("Debugger.setBreakpointByUrl", params).thenAccept(found => found.word("breakpointId").foreach(known.put((file, line), _)))
-    else Option(known.remove((file, line))).foreach(id => ask("Debugger.removeBreakpoint", obj("breakpointId" -> id)))
+      wanted.add(file -> line)
+      if mapped(file, line).isEmpty then
+        val address = if page.isEmpty then NodeDebug.address(file) else NodeDebug.address(file) + "|" + NodeDebug.pageAddress(folder, file)
+        val params = obj("lineNumber" -> line, "urlRegex" -> address)
+        Option(conditions.get((file, line))).foreach(params.addProperty("condition", _))
+        ask("Debugger.setBreakpointByUrl", params).thenAccept(remember(file -> line, _))
+    else
+      wanted.remove(file -> line)
+      forget(file -> line)
   def condition(file: Path, line: Int, text: Option[String]): Unit =
     text.fold(conditions.remove((file, line)))(conditions.put((file, line), _))
     // A breakpoint of V8 keeps its condition, so it is set anew.
