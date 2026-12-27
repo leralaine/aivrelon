@@ -6,12 +6,12 @@ package forge
 object Installer:
   import AiSetup.System
 
-  private val brew = Map("Python" -> "python@3.14", "Java" -> "--cask temurin", "Kotlin" -> "kotlin", "Scala CLI" -> "Virtuslab/scala-cli/scala-cli", "Gradle" -> "gradle", "Maven" -> "maven",
+  private val brew = Map("Python" -> "python@3.15", "Java" -> "--cask temurin", "Kotlin" -> "kotlin", "Scala CLI" -> "Virtuslab/scala-cli/scala-cli", "Gradle" -> "gradle", "Maven" -> "maven",
     "Android SDK" -> "--cask android-studio", "Node.js" -> "node", "The .NET SDK" -> "--cask dotnet-sdk", "Unity" -> "--cask unity-hub", "CMake" -> "cmake", "Arm compiler" -> "--cask gcc-arm-embedded",
     "Go" -> "go", "Rust" -> "rust", "Docker" -> "--cask docker-desktop")
   /** Swift and the C++ compiler of Apple come with the command line tools of Xcode. */
   private val apple = Set("Swift", "A C++ compiler")
-  private val winget = Map("Python" -> "Python.Python.3.14", "Java" -> "EclipseAdoptium.Temurin.25.JDK", "Scala CLI" -> "VirtusLab.ScalaCLI", "Android SDK" -> "Google.AndroidStudio", "Node.js" -> "OpenJS.NodeJS.LTS",
+  private val winget = Map("Python" -> "Python.Python.3.15", "Java" -> "EclipseAdoptium.Temurin.25.JDK", "Scala CLI" -> "VirtusLab.ScalaCLI", "Android SDK" -> "Google.AndroidStudio", "Node.js" -> "OpenJS.NodeJS.LTS",
     "The .NET SDK" -> "Microsoft.DotNet.SDK.10", "Unity" -> "Unity.UnityHub", "CMake" -> "Kitware.CMake", "Arm compiler" -> "Arm.GnuArmEmbeddedToolchain", "Go" -> "GoLang.Go", "Rust" -> "Rustlang.Rustup",
     "Docker" -> "Docker.DockerDesktop")
   private val pacman = Map("Python" -> "python", "Java" -> "jdk-openjdk", "Kotlin" -> "kotlin", "Gradle" -> "gradle", "Maven" -> "maven", "Node.js" -> "nodejs npm", "The .NET SDK" -> "dotnet-sdk",

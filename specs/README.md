@@ -116,5 +116,6 @@
 | [aivrelon-109](aivrelon-109/spec.md) | ForgeIde.scala по частям | Влито |
 | [aivrelon-110](aivrelon-110/spec.md) | Новые версии JavaFX и gson | Влито |
 | [aivrelon-111](aivrelon-111/spec.md) | Обновить всё | Влито |
+| [aivrelon-113](aivrelon-113/spec.md) | Python 3.15 | Ждёт вливания |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

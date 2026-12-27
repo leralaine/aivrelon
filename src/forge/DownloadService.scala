@@ -8,7 +8,7 @@ enum InstallResource(val title: String, val id: String):
   case Jdk21 extends InstallResource("JDK 21 (Temurin)", "jdk-21")
   case GoSdk extends InstallResource("Go 1.27", "go-1.27")
   case KotlinSdk extends InstallResource("Kotlin 2.5 compiler", "kotlin-2.5")
-  case PythonSdk extends InstallResource("Python 3.14 via uv", "python-3.14")
+  case PythonSdk extends InstallResource("Python 3.15 via uv", "python-3.15")
   case RustSdk extends InstallResource("Rust stable via rustup", "rust-stable")
   case XcodeTools extends InstallResource("Swift / C++ Xcode toolchain", "xcode-tools")
 
@@ -56,7 +56,7 @@ object DownloadService:
       case InstallResource.PythonSdk =>
         locateExecutable("uv") match
           case None => Left("uv is required for managed Python installation: https://docs.astral.sh/uv/")
-          case Some(uv) => Right(Vector(Seq(uv, "python", "install", "3.14", "--install-dir", directory.toString)))
+          case Some(uv) => Right(Vector(Seq(uv, "python", "install", "3.15", "--install-dir", directory.toString)))
       case InstallResource.RustSdk => Right(Vector(
         download("https://sh.rustup.rs"),
         Seq("chmod", "+x", archive.toString),
