@@ -25,7 +25,7 @@ def pack(system):
     runtime = checked_runtime(system)
     mac = set()
     for m in ('graphics', 'base', 'controls'):
-        with zipfile.ZipFile(next((FX/f'javafx-{m}/25.0.1').glob('*-mac-aarch64.jar'))) as z: mac.update(z.namelist())
+        with zipfile.ZipFile(next((FX/f'javafx-{m}/27.0.1.1').glob('*-mac-aarch64.jar'))) as z: mac.update(z.namelist())
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)/name
         lib = root/'lib'
@@ -71,7 +71,7 @@ Review AI permissions before enabling automation. Project scripts run with your 
 Voice capture and the SDK download panel are available in the Mac build only.
 
 This build was assembled on macOS. It has not been run on {system}.
-It includes Eclipse Temurin OpenJDK 25 (see runtime/legal), JavaFX 25.0.1,
+It includes Eclipse Temurin OpenJDK 25 (see runtime/legal), JavaFX 27.0.1.1,
 Scala 3, RichTextFX and Gson.
 ''', encoding='utf-8')
         out = OUT/(name + ('.zip' if win else '.tar.gz'))

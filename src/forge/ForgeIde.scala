@@ -107,7 +107,7 @@ final class ForgeIde extends Application,
     if PlatformTools.mac then
       // A preview of JavaFX, which it marks as deprecated until it is final.
       stage.initStyle(StageStyle.EXTENDED: @nowarn("cat=deprecation"))
-      HeaderBar.setPrefButtonHeight(stage, 52)
+      HeaderBar.setSystemButtonHeight(stage, 52)
     root.setTop(createTopBar())
     root.setLeft(createWorkspaceNavigation())
     root.setCenter(workspace)
