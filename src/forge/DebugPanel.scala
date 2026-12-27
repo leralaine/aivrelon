@@ -87,6 +87,8 @@ final class DebugPanel(ide: DebugPanel.Ide):
   def start(arguments: Vector[String], folder: Path): Unit =
     begin(arguments.filterNot(_.startsWith("-")).headOption.fold("Node.js")(_.split("[/\\\\]").last),
       (stop, heard) => NodeDebug(arguments, folder, ide.points, stop, heard, ide.conditions))
+  def startBrowser(page: BrowserPage, root: Path): Unit =
+    begin(page.url, (stop, heard) => NodeDebug(Vector.empty, root, ide.points, stop, heard, ide.conditions, Some(page)))
   def startPython(program: PythonProgram, root: Path): Unit =
     begin(program.title, (stop, heard) => PythonDebug(program, root, ide.points, stop, heard, ide.conditions))
   def startJava(program: JavaProgram, sources: Vector[Path]): Unit =
