@@ -8,7 +8,7 @@ import scala.util.Using
 class AppMenuTest extends munit.FunSuite:
   test("Every key of the menu is reserved, and used once") {
     // Read from the source, because the menu itself needs a window.
-    val source = Files.readString(Path.of("src", "forge", "ForgeIde.scala"))
+    val source = Files.readString(Path.of("src", "forge", "IdeMenus.scala"))
     val used = "(?:item|anywhere|typing)\\(\"[^\"]+\", \"([^\"]+)\"\\)".r.findAllMatchIn(source).map(_.group(1)).toVector
     assertEquals(used.sorted, AppMenu.keys.sorted)
     val normal = AppMenu.keys.map(keys => PluginShortcut.normal(KeyCombination.valueOf(keys)))

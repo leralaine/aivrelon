@@ -1,0 +1,311 @@
+package forge
+import scala.annotation.nowarn
+import javafx.animation.{KeyFrame, Timeline}
+import javafx.application.{Application, Platform}
+import javafx.beans.property.ReadOnlyStringWrapper
+import javafx.collections.{FXCollections, ObservableList}
+import javafx.concurrent.Task
+import javafx.event.ActionEvent
+import javafx.geometry.{Insets, Orientation, Pos}
+import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
+import javafx.scene.control.*
+import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
+import javafx.scene.layout.*
+import javafx.scene.shape.SVGPath
+import javafx.scene.paint.Color
+import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
+import javafx.util.Duration
+import org.fxmisc.richtext.CodeArea
+import org.fxmisc.richtext.LineNumberFactory
+import java.nio.file.{Files, Path, Paths}
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Collections
+import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
+import java.util.prefs.Preferences
+import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
+import scala.concurrent.duration.*
+import scala.util.Try
+import scala.util.chaining.*
+
+/** Lines and authors, search in files, history, split view, bookmarks. A part of the main window. */
+private[forge] trait IdeViews:
+  app: ForgeIde =>
+
+
+  private[forge] def goToLine(): Unit = ui.prompt("Go to line", s"1–${codeArea.getParagraphs.size()}", "Go").foreach { text =>
+    text.toIntOption match
+      case Some(line) => showLine(line)
+      case None => setStatus("Write the number of a line")
+  }
+  private[forge] def showLine(line: Int): Unit =
+    imports.reveal(line - 1)
+    codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
+    codeArea.requestFollowCaret()
+    codeArea.requestFocus()
+  private[forge] var annotating = false
+  private[forge] var authors = (Option.empty[SourceFile], Vector.empty[BlameLine])
+  private[forge] val annotatePause = javafx.animation.PauseTransition(javafx.util.Duration.millis(500))
+
+  private[forge] def drawGutter(): Unit =
+    val (file, lines) = authors
+    coverageDrawn = coverageHere
+    val counted = coverageDrawn
+    codeArea.setParagraphGraphicFactory { index =>
+      val plain = imports.graphic(index)
+      val number = counted.fold(plain) { found =>
+        val strip = Region()
+        strip.getStyleClass.add("coverage")
+        found.mark(index + 1).foreach(strip.getStyleClass.add(_))
+        HBox(plain, strip)
+      }
+      if !annotating || !file.contains(currentFile) then number
+      else
+        val line = lines.lift(index)
+        val who = Label(line.fold("")(_.short))
+        who.getStyleClass.add("blame")
+        line.filter(_.committed).foreach(found => who.setTooltip(Tooltip(found.commit.take(8) + "  " + found.author + "\n" + found.title)))
+        HBox(who, number)
+    }
+
+  /** Git → Annotate Lines: the date and author of every line beside its number. */
+  private[forge] def toggleAnnotations(): Unit =
+    annotating = !annotating
+    if annotating then annotate()
+    else
+      authors = (None, Vector.empty)
+      drawGutter()
+
+  private[forge] def annotate(): Unit = if annotating then
+    val opened = currentFile
+    project.flatMap(_.paths.get(opened)) match
+      case None => setStatus("Open a project folder first")
+      case Some(path) =>
+        val text = codeArea.getText
+        InBackground(Blame.of(path, text)) {
+          case scala.util.Success(lines) =>
+            if annotating && currentFile == opened && codeArea.getText == text then
+              authors = (Some(opened), lines)
+              drawGutter()
+          case scala.util.Failure(error) =>
+            if currentFile == opened then setStatus("No authors of lines: " + InBackground.message(error))
+        }
+
+  private[forge] var finder = Option.empty[(Project, Stage)]
+  private[forge] lazy val findWindow: FindWindow = FindWindow(new FindWindow.Ide:
+    def current(open: Project): Boolean = project.contains(open)
+    def files: Vector[SourceFile] = app.files
+    def front: SourceFile = currentFile
+    def open(file: SourceFile, line: Int): Unit =
+      openFile(file)
+      showLine(line)
+    def edit(text: String): Unit = imports.edit(text)
+    def changed(file: Path): Unit = help.closed(file)
+    def written(): Unit =
+      markTabs()
+      vcs.refresh()
+    def status(text: String): Unit = setStatus(text)
+    def ui: Ui = app.ui)
+
+  /** Edit → Find in Files: every line of the project with the text, and Replace All. */
+  private[forge] def findInFiles(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val selected = oneLineSelection
+      finder.filter(_._1 eq open) match
+        case Some((_, window)) if window.isShowing => window.toFront()
+        case _ => finder = Some(open -> findWindow(open, selected))
+
+  /** File → Local History: what the file in front had before its saves. */
+  private[forge] def showHistory(): Unit = project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match
+    case None => setStatus("Open a file of a project first")
+    case Some((open, path)) =>
+      val (file, versions) = (currentFile, LocalHistory.usual.versions(path))
+      if versions.isEmpty then setStatus("No earlier versions yet. Every save keeps one")
+      else
+        val format = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(java.time.ZoneId.systemDefault())
+        val list = ListView[Version](FXCollections.observableArrayList(versions*))
+        list.setPrefWidth(190)
+        list.setMinWidth(190)
+        list.setCellFactory(_ => new ListCell[Version]:
+          override def updateItem(version: Version, empty: Boolean): Unit =
+            super.updateItem(version, empty)
+            setText(if empty || version == null then null else format.format(java.time.Instant.ofEpochMilli(version.time)))
+        )
+        val view = DiffView()
+        def text(): Option[String] = Option(list.getSelectionModel.getSelectedItem).flatMap(version => Try(version.text).toOption)
+          .map(_.stripPrefix("\ufeff").replace("\r\n", "\n"))
+        list.getSelectionModel.selectedItemProperty().addListener((_, _, _) => text().foreach { old =>
+          val changes = LocalHistory.diff(old, if openedFiles.contains(file) then file.code else textOf(file))
+          view.show(if changes.isEmpty then "The same as now" else changes)
+        })
+        val note = Label("Green lines appeared after this version, red ones were removed.")
+        note.getStyleClass.add("soft")
+        val restore = Button("Restore This Version")
+        val row = HBox(10, list, view.pane)
+        HBox.setHgrow(view.pane, Priority.ALWAYS)
+        val box = VBox(8, note, row, restore)
+        box.setPadding(Insets(14))
+        VBox.setVgrow(row, Priority.ALWAYS)
+        val window = ui.window("History of " + shortName(file), box, 820, 540)
+        restore.setOnAction(_ => text().filter(_ => project.contains(open) && open.paths.contains(file)).foreach { old =>
+          openFile(file)
+          if currentFile == file then
+            imports.edit(old)
+            window.close()
+            setStatus("Restored in the editor. Undo takes it back, Save writes it")
+        })
+        list.getSelectionModel.select(0)
+        window.show()
+
+  private[forge] var answer = Option.empty[(Stage, TextArea)]
+  private[forge] var sent = 0
+
+  /** Run → Send HTTP Request: the request of a `.http` file around the cursor, and what the server answered. */
+  private[forge] def sendHttpRequest(): Unit =
+    if !HttpRequests.isFile(currentFile.name) then setStatus("Open a .http file and put the cursor on a request")
+    else HttpRequests.at(codeArea.getText, codeArea.getCurrentParagraph) match
+      case Left(problem) => setStatus(problem)
+      case Right(request) =>
+        val (window, view) = answer.filter(_._1.isShowing).getOrElse {
+          val view = TextArea()
+          view.setEditable(false)
+          view.setStyle("-fx-font-family: Menlo, Consolas, monospace;")
+          val box = VBox(view)
+          VBox.setVgrow(view, Priority.ALWAYS)
+          box.setPadding(Insets(14))
+          val window = ui.window("HTTP response", box, 720, 540)
+          window.initModality(Modality.NONE)
+          answer = Some(window -> view)
+          window -> view
+        }
+        sent += 1
+        val mine = sent
+        view.setText(s"${request.method} ${request.url}\n\nSending…")
+        window.show()
+        window.toFront()
+        InBackground(HttpRequests.send(request)) { result =>
+          if mine == sent then view.setText(result match
+            case scala.util.Success(text) => text
+            case scala.util.Failure(error) => s"${request.method} ${request.url}\n\nNot sent: " + InBackground.message(error))
+        }
+
+  private[forge] var side = Option.empty[(SideEditor, javafx.scene.control.SplitPane)]
+  private[forge] val sidePause = javafx.animation.PauseTransition(javafx.util.Duration.millis(250))
+
+  /** View → Split Editor: the file in front also stands beside the editor, then another tab may be chosen on either side. */
+  private[forge] def toggleSplit(): Unit = if side.nonEmpty then closeSide()
+  else
+    val shell = editorArea.getChildren.get(0).asInstanceOf[Region]
+    val view = SideEditor(takeSide, () => closeSide())
+    val split = javafx.scene.control.SplitPane()
+    editorArea.getChildren.set(0, split)
+    split.getItems.addAll(shell, view.pane)
+    split.setDividerPositions(0.5)
+    view.show(currentFile, Some(codeArea.firstVisibleParToAllParIndex()))
+    side = Some(view -> split)
+
+  private[forge] def closeSide(): Unit = side.foreach { (view, split) =>
+    val shell = split.getItems.asScala.find(_ ne view.pane).get
+    split.getItems.clear()
+    editorArea.getChildren.set(0, shell)
+    side = None
+    codeArea.requestFocus()
+  }
+
+  /** A click in the other file: the editor goes to that side and the file it had stays where the editor was. */
+  private[forge] def takeSide(file: SourceFile, at: Int): Unit = side.foreach { (view, split) =>
+    val (left, top) = (currentFile, codeArea.firstVisibleParToAllParIndex())
+    openFile(file)
+    if currentFile == file then
+      val parts = split.getItems.asScala.toVector
+      val divider = split.getDividerPositions.head
+      split.getItems.clear()
+      split.getItems.addAll(parts.reverse*)
+      split.setDividerPositions(divider)
+      view.show(left, Some(top))
+      codeArea.moveTo(at.min(codeArea.getLength))
+      codeArea.requestFollowCaret()
+      codeArea.requestFocus()
+  }
+
+  private[forge] lazy val cursors = MultiCaret(codeArea,
+    () => project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).getOrElse("\t"), setStatus)
+
+  private[forge] def openRecent(): Unit =
+    val names = places.recent(currentFile.name).filter(name => files.exists(_.name == name))
+    if names.isEmpty then setStatus("No other file was open yet")
+    else imports.choose("Recent files", names, now = true)(index => files.find(_.name == names(index)).foreach(openFile))
+  private[forge] def toggleBookmark(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val mark = Bookmark(currentFile.name, codeArea.getCurrentParagraph + 1)
+      setStatus((if places.toggle(open.root, mark) then "Bookmark set on line " else "Bookmark removed from line ") + mark.line)
+  private[forge] def showBookmarks(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      val marks = places.bookmarks(open.root).filter(mark => files.exists(_.name == mark.file))
+      if marks.isEmpty then setStatus("No bookmarks yet. Navigate → Toggle Bookmark marks a line")
+      else imports.choose("Bookmarks", marks.map(mark => mark.file + ":" + mark.line), now = true) { index =>
+        files.find(_.name == marks(index).file).foreach { file =>
+          openFile(file)
+          showLine(marks(index).line)
+        }
+      }
+  private[forge] def nextProblem(): Unit =
+    val lines = diagnostics.map(_.line).sorted
+    lines.find(_ > codeArea.getCurrentParagraph + 1).orElse(lines.headOption) match
+      case Some(line) =>
+        showLine(line)
+        diagnostics.find(_.line == line).foreach(problem => setStatus(problem.message))
+      case None => setStatus("No problems found")
+  private[forge] def resizeText(by: Int): Unit = state.fontSize.set((state.fontSize.get().toInt + by).max(12).min(16).toString)
+  private[forge] def showConsole(title: String): Unit =
+    bottomTabs.setVisible(true)
+    consoleTabs.find(_.getText == title).foreach { tab =>
+      // A tab that the setup leaves out comes when it is needed and stays until the next start.
+      if !bottomTabs.getTabs.contains(tab) then
+        calledTabs += title
+        refreshTabs()
+      bottomTabs.getSelectionModel.select(tab)
+    }
+  private[forge] def buildWith(task: BuildTask): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(_) if dotnet.nonEmpty =>
+      showSide("dotnet")
+      task match
+        case BuildTask.Build => buildDotnet(None)
+        case BuildTask.Test => testDotnet(None, None)
+        case BuildTask.Run => runDotnet()
+        case _ => dotnet.foreach(all => runs.runTool("dotnet " + task.productPrefix.toLowerCase, all.root, Vector(Vector("dotnet", if task == BuildTask.Clean then "clean" else "restore") ++ all.whole.map(_.toString)))(_ => ()))
+    case Some(open) =>
+      showSide("build")
+      BuildTool.values.find(BuildService.descriptorExists(_, open.root)) match
+        case None => setStatus("No Maven, Gradle, CMake, Cargo, Python or .NET project file in this folder")
+        case Some(tool) =>
+          buildToolCombo.setValue(tool)
+          buildTaskCombo.setValue(task)
+          runBuildTask()
+
+  private[forge] def showShortcuts(): Unit =
+    val content = VBox(6)
+    menus.foreach { (title, entries) =>
+      val rows = AppMenu.shortcuts(entries)
+      if rows.nonEmpty then
+        content.getChildren.add(label(title, "section-title"))
+        rows.foreach((name, keys) => content.getChildren.add(Ui.row(label(name, ""), Ui.space(), label(AppMenu.shown(keys), "muted"))))
+    }
+    val scroll = ScrollPane(content)
+    content.setPadding(Insets(0, 14, 0, 0))
+    scroll.setFitToWidth(true)
+    scroll.setPrefHeight(440)
+    ui.dialog("Help", "Keyboard shortcuts", scroll, 420, null, ButtonType.CLOSE).show()
+  private[forge] def showAbout(): Unit =
+    val version = Option(System.getProperty("jpackage.app-version")).fold("development build")("version " + _)
+    val picture = javafx.scene.image.ImageView()
+    picture.imageProperty().bind(appIcon)
+    picture.setFitWidth(72)
+    picture.setFitHeight(72)
+    ui.dialog("About", "aivrelon", Ui.row(picture, VBox(4, label(version, ""), label("Java " + System.getProperty("java.version"), "muted small"))), 360, null, ButtonType.CLOSE).show()

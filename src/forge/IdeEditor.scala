@@ -1,0 +1,432 @@
+package forge
+import scala.annotation.nowarn
+import javafx.animation.{KeyFrame, Timeline}
+import javafx.application.{Application, Platform}
+import javafx.beans.property.ReadOnlyStringWrapper
+import javafx.collections.{FXCollections, ObservableList}
+import javafx.concurrent.Task
+import javafx.event.ActionEvent
+import javafx.geometry.{Insets, Orientation, Pos}
+import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
+import javafx.scene.control.*
+import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
+import javafx.scene.layout.*
+import javafx.scene.shape.SVGPath
+import javafx.scene.paint.Color
+import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
+import javafx.util.Duration
+import org.fxmisc.richtext.CodeArea
+import org.fxmisc.richtext.LineNumberFactory
+import java.nio.file.{Files, Path, Paths}
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Collections
+import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
+import java.util.prefs.Preferences
+import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
+import scala.jdk.OptionConverters.*
+import scala.concurrent.duration.*
+import scala.util.Try
+import scala.util.chaining.*
+
+/** The editor, its outline, colours and problems. A part of the main window. */
+private[forge] trait IdeEditor:
+  app: ForgeIde =>
+
+
+  private[forge] def createEditor(): VBox =
+    editorTabs.getStyleClass.add("editor-tabs")
+    editorTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS)
+    breadcrumb.getStyleClass.add("breadcrumb")
+    predictionLabel.getStyleClass.add("prediction")
+    predictionLabel.setVisible(false)
+    val predictionBar = HBox(10, breadcrumb, spacerHBox(), predictionLabel)
+    predictionBar.visibleProperty().bind(predictionLabel.visibleProperty())
+    predictionBar.managedProperty().bind(predictionBar.visibleProperty())
+    predictionBar.setAlignment(Pos.CENTER_LEFT)
+    predictionBar.getStyleClass.add("prediction-bar")
+    codeArea.getStyleClass.add("code-area")
+    drawGutter()
+    codeArea.textProperty().addListener((_, _, _) => if annotating then annotatePause.playFromStart())
+    annotatePause.setOnFinished(_ => annotate())
+    val scroller = new org.fxmisc.flowless.VirtualizedScrollPane[CodeArea](codeArea)
+    notice.getStyleClass.add("editor-notice")
+    notice.setAlignment(Pos.CENTER_LEFT)
+    notice.setVisible(false)
+    notice.setManaged(false)
+    val editorShell = VBox(notice, predictionBar, scroller)
+    editorShell.getStyleClass.add("editor-shell")
+    VBox.setVgrow(scroller, Priority.ALWAYS)
+    hintLabel.getStyleClass.add("line-hint")
+    hintLabel.setManaged(false)
+    hintLabel.setVisible(false)
+    hintLayer.setMouseTransparent(true)
+    editorArea.getChildren.setAll(editorShell, hintLayer)
+    codeArea.currentParagraphProperty().addListener((_, _, _) => refreshHint())
+    codeArea.textProperty().addListener((_, _, _) => refreshHint())
+    codeArea.estimatedScrollYProperty().addListener((_, _, _) => refreshHint())
+    codeArea.estimatedScrollXProperty().addListener((_, _, _) => refreshHint())
+    hintPause.setOnFinished(_ => showHint())
+    val box = VBox(editorTabs, editorArea)
+    VBox.setVgrow(editorArea, Priority.ALWAYS)
+    box.getStyleClass.add("editor-workspace")
+    box
+
+  private[forge] def configureEditor(): Unit =
+    codeArea.pasted = cursors.paste
+    editorTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
+      if !switching && tab != null && tab.getUserData != currentFile then openFile(tab.getUserData.asInstanceOf[SourceFile])
+    )
+    codeArea.caretPositionProperty().addListener((_, _, _) => updateCursor())
+    changePause.setOnFinished(_ => pluginEvent("changed", changedBy))
+    selectionPause.setOnFinished(_ => pluginEvent("selection"))
+    codeArea.selectedTextProperty().addListener((_, _, _) => if !updatingEditor && pluginWants("selection") then selectionPause.playFromStart())
+    codeArea.textProperty().addListener((_, _, text) =>
+      textVersion += 1
+      if !updatingEditor then
+        // A plugin does not hear about its own edit, otherwise it could answer itself forever.
+        changedBy = editingPlugin
+        if pluginWants("changed") then changePause.playFromStart()
+      if !updatingEditor then currentFile.code = text
+      if !updatingEditor && coverage.nonEmpty && coverageHere != coverageDrawn then drawGutter()
+      if side.exists(_._1.file.contains(currentFile)) then sidePause.playFromStart()
+      if !updatingEditor && project.nonEmpty then markTabs()
+      if !updatingEditor then
+        generation += 1
+        updatePrediction()
+        scheduleHighlight()
+        scheduleDiagnostics()
+    )
+    codeArea.caretPositionProperty().addListener((_, _, _) => updatePrediction())
+    codeArea.plainTextChanges().subscribe(change => if !updatingEditor then Platform.runLater(() => completeWhileTyping(change.getInserted)))
+    codeArea.plainTextChanges().subscribe(change =>
+      if !fillingSnippet && snippet.exists(session => !session.changed(change.getPosition, change.getRemoved.length, change.getInserted.length)) then snippet = None)
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event =>
+      val lines = menus.flatMap(_._2).collect { case MenuEntry.Sub(_, entries) => entries; case entry => Vector(entry) }.flatten
+        .collect { case item @ MenuEntry.Item(title, _, _, _, _) if title.endsWith("Line") || title.startsWith("Move Line") => item }
+      if Keymap.run(lines, event, menuKeys.allows, true) then event.consume())
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event => snippet.foreach { session =>
+      if event.getCode == KeyCode.TAB && !event.isShortcutDown && !event.isAltDown then
+        nextField(session, forward = !event.isShiftDown)
+        event.consume()
+      else if event.getCode == KeyCode.ESCAPE then snippet = None
+    })
+    // Tab follows .editorconfig. Without it the key does what it always did.
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event =>
+      if event.getCode == KeyCode.TAB && !event.isConsumed && !event.isShortcutDown && !event.isAltDown && !event.isControlDown && predicted.isEmpty && !completionList.showing && codeArea.isEditable then
+        project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).foreach { unit =>
+          if oneLineSelection.isEmpty && codeArea.getSelectedText.contains('\n') || event.isShiftDown then
+            onLines((code, from, to) => Some(LineEdit.indent(code, from, to, unit, back = event.isShiftDown)))
+          else codeArea.replaceSelection(unit)
+          event.consume()
+        })
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event =>
+      if event.getCode == KeyCode.ENTER && !event.isConsumed && !event.isShiftDown && !event.isShortcutDown && !event.isAltDown && !event.isControlDown && !completionList.showing && !cursors.active && codeArea.isEditable then
+        val selection = codeArea.getSelection
+        val unit = project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).getOrElse("    ")
+        val (inserted, caret) = LineEdit.newline(codeArea.getText, selection.getStart, selection.getEnd, unit, currentFile.language == Language.Python)
+        codeArea.replaceText(selection.getStart, selection.getEnd, inserted)
+        codeArea.moveTo(selection.getStart + caret)
+        codeArea.requestFollowCaret()
+        event.consume())
+    if PlatformTools.mac then codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event => if !event.isControlDown then
+      import org.fxmisc.richtext.NavigationActions.SelectionPolicy
+      val policy = if event.isShiftDown then SelectionPolicy.ADJUST else SelectionPolicy.CLEAR
+      val move: Option[() => Unit] = event.getCode match
+        case KeyCode.LEFT if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.lineStart(policy))
+        case KeyCode.RIGHT if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.lineEnd(policy))
+        case KeyCode.UP if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.start(policy))
+        case KeyCode.DOWN if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.end(policy))
+        case KeyCode.LEFT if event.isAltDown && !event.isShortcutDown => Some(() => codeArea.wordBreaksBackwards(2, policy))
+        case KeyCode.RIGHT if event.isAltDown && !event.isShortcutDown => Some(() => codeArea.wordBreaksForwards(2, policy))
+        case _ => None
+      move.foreach { run =>
+        completionList.hide()
+        run()
+        codeArea.requestFollowCaret()
+        event.consume()
+      })
+    codeArea.addEventHandler(KeyEvent.KEY_PRESSED, event =>
+      if event.getCode == KeyCode.SPACE && event.isControlDown then
+        showCompletions()
+        event.consume()
+      else if event.getCode == KeyCode.TAB && predicted.nonEmpty then
+        codeArea.insertText(codeArea.getCaretPosition, predicted.get)
+        predicted = None
+        predictionLabel.setVisible(false)
+        event.consume()
+      else if event.getCode == KeyCode.ESCAPE then
+        completionPause.stop()
+        completionList.refused = codeArea.getCaretPosition - codeArea.getText(0, codeArea.getCaretPosition).reverseIterator.takeWhile(wordPart).length
+        predicted = None
+        predictionLabel.setVisible(false)
+    )
+    val menu = ContextMenu()
+    val runEntry = MenuItem()
+    val runSeparator = SeparatorMenuItem()
+    runEntry.setOnAction(_ => runCurrentFile())
+    menu.setOnShowing(_ =>
+      val enabled = state.languageEnabled(currentFile.language) && (EntryPoint.runnable(currentFile) || currentFile.language == Language.CSharp && dotnet.nonEmpty)
+      runEntry.setText("▶  Run " + currentFile.name)
+      runEntry.setVisible(enabled)
+      runSeparator.setVisible(enabled)
+    )
+    menu.getItems.addAll(runEntry,runSeparator)
+    val sendSelection = MenuItem("Ask AI about selection")
+    sendSelection.setOnAction(_ => sendSelectionToAi())
+    val autoImport = MenuItem("Add Missing Imports")
+    autoImport.setOnAction(_ => imports.addMissing())
+    val organize = MenuItem("Organize Imports")
+    organize.setOnAction(_ => imports.organize())
+    val removeUnused = MenuItem("Remove Unused Imports")
+    removeUnused.setOnAction(_ => imports.removeUnused())
+    val quickFix = MenuItem("Quick Fix")
+    quickFix.setOnAction(_ => applyQuickFix())
+    val breakpoint = MenuItem("Toggle breakpoint on current line")
+    breakpoint.setOnAction(_ => toggleBreakpoint())
+    val condition = MenuItem("Breakpoint condition…")
+    condition.setOnAction(_ => if project.nonEmpty then imports.editCondition(codeArea.getCurrentParagraph))
+    menu.getItems.addAll(sendSelection, SeparatorMenuItem(), autoImport, organize, removeUnused, SeparatorMenuItem(), quickFix, breakpoint, condition)
+    codeArea.setContextMenu(menu)
+
+  /** No colours, checks or hints: in the Notepad profile, and for a file too large for them. */
+  private[forge] def plain: Boolean = state.mode == PerformanceMode.Notepad || codeArea.getLength > Project.plainFrom
+
+  private[forge] def openFile(file: SourceFile): Unit =
+    try project.foreach(_.load(file))
+    catch case e: Exception =>
+      setStatus("Cannot open " + file.name + " · " + e.getMessage)
+      selectCurrent()
+      return
+    if file == currentFile && openedFiles.contains(file) then return
+    codeArea.setEditable(true)
+    currentFile = file
+    openedFiles += file
+    places.opened(file.name)
+    val tab = editorTabs.getTabs.asScala.find(_.getUserData == file).getOrElse {
+      val created = Tab(shortName(file))
+      created.setUserData(file)
+      created.setTooltip(Tooltip(file.name))
+      created.setOnCloseRequest(e =>
+        if !confirmChanges(Vector(file).filter(f => project.exists(_.dirty(f)))) then e.consume()
+      )
+      created.setGraphic(FileIcons(file.name))
+      created.setOnClosed(_ =>
+        if side.exists(_._1.file.contains(file)) then closeSide()
+        openedFiles -= file
+        rememberSession()
+        imports.fileClosed(file.name)
+        project.flatMap(_.paths.get(file)).foreach(help.closed)
+        project.foreach(_.release(file))
+        editorTabs.getTabs.forEach(t => t.setClosable(editorTabs.getTabs.size > 1))
+      )
+      editorTabs.getTabs.add(created)
+      editorTabs.getTabs.forEach(t => t.setClosable(editorTabs.getTabs.size > 1))
+      created
+    }
+    editorTabs.getSelectionModel.select(tab)
+    rememberSession()
+    selectCurrent()
+    generation += 1
+    updatingEditor = true
+    snippet = None
+    codeArea.replaceText(file.code)
+    updatingEditor = false
+    codeArea.moveTo(0)
+    imports.fileShown()
+    if coverage.nonEmpty || coverageDrawn.nonEmpty then drawGutter()
+    codeArea.requestFollowCaret()
+    codeArea.getUndoManager.forgetHistory()
+    language.setText(file.language.title)
+    showFormat(file)
+    updateCursor()
+    updateRelated()
+    breadcrumb.setText(s"$projectName  /  ${file.name}     ${file.language.title}")
+    selectedCode = None
+    exactProblems = None
+    lintProblems = Vector.empty
+    scheduleHighlight()
+    scheduleDiagnostics()
+    showNotice()
+    setStatus("Opened " + file.name)
+    changePause.stop()
+    pluginEvent("opened")
+
+  /** What the outline shows now; the list is made again only when this changes. */
+  private[forge] var outlined = Vector.empty[(String, Int)]
+  private[forge] val outlinePause = javafx.animation.PauseTransition(Duration.millis(250))
+  private[forge] def refreshOutline(): Unit =
+    // Another file at once, typing after a pause.
+    if currentFile != outlineOf then
+      outlinePause.stop()
+      readOutline()
+    else outlinePause.playFromStart()
+  private[forge] var outlineOf: SourceFile | Null = null
+  private[forge] def readOutline(): Unit =
+    val opened = currentFile
+    if opened != outlineOf then
+      outlineOf = opened
+      showOutline(Vector.empty)
+    if plain then showOutline(Vector.empty)
+    else
+      val (text, ticket) = (codeArea.getText, generation)
+      InBackground(Outline.of(opened.name, text)) { found =>
+        // An answer about an older text is dropped: the newer one is on its way.
+        if ticket == generation && currentFile == opened then showOutline(found.getOrElse(Vector.empty))
+      }
+  private[forge] def showOutline(found: Vector[(String, Int)]): Unit =
+    if found != outlined then
+      outlined = found
+      outline.getChildren.clear()
+      found.foreach { case (name, index) =>
+        val jump = button(name, "related-file", () =>
+          codeArea.moveTo(index, 0)
+          codeArea.requestFollowCaret()
+          codeArea.requestFocus()
+        )
+        jump.setGraphic(label("ƒ", "symbol"))
+        outline.getChildren.add(jump)
+      }
+    outlineToggle.setVisible(found.nonEmpty)
+    outlineToggle.setManaged(found.nonEmpty)
+
+  private[forge] def updateCursor(): Unit =
+    cursor.setText(s"Ln ${codeArea.getCurrentParagraph + 1}, Col ${codeArea.getCaretColumn + 1}")
+
+  private[forge] def updateRelated(): Unit =
+    related.getChildren.clear()
+    related.getChildren.add(label("Project files", "row-title"))
+    files.filter(f => f != currentFile && state.languageEnabled(f.language)).take(3).foreach(f =>
+      val item = button(shortName(f), "related-file", () => openFile(f))
+      item.setGraphic(FileIcons(f.name))
+      related.getChildren.add(item)
+    )
+
+  private[forge] lazy val imports: EditorImports = EditorImports(codeArea, state, new EditorImports.Ide:
+    def file: SourceFile = currentFile
+    def loading: Boolean = updatingEditor
+    def filling: Boolean = snippet.nonEmpty
+    def status(text: String): Unit = setStatus(text)
+    override def canStop: Boolean = debuggable(currentFile)
+    override def breakpoint(line: Int, on: Boolean): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.point(_, line, on))
+    override def condition(line: Int, text: Option[String]): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.condition(_, line, text))
+    override def askCondition(line: Int, now: String): Option[String] =
+      val hint = if Set(Language.Java, Language.Kotlin, Language.Scala)(currentFile.language) then "count > 3, order.name == \"tea\", ready" else "any expression, like count > 3"
+      ui.prompt(s"Stop at line ${line + 1} only when…", hint, "Set", now)
+    override def exact(text: String, only: String => Boolean) = help.missing(text, only)
+    override def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = help.organize(removeOnly)(done)
+    def dress(box: javafx.scene.Parent): Unit =
+      box.getStylesheets.setAll(root.getScene.getStylesheets)
+      box.setStyle(themeTokens))
+
+  private[forge] def scheduleHighlight(): Unit =
+    val ticket = generation
+    if plain then
+      codeArea.clearStyle(0, codeArea.getLength)
+    else
+      val (text, name, kind) = (codeArea.getText, currentFile.name, currentFile.language)
+      val warnings = Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, analyzerProblems.filter(_.file.contains(name)))
+      SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => codeArea.setStyleSpans(0, Naming.overlay(spans, warnings, text.length)),
+        moduleSyntax.get(name.split('.').last.toLowerCase))
+
+  private[forge] def scheduleDiagnostics(): Unit =
+    refreshOutline()
+    if !plain then help.changed()
+    lintPause.playFromStart()
+    val ticket = generation
+    val text = codeArea.getText
+    val (name, kind) = (currentFile.name, currentFile.language)
+    if plain then
+      plainProblems = Vector.empty
+      showProblems()
+    else
+      CompletableFuture.supplyAsync(() =>
+        // Plain words in a page may hold any bracket or quote.
+        if kind == Language.Html then Vector.empty
+        else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
+        else DiagnosticsEngine.analyze(text, kind) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name)).thenAccept(found => Platform.runLater(() =>
+        if ticket == generation then
+          plainProblems = found
+          showProblems()
+      ))
+  /** What aivrelon sees by itself: brackets and quotes. */
+  private[forge] var plainProblems = Vector.empty[Diagnostic]
+  /** What the program of the language says. It knows more, so then the others are not needed. */
+  private[forge] var exactProblems = Option.empty[Vector[ServerProblem]]
+  private[forge] var lintProblems = Vector.empty[Diagnostic]
+  private[forge] var linting = Option.empty[ToolRun]
+  private[forge] val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
+  /** The analyzer looks at the open Java or Kotlin file while it is written; the other files tell it what the names are. */
+  private[forge] def analyzeOpenFile(): Unit =
+    val jvm = Set(Language.Java, Language.Kotlin)
+    val opened = currentFile
+    if !plain && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
+      val text = codeArea.getText
+      val others = files.filter(file => file != opened && (jvm(file.language) || OpenInView.isSettings(file.name)))
+      // A very large project is read only when Analyze Code is asked for.
+      if others.size <= 1500 then
+        // What is in memory is taken here; the rest is read from the disk beside the window.
+        val known = others.map(file => file -> project.flatMap(_.loaded(file)))
+        val open = project
+        InBackground {
+          val sources = Analyzer.Source(opened.name, opened.language, text) +: known.map((file, code) =>
+            Analyzer.Source(file.name, file.language, code.getOrElse(open.flatMap(found => Try(found.peek(file)).toOption).getOrElse(""))))
+          Analyzer.find(sources).filter(_.file.contains(opened.name))
+        } { found =>
+          if currentFile == opened && codeArea.getText == text then
+            val now = analyzerProblems.filterNot(_.file.contains(opened.name)) ++ found.getOrElse(Vector.empty)
+            if now != analyzerProblems then
+              analyzerProblems = now
+              showProblems()
+              scheduleHighlight()
+        }
+  /** ESLint of the project looks at the open text. Nothing is written to the disk. */
+  private[forge] def lint(): Unit =
+    val file = project.flatMap(_.paths.get(currentFile))
+    val node = file.flatMap(NodeProject.of(nodes, _)).filter(found => Checks.linted(found.folder) && project.exists(open => trust.trusted(open.root)))
+    val program = node.flatMap(_.tool("eslint", "eslint"))
+    if !plain && currentFile.language == Language.Python && project.nonEmpty && PythonHelp.tool("ruff").nonEmpty && file.nonEmpty then
+      val (text, opened, root) = (codeArea.getText, currentFile, project.get.root)
+      InBackground(PythonHelp.lint(root, file.get, text)) { found =>
+        // An answer about an older text is dropped: the newer one is on its way.
+        if currentFile == opened && codeArea.getText == text then
+          lintProblems = found.getOrElse(Vector.empty)
+          showProblems()
+      }
+    else if !plain && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+      if linting.nonEmpty then lintPause.playFromStart()
+      else
+        val (text, opened) = (codeArea.getText, currentFile)
+        Try(ToolRun(Vector("node", program.get.toString, "--stdin", "--stdin-filename", file.get.toString, "--format", "json", "--no-warn-ignored"), node.get.folder, Some(text), minutes = 1)).foreach { tool =>
+          linting = Some(tool)
+          InBackground(Checks.eslint(node.get.folder, tool.result().output)) { found =>
+            linting = None
+            if currentFile == opened then
+              if codeArea.getText != text then lintPause.playFromStart()
+              else
+                lintProblems = found.getOrElse(Vector.empty).map(_.copy(file = None))
+                showProblems()
+          }
+        }
+  private[forge] def showProblems(): Unit =
+    diagnostics = exactProblems match
+      case Some(found) if state.mode != PerformanceMode.Notepad => found.sortBy(item => (item.severity, item.from.line)).map(item =>
+        Diagnostic(item.from.line + 1, item.from.column + 1, item.message, "", None, Vector(if item.source == "ts" then "TS" else item.source, item.code).filter(_.nonEmpty).mkString(" "), item.severity > 1))
+      case _ => plainProblems
+    // A fresh look at the open file replaces what the check of the whole project said about it.
+    val elsewhere = projectProblems.filter(item => !item.file.contains(currentFile.name) || exactProblems.isEmpty)
+    val here = if state.mode == PerformanceMode.Notepad then diagnostics
+      else if exactProblems.nonEmpty && currentFile.language == Language.Python then PythonHelp.merge(diagnostics, lintProblems)
+      else diagnostics ++ lintProblems
+    diagnostics = here
+    // What the program of the language says about an unused name is not said twice.
+    val named = if exactProblems.isEmpty then Set.empty[Int] else here.filter(found => found.message.contains("never used") || found.message.contains("not used")).map(_.line).toSet
+    val fresh = analyzerProblems.filterNot(found => found.file.contains(currentFile.name) && named(found.line) && Inspections.of(found).exists(_.id.startsWith("unused")))
+    val shown = inspections.apply(here ++ elsewhere ++ fresh)
+    def many(count: Int, one: String) = s"$count $one${if count == 1 then "" else "s"}"
+    val errors = shown.count(!_.warning)
+    diagnosticSummary.setText(if shown.isEmpty then "✓    No issues detected"
+      else "⚠    " + Vector(Option.when(errors > 0)(many(errors, "error")), Option.when(shown.size > errors)(many(shown.size - errors, "warning"))).flatten.mkString(", "))
+    if problemsList.getItems.asScala.toVector != shown then problemsList.getItems.setAll(shown*)
+    imports.showErrors(diagnostics.filterNot(_.warning).map(_.line - 1).toSet)
