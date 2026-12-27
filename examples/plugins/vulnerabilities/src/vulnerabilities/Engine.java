@@ -51,9 +51,8 @@ public final class Engine {
         for (Model.Dep dep : module.dependencies()) {
             if (!dep.direct()) continue;
             progress.accept("Newest version of " + dep.name() + "…");
-            // Go asks its own proxy.
-            String latest = dep.ecosystem().equals("Go") ? "latest" : sources.latest(dep.ecosystem(), dep.name(), dep.version());
-            if (latest == null || (!latest.equals("latest") && Versions.compare(latest, dep.version()) <= 0)) continue;
+            String latest = sources.latest(dep.ecosystem(), dep.name(), dep.version());
+            if (latest == null || Versions.compare(latest, dep.version()) <= 0) continue;
             newest.put(dep.name(), latest);
             changes.add(new Model.Change(dep.name(), dep.version(), latest, true));
         }
