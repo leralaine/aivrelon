@@ -3,16 +3,14 @@ package forge
 class EditingFixTest extends munit.FunSuite:
   test("quotes and brackets inside comments are not read as code") {
     val scala = "// he said \"hi (\nval a = 1 // \"\"\" ( \n/* \" ( */\nval b = \"\"\"\n// not a comment\n\"\"\"\n"
-    assertEquals(DiagnosticsEngine.analyze(scala, DiagnosticsEngine.blank(scala, comments = true)), Vector.empty)
+    assertEquals(DiagnosticsEngine.analyze(scala, Language.Scala), Vector.empty)
     // A real problem after a comment is still reported.
     val broken = "// ok\nf(1\n"
-    assertEquals(DiagnosticsEngine.analyze(broken, DiagnosticsEngine.blank(broken, comments = true)).map(_.message), Vector("Unclosed bracket '('"))
-    assert(DiagnosticsEngine.hasSlashComments(Language.Scala))
-    assert(!DiagnosticsEngine.hasSlashComments(Language.Python))
+    assertEquals(DiagnosticsEngine.analyze(broken, Language.Scala).map(_.message), Vector("Unclosed bracket '('"))
   }
 
   test("comments after # and quoted strings of Python are not read as code") {
-    def check(code: String) = DiagnosticsEngine.analyze(code, DiagnosticsEngine.blank(code, python = true)).map(_.message)
+    def check(code: String) = DiagnosticsEngine.analyze(code, Language.Python).map(_.message)
     val python = "# 1) first \"\nx = 1  # see :)\ns = 'a ( # b'\nt = \"# ]\"\ndoc = '''it's # ) \"'''\nu = '\\'('\nf(x)\n"
     assertEquals(check(python), Vector.empty)
     // Real problems are still found.

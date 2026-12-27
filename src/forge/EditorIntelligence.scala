@@ -229,101 +229,40 @@ object CompletionEngine:
     else None
 
 object DiagnosticsEngine:
-  def analyze(code: String): Vector[Diagnostic] = analyze(code, blank(code))
+  def analyze(code: String): Vector[Diagnostic] = analyze(code, Language.Scala)
 
-  private val character = "'(\\\\u[0-9a-fA-F]{4}|\\\\.|[^\\\\'\n])'".r.pattern
+  /** Brackets and strings of a language that the lexer reads. */
+  def analyze(code: String, language: Language): Vector[Diagnostic] =
+    val lexemes = Lexer.read(language, code)
+    // C# also has code inside its strings, which its own masker knows.
+    val read = if language == Language.CSharp then CodeText.mask(language, code) else Lexer.mask(code, lexemes)
+    val strings = lexemes.filter(found => found.open && !found.comment).map { found =>
+      val line = code.take(found.from).count(_ == '\n') + 1
+      // What closes a string of many lines goes to the end of the text, any other to the end of its line.
+      val fixed = if found.mark.length == 3 || found.mark == "`" then code + found.mark else insertAtLineEnd(code, line, found.mark)
+      Diagnostic(line, 1, "Unclosed string", "Add a closing quote", Some(fixed))
+    }
+    (strings ++ analyze(code, read)).distinctBy(d => (d.line, d.column, d.message))
 
-  /** Languages whose comments start with // or are written as slash-star blocks. */
-  private val slashComments = Set[Language](Language.Swift, Language.Cpp, Language.Java, Language.Kotlin, Language.Scala,
-    Language.Go, Language.Rust, Language.CSharp, Language.JavaScript, Language.TypeScript)
-
-  def hasSlashComments(language: Language): Boolean = slashComments.contains(language)
-
-  /** The text with strings in three quotes and single characters turned into spaces: what they hold is not code.
-    * With `comments`, comments are turned into spaces too, so a quote or bracket inside a comment is not read as code.
-    * `python` is for its comments after # and its strings in single quotes, which may hold that sign themselves. */
-  def blank(code: String, comments: Boolean = false, python: Boolean = false): String =
-    val read = code.toCharArray
-    def hide(from: Int, to: Int): Unit = (from until to).foreach(at => if read(at) != '\n' then read(at) = ' ')
-    val single = character.matcher(code)
-    var i = 0
-    while i < code.length do
-      if comments && code.startsWith("//", i) then
-        val end = code.indexOf('\n', i) match
-          case -1 => code.length
-          case at => at
-        hide(i, end)
-        i = end
-      else if comments && code.startsWith("/*", i) then
-        val close = code.indexOf("*/", i + 2)
-        val end = if close < 0 then code.length else close + 2
-        hide(i, end)
-        i = end
-      else if python && code(i) == '#' then
-        val end = code.indexOf('\n', i) match
-          case -1 => code.length
-          case at => at
-        hide(i, end)
-        i = end
-      else if code.startsWith("\"\"\"", i) || python && code.startsWith("'''", i) then
-        var end = code.indexOf(code.substring(i, i + 3), i + 3)
-        if end < 0 then i += 3
-        else
-          end += 3
-          while end < code.length && code(end) == code(i) do end += 1
-          hide(i, end)
-          i = end
-      else if code(i) == '"' then
-        i += 1
-        while i < code.length && code(i) != '"' && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
-        i += 1
-      else if python && code(i) == '\'' then
-        var end = i + 1
-        while end < code.length && code(end) != '\'' && code(end) != '\n' do end += (if code(end) == '\\' then 2 else 1)
-        if end < code.length && code(end) == '\'' then
-          hide(i, end + 1)
-          i = end + 1
-        else i += 1
-      else if code(i) == '\'' && single.region(i, code.length).lookingAt() then
-        hide(i, single.end)
-        i = single.end
-      else i += 1
-    String(read)
-  /** Looks at brackets and quotes. `read` is the code without comments and strings when it is known. */
+  /** Looks at the brackets. `read` is the code with its comments and strings turned into spaces. */
   def analyze(code: String, read: String): Vector[Diagnostic] =
     val stack = mutable.Stack.empty[(Char, Int, Int)]
     val diagnostics = mutable.ArrayBuffer.empty[Diagnostic]
     val pairs = Map(')' -> '(', '}' -> '{', ']' -> '[')
     var line = 1
     var column = 0
-    var inString = false
-    var stringLine = 1
-    var escaped = false
     var i = 0
     while i < code.length do
       val char = read.charAt(i)
       column += 1
       if char == '\n' then
-        if inString then
-          diagnostics += Diagnostic(stringLine, 1, "Unclosed string", "Add a closing quote", Some(insertAtLineEnd(code, stringLine, "\"")))
-          inString = false
         line += 1
         column = 0
-        escaped = false
-      else if inString then
-        if char == '"' && !escaped then inString = false
-        escaped = char == '\\' && !escaped
-        if char != '\\' then escaped = false
-      else if char == '"' then
-        inString = true
-        stringLine = line
-        escaped = false
       else if char == '(' || char == '{' || char == '[' then stack.push((char, line, column))
       else if pairs.contains(char) then
         if stack.nonEmpty && stack.head._1 == pairs(char) then stack.pop()
         else diagnostics += Diagnostic(line, column, s"Unexpected closing bracket '$char'", "Remove the character", Some(removeAt(code, i)))
       i += 1
-    if inString then diagnostics += Diagnostic(stringLine, 1, "Unclosed string", "Add a closing quote", Some(code + "\""))
     stack.toVector.reverse.foreach((char, errorLine, errorColumn) =>
       val closing = pairs.find(_._2 == char).map(_._1).get
       diagnostics += Diagnostic(errorLine, errorColumn, s"Unclosed bracket '$char'", s"Add '$closing' at the end of the line", Some(insertAtLineEnd(code, errorLine, closing.toString)))

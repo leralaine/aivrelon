@@ -7,35 +7,7 @@ import scala.util.matching.Regex
 object CodeText:
   /** The name tells .ts from .tsx. */
   def mask(file: String, language: Language, code: String): String = WebKind.of(file).fold(mask(language, code))(WebCode.mask(_, code))
-  def mask(language: Language, code: String): String = if language == Language.CSharp then CSharp.mask(code) else WebKind.of(language).fold(plain(language, code))(WebCode.mask(_, code))
-  private def plain(language: Language, code: String): String =
-    val out = code.toCharArray
-    val hash = language == Language.Python
-    def blank(from: Int, until: Int): Unit = (from until until.min(out.length)).foreach(i => if out(i) != '\n' then out(i) = ' ')
-    def close(mark: String, from: Int): Int = code.indexOf(mark, from) match { case -1 => code.length; case at => at + mark.length }
-    def lineEnd(from: Int): Int = code.indexOf('\n', from) match { case -1 => code.length; case at => at }
-    /** The end of a string that ends in its line. */
-    def quoted(quote: Char, from: Int): Int =
-      var i = from
-      while i < code.length && code(i) != quote && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
-      (i + 1).min(code.length)
-    var i = 0
-    while i < code.length do
-      val end = code(i) match
-        case '#' if hash => lineEnd(i)
-        case '/' if !hash && code.startsWith("//", i) => lineEnd(i)
-        case '/' if !hash && code.startsWith("/*", i) => close("*/", i + 2)
-        case quote @ ('"' | '\'') if code.startsWith(quote.toString * 3, i) && (hash || quote == '"') => close(quote.toString * 3, i + 3)
-        case '"' => quoted('"', i + 1)
-        // In Rust 'a may be a lifetime, which has no second quote.
-        case '\'' if language != Language.Rust || code.slice(i + 1, i + 4).contains('\'') => quoted('\'', i + 1)
-        case '`' if language == Language.Go => close("`", i + 1)
-        case _ => -1
-      if end > i then
-        blank(i, end)
-        i = end
-      else i += 1
-    String(out)
+  def mask(language: Language, code: String): String = if language == Language.CSharp then CSharp.mask(code) else WebKind.of(language).fold(Lexer.mask(code, Lexer.read(language, code)))(WebCode.mask(_, code))
 
 /** Where the imports of a file are, counted in lines from 0; `last` is included. */
 case class ImportBlock(first: Int, last: Int, count: Int):
