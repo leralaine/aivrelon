@@ -158,10 +158,13 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
             val failure = reason == "exception" || reason == "promiseRejection"
             val own = frames.headOption.flatMap(_.file).exists(file => !file.toString.replace('\\', '/').contains("/node_modules/"))
             val why = if failure then params.child("data").flatMap(_.word("description")).getOrElse("").linesIterator.nextOption().filter(_.nonEmpty).getOrElse("Error") else ""
-            if failure && !own && !params.child("data").flatMap(_.word("uncaught")).contains("true") then ask("Debugger.resume")
+            val kinds = params.child("data").flatMap(_.word("className")).toSet + why.takeWhile(_ != ':')
+            if failure && (kinds.exists(ignored) || !own && !params.child("data").flatMap(_.word("uncaught")).contains("true")) then ask("Debugger.resume")
             else event(DebugEvent.Paused(frames.filter(_.file.nonEmpty) match { case Vector() => frames; case known => known }, why))
         case _ => ()
 
+  @volatile private var ignored = Set.empty[String]
+  override def ignoreErrors(names: Set[String]): Unit = ignored = names
   private val conditions = java.util.concurrent.ConcurrentHashMap[(Path, Int), String]()
   initial.foreach((file, lines) => lines.foreach((line, text) => conditions.put((file, line), text)))
   def point(file: Path, line: Int, on: Boolean): Unit =

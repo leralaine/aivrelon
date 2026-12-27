@@ -86,5 +86,6 @@
 | [aivrelon-75](aivrelon-75/spec.md) | Тесты окна и доступности | Влито |
 | [aivrelon-76](aivrelon-76/spec.md) | Проверки на Windows и список оставшегося | Влито |
 | [aivrelon-77](aivrelon-77/spec.md) | Отметка о сравнении с IntelliJ | Влито |
+| [aivrelon-78](aivrelon-78/spec.md) | Фильтры исключений и изменение значений для Java и Node.js | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
