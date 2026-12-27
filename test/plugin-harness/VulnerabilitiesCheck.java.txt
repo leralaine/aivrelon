@@ -21,6 +21,25 @@ public final class VulnerabilitiesCheck {
         trees();
         writing();
         update();
+        goProxy();
+    }
+
+    private static void goProxy() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            boolean asked = exchange.getRequestURI().getPath().equals("/github.com/!burnt!sushi/toml/@latest");
+            byte[] bytes = "{\"Version\":\"v1.4.0\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(asked ? 200 : 404, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        try {
+            System.setProperty("aivrelon.vulnerabilities.go", "http://127.0.0.1:" + server.getAddress().getPort());
+            same(new Sources().latest("Go", "github.com/BurntSushi/toml", "1.0.0"), "1.4.0");
+        } finally {
+            server.stop(0);
+        }
     }
 
     private static void versions() {

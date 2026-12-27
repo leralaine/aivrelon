@@ -143,6 +143,14 @@ public final class Sources {
                 String version = Json.text(Json.map(Json.map(Json.parse(body)).get("info")).get("version"));
                 return version.isEmpty() ? null : version;
             }
+            case "Go" -> {
+                // The proxy writes a capital letter as "!" and the small one.
+                String module = Pattern.compile("[A-Z]").matcher(name).replaceAll(found -> "!" + found.group().toLowerCase(Locale.ROOT));
+                String body = get(address("go", "https://proxy.golang.org") + "/" + module + "/@latest");
+                if (body == null) return null;
+                String version = Json.text(Json.map(Json.parse(body)).get("Version")).replaceFirst("^v", "");
+                return version.isEmpty() ? null : version;
+            }
             case "crates.io" -> {
                 String body = get(address("crates", "https://crates.io") + "/api/v1/crates/" + URLEncoder.encode(name, StandardCharsets.UTF_8));
                 if (body == null) return null;
