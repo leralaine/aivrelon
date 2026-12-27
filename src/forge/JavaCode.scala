@@ -88,6 +88,129 @@ object JavaCode:
       }
     }
 
+  /** A method that can get a new list of parameters. */
+  final case class Signature(name: String, label: String, parameters: Vector[String], line: Int)
+  /** The new text of every file that changes, and the changed calls, for the person to look at. */
+  final case class Changed(texts: Map[String, String], calls: Vector[String])
+
+  private def declared(unit: Unit_): Vector[MethodTree] =
+    val found = Vector.newBuilder[MethodTree]
+    unit.tree.accept(new TreeScanner[Unit, Unit]:
+      override def visitMethod(node: MethodTree, p: Unit): Unit =
+        if node.getName.toString != "<init>" && unit.end(node) > 0 then found += node
+        super.visitMethod(node, p)
+    , ())
+    found.result()
+
+  /** The innermost method around this line (from 0). */
+  private def around(unit: Unit_, line: Int): Option[MethodTree] =
+    declared(unit).filter(node => unit.line(unit.at(node)) - 1 <= line && line <= unit.line(unit.end(node)) - 1).lastOption
+
+  def signature(file: Analyzer.Source, line: Int): Option[Signature] =
+    parse(Vector(file)).headOption.flatMap(unit => around(unit, line).map { node =>
+      val written = node.getParameters.asScala.toVector.map(one => file.text.substring(unit.at(one), unit.end(one)))
+      Signature(node.getName.toString, s"${node.getName}(${written.mkString(", ")})", written, unit.line(unit.at(node)) - 1)
+    })
+
+  /** Splits at the commas, or the first `=`, that stand outside of brackets and quotes. */
+  private def split(text: String, at: Char): Vector[String] =
+    val blank = Analyzer.blank(text)
+    var depth = 0
+    val cuts = blank.indices.filter { index =>
+      blank(index) match
+        case '(' | '[' | '{' | '<' => depth += 1
+        case ')' | ']' | '}' | '>' => depth -= 1
+        case _ => ()
+      depth == 0 && blank(index) == at
+    }
+    (-1 +: cuts :+ text.length).sliding(2).map(pair => text.substring(pair(0) + 1, pair(1)).trim).toVector
+
+  private def word(name: String) = ("(?<![\\w$])" + java.util.regex.Pattern.quote(name) + "(?![\\w$])").r
+
+  /** Gives the method around `line` of `file` the parameters in `wanted`, as in `String b, int a, int limit = 10`: the
+    * calls keep their values by the names of the parameters, and a new parameter takes the value after `=`. Without
+    * knowing the types of a whole project, it refuses whenever a call could mean another method.
+    */
+  def change(files: Vector[Analyzer.Source], file: String, line: Int, wanted: String): Either[String, Changed] =
+    val java = files.filter(_.language == Language.Java)
+    val units = parse(java)
+    for
+      unit <- units.find(_.source.name == file).toRight("Only a Java method can be changed")
+      method <- around(unit, line).toRight("Put the cursor in the method to change")
+      name = method.getName.toString
+      old = method.getParameters.asScala.toVector.map(one => one.getName.toString -> unit.source.text.substring(unit.at(one), unit.end(one)))
+      _ <- Either.cond(!old.exists(_._2.contains("...")), (), "A method with a varying number of values cannot be changed here")
+      items = if wanted.isBlank then Vector.empty else split(wanted, ',')
+      given_ <- items.foldLeft[Either[String, Vector[(String, String, Option[String])]]](Right(Vector.empty)) { (done, item) =>
+        done.flatMap { list =>
+          val parts = split(item, '=')
+          val declaration = parts.head
+          val last = "([\\w$]+)\\s*(?:\\[\\s*\\])*$".r.findFirstMatchIn(declaration).map(_.group(1))
+          last.filter(found => declaration.length > found.length && !declaration.contains("..."))
+            .toRight(s"\"$item\" is not a parameter. Write a type and a name, like int limit")
+            .map(found => list :+ (found, declaration, Option.when(parts.size > 1)(parts.drop(1).mkString("=")).filter(_.nonEmpty)))
+        }
+      }
+      names = given_.map(_._1)
+      _ <- Either.cond(names.distinct == names, (), "Two parameters have the same name")
+      _ <- given_.find((found, _, value) => !old.exists(_._1 == found) && value.isEmpty)
+        .map((found, declaration, _) => s"$found is new: write the value for the existing calls, like $declaration = 0").toLeft(())
+      body = Option(method.getBody).map(one => Analyzer.blank(unit.source.text).substring(unit.at(one), unit.end(one))).getOrElse("")
+      _ <- old.map(_._1).find(found => !names.contains(found) && word(found).findFirstIn(body).nonEmpty).map(found => s"$found is used inside the method").toLeft(())
+      // Another method of this name with as many values would make a call ambiguous.
+      _ <- units.flatMap(other => declared(other).filter(node => node.getName.toString == name && node.getParameters.size == old.size && !(other == unit && node == method))
+        .map(node => s"${other.source.name}:${other.line(other.at(node))}")).headOption.map(place => s"Another $name with ${old.size} values is declared at $place").toLeft(())
+      _ <- files.find(other => other.language == Language.Kotlin && word(name).findFirstIn(Analyzer.blank(other.text)).nonEmpty).map(other => s"$name is also named in ${other.name}, which cannot be changed").toLeft(())
+      _ <- java.find(other => ("::\\s*" + java_quote(name) + "(?![\\w$])").r.findFirstIn(Analyzer.blank(other.text)).nonEmpty).map(other => s"$name is passed on as ::$name in ${other.name}").toLeft(())
+    yield
+      val order = given_.map((found, _, value) => old.indexWhere(_._1 == found) -> value.getOrElse(""))
+      val calls = Vector.newBuilder[String]
+      val texts = units.flatMap { one =>
+        val text = one.source.text
+        // Each change: the brackets of a call or of the declaration, and what stands there afterwards.
+        val changes = mutable.ArrayBuffer.empty[(Int, Int, Vector[Either[(Int, Int), String]])]
+        one.tree.accept(new TreeScanner[Unit, Unit]:
+          override def visitMethodInvocation(node: MethodInvocationTree, p: Unit): Unit =
+            val called = node.getMethodSelect match
+              case found: IdentifierTree => found.getName.toString
+              case found: MemberSelectTree => found.getIdentifier.toString
+              case _ => ""
+            if called == name && node.getArguments.size == old.size && one.end(node) > 0 then
+              val values = node.getArguments.asScala.toVector.map(value => one.at(value) -> one.end(value))
+              val open = text.indexOf('(', one.end(node.getMethodSelect))
+              changes += ((open, one.end(node), order.map((from, value) => if from >= 0 then Left(values(from)) else Right(value))))
+            super.visitMethodInvocation(node, p)
+        , ())
+        val found = changes.toVector
+        if one == unit then
+          val open = text.indexOf('(', one.nameAt(method, name) + name.length)
+          val blank = Analyzer.blank(text)
+          var depth = 0
+          val close = (open until text.length).find { index =>
+            if blank(index) == '(' then depth += 1 else if blank(index) == ')' then depth -= 1
+            depth == 0
+          }.get
+          changes += ((open, close + 1, given_.map(item => Right(item._2))))
+        val all = changes.toVector.sortBy(_._1)
+        def render(from: Int, to: Int): String =
+          val built = StringBuilder()
+          var at = from
+          all.filter((open, end, _) => open >= from && end <= to).foreach { (open, end, values) =>
+            // One inside of another is written with the outer one.
+            if open >= at then
+              built ++= text.substring(at, open) ++= values.map(_.fold((a, b) => render(a, b), identity)).mkString("(", ", ", ")")
+              at = end
+          }
+          built ++= text.substring(at, to)
+          built.toString
+        found.sortBy(_._1).foreach((open, end, values) => calls += s"${one.source.name}:${one.line(open)}  ${name}" +
+          values.map(_.fold((a, b) => text.substring(a, b), identity)).mkString("(", ", ", ")"))
+        Option.when(all.nonEmpty)(one.source.name -> render(0, text.length)).filter(_._2 != text)
+      }
+      Changed(texts.toMap, calls.result())
+
+  private def java_quote(name: String) = java.util.regex.Pattern.quote(name)
+
   /** `others` are the rest of the Java and Kotlin files: a static method may be used from them. */
   def problems(files: Vector[Analyzer.Source], others: Vector[Analyzer.Source] = Vector.empty): Vector[Diagnostic] =
     val units = parse(files)
