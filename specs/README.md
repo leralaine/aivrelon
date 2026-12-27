@@ -104,5 +104,6 @@
 | [aivrelon-95](aivrelon-95/spec.md) | Длинный ответ Claude и сборка на Linux одной командой | Влито |
 | [aivrelon-96](aivrelon-96/spec.md) | Ссылки на скачивание в README | Влито |
 | [aivrelon-98](aivrelon-98/spec.md) | Что возвращает действие run в плагинах | Влито |
+| [aivrelon-99](aivrelon-99/spec.md) | Чтение двоичных файлов плагином | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
