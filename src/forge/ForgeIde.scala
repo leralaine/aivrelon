@@ -2716,6 +2716,7 @@ final class ForgeIde extends Application:
         item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
         item("Open All Blocks")(inEditor(imports.openBlocks())), Line,
         item("Analyze Code")(analyzeNow()), item("Inspections…")(showInspections()),
+        item("Find Duplicates…")(findDuplicates()),
         item("Install Python Checks")(if project.isEmpty then setStatus("Open a project folder first") else installPythonChecks()), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
@@ -2995,6 +2996,36 @@ final class ForgeIde extends Application:
                   setStatus("Changed " + found.name)
                 catch case error: Exception => ui.error("Cannot change every file", Option(error.getMessage).getOrElse(error.toString))
         }
+  /** The same lines in several places of the project. */
+  private def findDuplicates(): Unit =
+    val code = files.filter(file => state.languageEnabled(file.language) && file.language != Language.Text).take(2000)
+    val read = code.map(file => file.name -> (if file == currentFile then codeArea.getText else textOf(file)))
+    val open = project
+    setStatus("Looking for repeated code…")
+    Thread.ofVirtual().start { () =>
+      val found = Duplicates.find(read).take(200)
+      Platform.runLater { () =>
+        if project == open then
+          if found.isEmpty then setStatus("No piece of 6 lines or more stands twice")
+          else
+            val list = ListView[(String, Option[Duplicates.Place])]()
+            found.foreach { group =>
+              list.getItems.add(s"${group.lines} lines in ${group.places.size} places" -> None)
+              group.places.foreach(place => list.getItems.add(s"      ${place.file}  ·  lines ${place.from + 1}–${place.to + 1}" -> Some(place)))
+            }
+            list.setCellFactory(_ => new ListCell[(String, Option[Duplicates.Place])]:
+              override protected def updateItem(item: (String, Option[Duplicates.Place]), empty: Boolean): Unit =
+                super.updateItem(item, empty)
+                setText(if empty || item == null then null else item._1))
+            list.getSelectionModel.selectedItemProperty.addListener((_, _, item) =>
+              if item != null then item._2.foreach(place => files.find(_.name == place.file).foreach { file =>
+                openFile(file)
+                showLine(place.from)
+              }))
+            setStatus(s"${found.size} repeated piece${if found.size == 1 then "" else "s"}")
+            ui.window("Duplicates", VBox(list).tap(_ => VBox.setVgrow(list, Priority.ALWAYS)), 620, 420).show()
+      }
+    }
   /** Writes new texts into files of the project that are not in front. */
   private def rewrite(changes: Vector[(SourceFile, String)]): Unit = project.foreach(open => changes.foreach { (file, text) =>
     val wasOpen = openedFiles.contains(file)
