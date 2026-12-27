@@ -4,6 +4,9 @@ on:
   push:
     paths: ["src/forge/Voice.scala", ".github/workflows/voice.yml"]
   workflow_dispatch:
+# It only reads the code and publishes nothing.
+permissions:
+  contents: read
 jobs:
   windows:
     runs-on: windows-2025
