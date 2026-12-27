@@ -84,6 +84,8 @@ public class Hello implements Plugin {
 | `current()` | Открытый файл, его текст, выделение и папка проекта |
 | `files()`, `read(file)`, `open(file, line)` | Файлы проекта |
 | `replaceText(text)`, `replaceSelection(text)` | Правка открытого файла, её можно отменить |
+| `saveAll()` | Сохраняет изменённые файлы, спросив человека; `false` — он отказался |
+| `filesChanged()` | Плагин сам записал файлы: открытые перечитываются с диска |
 | `run(command)` | Запустить программу |
 | `ask(text)` | Спросить ИИ. Настройки AI Access действуют и здесь |
 | `message(text)`, `log(text)` | Строка внизу окна и запись во вкладке Logs |

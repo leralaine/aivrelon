@@ -118,6 +118,8 @@ public interface PluginContext {
     void open(String file, int line);
     void replaceText(String text);
     void replaceSelection(String text);
+    boolean saveAll();                              // saves changed files after asking; false if refused
+    void filesChanged();                            // you wrote files yourself: open ones are read again
     void run(List<String> command);
     CompletableFuture<String> ask(String text);     // the user's AI
     void message(String text);

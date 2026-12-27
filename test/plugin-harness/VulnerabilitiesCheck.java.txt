@@ -1,0 +1,161 @@
+package vulnerabilities;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+
+/** Checks the vulnerability plugin without a window and without the internet. VulnerabilityPluginTest compiles and runs it. */
+public final class VulnerabilitiesCheck {
+    private static void same(Object found, Object wanted) {
+        if (!Objects.equals(found, wanted)) throw new AssertionError("wanted " + wanted + "\nfound  " + found);
+    }
+
+    private static List<String> names(List<Model.Dep> dependencies) {
+        return dependencies.stream().map(d -> d.name() + " " + d.version() + (d.direct() ? "" : " < " + d.through())).toList();
+    }
+
+    public static void main(String[] args) throws Exception {
+        versions();
+        trees();
+        writing();
+        update();
+    }
+
+    private static void versions() {
+        for (String[] pair : new String[][] {{"1.2.3", "1.2.10"}, {"2.0-rc1", "2.0"}, {"2.0-beta9", "2.0-rc1"}, {"1.0.0-alpha", "1.0.0"}, {"2.0", "2.0.1"},
+                {"5.3.1.RELEASE", "5.3.2"}, {"0.9", "1.0.0"}, {"1.0a1", "1.0"}, {"4.1.100.Final", "4.1.101.Final"}}) {
+            same(Versions.compare(pair[0], pair[1]) + " " + pair[0], "-1 " + pair[0]);
+            same(Versions.compare(pair[1], pair[0]) + " " + pair[1], "1 " + pair[1]);
+        }
+        same(Versions.compare("1.0", "1.0.0"), 0);
+        same(Versions.latest(List.of("32.0-jre", "33.0-android", "33.0-jre", "34.0-rc1"), "30.0-android"), "33.0-android");
+        same(Versions.latest(List.of("3.2.2", "20040616", "4.0-alpha1"), "3.2.1"), "3.2.2");
+    }
+
+    private static void trees() {
+        same(names(Maven.tree("""
+                [INFO] demo:app:jar:1.0
+                [INFO] +- org.a:first:jar:1.0:compile
+                [INFO] |  +- org.b:deep:jar:2.0:runtime
+                [INFO] |  |  \\- org.c:deeper:jar:jdk8:3.0:compile
+                [INFO] \\- org.d:second:jar:4.0:test
+                """)), List.of("org.a:first 1.0", "org.b:deep 2.0 < org.a:first", "org.c:deeper 3.0 < org.a:first", "org.d:second 4.0"));
+        same(names(Gradle.tree("""
+                runtimeClasspath - Runtime classpath of source set 'main'.
+                +--- org.a:first:1.0
+                |    \\--- org.b:deep:2.0 -> 2.1
+                +--- org.d:second -> 4.0
+                \\--- project :lib
+                     \\--- org.c:other:{strictly 3.0} -> 3.0 (*)
+                """)), List.of("org.a:first 1.0", "org.b:deep 2.1 < org.a:first", "org.d:second 4.0", "org.c:other 3.0 < project :lib"));
+        same(names(Npm.tree("{\"dependencies\":{\"a\":\"^1.0.0\"}}", """
+                {"packages":{"":{},"node_modules/a":{"version":"1.0.0","dependencies":{"b":"^2.0.0"}},
+                "node_modules/a/node_modules/b":{"version":"2.0.0","dependencies":{"@s/c":"1"}},"node_modules/@s/c":{"version":"1.5.0"}}}""")),
+                List.of("a 1.0.0", "b 2.0.0 < a", "@s/c 1.5.0 < a"));
+        same(names(Go.tree("golang.org/x/text v0.3.0 false\nexample.org/y v1.0.0 true\n")), List.of("golang.org/x/text 0.3.0", "example.org/y 1.0.0 < another module"));
+        same(names(Cargo.tree("[package]\nname = \"x\"\n[dependencies]\nserde = { version = \"1.0\", features = [] }\n", """
+                [[package]]
+                name = "serde"
+                version = "1.0.1"
+                source = "registry+x"
+
+                [[package]]
+                name = "memchr"
+                version = "2.0.0"
+                source = "registry+x"
+                """)), List.of("serde 1.0.1", "memchr 2.0.0 < another crate"));
+    }
+
+    private static Model.Change direct(String name, String to) {
+        return new Model.Change(name, "0", to, true);
+    }
+
+    private static Model.Change forced(String name, String to) {
+        return new Model.Change(name, "0", to, false);
+    }
+
+    private static void writing() {
+        Set<String> done = new HashSet<>();
+        String pom = """
+                <project>
+                  <parent><groupId>p</groupId><artifactId>parent</artifactId><version>1</version></parent>
+                  <properties><a.version>1.0</a.version></properties>
+                  <dependencies>
+                    <!-- <dependency><groupId>g</groupId><artifactId>b</artifactId><version>0</version></dependency> -->
+                    <dependency><groupId>g</groupId><artifactId>a</artifactId><version>${a.version}</version></dependency>
+                    <dependency><groupId>g</groupId><artifactId>b</artifactId><version>1.0</version>
+                      <exclusions><exclusion><groupId>g</groupId><artifactId>a</artifactId></exclusion></exclusions></dependency>
+                  </dependencies>
+                </project>
+                """;
+        String changed = Maven.changed(pom, Map.of("g:a", "2.0", "g:b", "3.0", "p:parent", "2"), done);
+        same(changed, pom.replace("<version>1</version>", "<version>2</version>").replace("<a.version>1.0<", "<a.version>2.0<")
+                .replace("<version>1.0</version>", "<version>3.0</version>"));
+        same(done, Set.of("g:a", "g:b", "p:parent"));
+        String managed = Maven.forced(changed, Map.of("g:c", "9"));
+        same(managed.contains("<dependencyManagement>") && managed.contains("<artifactId>c</artifactId>\n        <version>9</version>") && managed.endsWith("</project>\n"), true);
+        same(Maven.forced(managed, Map.of("g:d", "8")).split("<dependencyManagement>").length, 2);
+
+        same(Gradle.changedScript("implementation(\"g:a:1.0\")\nruntimeOnly 'g:b:1.0:linux'\n", Map.of("g:a", "2.0", "g:b", "3.0"), done),
+                "implementation(\"g:a:2.0\")\nruntimeOnly 'g:b:3.0:linux'\n");
+        same(Gradle.changedCatalog("[versions]\nx = \"1.0\"\n[libraries]\na = { module = \"g:a\", version.ref = \"x\" }\nb = { group = \"g\", name = \"b\", version = \"1.0\" }\n",
+                        Map.of("g:a", "2.0", "g:b", "3.0"), done),
+                "[versions]\nx = \"2.0\"\n[libraries]\na = { module = \"g:a\", version.ref = \"x\" }\nb = { group = \"g\", name = \"b\", version = \"3.0\" }\n");
+        same(Npm.changed("{\n  \"dependencies\": {\n    \"a\": \"^1.0.0\"\n  }\n}\n", List.of(direct("a", "2.0.0"), forced("c", "3.0.0")), done),
+                "{\n  \"dependencies\": {\n    \"a\": \"^2.0.0\"\n  },\n  \"overrides\": {\n    \"c\": \"3.0.0\"\n  }\n}\n");
+        same(Python.changed("Flask==1.0  # web\nrequests>=2.0,<3\n", List.of(direct("flask", "3.0"), forced("idna", "3.7")), done),
+                "Flask==3.0  # web\nrequests>=2.0,<3\nidna==3.7\n");
+        same(Cargo.changed("[dependencies]\nserde = \"1.0\"\nlog = { version = \"0.3\" }\n", List.of(direct("serde", "1.2"), direct("log", "0.4")), done),
+                "[dependencies]\nserde = \"1.2\"\nlog = { version = \"0.4\" }\n");
+    }
+
+    /** The whole way for a Python project: check, update all, a build that fails, the culprit, and undo. */
+    private static void update() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            String body = path.equals("/v1/querybatch") ? "{\"results\":[{\"vulns\":[{\"id\":\"X-1\"}]},{}]}"
+                    : path.equals("/v1/vulns/X-1") ? """
+                    {"id":"X-1","aliases":["CVE-1"],"summary":"Hole","database_specific":{"severity":"HIGH"},
+                    "affected":[{"package":{"name":"Good"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.5"}]}]}]}"""
+                    : "{\"info\":{\"version\":\"2.0\"}}";
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        String address = "http://127.0.0.1:" + server.getAddress().getPort();
+        System.setProperty("aivrelon.vulnerabilities.osv", address);
+        System.setProperty("aivrelon.vulnerabilities.pypi", address);
+        Path root = Files.createTempDirectory("vulnerabilities-check-");
+        try {
+            Path requirements = root.resolve("requirements.txt");
+            Files.writeString(requirements, "good==1.0\nbad==1.0\n");
+            // The "build": pip refuses the new version of "bad".
+            Ecosystem.Runner runner = (folder, command) -> command.contains("install") && Files.readString(requirements).contains("bad==2.0")
+                    ? new Ecosystem.Result(false, "ERROR: bad 2.0 needs a newer Python\n") : new Ecosystem.Result(true, "");
+            Engine engine = new Engine(new Sources(), runner, text -> { });
+            Engine.Module module = engine.check(root).get(0);
+            same(module.failure(), null);
+            same(module.findings().stream().map(f -> f.severity() + " " + f.dependency().name() + " " + f.fixed() + " " + f.ids()).toList(),
+                    List.of("HIGH good 1.5 [CVE-1]"));
+            Map<Path, String> undo = new LinkedHashMap<>();
+            Engine.Outcome outcome = engine.update(module, undo);
+            same(outcome.built(), false);
+            same(outcome.brokenBefore(), false);
+            same(outcome.broke().stream().map(text -> text.lines().findFirst().orElse("")).toList(), List.of("bad 1.0 → 2.0"));
+            same(outcome.errors(), "ERROR: bad 2.0 needs a newer Python");
+            // Everything stays updated, and undo brings the old file back.
+            same(Files.readString(requirements), "good==2.0\nbad==2.0\n");
+            Engine.restore(undo);
+            same(Files.readString(requirements), "good==1.0\nbad==1.0\n");
+        } finally {
+            server.stop(0);
+            Files.deleteIfExists(root.resolve("requirements.txt"));
+            Files.deleteIfExists(root);
+        }
+    }
+}
