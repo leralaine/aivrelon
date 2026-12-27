@@ -94,5 +94,6 @@
 | [aivrelon-83](aivrelon-83/spec.md) | Один репозиторий для Mac, Windows и Linux | Влито |
 | [aivrelon-84](aivrelon-84/spec.md) | Три канала обновлений | Влито |
 | [aivrelon-85](aivrelon-85/spec.md) | Сообщение о новой версии и загрузка | Влито |
+| [aivrelon-86](aivrelon-86/spec.md) | Название aivrelon и описание трёх систем | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

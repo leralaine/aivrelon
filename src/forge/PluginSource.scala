@@ -72,7 +72,7 @@ object PluginSource:
 
 /** The catalog file: a list of plugins, read from the main repository. */
 object PluginCatalog:
-  val address = "https://raw.githubusercontent.com/leralaine/aivrelon-mac/main/catalog.json"
+  val address = "https://raw.githubusercontent.com/leralaine/aivrelon/main/catalog.json"
 
   def parse(text: String): Either[String, Vector[CatalogEntry]] =
     Try(JsonParser.parseString(text)).toOption match

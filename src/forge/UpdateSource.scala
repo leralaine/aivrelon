@@ -68,7 +68,7 @@ final class UpdateSource(token: String, api: String = UpdateSource.api):
     }
 
 object UpdateSource:
-  val api = "https://api.github.com/repos/leralaine/aivrelon-mac"
+  val api = "https://api.github.com/repos/leralaine/aivrelon"
 
   private def free(folder: Path, name: String): Path =
     val dot = name.indexOf('.', name.lastIndexOf('-').max(0))

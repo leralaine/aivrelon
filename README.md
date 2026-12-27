@@ -2,79 +2,72 @@
 
 aivrelon is a native, modular desktop IDE prototype built with Scala 3, JDK 25 and JavaFX 25. It does not use Electron, Chromium or Node.js at runtime.
 
+aivrelon работает на Mac, Windows и Linux. Всё для трёх систем — в этом репозитории.
+
 ## Установка
 
-**[Скачать aivrelon для Mac](https://github.com/leralaine/aivrelon-mac/releases/latest/download/aivrelon-mac.dmg)**
+| Система | Что нужно | Как получить |
+| --- | --- | --- |
+| [Mac](#mac) | Mac с процессором Apple (M1 или новее) | готовый файл `aivrelon-mac.dmg` |
+| [Windows](#windows) | 64-разрядная Windows 10 или 11 | готовый `aivrelon-setup.exe`, пока из старого репозитория |
+| [Linux](#linux) | x86_64, лучше всего Arch и системы на его основе | пока сборкой из исходников |
+
+Java уже внутри программы. Ссылки на скачивание работают, если вы вошли в GitHub и вам открыли доступ к репозиторию.
+
+English: aivrelon runs on macOS (Apple silicon), Windows 10/11 and x86_64 Linux. Downloads need GitHub access to this
+repository. On Linux, build from source for now.
+
+### Mac
+
+**[Скачать aivrelon для Mac](https://github.com/leralaine/aivrelon/releases/latest/download/aivrelon-mac.dmg)**
 
 1. Откройте скачанный файл `aivrelon-mac.dmg`.
 2. Перетащите aivrelon на папку Applications («Программы»). Можно выбрать и любую другую папку.
 3. Откройте aivrelon из «Программ» как обычное приложение.
 
-При первом запуске macOS сообщит, что не может проверить разработчика: у программы нет
-платной подписи Apple. Если вы доверяете тому, кто дал вам ссылку, закройте сообщение,
-откройте «Системные настройки» → «Конфиденциальность и безопасность» и нажмите
-«Всё равно открыть». Это нужно один раз.
+При первом запуске macOS сообщит, что не может проверить разработчика: у программы нет платной подписи Apple. Если вы
+доверяете тому, кто дал вам ссылку, закройте сообщение, откройте «Системные настройки» → «Конфиденциальность и
+безопасность» и нажмите «Всё равно открыть». Это нужно один раз. Чтобы удалить программу, перетащите её в корзину.
 
-Нужен Mac с процессором Apple (M1 или новее). Java уже внутри. Чтобы удалить программу,
-перетащите её в корзину.
-
-Ссылка работает, если вы вошли в GitHub и вам открыли доступ к этому репозиторию.
-
-### Install
-
-Download [aivrelon-mac.dmg](https://github.com/leralaine/aivrelon-mac/releases/latest/download/aivrelon-mac.dmg),
-open it and drag aivrelon to Applications or any other folder. The app is not signed with
-a paid Apple certificate. If you trust the person who gave you the link, allow it once under
-System Settings → Privacy & Security → Open Anyway. Needs Apple silicon and GitHub access to this repository.
-
-## Установка на Windows
+### Windows
 
 **[Скачать aivrelon для Windows](https://github.com/leralaine/aivrelon-windows/releases/latest/download/aivrelon-setup.exe)**
+
+В этом репозитории общую версию для Windows ещё не выпускали, поэтому ссылка ведёт в старый `aivrelon-windows`, и нужен
+доступ к нему.
 
 1. Откройте скачанный файл `aivrelon-setup.exe`.
 2. В окне установки выберите папку и нажмите Install.
 3. Запустите aivrelon с рабочего стола или из меню «Пуск».
 
-Windows может показать синее окно «Система Windows защитила ваш компьютер»: у программы нет
-платной подписи издателя. Если вы доверяете тому, кто дал вам ссылку, нажмите «Подробнее» →
-«Выполнить в любом случае».
-
-Нужна 64-разрядная Windows 10 или 11. Java уже внутри. Удалить программу можно в
+Windows может показать синее окно «Система Windows защитила ваш компьютер»: у программы нет платной подписи издателя.
+Если вы доверяете тому, кто дал вам ссылку, нажмите «Подробнее» → «Выполнить в любом случае». Удалить программу можно в
 «Параметры» → «Приложения».
 
-Ссылка работает, если вы вошли в GitHub и вам открыли доступ к этому репозиторию.
+### Linux
 
-### Install on Windows
+Готовые файлы для Linux ещё не выпускали: соберите программу из исходников, см. [Build](#build).
 
-Download [aivrelon-setup.exe](https://github.com/leralaine/aivrelon-windows/releases/latest/download/aivrelon-setup.exe),
-run it and choose a folder. The setup is not signed with a paid certificate. If you trust the
-person who gave you the link, choose More info → Run anyway. Needs 64-bit Windows 10 or 11
-and GitHub access to this repository.
-
-Пока в этом репозитории не выпущена общая версия, установщик для Windows берётся из старого репозитория по ссылке выше.
-
-## Установка на Arch
-
-Скачайте файл `aivrelon-<версия>-x86_64.pkg.tar.zst` со страницы Releases и выполните в папке с ним:
+Когда выпуск появится, на Arch:
 
 ```bash
 sudo pacman -U aivrelon-*.pkg.tar.zst
 ```
 
-Программа появится в меню приложений, команда — `aivrelon`. Своя Java внутри. Удаление: `sudo pacman -R aivrelon`. Настройки остаются.
-
-## Установка на другие Linux
-
-Распакуйте `aivrelon-<версия>-linux-x86_64.tar.gz` и запустите `aivrelon/bin/aivrelon`.
-
-### Что знать заранее про Linux
+Удаление: `sudo pacman -R aivrelon`, настройки остаются. На других Linux распакуйте
+`aivrelon-<версия>-linux-x86_64.tar.gz` и запустите `aivrelon/bin/aivrelon`.
 
 - На Wayland программа работает через XWayland (пакет `xorg-xwayland`). При масштабе 125% или 150% текст может быть размытым.
 - Чтобы вход в GitHub запоминался: `git config --global credential.helper /usr/lib/git-core/git-credential-libsecret`.
-- Голосовой ввод (кнопка Voice): русский и английский, распознаёт Whisper на этом компьютере. При первом нажатии aivrelon предложит поставить `whisper-cpp` через pacman и скачать модель (574 МБ).
-- Центра загрузок здесь нет: программы на Arch ставит `pacman`.
 
-Готовых файлов для Linux ещё не выпускали: пока нужна сборка из исходников (`./setup.sh`).
+## What differs between the systems
+
+| | Mac | Windows | Linux |
+| --- | --- | --- | --- |
+| Terminal tab | yes | not yet | yes |
+| Voice input | Apple's recognition, macOS 26 or newer | Whisper on this computer | Whisper, installed through pacman |
+| SDK Download Center | yes | no | no, use the package manager |
+| Menu at the top of the screen | yes | no | no |
 
 ## First start and My setup
 
@@ -163,47 +156,7 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Editor Focus** (Window menu) hides the panels around the code; Configure has a filter over the languages.
 
-Плагин проверяет всё дерево зависимостей по osv.dev, одной кнопкой обновляет всё, собирает проект и показывает, что сломало сборку.
-
-Плагин уязвимостей показывает для Go настоящий номер новой версии.
-
-Замена по проекту не блокирует окно и не затирает чужие правки; дерево и терминал не делают лишней работы.
-
-Предупреждения о null и неиспользуемом коде, поиск методов, профиль проверок, действия при сохранении и цвета кода.
-
-Названия с подчёркиванием на кнопках показываются целиком.
-
-Поиск следует .gitignore; после сборки видно, какие тесты пропущены.
-
-Database открывает SQLite и PostgreSQL, Docker показывает настоящие контейнеры.
-
-Отладчик Python видит дочерние процессы, запускает pytest и меняет значения.
-
-Отладка Scala и worksheet.
-
-Отладка JavaScript на странице в Chrome.
-
-Поиск и замена по структуре кода, Safe Delete.
-
-Медленный плагин называется по имени, зависший выключается при следующем запуске.
-
-Части окна вынесены в отдельные файлы.
-
-Тесты проверяют части окна.
-
-Тесты на Windows по расписанию.
-
-Отмечено, что не сравнивалось.
-
-Отладчики Java и Node.js пропускают названные ошибки и меняют значения.
-
-Точки остановки в TypeScript по source maps.
-
-Change Signature для методов Java.
-
 Code → Find Duplicates.
-
-Обновлён список оставшегося.
 
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
@@ -336,37 +289,45 @@ Each process has its own output in Services.
 
 ## Run
 
-```sh
+From the source, on Mac and Linux:
+
+```bash
 ./run.sh
 ```
 
-Or open `release/apps.noindex/aivrelon.app` after building.
+On Windows:
+
+```bat
+run.cmd
+```
 
 ## Build
 
-On a fresh download one command fetches JDK 25 and Scala CLI into `.tools` when the Mac has none, and builds:
+One command fetches JDK 25 and Scala CLI into `.tools` when the computer has none, tests and builds.
+
+On Mac and Linux:
 
 ```bash
 ./setup.sh
 ```
 
-With both already installed:
+On Windows:
 
-```sh
-./build.sh
+```bat
+setup.cmd
 ```
 
-This is the Mac version (Apple silicon). A fresh clone needs the Xcode command line
-tools, JDK 25 and [scala-cli](https://scala-cli.virtuslab.org/install). A JDK and
-scala-cli placed in `.tools` take priority.
+With JDK 25 and [Scala CLI](https://scala-cli.virtuslab.org/install) already installed, `./build.sh` (Mac, Linux) or
+`build.cmd` (Windows) is enough.
 
-The build runs unit tests, compiles the native Swift voice helper, bundles Scala CLI for Maven dependency resolution and creates a macOS `.app` with `jpackage`. It does not change the system Java installation.
+| System | What the build needs | What it makes |
+| --- | --- | --- |
+| Mac | Xcode command line tools | `release/apps.noindex/aivrelon.app`; `./installer.sh` packs it into `release/aivrelon-mac.dmg` |
+| Windows | Git for Windows; WiX Toolset 3 for the setup program | `release\aivrelon\aivrelon.exe` and `release\aivrelon-setup.exe` |
+| Linux | a screen or `xorg-server-xvfb`, a C compiler | `release/aivrelon-<version>-linux-x86_64.tar.gz`, on Arch also a `.pkg.tar.zst` |
 
-`./installer.sh` then packs the app into `release/aivrelon-mac.dmg`.
-
-`portable.py` packs the same build for Windows. It needs runtimes in `.tools/portable`, which are not in this repository. On Arch `./build.sh` also makes the package; on Windows run `setup.cmd` or `build.cmd`.
-
-Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the installer.
+The build does not change the Java of the system. Pushing a tag such as `v1.4.0` makes GitHub build, check and publish
+for all three systems; see [releases](docs/releases.md).
 
 ## Included
 
@@ -377,7 +338,7 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 - Selection-to-AI actions and AI-assisted error explanations.
 - Real local `kimi --prompt` and `claude --print --permission-mode plan` adapters, version checks, stderr reporting and cancellation.
 - App icon settings under Appearance: muted to vivid, flat to deep, and matching the current theme.
-- Native voice input in English and Russian, up to 2 minutes per recording, on macOS 26 or newer. The text appears while you speak, the language is detected automatically, and recognition runs on the Mac. Apple punctuates English; aivrelon adds Russian punctuation from pauses and conjunctions, so check commas before sending. You can also say marks aloud: "запятая", "точка", "вопросительный знак".
+- Voice input in Russian and English. On a Mac Apple recognizes it, up to 2 minutes per recording, and the text appears while you speak. On Windows and Linux Whisper recognizes it on this computer after downloading its model (574 MB).
 - Real debuggers for Java and Kotlin, Python and Node.js in an opened project. The demo workspace has a debugger of its own that only imitates.
 - AI Debug Agent for the demo debugger, with a validated allowlist: inspect, set/remove demo breakpoints, pause, resume, step and stop. Model output cannot execute shell commands.
 - Live JVM probes through JCMD: heap information and class histograms. JFR can record a 60-second profile into the selected Build project directory. AI can inspect the textual output.
@@ -391,6 +352,6 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 
 The debugger of the demo workspace is a demonstration, and so is the AI Debug Agent; in an opened folder the debugger is real. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database works with the SQLite files of the project (through sqlite3) and with PostgreSQL (through psql, or inside a running container); queries are read only until you allow changes. Docker shows the containers of this computer and starts, stops and logs them. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they are not a debugger.
 
-ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input requires the macOS microphone permission.
+ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input needs access to the microphone.
 
 The specification and acceptance criteria are in `SPEC.md`.
