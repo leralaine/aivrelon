@@ -17,6 +17,7 @@ object Analyzer:
     def followed(file: Parsed) = (if file.source.language == Language.Java then java else kotlin).nonEmpty
     (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, followed(file))) ++
       java.getOrElse(Vector.empty) ++ kotlin.getOrElse(Vector.empty) ++
+      JavaCode.problems(files.filter(_.language == Language.Java), files.filter(_.language == Language.Kotlin)) ++
       files.filter(_.language == Language.Python).flatMap(python) ++
       files.filter(file => file.language == Language.JavaScript || file.language == Language.TypeScript).flatMap(script))
       .distinctBy(found => (found.file, found.line, found.message)).sortBy(found => (found.file, found.line))

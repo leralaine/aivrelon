@@ -2,7 +2,9 @@ package forge
 
 class AnalyzerTest extends munit.FunSuite:
   private def java(name: String, text: String) = Analyzer.Source(name, Language.Java, text)
-  private def found(files: Analyzer.Source*) = Analyzer.find(files.toVector).map(d => d.line -> d.message)
+  // The unused names of these small samples are not what is tested here; ReportTest looks at them.
+  private def found(files: Analyzer.Source*) =
+    Analyzer.find(files.toVector).filterNot(d => Inspections.of(d).exists(_.id.startsWith("unused"))).map(d => d.line -> d.message)
   private val order = java("Order.java", """@Entity
 public class Order {
   @Id Long id;

@@ -72,9 +72,21 @@ final class ForgeIde extends Application:
   private def files = project.map(_.files).getOrElse(DemoData.files)
   private def shortName(file: SourceFile) = Path.of(file.name).getFileName.toString
   private def projectName = project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
-  private def saveFile(file: SourceFile): Boolean =
+  private def onSave(action: String): Set[String] = preferences.get("onSave." + action, "").split(",").filter(_.nonEmpty).toSet
+  /** What the person asked to happen to a file they save themselves. */
+  private def actOnSave(file: SourceFile): Unit =
+    val kind = file.language.title
+    def put(text: String): Unit = if text != file.code then
+      if file == currentFile then imports.edit(text) else file.code = text
+    if onSave("imports")(kind) then put(Imports.removeUnused(file.language, file.code))
+    if onSave("format")(kind) then
+      val formatted = if file.language == Language.Kotlin then Reformat.kotlin(file.code) else Reformat.layout(file.code)
+      formatted.foreach(put)
+
+  private def saveFile(file: SourceFile, asked: Boolean = false): Boolean =
     try
       project.foreach { open =>
+        if asked && !plain then actOnSave(file)
         if open.dirty(file) then
           val tidy = open.paths.get(file).fold(file.code)(EditorConfig.of(_).tidy(file.code))
           if tidy != file.code then
@@ -102,7 +114,7 @@ final class ForgeIde extends Application:
       val save = ButtonType("Save",ButtonBar.ButtonData.OK_DONE)
       val discard = ButtonType("Don't save",ButtonBar.ButtonData.OTHER)
       val choice = ui.choose("Save changes before continuing?",dirty.map(_.name).mkString("\n"),Vector(ButtonType.CANCEL,discard,save))
-      choice == discard || (choice == save && dirty.forall(saveFile))
+      choice == discard || (choice == save && dirty.forall(saveFile(_)))
 
   private def openProject(dir: Path, reload: Boolean = false): Unit =
     if !reload && project.exists(_.root == dir) then
@@ -399,7 +411,7 @@ final class ForgeIde extends Application:
   }
 
   /** Commands read the files on the disk, so open changes are saved first. */
-  private def saveOpened(): Unit = project.foreach(_.modified.foreach(saveFile))
+  private def saveOpened(): Unit = project.foreach(_.modified.foreach(saveFile(_)))
 
   private var checking = Option.empty[ToolRun]
   /** What a check of the whole project found. It stays until the next one. */
@@ -580,7 +592,7 @@ final class ForgeIde extends Application:
       menu.add(it)
       it
     item(if PlatformTools.mac then "Open folder…    ⌘O" else "Open folder…    Ctrl+O")(chooseProject())
-    item(if PlatformTools.mac then "Save file           ⌘S" else "Save file           Ctrl+S")(saveFile(currentFile)).setDisable(project.isEmpty || editorTabs.getTabs.isEmpty)
+    item(if PlatformTools.mac then "Save file           ⌘S" else "Save file           Ctrl+S")(saveFile(currentFile, asked = true)).setDisable(project.isEmpty || editorTabs.getTabs.isEmpty)
     item("New project…")(createProject())
     item("Clone repository…")(vcs.cloneDialog())
     item("Reload folder")(project.foreach(p => openProject(p.root,true))).setDisable(project.isEmpty)
@@ -894,7 +906,7 @@ final class ForgeIde extends Application:
         case Some(file) =>
           openFile(file)
           codeArea.requestFocus()
-        case None => active.find(search.getText).headOption.foreach(runFound)
+        case None => matchingSymbols.headOption.map(openSymbol).getOrElse(active.find(search.getText).headOption.foreach(runFound))
     )
     search.setOnKeyPressed(e => if e.getCode == KeyCode.ESCAPE then search.clear())
     def tool(title: String, key: String, action: () => Unit): Button =
@@ -1022,7 +1034,15 @@ final class ForgeIde extends Application:
       outline.setManaged(outline.isVisible)
       outlineToggle.setText(if outline.isVisible then "⌄   Outline" else "›   Outline")
     )
-    val box = VBox(header, commandResults, fileTree, outlineToggle, outline)
+    // A class can have many methods; they must not push the tree away.
+    val outlineScroll = ScrollPane(outline)
+    outlineScroll.setFitToWidth(true)
+    outlineScroll.setMaxHeight(220)
+    outlineScroll.setMinHeight(Region.USE_PREF_SIZE)
+    outlineScroll.getStyleClass.add("outline-scroll")
+    outlineScroll.visibleProperty.bind(outline.visibleProperty)
+    outlineScroll.managedProperty.bind(outline.managedProperty)
+    val box = VBox(header, commandResults, fileTree, outlineToggle, outlineScroll)
     VBox.setVgrow(fileTree, Priority.ALWAYS)
     VBox.setVgrow(box, Priority.ALWAYS)
     box
@@ -1590,8 +1610,14 @@ final class ForgeIde extends Application:
       else if exactProblems.nonEmpty && currentFile.language == Language.Python then PythonHelp.merge(diagnostics, lintProblems)
       else diagnostics ++ lintProblems
     diagnostics = here
-    val shown = here ++ elsewhere ++ analyzerProblems
-    diagnosticSummary.setText(if diagnostics.isEmpty then "✓    No issues detected" else s"⚠    ${diagnostics.size} issues found")
+    // What the program of the language says about an unused name is not said twice.
+    val named = if exactProblems.isEmpty then Set.empty[Int] else here.filter(found => found.message.contains("never used") || found.message.contains("not used")).map(_.line).toSet
+    val fresh = analyzerProblems.filterNot(found => found.file.contains(currentFile.name) && named(found.line) && Inspections.of(found).exists(_.id.startsWith("unused")))
+    val shown = inspections.apply(here ++ elsewhere ++ fresh)
+    def many(count: Int, one: String) = s"$count $one${if count == 1 then "" else "s"}"
+    val errors = shown.count(!_.warning)
+    diagnosticSummary.setText(if shown.isEmpty then "✓    No issues detected"
+      else "⚠    " + Vector(Option.when(errors > 0)(many(errors, "error")), Option.when(shown.size > errors)(many(shown.size - errors, "warning"))).flatten.mkString(", "))
     if problemsList.getItems.asScala.toVector != shown then problemsList.getItems.setAll(shown*)
     imports.showErrors(diagnostics.filterNot(_.warning).map(_.line - 1).toSet)
   private def showPlace(place: ServerPlace): Unit =
@@ -2591,7 +2617,10 @@ final class ForgeIde extends Application:
         else
           if item.warning then getStyleClass.add("warning")
           setText(item.file.fold("Line ")(_ + ":") + item.line + "   " + item.message + (if item.suggestion.isEmpty then "" else " — " + item.suggestion) + (if item.source.isEmpty then "" else "   " + item.source)))
-    problemsList.setOnMouseClicked(_ => Option(problemsList.getSelectionModel.getSelectedItem).foreach(openProblem))
+    problemsList.setOnMouseClicked(event => if event.getButton == javafx.scene.input.MouseButton.PRIMARY then Option(problemsList.getSelectionModel.getSelectedItem).foreach(openProblem))
+    val ruleSettings = MenuItem("Inspection settings…")
+    ruleSettings.setOnAction(_ => showInspections(Option(problemsList.getSelectionModel.getSelectedItem).flatMap(Inspections.of).map(_.id)))
+    problemsList.setContextMenu(ContextMenu(ruleSettings))
     val fix = button("Quick Fix", "primary-button", () => applyQuickFix())
     val ask = button("Ask AI", "", () => askAiAboutError())
     val problemToolbar = HBox(6, fix, ask)
@@ -2739,7 +2768,7 @@ final class ForgeIde extends Application:
         item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())),
         item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
         item("Open All Blocks")(inEditor(imports.openBlocks())), Line,
-        item("Analyze Code")(analyzeNow()),
+        item("Analyze Code")(analyzeNow()), item("Inspections…")(showInspections()),
         item("Install Python Checks")(if project.isEmpty then setStatus("Open a project folder first") else installPythonChecks()), Line,
         item("Ask AI About Selection")(sendSelectionToAi())),
       "Refactor" -> Vector(
@@ -2833,13 +2862,13 @@ final class ForgeIde extends Application:
     search.requestFocus()
     search.selectAll()
   private def saveCurrent(): Unit =
-    if project.nonEmpty && !editorTabs.getTabs.isEmpty then saveFile(currentFile)
+    if project.nonEmpty && !editorTabs.getTabs.isEmpty then saveFile(currentFile, asked = true)
     else setStatus("Open a project folder to save files")
   private def saveAll(): Unit = project match
     case None => setStatus("Open a project folder to save files")
     case Some(open) =>
       val changed = open.modified
-      if changed.forall(saveFile) then setStatus(if changed.isEmpty then "Everything is saved" else s"Saved ${changed.size} file${if changed.size == 1 then "" else "s"}")
+      if changed.forall(saveFile(_, asked = true)) then setStatus(if changed.isEmpty then "Everything is saved" else s"Saved ${changed.size} file${if changed.size == 1 then "" else "s"}")
 
   private lazy val treeMenu: TreeMenu = TreeMenu(ui, fileTree, new TreeMenu.Ide:
     def root: Option[Path] = project.map(_.root)
@@ -2968,14 +2997,23 @@ final class ForgeIde extends Application:
     }
     if !TextTools.isName(word) then setStatus("Put the cursor on a name first")
     else if help.active then renameEverywhere(word)
-    else ui.prompt(s"Rename $word in this file", word, "Rename", word).filter(_ != word).foreach { name =>
+    else ui.prompt(s"Rename $word in this file", word, "Rename", word, renameContext(word)).filter(_ != word).foreach { name =>
       if TextTools.isName(name) then changed(TextTools.rename(codeArea.getText, word, name), "Renamed")
       else setStatus(s"\"$name\" cannot be a name")
     }
+  /** What is declared by this name and where the name stands, so the person sees it before deciding. */
+  private def renameContext(word: String): String =
+    val here = Analyzer.Source(currentFile.name, currentFile.language, codeArea.getText)
+    val declared = if here.language == Language.Java then JavaCode.symbols(Vector(here)).filter(_.name == word).map(symbol => symbol.label + "  ·  line " + (symbol.line + 1)) else Vector.empty
+    val pattern = ("(?<![\\w$])" + java.util.regex.Pattern.quote(word) + "(?![\\w$])").r
+    val places = files.take(1000).map(file => file.name -> pattern.findAllIn(Analyzer.blank(if file == currentFile then here.text else textOf(file))).size).filter(_._2 > 0)
+    val total = places.map(_._2).sum
+    (declared.take(3) :+ s"The name stands $total time${if total == 1 then "" else "s"} in ${places.size} file${if places.size == 1 then "" else "s"}:") .mkString("\n") +
+      "\n" + places.take(8).map((name, count) => s"  $name ($count)").mkString("\n") + (if places.size > 8 then s"\n  and ${places.size - 8} more" else "")
   /** The program of the language finds every place, also in other files. */
   private def renameEverywhere(word: String): Unit =
     val (file, text, at) = (currentFile, codeArea.getText, codeArea.getCaretPosition)
-    ui.prompt(s"Rename $word", word, "Rename", word).filter(_ != word).foreach { name =>
+    ui.prompt(s"Rename $word", word, "Rename", word, renameContext(word)).filter(_ != word).foreach { name =>
       if !TextTools.isName(name) then setStatus(s"\"$name\" cannot be a name")
       else help.rename(at, name) {
         case Left(reason) => setStatus(reason)
@@ -3557,7 +3595,7 @@ final class ForgeIde extends Application:
     showProblems()
     val python = project.filter(_ => state.languageEnabled(Language.Python) && files.exists(_.language == Language.Python) && PythonHelp.installed)
     python match
-      case None => done(analyzerProblems)
+      case None => done(inspections.apply(analyzerProblems))
       case Some(open) =>
         saveOpened()
         setStatus("Checking Python…")
@@ -3566,7 +3604,7 @@ final class ForgeIde extends Application:
             found.failed.foreach(error => setStatus("Python was not checked: " + InBackground.message(error)))
             projectProblems = projectProblems.filterNot(item => item.source.startsWith("Ruff") || item.source.startsWith("basedpyright")) ++ found.getOrElse(Vector.empty)
             showProblems()
-            done(analyzerProblems ++ found.getOrElse(Vector.empty))
+            done(inspections.apply(analyzerProblems ++ found.getOrElse(Vector.empty)))
         }
 
   /** True when Python checks were offered and the person took them. */
@@ -3597,7 +3635,9 @@ final class ForgeIde extends Application:
   /** Runs `go` when the analyzer is off, found nothing, or the person says so. */
   private def whenClear(go: () => Unit): Unit =
     if !state.analyzeBeforeRun.get() || project.isEmpty then go()
-    else analyze { found =>
+    else analyze { all =>
+      // An unused name is no reason to hold the start.
+      val found = all.filter(Inspections.stopsRun)
       if found.isEmpty then go()
       else
         val run = ButtonType("Run anyway", ButtonBar.ButtonData.OK_DONE)
@@ -4225,6 +4265,59 @@ final class ForgeIde extends Application:
     val own = Vector("My setup" -> (() => setup.detailed()), "Presets" -> (() => setup.presets())).filter((title, _) => search.getText.trim.length > 2 && title.toLowerCase.contains(search.getText.trim.toLowerCase))
     own.foreach((title, open) => commandResults.getChildren.add(button(title + "…", "related-file", () => { search.clear(); open() })))
     commandResults.setManaged(found.nonEmpty || own.nonEmpty)
+    showSymbols()
+
+  /** Every class and method of the project, read beside the window and kept for a while. */
+  private var symbols = Vector.empty[JavaCode.Symbol]
+  private var symbolsOf = Option.empty[(Project, Long)]
+  private var readingSymbols = false
+  private def readSymbols(): Unit = project.foreach { open =>
+    val fresh = symbolsOf.exists((known, at) => (known eq open) && System.nanoTime() - at < 15_000_000_000L)
+    if !fresh && !readingSymbols then
+      readingSymbols = true
+      if !symbolsOf.exists(_._1 eq open) then symbols = Vector.empty
+      val held = files.take(3000).map(file => (file, open.loaded(file)))
+      InBackground {
+        val (java, others) = held.flatMap((file, text) => text.orElse(Try(open.peek(file)).toOption).map(Analyzer.Source(file.name, file.language, _))).partition(_.language == Language.Java)
+        JavaCode.symbols(java) ++ others.flatMap(source => Outline.of(source.name, source.text).map((name, line) => JavaCode.Symbol(name, name, source.name, line, false)))
+      } { found =>
+        readingSymbols = false
+        if project.contains(open) then
+          symbols = found.getOrElse(Vector.empty)
+          symbolsOf = Some(open -> System.nanoTime())
+          refreshCommandResults()
+      }
+  }
+  private def matchingSymbols: Vector[JavaCode.Symbol] =
+    val wanted = search.getText.trim.toLowerCase
+    if wanted.length < 2 then Vector.empty
+    else
+      def rank(name: String) = if name == wanted then 0 else if name.startsWith(wanted) then 1 else 2
+      symbols.filter(_.name.toLowerCase.contains(wanted)).sortBy(symbol => (rank(symbol.name.toLowerCase), symbol.label)).take(10)
+  private def openSymbol(symbol: JavaCode.Symbol): Unit =
+    search.clear()
+    files.find(_.name == symbol.file).foreach { file =>
+      openFile(file)
+      if currentFile == file then
+        val row = symbol.line.min(codeArea.getParagraphs.size - 1).max(0)
+        imports.reveal(row)
+        codeArea.moveTo(row, codeArea.getParagraph(row).getText.indexOf(symbol.name).max(0))
+        codeArea.showParagraphAtCenter(row)
+        codeArea.requestFocus()
+    }
+  private def showSymbols(): Unit =
+    if search.getText.trim.length >= 2 then readSymbols()
+    val found = matchingSymbols
+    if found.nonEmpty then
+      commandResults.getChildren.add(label("Symbols", "field-label"))
+      found.foreach { symbol =>
+        val b = button(s"${symbol.label}  ·  ${symbol.file}", "related-file", () => openSymbol(symbol))
+        b.setMnemonicParsing(false)
+        b.setMinWidth(0)
+        b.setMaxWidth(Double.MaxValue)
+        commandResults.getChildren.add(b)
+      }
+      commandResults.setManaged(true)
 
   private def runFound(command: ActiveCommand): Unit =
     search.clear()
@@ -4329,7 +4422,70 @@ final class ForgeIde extends Application:
       explainedRow("Fold imports when a file opens", "One line instead of many. Click it to see them all.", linkedCheck(state.foldImports, "")),
       sectionHeader("Star imports in Java and Kotlin", "import java.util.* instead of a line for every class"),
       explainedRow("Classes of one package", "A star appears from this many imports on", numberField(state.starClasses, "Classes of one package")),
-      explainedRow("Static names of one class", "The same for import static in Java", numberField(state.starStatics, "Static names of one class")))
+      explainedRow("Static names of one class", "The same for import static in Java", numberField(state.starStatics, "Static names of one class")),
+      sectionHeader("On save", "Only when you save yourself, not when aivrelon saves before a run"),
+      explainedRow("Reformat the code", "Indents and spaces. Names stay as they are.", onSaveChoice("format", Vector(Language.Java, Language.Kotlin))),
+      explainedRow("Remove unused imports", "Nothing else in the file changes.", onSaveChoice("imports", Vector(Language.Java, Language.Kotlin, Language.Go))),
+      sectionHeader("Rules of the open file", "What .editorconfig says"),
+      label(fileRules, "wrap soft"),
+      sectionHeader("Inspections", "Which mistakes the analyzer tells about in this project"),
+      button("Choose inspections…", "chip-button", () => showInspections()))
+
+  private def onSaveChoice(action: String, languages: Vector[Language]): MenuButton =
+    def title = if onSave(action).isEmpty then "Off" else onSave(action).toVector.sorted.mkString(", ")
+    val choice = MenuButton(title)
+    languages.foreach { language =>
+      val item = CheckMenuItem(language.title)
+      item.setSelected(onSave(action)(language.title))
+      item.setOnAction(_ =>
+        val next = if item.isSelected then onSave(action) + language.title else onSave(action) - language.title
+        preferences.put("onSave." + action, next.mkString(","))
+        choice.setText(title)
+      )
+      choice.getItems.add(item)
+    }
+    choice.setAccessibleText("Languages for " + action + " on save")
+    choice
+
+  private def fileRules: String =
+    project.flatMap(_.paths.get(currentFile)) match
+      case None => "Open a file of a project to see its rules."
+      case Some(path) =>
+        val config = EditorConfig.of(path)
+        val indent = config.indent.fold("indent as the file has it")(unit => if unit == "\t" then "tabs" else s"${unit.length} spaces")
+        val ends = config.endOfLine.fold(if EditorConfig.windowsLines(path) then "CRLF" else "LF")(value => if value == "\r\n" then "CRLF" else if value == "\r" then "CR" else "LF")
+        val extra = Vector(Option.when(config.trimTrailing)("spaces at the ends of lines are removed"), config.finalNewline.map(on => if on then "a last empty line is added" else "no last empty line")).flatten
+        val from = EditorConfig.sources(path)
+        (Vector(currentFile.language.title, indent, ends) ++ extra).mkString(" · ") + "\n" +
+          (if from.isEmpty then "No .editorconfig speaks about this file." else "From " + from.mkString(", then "))
+
+  private lazy val inspectionProfiles = mutable.Map.empty[String, Inspections.Profile]
+  private def inspections: Inspections.Profile =
+    val key = project.fold("none")(open => Integer.toHexString(open.root.toString.hashCode))
+    inspectionProfiles.getOrElseUpdate(key, Inspections.Profile(preferences.node("inspections").node(key)))
+
+  private def showInspections(chosen: Option[String] = None): Unit =
+    val profile = inspections
+    val rows = Inspections.rules.map { rule =>
+      val level = ComboBox[String](FXCollections.observableArrayList(Inspections.Level.values.map(_.title).toSeq*))
+      level.setValue(profile.level(rule.id).title)
+      level.setAccessibleText("Level of " + rule.title)
+      level.setOnAction(_ =>
+        Inspections.Level.values.find(_.title == level.getValue).foreach(profile.set(rule.id, _))
+        showProblems()
+      )
+      val row = explainedRow(rule.title, rule.example, level)
+      if chosen.contains(rule.id) then row.setStyle("-fx-border-color: -forge-accent; -fx-border-width: 2;")
+      row -> chosen.contains(rule.id)
+    }
+    val note = label("For this project only. Errors of the compiler are always shown.", "muted small wrap")
+    val box = VBox(8, note +: rows.map(_._1)*)
+    box.setPadding(Insets(14))
+    val scroll = ScrollPane(box)
+    scroll.setFitToWidth(true)
+    val window = ui.window("Inspections", scroll, 640, 620)
+    window.show()
+    rows.zipWithIndex.collectFirst { case ((_, true), index) => scroll.setVvalue(index.toDouble / (rows.size - 1)) }
 
   private def explainedRow(title: String, subtitle: String, control: Control): HBox =
     control match
@@ -4435,6 +4591,8 @@ final class ForgeIde extends Application:
       settingRow("Theme strength", level(state.strength, "Muted", "Vivid", "Theme strength")),
       settingRow("Liquid Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
       settingRow("Interface size", sizeChoice()),
+      sectionHeader("Code colours", "Apart from the colours of the window"),
+      settingRow("Colours", codeColourChoice()), codeSample(),
       sectionHeader("App icon", "Shown in the Dock, in Finder and in the window"),
       settingRow("Preview", HBox(iconPreview)),
       settingRow("Icon colour", level(state.iconVivid, "Muted", "Vivid", "Icon colour")),
@@ -4444,6 +4602,28 @@ final class ForgeIde extends Application:
       mood, generate,
       label("Notepad always uses flat panels. Contrast ignores Darkness, Theme strength and Liquid Glass to keep text sharp. Every theme remembers its own Darkness.", "muted small wrap")
     )
+
+  private def codeColourChoice(): ComboBox[String] =
+    val choice = ComboBox[String](FXCollections.observableArrayList(CodeColours.names*))
+    choice.setValue(Some(preferences.get("codeColours", "")).filter(CodeColours.names.contains).getOrElse(CodeColours.fromTheme))
+    choice.setAccessibleText("Colours of the code")
+    choice.setOnAction(_ =>
+      preferences.put("codeColours", choice.getValue)
+      applyTheme()
+    )
+    choice
+
+  /** A line of code in the colours that are on now. */
+  private def codeSample(): HBox =
+    val parts = Vector("return " -> "keyword", "greet" -> "call", "(" -> "text", "\"Hello\"" -> "string", ", " -> "text", "42" -> "number", ") " -> "text", "// sample" -> "comment")
+    val box = HBox(parts.map { (word, kind) =>
+      val piece = Label(word)
+      piece.setStyle("-fx-font-family: monospace; -fx-text-fill: " + (if kind == "text" then "-forge-code-text" else "-forge-syn-" + kind) + ";")
+      piece.setMinWidth(Region.USE_PREF_SIZE)
+      piece
+    }*)
+    box.setStyle("-fx-background-color: -forge-code-bg; -fx-background-radius: 8; -fx-padding: 12;")
+    box
 
   private def constructorPermissions(): ScrollPane =
     val providers = ComboBox[String](choices)
@@ -4717,7 +4897,8 @@ final class ForgeIde extends Application:
     val palette = Shade(made, state.darkness.get())
     val accent = custom.map(_.accent).getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(),"#9b8afb"))
     val glass = if state.mode == PerformanceMode.Notepad then 0.0 else state.glass.get() / 100.0
-    val tokens = Theme.Tokens(palette,accent,glass,state.strength.get() / 100.0)
+    val colours = CodeColours.of(preferences.get("codeColours", ""), palette.light)
+    val tokens = Theme.Tokens(palette.copy(syntax = palette.syntax ++ colours),accent,glass,state.strength.get() / 100.0)
     themeTokens = tokens.variables
     refreshIcon(tokens, palette.light)
     val style = tokens.style(state.fontSize.get())
