@@ -53,7 +53,8 @@ final class AccessUI(store: Preferences, ui: Ui, scope: () => String, provider: 
         val raw = cmd.getText.trim
         val parsed = task(raw)
         require(raw.length < 2048 && !items.getItems.contains(raw),"Duplicate or too long")
-        if warn("Make this command available to the AI?",parsed.display + "\nFull automation may run it without prompting.",d.getDialogPane.getScene.getWindow) then
+        val secret = SecretLook.find(parsed.argv).fold("")(found => "\n\nThis looks like it holds a secret: " + found + ". It would be saved as plain text and sent to the AI.")
+        if warn("Make this command available to the AI?",parsed.display + "\nFull automation may run it without prompting." + secret,d.getDialogPane.getScene.getWindow) then
           commands.put(java.util.UUID.randomUUID().toString,raw)
           commands.flush()
           cmd.clear()

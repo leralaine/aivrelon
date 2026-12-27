@@ -107,6 +107,8 @@
 | [aivrelon-99](aivrelon-99/spec.md) | Чтение двоичных файлов плагином | Влито |
 | [aivrelon-100](aivrelon-100/spec.md) | Claude без режима плана | Влито |
 | [aivrelon-101](aivrelon-101/spec.md) | Колонка курсора для плагинов | Влито |
-| [aivrelon-104](aivrelon-104/spec.md) | Комментарии и строки Python в проверке скобок | Ждёт вливания |
+| [aivrelon-103](aivrelon-103/spec.md) | Ложные ошибки Scala | Влито |
+| [aivrelon-104](aivrelon-104/spec.md) | Комментарии и строки Python в проверке скобок | Влито |
+| [aivrelon-105](aivrelon-105/spec.md) | Секреты в командах для ИИ | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
