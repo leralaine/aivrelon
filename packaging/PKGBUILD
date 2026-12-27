@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc="Code editor and IDE with AI, plugins and presets"
 arch=('x86_64')
 url="https://github.com/leralaine/aivrelon"
-license=('custom')
+license=('Apache-2.0')
 # Java comes inside. These are the parts of the system that its windows use.
 depends=('gtk3' 'libx11' 'libxtst' 'libxxf86vm' 'libglvnd' 'alsa-lib' 'freetype2' 'fontconfig' 'ttf-dejavu' 'hicolor-icon-theme')
 optdepends=('git: source control' 'libsecret: keeps sign-in tokens' 'xdg-utils: open folders and links' 'xorg-xwayland: needed on Wayland')

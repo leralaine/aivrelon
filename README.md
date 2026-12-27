@@ -12,10 +12,9 @@ aivrelon работает на Mac, Windows и Linux. Всё для трёх с�
 | [Windows](#windows) | 64-разрядная Windows 10 или 11 | готовый `aivrelon-setup.exe`, пока из старого репозитория |
 | [Linux](#linux) | x86_64, лучше всего Arch и системы на его основе | пока сборкой из исходников |
 
-Java уже внутри программы. Ссылки на скачивание работают, если вы вошли в GitHub и вам открыли доступ к репозиторию.
+Java уже внутри программы.
 
-English: aivrelon runs on macOS (Apple silicon), Windows 10/11 and x86_64 Linux. Downloads need GitHub access to this
-repository. On Linux, build from source for now.
+English: aivrelon runs on macOS (Apple silicon), Windows 10/11 and x86_64 Linux. On Linux, build from source for now.
 
 ### Mac
 
