@@ -293,7 +293,8 @@ final class Supervisor(event: (String, String, String) => Unit):
                 emit(pending.toString.stripSuffix("\r"))
                 pending.clear()
               else pending.append(code.toChar)
-              if pending.nonEmpty && !reader.ready() then
+              // A line without an end is shown in pieces, so that it does not fill the memory.
+              if pending.nonEmpty && (!reader.ready() || pending.length >= Lines.longest) then
                 emit(pending.toString)
                 pending.clear()
               code = reader.read()

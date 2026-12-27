@@ -149,7 +149,8 @@ object CliRunner:
         val reader = process.inputReader(java.nio.charset.StandardCharsets.UTF_8)
         val kept = StringBuilder()
         var full = false
-        Iterator.continually(reader.readLine()).takeWhile(_ != null).foreach { line =>
+        // An answer of an AI is one long line of JSON, so a line may be long here, but not endless.
+        Lines.of(reader, most).foreach { line =>
           receive(line)
           if !full && kept.length + line.length <= most then
             if kept.nonEmpty then kept += '\n'

@@ -40,7 +40,7 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
 
   private def read(stream: java.io.InputStream, error: Boolean): Thread = Thread.ofPlatform().daemon().name("node-debug").start(() =>
     scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(stream, "UTF-8"))) { reader =>
-      Iterator.continually(Try(reader.readLine()).getOrElse(null)).takeWhile(_ != null).foreach { line =>
+      Lines.of(reader).foreach { line =>
         if error && line.startsWith("Debugger listening on ws://") then connect(line.stripPrefix("Debugger listening on ").trim)
         else if error && (line.startsWith("Debugger attached") || line.startsWith("For help, see: https://nodejs.org") || line.startsWith("Debugger ending on") || line.startsWith("Waiting for the debugger to disconnect")) then
           // It waits for us to leave before it ends.

@@ -30,7 +30,7 @@ class NodeToolsTest extends FunSuite:
     assertEquals(found.map(item => (item.name, item.state, item.line)), Vector(("sum > adds", TestState.Passed, Some(3)), ("fails", TestState.Failed, Some(9)), ("later", TestState.Skipped, None), ("The file does not start", TestState.Failed, None)))
   }
   test("tests of Node.js run and tell the line that failed") {
-    assume(node.nonEmpty)
+    assume(node.nonEmpty, "Node is not installed")
     val root = folder("package.json" -> """{"name":"a","type":"module"}""", "test/a.test.js" -> "import { test, describe, it } from \"node:test\";\nimport assert from \"node:assert/strict\";\ndescribe(\"sum\", () => {\n  it(\"adds\", () => assert.equal(1 + 1, 2));\n  it(\"fails\", () => {\n    assert.equal(1, 2);\n  });\n});\ntest(\"later\", { skip: true }, () => {});\n")
     val project = NodeProject.open(root).get
     def run(test: Option[String]) =
@@ -43,6 +43,7 @@ class NodeToolsTest extends FunSuite:
     assertEquals(run(Some("sum > adds")).filter(_.state != TestState.Skipped).map(_.name), Vector("sum > adds"))
   }
   test("ESLint and TypeScript of a real project") {
+    assume(sys.env.contains("AIVRELON_WEB_PROJECT"), "needs a real project in AIVRELON_WEB_PROJECT")
     sys.env.get("AIVRELON_WEB_PROJECT").foreach { place =>
       val project = NodeProject.open(Path.of(place)).get
       val commands = Checks.commands(project)
@@ -70,6 +71,7 @@ class NodeToolsTest extends FunSuite:
   }
   /** Asks npm for real packages, so it runs only on a computer made for that. */
   test("every library makes its project") {
+    assume(sys.env.contains("AIVRELON_REAL_PACKAGES"), "asks npm for packages; set AIVRELON_REAL_PACKAGES")
     if sys.env.contains("AIVRELON_REAL_PACKAGES") then
       val parent = folder()
       val wanted = sys.env("AIVRELON_REAL_PACKAGES").split(";").toSet
