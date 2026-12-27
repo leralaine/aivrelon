@@ -56,3 +56,25 @@ class ReliabilityTest extends munit.FunSuite:
     assert(Abilities.of(Language.Python).contains("debug"))
     assertEquals(Language.values.map(Abilities.of).count(_.isEmpty), 0)
   }
+
+  test("A line without an end is cut, and the next one is read as usual") {
+    def lines(text: String) = Lines.of(java.io.StringReader(text), 10).toVector
+    assertEquals(lines("one\ntwo\r\nthree"), Vector("one", "two", "three"))
+    assertEquals(lines("a" * 100000 + "\nnext\n"), Vector("a" * 10 + Lines.cut, "next"))
+    assertEquals(lines("a\n\nb\n"), Vector("a", "", "b"))
+    assertEquals(lines(""), Vector.empty)
+  }
+
+  test("Headers without end are not read without end") {
+    assertEquals(ServerProcess.read(java.io.ByteArrayInputStream(("X: y\r\n" * 10000 + "Content-Length: 2\r\n\r\n{}").getBytes("UTF-8"))), None)
+  }
+
+  test("A FastAPI file is started by uvicorn unless it starts itself") {
+    val root = Files.createTempDirectory("fastapi")
+    val file = root.resolve("main.py")
+    def target(code: String) = PythonProgram.of(file, code, root).target
+    assertEquals(target("app: FastAPI = FastAPI()\n"), "uvicorn")
+    assertEquals(target("app = fastapi.FastAPI()  # not __main__\n"), "uvicorn")
+    assertEquals(target("app = FastAPI()\nif __name__ == '__main__':\n    run()\n"), file.toString)
+    Files.delete(root)
+  }

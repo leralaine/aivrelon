@@ -80,6 +80,7 @@ class CodeServerTest extends FunSuite:
     check(root => TypeScript.shared().map(program => TypeScript.start(TypeScript.Choice.Shared(program), root)))
   }
   test("TypeScript of a project answers") {
+    assume(sys.env.contains("AIVRELON_WEB_PROJECT"), "needs a real project in AIVRELON_WEB_PROJECT")
     check(root => sys.env.get("AIVRELON_WEB_PROJECT").map { place =>
       val choice = TypeScript.choose(NodeProject.open(Path.of(place)), None)
       assert(choice.isInstanceOf[TypeScript.Choice.Own], choice.toString)

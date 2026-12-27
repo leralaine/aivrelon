@@ -100,6 +100,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Reliability** — the status bar stays visible, command output is bounded and child processes end with their parent, a crashed language server says why in Logs, and Configure tells what each language really has.
 
+**Bounded output** — a line without an end no longer fills the memory; FastAPI applications are recognised in more spellings.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.

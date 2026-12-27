@@ -169,8 +169,12 @@ object ServerProcess:
   def read(in: InputStream): Option[String] =
     var length = -1
     val line = java.io.ByteArrayOutputStream()
+    var headers = 0
     while true do
       val next = in.read()
+      headers += 1
+      // All headers together, not only one line of them.
+      if headers > 2 * longestHeader then return None
       if next < 0 then return None
       else if next == '\n' then
         val text = line.toString(UTF_8).trim

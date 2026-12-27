@@ -25,8 +25,11 @@ object PythonProgram:
       top = top.getParent
     val module = parts.filterNot(_ == "__init__").mkString(".")
     val python = PythonHome.of(home)
-    val application = "(?m)^(\\w+)\\s*=\\s*FastAPI\\(".r.findFirstMatchIn(code).map(_.group(1))
-    if application.nonEmpty && !code.contains("__main__") then
+    // Also `app: FastAPI = FastAPI(` and `app = fastapi.FastAPI(`.
+    val application = "(?m)^(\\w+)\\s*(?::\\s*[\\w.]+\\s*)?=\\s*(?:fastapi\\.)?FastAPI\\(".r.findFirstMatchIn(code).map(_.group(1))
+    // Only the usual condition counts, not the word in a comment or a text.
+    val startsItself = "(?m)^if\\s+__name__\\s*==\\s*[\"']__main__[\"']".r.findFirstIn(code).nonEmpty
+    if application.nonEmpty && !startsItself then
       PythonProgram(python, top, "module", "uvicorn", Vector(module + ":" + application.get, "--host", "127.0.0.1", "--port", "8000"))
     else if parts.size > 1 then PythonProgram(python, top, "module", module)
     else PythonProgram(python, home, "script", file.toString)
@@ -62,7 +65,7 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
 
   private val reader = Thread.ofPlatform().daemon().name("python-debug-output").start(() =>
     scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(process.getInputStream, "UTF-8"))) { lines =>
-      Iterator.continually(Try(lines.readLine()).getOrElse(null)).takeWhile(_ != null).foreach(line => event(DebugEvent.Output(line)))
+      Lines.of(lines).foreach(line => event(DebugEvent.Output(line)))
     })
 
   Thread.ofPlatform().daemon().name("python-debug").start(() =>
@@ -70,15 +73,16 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
       server.setSoTimeout(30000)
       val socket = server.accept()
       val lines = java.io.BufferedReader(java.io.InputStreamReader(socket.getInputStream, "UTF-8"))
-      val hello = JsonParser.parseString(lines.readLine()).getAsJsonObject
+      // The messages of the script are bounded too: a value of the program may be huge.
+      val messages = Lines.of(lines, 4 * 1024 * 1024)
+      val hello = JsonParser.parseString(messages.nextOption().getOrElse("{}")).getAsJsonObject
       if !hello.word("token").contains(token) then socket.close()
       else
         synchronized { output = Some(java.io.OutputStreamWriter(socket.getOutputStream, "UTF-8")) }
         send(obj("cmd" -> "errors", "on" -> errors))
         synchronized(wanted.toVector).foreach(sendPoints(_, _))
         send(obj("cmd" -> "run"))
-        Iterator.continually(Try(lines.readLine()).getOrElse(null)).takeWhile(_ != null)
-          .foreach(line => Try(receive(JsonParser.parseString(line).getAsJsonObject)))
+        messages.foreach(line => Try(receive(JsonParser.parseString(line).getAsJsonObject)))
     catch case _: java.io.IOException => ()
     finally Try(server.close()))
 
