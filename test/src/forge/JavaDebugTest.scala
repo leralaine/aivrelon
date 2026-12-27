@@ -46,6 +46,8 @@ class JavaDebugTest extends munit.FunSuite:
       case other => fail(s"$other: " + output.mkString("\n"))
     // Line 13 of the file is `int result = total(items);`, counted from 0.
     val debug = JavaDebug(JavaProgram.of(file, path, root, Vector(file -> path)), Vector(path), Map(path -> Set(13)), atErrors = true, events.put(_))
+    // A kind above the one thrown by parseInt is enough to pass it by.
+    debug.ignoreErrors(Set("IllegalArgumentException"))
     try
       val first = stopped()
       assertEquals(first.frames.head.line, 13)
@@ -62,6 +64,9 @@ class JavaDebugTest extends munit.FunSuite:
       assertEquals(read("counts.length"), "2")
       assertEquals(read("items[0].name"), "\"tea\"")
       assert(read("1 + 2").startsWith("Cannot be read here"))
+      assertEquals(read("counts[1] = 9"), "9")
+      assertEquals(read("counts[1]"), "9")
+      assert(read("counts[1] = \"text\"").startsWith("Cannot be changed"))
 
       debug.into()
       assertEquals(stopped().frames.head.name, "Cart.total")
@@ -71,10 +76,7 @@ class JavaDebugTest extends munit.FunSuite:
       assertEquals(stopped().frames.head.line, 14)
       // The error that is caught inside of the JDK does not stop; the thrown one of our line does.
       debug.resume()
-      var found = stopped()
-      while found.reason.contains("NumberFormatException") do
-        debug.resume()
-        found = stopped()
+      val found = stopped()
       assertEquals(found.reason, "java.lang.IllegalStateException: broken on purpose")
       assertEquals(found.frames.head.line, 16)
       debug.resume()
