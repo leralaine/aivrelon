@@ -74,7 +74,7 @@ final class FindWindow(ide: FindWindow.Ide):
           file.code = found.after
           Try(open.save(file)).failed.toOption.map { error =>
             file.code = found.before
-            file -> Option(error.getMessage).getOrElse(error.toString)
+            file -> Problems.text(error)
           }
       }
       InBackground(Replacement.write(open, away)) { written =>
@@ -114,7 +114,7 @@ final class FindWindow(ide: FindWindow.Ide):
               (if plan.unread.isEmpty then "" else s"\n\n${plural(plan.unread.size, "file")} could not be read and will not change.") +
               "\n\nFiles other than the one in front are saved at once.", "Replace All")
         }
-        result.failed.foreach(error => ide.ui.error("Cannot replace", Option(error.getMessage).getOrElse(error.toString)))
+        result.failed.foreach(error => ide.ui.error("Cannot replace", Problems.text(error)))
         confirmed match
           case Some(plan) => change(plan)
           case None => apply.setDisable(false)

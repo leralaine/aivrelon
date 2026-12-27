@@ -85,11 +85,11 @@ final class JvmPanel(ide: JvmPanel.Ide):
           activeJvmProbe = Some(execution)
           execution.result.whenComplete((result, error) => Platform.runLater(() =>
             activeJvmProbe = None
-            if error != null then jvmDiagnosticsOutput.setText(Option(error.getMessage).getOrElse(error.toString))
+            if error != null then jvmDiagnosticsOutput.setText(Problems.text(error))
             else
               val output = result.combinedOutput.linesIterator.toSeq.takeRight(400).mkString("\n")
               jvmDiagnosticsOutput.setText(output + s"\n\n${probe.title} · exit ${result.exitCode}" + (if result.timedOut then " · timed out" else ""))
           ))
         catch case error: Exception =>
           activeJvmProbe = None
-          jvmDiagnosticsOutput.setText(Option(error.getMessage).getOrElse(error.toString))
+          jvmDiagnosticsOutput.setText(Problems.text(error))

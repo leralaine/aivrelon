@@ -167,5 +167,5 @@ object JvmHelp:
       else kotlinLauncher(base).map(launcher => ("Kotlin server", () => kotlinCommand(launcher, root, base), "kotlin"))
     found.map { (title, command, id) =>
       HelpProgram(s"$id $root", title, hasBuild(root), () => Try(LanguageServer(command(), root, _ => id, if id == "java" then javaOptions(root) else JsonObject(),
-        environment = if id == "kotlin" then mavenEnvironment() else Map.empty, settings = if id == "kotlin" then Map("jetbrains.kotlin" -> kotlinSettings) else Map.empty)).toEither.left.map(error => s"The $title did not start: " + Option(error.getMessage).getOrElse(error.toString)))
+        environment = if id == "kotlin" then mavenEnvironment() else Map.empty, settings = if id == "kotlin" then Map("jetbrains.kotlin" -> kotlinSettings) else Map.empty)).toEither.left.map(error => s"The $title did not start: " + Problems.text(error)))
     }

@@ -37,6 +37,7 @@ final class UpdateSource(token: String, api: String = UpdateSource.api):
 
   /** Fetches into `folder` without touching a file that is there. Nothing incomplete or changed is left behind. */
   def download(file: ReleaseFile, folder: Path, progress: Double => Unit): Path =
+    require(file.sha256.nonEmpty, "GitHub gave no checksum for this file. Download it from the releases page.")
     val first = client.send(request(file.address, "application/octet-stream"), HttpResponse.BodyHandlers.ofInputStream())
     val answer = if first.statusCode / 100 != 3 then first else
       first.body.close()
@@ -61,7 +62,7 @@ final class UpdateSource(token: String, api: String = UpdateSource.api):
           }
         }
         require(done == file.size, "The download stopped early")
-        require(file.sha256.forall(_.equalsIgnoreCase(digest.digest().map(byte => f"${byte & 0xff}%02x").mkString)), "The file is not the published one")
+        require(file.sha256.exists(_.equalsIgnoreCase(digest.digest().map(byte => f"${byte & 0xff}%02x").mkString)), "The file is not the published one")
         Files.move(part, UpdateSource.free(folder, file.name), StandardCopyOption.ATOMIC_MOVE)
       finally
         Files.deleteIfExists(part)

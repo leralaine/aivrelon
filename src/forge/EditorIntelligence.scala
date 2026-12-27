@@ -24,6 +24,9 @@ object CompletionEngine:
     snippet("import", "import { $name$ } from \"$module$\";", "Import", "name" -> "name", "module" -> "./module"),
     snippet("fetch", "const response = await fetch(\"$address$\");\nconst $data$ = await response.json();", "Load JSON", "address" -> "/api", "data" -> "data"))
   private val own = Set(Language.JavaScript, Language.TypeScript, Language.Html, Language.Css, Language.Json, Language.CSharp)
+  /** Kotlin and Scala print the same way. */
+  private val println = Completion("println", "println(\"\")", "Standard output")
+  private val sout = snippet("sout", "println($END$)", "println")
   private val byLanguage: Map[Language, Vector[Completion]] = Map(
     Language.Swift -> Vector(
       Completion("func", "func name() -> Void {\n    \n}", "Swift function"),
@@ -32,22 +35,20 @@ object CompletionEngine:
       Completion("print", "print(\"\")", "Standard output")
     ),
     Language.Java -> Vector(
-      Completion("main", "public static void main(String[] args) {\n    \n}", "Entry point"),
       Completion("record", "record Name() {}", "Java record"),
-      Completion("sout", "System.out.println(\"\");", "System.out.println"),
       Completion("listOf", "List.of()", "Immutable list")
     ),
     Language.Kotlin -> Vector(
       Completion("fun", "fun name() {\n    \n}", "Kotlin function"),
       Completion("data class", "data class Name()", "Data class"),
       Completion("listOf", "listOf()", "List"),
-      Completion("println", "println(\"\")", "Standard output")
+      println
     ),
     Language.Scala -> Vector(
       Completion("def", "def name(): Unit =\n  ", "Method"),
       Completion("case class", "case class Name()", "Data class"),
       Completion("@main", "@main def run(): Unit =\n  ", "Start of a program"),
-      Completion("println", "println(\"\")", "Standard output")
+      println
     ),
     Language.Cpp -> Vector(
       Completion("for", "for (const auto& item : items) {\n    \n}", "Range-based for"),
@@ -126,7 +127,7 @@ object CompletionEngine:
   private val templates: Map[Language, Vector[Completion]] = Map(
     Language.Java -> java,
     Language.Kotlin -> Vector(
-      snippet("sout", "println($END$)", "println"),
+      sout,
       snippet("soutv", "println(\"$name$ = \" + $name$)$END$", "Print a name and its value", "name" -> "value"),
       snippet("serr", "System.err.println($END$)", "System.err.println"),
       snippet("main", "fun main() {\n    $END$\n}", "fun main"),
@@ -134,7 +135,7 @@ object CompletionEngine:
       snippet("iter", "for ($item$ in $items$) {\n    $END$\n}", "Every item", "item" -> "item", "items" -> "items"),
       snippet("ifn", "if ($value$ == null) {\n    $END$\n}", "If null", "value" -> "value")),
     Language.Scala -> Vector(
-      snippet("sout", "println($END$)", "println"),
+      sout,
       snippet("main", "@main def $run$(): Unit =\n  $END$", "Start of a program", "run" -> "run"),
       snippet("iter", "for $item$ <- $items$ do\n  $END$", "Every item", "item" -> "item", "items" -> "items")),
     Language.Python -> Vector(snippet("main", "if __name__ == \"__main__\":\n    $END$", "Start of a program")),

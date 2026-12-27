@@ -84,7 +84,10 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
         // The first one has to come soon; children may start at any time.
         server.setSoTimeout(0)
         Thread.ofVirtual().start(() => Try(talk(socket)))
-    catch case _: java.io.IOException => ()
+    catch
+      case _: java.net.SocketTimeoutException => event(DebugEvent.Output("The program did not connect to the debugger within 30 seconds"))
+      // The server is closed when the session ends, and waiting for the next process stops this way.
+      case error: java.io.IOException => if !server.isClosed then Problems.note("Python debugger", error)
     finally Try(server.close()))
 
   private def talk(socket: java.net.Socket): Unit =

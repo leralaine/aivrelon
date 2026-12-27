@@ -101,7 +101,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
       output.clear()
       var mine: Debugger = null
       Try(make(errors.isSelected, event => Platform.runLater(() => if debug.exists(_ eq mine) then heard(event)))) match
-        case Failure(error) => ide.status(Option(error.getMessage).getOrElse(error.toString))
+        case Failure(error) => ide.status(Problems.text(error))
         case Success(one) =>
           mine = one
           debug = Some(one)

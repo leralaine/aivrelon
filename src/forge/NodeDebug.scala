@@ -1,5 +1,6 @@
 package forge
 
+import scala.concurrent.duration.*
 import com.google.gson.{JsonObject, JsonParser}
 import java.net.URI
 import java.net.http.{HttpClient, WebSocket}
@@ -79,17 +80,15 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
 
   /** The browser says where its pages are. */
   private def attach(port: Int): Unit =
-    def find(left: Int): Option[String] =
-      val found = Try {
+    def find(): Option[String] =
+      Try {
         val request = java.net.http.HttpRequest.newBuilder(URI.create(s"http://127.0.0.1:$port/json/list")).build()
         val answer = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString()).body()
         JsonParser.parseString(answer).getAsJsonArray.asScala.map(_.getAsJsonObject).find(_.word("type").contains("page")).flatMap(_.word("webSocketDebuggerUrl"))
       }.toOption.flatten
-      if found.nonEmpty || left == 0 then found
-      else
-        Thread.sleep(100)
-        find(left - 1)
-    find(100) match
+    var page = Option.empty[String]
+    Waiting.until(10.seconds, 100) { page = find(); page.nonEmpty }
+    page match
       case Some(address) => connect(address)
       case None =>
         event(DebugEvent.Output("The browser shows no page"))

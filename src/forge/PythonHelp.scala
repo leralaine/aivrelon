@@ -32,7 +32,7 @@ object PythonHelp:
       val analysis = obj("typeCheckingMode" -> "standard", "diagnosticMode" -> "openFilesOnly")
       LanguageServer(Vector(program.toString, "--stdio"), root, _ => "python",
         settings = Map[String, JsonElement]("python" -> python, "basedpyright.analysis" -> analysis, "basedpyright" -> obj("analysis" -> analysis)))
-    }.toEither.left.map(error => "basedpyright did not start: " + Option(error.getMessage).getOrElse(error.toString)))
+    }.toEither.left.map(error => "basedpyright did not start: " + Problems.text(error)))
   }
 
   private def configured(root: Path): Boolean =

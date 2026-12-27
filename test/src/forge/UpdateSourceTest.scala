@@ -44,7 +44,9 @@ class UpdateSourceTest extends munit.FunSuite:
       assertEquals(seen, Vector("/api/assets/1" -> true, "/store" -> false))
       assertEquals(source.download(file, folder, _ => ()).getFileName.toString, "aivrelon-mac (2).dmg")
       intercept[IllegalArgumentException](source.download(file.copy(sha256 = Some("00")), folder, _ => ()))
-      intercept[IllegalArgumentException](source.download(file.copy(size = 9, sha256 = None), folder, _ => ()))
+      intercept[IllegalArgumentException](source.download(file.copy(size = 9), folder, _ => ()))
+      // Without a checksum nothing is fetched.
+      intercept[IllegalArgumentException](source.download(file.copy(sha256 = None), folder, _ => ()))
       intercept[IllegalArgumentException](source.download(file.copy(address = "http://example.invalid/x"), folder, _ => ()))
       assertEquals(Files.list(folder).count(), 2L)
     finally server.stop(0)

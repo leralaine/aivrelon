@@ -100,7 +100,7 @@ final class ForgeIde extends Application:
       if file == currentFile then pluginEvent("saved")
       true
     catch case error: Exception =>
-      ui.error("Cannot save " + shortName(file),Option(error.getMessage).getOrElse(error.toString))
+      ui.error("Cannot save " + shortName(file),Problems.text(error))
       false
 
   private def markTabs(): Unit =
@@ -251,7 +251,7 @@ final class ForgeIde extends Application:
             activeAi = Some(running)
             running.result.whenComplete((result,error) => Platform.runLater(() =>
               finish()
-              if error != null then appendChat("error",Option(error.getMessage).getOrElse(error.toString))
+              if error != null then appendChat("error",Problems.text(error))
               else if result.cancelled then appendChat("system","Request cancelled.")
               else if result.timedOut then appendChat("error","No answer within the time limit.")
               else if result.exitCode != 0 || result.stdout.isBlank then appendChat("error",s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
@@ -263,7 +263,7 @@ final class ForgeIde extends Application:
             ))
           catch case error: Exception =>
             finish()
-            appendChat("error",Option(error.getMessage).getOrElse(error.toString))
+            appendChat("error",Problems.text(error))
 
   /** Rereads the folder after Git changed it and restores the open tabs. */
   private def reloadProject(after: () => Unit = () => (), moved: String => String = identity): Unit = project.foreach { p =>
@@ -429,7 +429,7 @@ final class ForgeIde extends Application:
       showConsole("Problems")
       setStatus("Checking with " + commands.map(_._1).mkString(" and ") + "…")
       val base = project.map(_.root)
-      Try(commands.map((name, command) => name -> ToolRun(command, folder, environment = environment))).fold(error => setStatus(Option(error.getMessage).getOrElse(error.toString)), tools =>
+      Try(commands.map((name, command) => name -> ToolRun(command, folder, environment = environment))).fold(error => setStatus(Problems.text(error)), tools =>
         checking = tools.headOption.map(_._2)
         InBackground(tools.map((name, tool) => (name, tool.result()))) { outcome =>
           checking = None
@@ -761,7 +761,8 @@ final class ForgeIde extends Application:
     Option(getParameters).toVector.flatMap(_.getRaw.asScala).flatMap(raw => Try(Path.of(raw)).toOption).find(Files.isDirectory(_))
 
   override def start(stage: Stage): Unit =
-    systemDark = SystemTheme.isDark()
+    // It asks a program of the system, so it runs beside the building of the window.
+    val dark = CompletableFuture.supplyAsync(() => SystemTheme.isDark())
     loadPreferences()
     val installed = Try { pluginStore.recover(); pluginStore.list }
     installed.foreach(found => active = ActivePlugins.from(found))
@@ -795,9 +796,11 @@ final class ForgeIde extends Application:
       if confirmChanges(project.toVector.flatMap(_.modified)) then shutdown()
       else e.consume()
     )
+    systemDark = dark.join()
     applyTheme()
     stage.show()
     docks.settle()
+    Problems.report = line => Platform.runLater(() => appendLog("PROBLEM", line))
     ServerProcess.report = (program, words) => Platform.runLater(() => appendLog("SERVER", Path.of(program).getFileName.toString + " ended:\n" + words))
     // Files made or removed by other programs meanwhile are seen on coming back.
     stage.focusedProperty().addListener((_, _, focused) => if focused && project.nonEmpty then
@@ -1967,7 +1970,7 @@ final class ForgeIde extends Application:
             sendButton.setDisable(false)
             stopAiButton.setDisable(true)
             chatMessages.getChildren.remove(pending)
-            if error != null then appendChat("error", Option(error.getMessage).getOrElse(error.toString))
+            if error != null then appendChat("error", Problems.text(error))
             else if result.cancelled then appendChat("system", "AI Debug Agent cancelled; CLI process stopped")
             else if result.timedOut then appendChat("error", "AI Debug Agent timed out after 120 seconds")
             else if result.exitCode != 0 || result.stdout.trim.isEmpty then appendChat("error", s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
@@ -1988,7 +1991,7 @@ final class ForgeIde extends Application:
           sendButton.setDisable(false)
           stopAiButton.setDisable(true)
           chatMessages.getChildren.remove(pending)
-          appendChat("error", "Unable to start AI Debug Agent: " + Option(error.getMessage).getOrElse(error.toString))
+          appendChat("error", "Unable to start AI Debug Agent: " + Problems.text(error))
 
   private def applyDebugAgentAction(action: DebugAgentAction): String =
     val outcome = action match
@@ -3028,7 +3031,7 @@ final class ForgeIde extends Application:
                   markTabs()
                   if changedOthers.nonEmpty then vcs.refresh()
                   setStatus("Changed " + found.name)
-                catch case error: Exception => ui.error("Cannot change every file", Option(error.getMessage).getOrElse(error.toString))
+                catch case error: Exception => ui.error("Cannot change every file", Problems.text(error))
         }
   /** The same lines in several places of the project. */
   private def findDuplicates(): Unit =
@@ -3107,7 +3110,7 @@ final class ForgeIde extends Application:
               markTabs()
               if others.nonEmpty then vcs.refresh()
               setStatus(s"Renamed in ${known.size} file${if known.size == 1 then "" else "s"}")
-            catch case error: Exception => ui.error("Cannot rename in every file", Option(error.getMessage).getOrElse(error.toString))
+            catch case error: Exception => ui.error("Cannot rename in every file", Problems.text(error))
         }
       }
     }
@@ -3134,7 +3137,7 @@ final class ForgeIde extends Application:
             val names = if result.renamed.isEmpty then "" else s", renamed ${result.renamed.size}"
             val left = result.kept.headOption.fold("")(". Left as it is: " + _)
             setStatus(s"Reformatted$names$left")
-          catch case error: Exception => ui.error("Cannot reformat every file", Option(error.getMessage).getOrElse(error.toString))
+          catch case error: Exception => ui.error("Cannot reformat every file", Problems.text(error))
   private def commentLines(): Unit =
     val mark = TextTools.commentMark(currentFile.name, currentFile.language)
     val pair = TextTools.commentPair(currentFile.name)
@@ -3693,7 +3696,7 @@ final class ForgeIde extends Application:
         val sources = known.map(_._2).filter(at => at.toString.endsWith(".java") || at.toString.endsWith(".kt"))
         Try(JavaProgram.of(currentFile, file, open.root, known)) match
           case scala.util.Success(program) => debugger.startJava(program, sources)
-          case scala.util.Failure(error) => setStatus(Option(error.getMessage).getOrElse(error.toString))
+          case scala.util.Failure(error) => setStatus(Problems.text(error))
     else if !EntryPoint.runnable(currentFile) then setStatus("This file runs in a browser. Debug a file or a command of Node.js")
     else path.foreach(file => debugProgram(Vector(file.toString), NodeProject.of(nodes, file).map(_.folder).getOrElse(project.get.root)))
 
@@ -4670,7 +4673,7 @@ final class ForgeIde extends Application:
               appendTerminal(s"Installing ${resource.title} into $target")
               setStatus("Downloading " + resource.title + "…")
               runDownloadSteps(steps, 0, target, DownloadService.environment(resource, target), resource.title + " installed")
-        catch case error: Exception => setStatus(Option(error.getMessage).getOrElse(error.toString))
+        catch case error: Exception => setStatus(Problems.text(error))
 
   private def startLibraryDownload(value: String, rawTarget: String): Unit =
     if downloadRunning then
@@ -4711,7 +4714,7 @@ final class ForgeIde extends Application:
         activeDownload = None
         if error != null then
           downloadRunning = false
-          setStatus(Option(error.getMessage).getOrElse(error.toString))
+          setStatus(Problems.text(error))
         else if result.cancelled || downloadCancelled then
           downloadRunning = false
           setStatus("Download cancelled; process stopped")
@@ -4733,7 +4736,7 @@ final class ForgeIde extends Application:
     catch case error: Exception =>
       downloadRunning = false
       activeDownload = None
-      setStatus(Option(error.getMessage).getOrElse(error.toString))
+      setStatus(Problems.text(error))
 
   private def cancelDownload(): Unit =
     if downloadRunning then

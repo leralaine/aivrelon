@@ -80,7 +80,7 @@ final class TestPanel(ide: TestPanel.Ide):
     else plan() match
       case Left(reason) => ide.status(reason)
       case Right(ready) => Try(ToolRun(ready.command, ready.folder, minutes = 30, environment = ready.environment)) match
-        case Failure(error) => ide.status(Option(error.getMessage).getOrElse(error.toString))
+        case Failure(error) => ide.status(Problems.text(error))
         case Success(tool) =>
           running = Some(tool)
           again = Some(() => run(plan))
@@ -95,7 +95,7 @@ final class TestPanel(ide: TestPanel.Ide):
             stop.setDisable(true)
             repeat.setDisable(false)
             outcome match
-              case Failure(error) => summary.setText("The tests could not finish: " + Option(error.getMessage).getOrElse(error.toString))
+              case Failure(error) => summary.setText("The tests could not finish: " + Problems.text(error))
               case Success(_) if tool.stopped => summary.setText("Stopped")
               case Success((result, found, counted)) =>
                 results = found

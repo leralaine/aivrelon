@@ -133,7 +133,7 @@ object Dotnet:
     // Projects take their time to load, and only then are the answers right.
     one.notified = (method, _) => if method == "workspace/projectInitializationComplete" then one.changed()
     one
-  }.toEither.left.map(error => "The C# language server did not start: " + Option(error.getMessage).getOrElse(error.toString))
+  }.toEither.left.map(error => "The C# language server did not start: " + Problems.text(error))
 
   // New projects
 

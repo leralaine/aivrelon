@@ -73,7 +73,7 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
         case Some(code) => exit = code; say("The program did not build")
         case None if stopped => ()
         case None => exit = debug()
-    catch case error: Exception => say("The debugger cannot start: " + Option(error.getMessage).getOrElse(error.toString))
+    catch case error: Exception => say("The debugger cannot start: " + Problems.text(error))
     finally
       machine = None
       work.shutdown()
@@ -95,7 +95,8 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
       val output = read(running.getInputStream)
       // A program that dies before it connects must not leave us waiting.
       val accepted = CompletableFuture.supplyAsync(() => connector.accept(arguments), r => Thread.ofPlatform().daemon().start(r))
-      while !accepted.isDone && running.isAlive do Thread.sleep(50)
+      // Whichever comes first; a failure to accept is read below.
+      Try(CompletableFuture.anyOf(accepted, running.onExit()).join())
       val vm = Try(accepted.get(if running.isAlive then 30 else 2, TimeUnit.SECONDS)).getOrElse {
         running.waitFor(5, TimeUnit.SECONDS)
         output.join(2000)

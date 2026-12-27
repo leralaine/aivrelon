@@ -27,5 +27,5 @@ object Replacement:
   def write(open: Project, changes: Vector[Change]): Vector[(SourceFile, String)] =
     changes.flatMap { change =>
       Try(open.rewrite(change.file, change.before, change.after)).failed.toOption
-        .map(error => change.file -> Option(error.getMessage).getOrElse(error.toString))
+        .map(error => change.file -> Problems.text(error))
     }

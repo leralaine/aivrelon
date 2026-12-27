@@ -38,7 +38,9 @@ object Database:
   /** The query without its texts and comments, to look at what it does. */
   private def bare(sql: String): String = sql.replaceAll("(?s)'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|--[^\n]*|/\\*.*?\\*/", " ")
 
-  /** A command for the program of the database itself (`.shell`, `\!`) is never passed on. */
+  /** A command for the program of the database itself (`.shell`, `\!`) is never passed on. The look at the first word only
+    * catches a mistake early and protects nothing: what keeps the data safe is the read-only mode of the database itself,
+    * set in `command`. */
   def check(sql: String, write: Boolean, source: DbSource): Either[String, Unit] =
     val code = bare(sql).trim
     val words = code.toLowerCase
