@@ -101,6 +101,7 @@ class DotnetTest extends FunSuite:
   }
   /** Needs the .NET SDK and the internet. */
   test("real projects are made, built, tested and understood") {
+    assume(real, "needs .NET; set AIVRELON_REAL_DOTNET")
     if real then
       val parent = folder()
       Dotnet.starters.foreach { starter =>

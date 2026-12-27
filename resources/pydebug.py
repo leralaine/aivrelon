@@ -43,7 +43,11 @@ class Debugger:
             self.connection.sendall(data)
 
     def listen(self):
-        for line in self.connection.makefile("r", encoding="utf-8"):
+        reader = self.connection.makefile("r", encoding="utf-8")
+        # A limit, so that a broken message cannot fill the memory of the program.
+        for line in iter(lambda: reader.readline(1_000_000), ""):
+            if not line.endswith("\n"):
+                break
             message = json.loads(line)
             kind = message["cmd"]
             if kind == "points":

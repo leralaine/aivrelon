@@ -7,7 +7,7 @@ import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
 class NodeDebugTest extends FunSuite:
   override def munitTimeout = scala.concurrent.duration.Duration(60, "s")
   test("a program stops at a breakpoint, shows its values, steps and goes on") {
-    assume(PlatformTools.program("node").nonEmpty)
+    assume(PlatformTools.program("node").nonEmpty, "Node is not installed")
     // A space and letters of another alphabet are usual in the names of folders.
     val root = Files.createDirectory(Files.createTempDirectory("aivrelon-debug").toRealPath().resolve("мой проект"))
     Files.writeString(root.resolve("lib.ts"), "export function add(a: number, b: number): number {\n  const sum = a + b;\n  return sum;\n}\n")
@@ -51,7 +51,7 @@ class NodeDebugTest extends FunSuite:
     finally debug.stop()
   }
   test("addresses are written like Node.js writes them") {
-    assume(PlatformTools.program("node").nonEmpty)
+    assume(PlatformTools.program("node").nonEmpty, "Node is not installed")
     val file = Files.createTempDirectory("aivrelon-url").toRealPath().resolve("мой проект [id] ~é#1").resolve("a+b (1)&'%20.ts")
     val told = ToolRun(Vector("node", "-e", "console.log(require('node:url').pathToFileURL(process.argv[1]).href)", file.toString), file.getParent.getParent).result().output.trim
     val pattern = NodeDebug.address(file).r

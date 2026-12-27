@@ -45,8 +45,7 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
 
   private def read(stream: java.io.InputStream): Thread = Thread.ofPlatform().daemon().start(() =>
     scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(stream, "UTF-8"))) { reader =>
-      Iterator.continually(Try(reader.readLine()).getOrElse(null)).takeWhile(_ != null)
-        .filterNot(line => line.startsWith("Listening for transport")).foreach(say)
+      Lines.of(reader).filterNot(line => line.startsWith("Listening for transport")).foreach(say)
     })
 
   private def start(command: Vector[String]): Process =

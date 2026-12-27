@@ -34,7 +34,7 @@ class PythonDebugTest extends munit.FunSuite:
     def ask(frame: DebugFrame, text: String) = debugger.evaluate(Some(frame.id), text).get(10, TimeUnit.SECONDS).value
 
   test("A program stops at a line, steps, shows values and goes on") {
-    assume(python.nonEmpty)
+    assume(python.nonEmpty, "Python is not installed")
     val folder = project("shop.py" -> """def total(items):
                                         |    result = 0
                                         |    for one in items:
@@ -68,7 +68,7 @@ class PythonDebugTest extends munit.FunSuite:
   }
 
   test("A module of a package stops at its errors, also in another thread") {
-    assume(python.nonEmpty)
+    assume(python.nonEmpty, "Python is not installed")
     val folder = project("app/__init__.py" -> "", "app/work.py" -> "def fail():\n    raise ValueError(\"no stock\")\n",
       "app/main.py" -> """import threading
                          |from app import work
@@ -99,7 +99,7 @@ class PythonDebugTest extends munit.FunSuite:
   }
 
   test("Stepping over an await stays in the same function") {
-    assume(python.nonEmpty)
+    assume(python.nonEmpty, "Python is not installed")
     val folder = project("waits.py" -> """import asyncio
                                          |
                                          |async def other():

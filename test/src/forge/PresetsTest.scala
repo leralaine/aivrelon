@@ -167,7 +167,7 @@ class PresetsTest extends munit.FunSuite:
       real(starter("Go web service"), "main.go", "", Vector("go", "vet", "./..."))
   }
   test("projects with packages are made and run") {
-    assume(sys.env.contains("AIVRELON_REAL_LANGUAGES"))
+    assume(sys.env.contains("AIVRELON_REAL_LANGUAGES"), "starts real projects; set AIVRELON_REAL_LANGUAGES")
     def python(title: String, runs: String, says: String, checks: String*) = real(starter(title), runs, says, checks.toVector)
     val own = PythonHome.inside(Path.of("")).toString
     python("Python program", "main.py", "Hello, world")
