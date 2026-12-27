@@ -1418,16 +1418,34 @@ final class ForgeIde extends Application:
     changePause.stop()
     pluginEvent("opened")
 
-  private val declaration = """\b(?:class|struct|record(?:\s+(?:class|struct))?|func|fun|fn|def|enum|interface|type)\s+(\w+)""".r
-  private val webDeclaration = """^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|async\s+|declare\s+)*(?:(?:class|function\s*\*?|interface|enum|type)\s+([\w$]+)|(?:const|let|var)\s+([\w$]+)[^=]*=\s*(?:async\s*)?(?:\([^)]*\)\s*(?::[^=]+)?=>|\w+\s*=>|function\b|\(\s*$|(?:React\.)?(?:memo|forwardRef)\b))""".r
-
+  /** What the outline shows now; the list is made again only when this changes. */
+  private var outlined = Vector.empty[(String, Int)]
+  private val outlinePause = javafx.animation.PauseTransition(Duration.millis(250))
+  outlinePause.setOnFinished(_ => readOutline())
   private def refreshOutline(): Unit =
-    outline.getChildren.clear()
-    if !plain then
-      codeArea.getText.linesIterator.zipWithIndex.flatMap { case (line, index) =>
-        (if WebKind.of(currentFile.name).nonEmpty then webDeclaration else declaration).findFirstMatchIn(line)
-          .map(m => (Option(m.group(1)).getOrElse(m.group(2)), index))
-      }.take(if WebKind.of(currentFile.name).nonEmpty then 12 else 5).foreach { case (name, index) =>
+    // Another file at once, typing after a pause.
+    if currentFile != outlineOf then
+      outlinePause.stop()
+      readOutline()
+    else outlinePause.playFromStart()
+  private var outlineOf: SourceFile | Null = null
+  private def readOutline(): Unit =
+    val opened = currentFile
+    if opened != outlineOf then
+      outlineOf = opened
+      showOutline(Vector.empty)
+    if plain then showOutline(Vector.empty)
+    else
+      val (text, ticket) = (codeArea.getText, generation)
+      InBackground(Outline.of(opened.name, text)) { found =>
+        // An answer about an older text is dropped: the newer one is on its way.
+        if ticket == generation && currentFile == opened then showOutline(found.getOrElse(Vector.empty))
+      }
+  private def showOutline(found: Vector[(String, Int)]): Unit =
+    if found != outlined then
+      outlined = found
+      outline.getChildren.clear()
+      found.foreach { case (name, index) =>
         val jump = button(name, "related-file", () =>
           codeArea.moveTo(index, 0)
           codeArea.requestFollowCaret()
@@ -1436,8 +1454,8 @@ final class ForgeIde extends Application:
         jump.setGraphic(label("ƒ", "symbol"))
         outline.getChildren.add(jump)
       }
-    outlineToggle.setVisible(!outline.getChildren.isEmpty)
-    outlineToggle.setManaged(outlineToggle.isVisible)
+    outlineToggle.setVisible(found.nonEmpty)
+    outlineToggle.setManaged(found.nonEmpty)
 
   private def updateCursor(): Unit =
     cursor.setText(s"Ln ${codeArea.getCurrentParagraph + 1}, Col ${codeArea.getCaretColumn + 1}")
@@ -1514,8 +1532,14 @@ final class ForgeIde extends Application:
       val others = files.filter(file => file != opened && (jvm(file.language) || OpenInView.isSettings(file.name)))
       // A very large project is read only when Analyze Code is asked for.
       if others.size <= 1500 then
-        val sources = Analyzer.Source(opened.name, opened.language, text) +: others.map(file => Analyzer.Source(file.name, file.language, textOf(file)))
-        InBackground(Analyzer.find(sources).filter(_.file.contains(opened.name))) { found =>
+        // What is in memory is taken here; the rest is read from the disk beside the window.
+        val known = others.map(file => file -> Option.when(file.code.nonEmpty)(file.code))
+        val open = project
+        InBackground {
+          val sources = Analyzer.Source(opened.name, opened.language, text) +: known.map((file, code) =>
+            Analyzer.Source(file.name, file.language, code.getOrElse(open.flatMap(found => Try(found.peek(file)).toOption).getOrElse(""))))
+          Analyzer.find(sources).filter(_.file.contains(opened.name))
+        } { found =>
           if currentFile == opened && codeArea.getText == text then
             val now = analyzerProblems.filterNot(_.file.contains(opened.name)) ++ found.getOrElse(Vector.empty)
             if now != analyzerProblems then
