@@ -20,6 +20,8 @@ object Ui:
     l
   def button(text: String, classes: String = "")(action: => Unit): Button =
     val b = Button(UiText(text))
+    // Names of files and methods stand on buttons: an underscore in them is a letter, not a keyboard shortcut.
+    b.setMnemonicParsing(false)
     b.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)
     b.setMinWidth(Region.USE_PREF_SIZE)
     b.setOnAction(_ => action)

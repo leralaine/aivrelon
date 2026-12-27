@@ -588,6 +588,7 @@ final class ForgeIde extends Application:
     menu.clear()
     def item(title: String)(doIt: => Unit): MenuItem =
       val it = MenuItem(title)
+      it.setMnemonicParsing(false)
       it.setOnAction(_ => doIt)
       menu.add(it)
       it
