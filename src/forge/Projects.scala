@@ -135,19 +135,25 @@ object Project:
     val found = mutable.ArrayBuffer.empty[(SourceFile,Path)]
     val others = mutable.ArrayBuffer.empty[String]
     var truncated = false
+    // The rules that hold in each folder on the way down.
+    val rules = mutable.Map.empty[Path,Ignore]
+    def inProject(path: Path) = root.relativize(path).toString.replace(java.io.File.separatorChar,'/')
     Files.walkFileTree(root,new SimpleFileVisitor[Path] {
       override def preVisitDirectory(path: Path, attrs: BasicFileAttributes): FileVisitResult =
         val n = path.getFileName
         // What programs make is seen in the tree, and left out of search and analysis.
-        if path != root && (caches(n.toString) || ignored(n.toString) || Set("bin","obj")(n.toString) && dotnet(path.getParent)) then FileVisitResult.SKIP_SUBTREE
-        else FileVisitResult.CONTINUE
+        val above = if path == root then Ignore.none else rules.getOrElse(path.getParent,Ignore.none)
+        if path != root && (caches(n.toString) || ignored(n.toString) || Set("bin","obj")(n.toString) && dotnet(path.getParent) || above(inProject(path),folder = true)) then FileVisitResult.SKIP_SUBTREE
+        else
+          rules(path) = above.with_(path,if path == root then "" else inProject(path))
+          FileVisitResult.CONTINUE
       override def visitFileFailed(path: Path, e: java.io.IOException): FileVisitResult =
         if path == root then throw e
         FileVisitResult.CONTINUE
       override def visitFile(path: Path, attrs: BasicFileAttributes): FileVisitResult =
         val name = path.getFileName.toString
-        if attrs.isRegularFile then
-          val inside = root.relativize(path).toString.replace(java.io.File.separatorChar,'/')
+        val inside = inProject(path)
+        if attrs.isRegularFile && !rules.getOrElse(path.getParent,Ignore.none)(inside,folder = false) then
           language(name).filterNot(_ => inside.startsWith(".") || inside.contains("/.")) match
             case Some(l) => found += ((SourceFile(inside,l,""),path))
             case None => if others.size < mostFiles then others += inside

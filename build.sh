@@ -15,7 +15,11 @@ chmod +x native/VoiceCapture
 mkdir -p .tools
 cc -O2 -Wall -o .tools/aivrelon-pty native/pty.c
 
-"$SCALA_CLI" test . --jvm system --server=false
+"$SCALA_CLI" test . --jvm system --server=false 2>&1 | tee .tools/test.log
+# A green run does not mean everything was checked: these need a program or a setting that is not here.
+sed $'s/\033\\[[0-9;]*m//g' .tools/test.log | sed -n 's/^==> s \(.*\) skipped .*/  \1/p' > .tools/skipped.log
+echo "Skipped tests: $(grep -c . .tools/skipped.log || true)"
+cat .tools/skipped.log
 mkdir -p release/aivrelon-input/native release/aivrelon-input/tools
 "$SCALA_CLI" --power package . --assembly --jvm system --server=false -o release/aivrelon-input/aivrelon.jar --force
 cp native/VoiceCapture release/aivrelon-input/native/VoiceCapture

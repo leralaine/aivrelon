@@ -75,5 +75,6 @@
 | [aivrelon-64](aivrelon-64/spec.md) | Замечания о скорости и порядке в коде | Влито |
 | [aivrelon-65](aivrelon-65/spec.md) | Отчёт о сравнении с IntelliJ на Java-проекте | Влито |
 | [aivrelon-66](aivrelon-66/spec.md) | Подчёркивание на кнопках | Влито |
+| [aivrelon-67](aivrelon-67/spec.md) | Предупреждения, пропущенные тесты и .gitignore | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
