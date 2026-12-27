@@ -3862,6 +3862,7 @@ final class ForgeIde extends Application:
       Tab("Appearance", constructorAppearance()),
       Tab("AI Setup", constructorAiSetup()),
       Tab("AI Access", constructorPermissions()),
+      Tab("Updates", constructorUpdates()),
       Tab("Plugins", page(plugins.build(() => settingsStage)))
     )
     if PlatformTools.mac then tabs.getTabs.add(Tab("Downloads", constructorDownloads()))
@@ -4422,6 +4423,24 @@ final class ForgeIde extends Application:
     )
     page(
       sectionHeader("Runtime profile", "Switch without restarting"), box)
+
+  private def constructorUpdates(): ScrollPane =
+    val group = ToggleGroup()
+    val chosen = UpdateChannel.of(preferences.get("update.channel", ""))
+    val box = VBox(12)
+    UpdateChannel.values.foreach { channel =>
+      val radio = RadioButton(channel.title)
+      radio.setToggleGroup(group)
+      radio.setSelected(channel == chosen)
+      radio.setOnAction(_ => preferences.put("update.channel", channel.id))
+      val row = VBox(6, radio, label(channel.hint, "muted small wrap"))
+      row.getStyleClass.add("card")
+      box.getChildren.add(row)
+    }
+    val version = Option(System.getProperty("jpackage.app-version")).fold("a development build")("version " + _)
+    page(
+      sectionHeader("Update channel", "You have " + version), box,
+      label("aivrelon does not look for updates yet. Your choice is kept for when it does.", "muted small wrap"))
 
   private def themeChoice(): ComboBox[String] =
     val builtIn = Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")

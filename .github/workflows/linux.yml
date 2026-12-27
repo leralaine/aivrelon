@@ -26,7 +26,7 @@ jobs:
           gunzip -c cli.gz > /usr/local/bin/scala-cli && chmod +x /usr/local/bin/scala-cli && rm cli.gz
       - name: Test and build
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then export AIVRELON_VERSION="${GITHUB_REF_NAME#v}"; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; export AIVRELON_VERSION="${version%%-*}"; fi
           # makepkg and some tests refuse to work as the administrator.
           useradd -m builder && chown -R builder .
           runuser -u builder -- env HOME=/home/builder PATH="$PATH" JAVA_HOME="$JAVA_HOME" AIVRELON_VERSION="${AIVRELON_VERSION:-1.0.0}" ./build-linux.sh
@@ -78,7 +78,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release upload "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber || gh release create "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Arch: sudo pacman -U the .pkg.tar.zst file. Other systems: unpack the archive and run aivrelon/bin/aivrelon."
+          case "$GITHUB_REF_NAME" in *-rolling) flag=--prerelease ;; *-lts) flag=--latest=false ;; *) flag= ;; esac
+          gh release upload "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber || gh release create "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --title "aivrelon ${GITHUB_REF_NAME#v}" --notes "Arch: sudo pacman -U the .pkg.tar.zst file. Other systems: unpack the archive and run aivrelon/bin/aivrelon." $flag || gh release upload "$GITHUB_REF_NAME" release/*.pkg.tar.zst release/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
 
   # A fresh download on a computer without Java and Scala: one command gets everything.
   setup:
