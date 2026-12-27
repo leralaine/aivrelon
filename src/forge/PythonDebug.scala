@@ -29,7 +29,9 @@ object PythonProgram:
     val application = "(?m)^(\\w+)\\s*(?::\\s*[\\w.]+\\s*)?=\\s*(?:fastapi\\.)?FastAPI\\(".r.findFirstMatchIn(code).map(_.group(1))
     // Only the usual condition counts, not the word in a comment or a text.
     val startsItself = "(?m)^if\\s+__name__\\s*==\\s*[\"']__main__[\"']".r.findFirstIn(code).nonEmpty
-    if application.nonEmpty && !startsItself then
+    val test = file.getFileName.toString.matches("test_.*\\.py|.*_test\\.py") && !startsItself
+    if test then PythonProgram(python, home, "module", "pytest", Vector(file.toString, "-s"))
+    else if application.nonEmpty && !startsItself then
       PythonProgram(python, top, "module", "uvicorn", Vector(module + ":" + application.get, "--host", "127.0.0.1", "--port", "8000"))
     else if parts.size > 1 then PythonProgram(python, top, "module", module)
     else PythonProgram(python, home, "script", file.toString)
@@ -49,7 +51,12 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
   /** Python says real paths; the editor knows the files by these. */
   private val known = java.util.concurrent.ConcurrentHashMap[String, Path]()
   @volatile private var errors = atErrors
-  private var output = Option.empty[java.io.Writer]
+  @volatile private var ignored = Set.empty[String]
+  /** One line of talk for each process of the program. */
+  private var processes = Vector.empty[java.io.Writer]
+  /** The process that stands, and those that stopped while it did. Guarded by `this`. */
+  private var standing = Option.empty[java.io.Writer]
+  private var waiting = Vector.empty[(java.io.Writer, DebugEvent.Paused)]
   private val process =
     val tool = if program.python.contains('/') || program.python.contains('\\') then program.python
       else PlatformTools.program(program.python).getOrElse(throw IllegalArgumentException("Python was not found"))
@@ -72,20 +79,47 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
   Thread.ofPlatform().daemon().name("python-debug").start(() =>
     try
       server.setSoTimeout(30000)
-      val socket = server.accept()
-      val lines = java.io.BufferedReader(java.io.InputStreamReader(socket.getInputStream, "UTF-8"))
-      // The messages of the script are bounded too: a value of the program may be huge.
-      val messages = Lines.of(lines, 4 * 1024 * 1024)
-      val hello = JsonParser.parseString(messages.nextOption().getOrElse("{}")).getAsJsonObject
-      if !hello.word("token").contains(token) then socket.close()
-      else
-        synchronized { output = Some(java.io.OutputStreamWriter(socket.getOutputStream, "UTF-8")) }
-        send(obj("cmd" -> "errors", "on" -> errors))
-        synchronized(wanted.toVector).foreach(sendPoints(_, _))
-        send(obj("cmd" -> "run"))
-        messages.foreach(line => Try(receive(JsonParser.parseString(line).getAsJsonObject)))
+      while true do
+        val socket = server.accept()
+        // The first one has to come soon; children may start at any time.
+        server.setSoTimeout(0)
+        Thread.ofVirtual().start(() => Try(talk(socket)))
     catch case _: java.io.IOException => ()
     finally Try(server.close()))
+
+  private def talk(socket: java.net.Socket): Unit =
+    val lines = java.io.BufferedReader(java.io.InputStreamReader(socket.getInputStream, "UTF-8"))
+    // The messages of the script are bounded too: a value of the program may be huge.
+    val messages = Lines.of(lines, 4 * 1024 * 1024)
+    val hello = JsonParser.parseString(messages.nextOption().getOrElse("{}")).getAsJsonObject
+    if !hello.word("token").contains(token) then socket.close()
+    else
+      val out = java.io.OutputStreamWriter(socket.getOutputStream, "UTF-8")
+      synchronized {
+        processes :+= out
+        send(out, stopping)
+        wanted.toVector.foreach((file, lines) => send(out, pointsOf(file, lines)))
+        send(out, obj("cmd" -> "run"))
+      }
+      try messages.foreach(line => Try(receive(out, JsonParser.parseString(line).getAsJsonObject)))
+      finally
+        socket.close()
+        gone(out)
+
+  /** A process ended, or went on: the next one that stands is shown. */
+  private def gone(out: java.io.Writer): Unit = synchronized {
+    processes = processes.filterNot(_ eq out)
+    waiting = waiting.filterNot(_._1 eq out)
+    if standing.exists(_ eq out) then released()
+  }
+  private def released(): Unit =
+    standing = None
+    event(DebugEvent.Running)
+    waiting.headOption.foreach { (out, paused) =>
+      waiting = waiting.tail
+      standing = Some(out)
+      event(paused)
+    }
 
   Thread.ofPlatform().daemon().name("python-debug-end").start(() =>
     val exit = process.waitFor()
@@ -95,25 +129,34 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
     Try(Files.deleteIfExists(script))
     event(DebugEvent.Ended(exit)))
 
-  private def send(message: JsonObject): Unit = synchronized {
-    output.foreach(out => Try { out.write(message.toString + "\n"); out.flush() })
+  private def send(out: java.io.Writer, message: JsonObject): Unit = synchronized {
+    Try { out.write(message.toString + "\n"); out.flush() }
+    ()
   }
+  private def everyone(message: JsonObject): Unit = synchronized(processes.foreach(send(_, message)))
+  /** To the process that stands. */
+  private def send(message: JsonObject): Unit = synchronized(standing.foreach(send(_, message)))
+  private def stopping: JsonObject =
+    val message = obj("cmd" -> "errors", "on" -> errors)
+    message.add("ignore", com.google.gson.Gson().toJsonTree(ignored.asJava))
+    message
 
   private def real(file: Path): String =
     val path = Try(file.toRealPath()).getOrElse(file).toString
     known.put(path, file)
     path
 
-  private def sendPoints(file: Path, lines: Set[Int]): Unit =
+  private def sendPoints(file: Path, lines: Set[Int]): Unit = everyone(pointsOf(file, lines))
+  private def pointsOf(file: Path, lines: Set[Int]): JsonObject =
     val texts = JsonObject()
     synchronized(conditions.getOrElse(file, Map.empty)).foreach((line, text) => texts.addProperty((line + 1).toString, text))
-    send(obj("cmd" -> "points", "file" -> real(file), "lines" -> com.google.gson.Gson().toJsonTree(lines.map(line => Integer.valueOf(line + 1)).asJava), "conditions" -> texts))
+    obj("cmd" -> "points", "file" -> real(file), "lines" -> com.google.gson.Gson().toJsonTree(lines.map(line => Integer.valueOf(line + 1)).asJava), "conditions" -> texts)
 
   private def value(found: JsonObject): DebugValue =
     DebugValue(found.word("name").getOrElse(""), found.word("value").getOrElse(""), found.word("more"))
 
-  private def receive(message: JsonObject): Unit = message.word("event") match
-    case Some("running") => event(DebugEvent.Running)
+  private def receive(from: java.io.Writer, message: JsonObject): Unit = message.word("event") match
+    case Some("running") => synchronized(if standing.exists(_ eq from) then released())
     case Some("answer") => message.count("req").foreach(answers.give(_, message))
     case Some("paused") =>
       val frames = message.items("frames").flatMap(_.objects).map { frame =>
@@ -121,7 +164,13 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
         val file = frame.word("file").map(path => Option(known.get(path)).getOrElse(Path.of(path)))
         DebugFrame(frame.word("id").getOrElse(""), frame.word("name").getOrElse(""), file, frame.count("line").getOrElse(1) - 1, scopes)
       }
-      event(DebugEvent.Paused(frames, message.word("reason").getOrElse("")))
+      val paused: DebugEvent.Paused = DebugEvent.Paused(frames, message.word("reason").getOrElse(""))
+      synchronized {
+        if standing.isEmpty then
+          standing = Some(from)
+          event(paused)
+        else waiting :+= ((from, paused))
+      }
     case _ => ()
 
   private def ask(message: JsonObject): CompletableFuture[Vector[DebugValue]] =
@@ -147,9 +196,12 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
     sendPoints(file, lines)
   def stopAtErrors(on: Boolean): Unit =
     errors = on
-    send(obj("cmd" -> "errors", "on" -> on))
+    everyone(stopping)
+  override def ignoreErrors(names: Set[String]): Unit =
+    ignored = names
+    everyone(stopping)
   def resume(): Unit = send(obj("cmd" -> "resume"))
-  def pause(): Unit = send(obj("cmd" -> "pause"))
+  def pause(): Unit = everyone(obj("cmd" -> "pause"))
   def over(): Unit = send(obj("cmd" -> "over"))
   def into(): Unit = send(obj("cmd" -> "into"))
   def out(): Unit = send(obj("cmd" -> "out"))

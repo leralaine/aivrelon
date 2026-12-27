@@ -28,6 +28,8 @@ final class DebugPanel(ide: DebugPanel.Ide):
   private val stopButton = tool("Stop", "Ends the program")(_.stop())
   private val restart = Ui.button("Start again")(again.foreach(_()))
   private val errors = CheckBox("Stop at errors")
+  private val except = TextField()
+  private def excepted: Set[String] = except.getText.split("[,\\s]+").filter(_.nonEmpty).toSet
   def active: Boolean = debug.nonEmpty
   def paused: Boolean = frames.nonEmpty
 
@@ -53,8 +55,12 @@ final class DebugPanel(ide: DebugPanel.Ide):
     errors.setOnAction(_ => debug.foreach(_.stopAtErrors(errors.isSelected)))
     val gap = Region()
     HBox.setHgrow(gap, Priority.ALWAYS)
-    val bar = HBox(6, state, go, over, into, out, stopButton, restart, gap, errors)
+    val bar = HBox(6, state, go, over, into, out, stopButton, restart, gap, errors, except)
     bar.setAlignment(Pos.CENTER_LEFT)
+    except.setPromptText("except: HTTPException")
+    except.setAccessibleText("Kinds of errors that do not stop a Python program")
+    except.setPrefColumnCount(16)
+    except.textProperty.addListener((_, _, _) => debug.foreach(_.ignoreErrors(excepted)))
     val right = VBox(6, output, question)
     VBox.setVgrow(output, Priority.ALWAYS)
     val split = SplitPane(calls, values, right)
@@ -97,6 +103,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
         case Success(one) =>
           mine = one
           debug = Some(one)
+          one.ignoreErrors(excepted)
           refresh("Running")
           ide.status("Debugging " + title)
   private def heard(event: DebugEvent): Unit = event match
