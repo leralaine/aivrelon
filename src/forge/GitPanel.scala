@@ -34,6 +34,11 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
   def pullNow(): Unit = withRepository(pull.fire())
   def pushNow(): Unit = withRepository(push.fire())
   def startBranch(): Unit = withRepository(newBranch())
+  def pullRebaseNow(): Unit = withRepository(sync("Pull with rebase",files = true)((vc,r,b) => vc.pullRebase(r,b)))
+  def stashNow(): Unit = withRepository(operate("Stash",files = true)(_.stash()))
+  def unstashNow(): Unit = withRepository(operate("Unstash",files = true)(_.unstash()))
+  def cherryPickNow(): Unit = withRepository(ui.prompt("Cherry-pick","a commit id, or a branch for its last commit","Cherry-pick")
+    .foreach(name => operate("Cherry-pick",files = true)(_.cherryPick(name))))
 
   private enum Line:
     case Group(title: String, staged: Boolean)

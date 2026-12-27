@@ -103,6 +103,44 @@ class VersionControlTest extends munit.FunSuite:
     }
   }
 
+  test("stash sets changes aside; a cherry-pick with a conflict is undone") {
+    sandbox { root =>
+      val vc = repo(root)
+      val file = root.resolve("a.txt")
+      Files.writeString(file,"one\n")
+      vc.stageAll()
+      vc.commit("base")
+      intercept[IllegalStateException](vc.stash())
+      Files.writeString(file,"changed\n")
+      Files.writeString(root.resolve("new.txt"),"new\n")
+      vc.stash()
+      assertEquals(text(file),"one\n")
+      assert(!Files.exists(root.resolve("new.txt")))
+      vc.unstash()
+      assertEquals(text(file),"changed\n")
+      assert(Files.exists(root.resolve("new.txt")))
+      vc.stageAll()
+      vc.commit("mine")
+      vc.create("feature")
+      Files.writeString(root.resolve("extra.txt"),"extra\n")
+      vc.stageAll()
+      vc.commit("extra")
+      Files.writeString(file,"feature\n")
+      vc.stageAll()
+      vc.commit("conflicting")
+      vc.switchTo("main")
+      vc.cherryPick("feature~1")
+      assert(Files.exists(root.resolve("extra.txt")))
+      Files.writeString(file,"main\n")
+      vc.stageAll()
+      vc.commit("main")
+      val failed = intercept[IllegalStateException](vc.cherryPick("feature"))
+      assert(failed.getMessage.contains("undone"), failed.getMessage)
+      assertEquals(text(file),"main\n")
+      assert(vc.snapshot().changes.isEmpty)
+    }
+  }
+
   test("discard, stage all, subfolder projects and ahead counts") {
     sandbox { root =>
       val vc = repo(Files.createDirectory(root.resolve("work")))
