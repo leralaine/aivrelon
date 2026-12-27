@@ -5,14 +5,18 @@ usage: python pydebug.py <port> <project folder> (script <file> | module <name>)
 Talks with aivrelon over a socket of this computer, one JSON object in a line. The output of the program stays its own.
 Lines are counted from 1 here.
 """
+import atexit
+import ctypes
 import dis
 import inspect
 import json
 import os
 import queue
 import runpy
+import shutil
 import socket
 import sys
+import tempfile
 import threading
 import traceback
 
@@ -28,6 +32,7 @@ class Debugger:
         self.root = os.path.realpath(root) + os.sep
         self.points = {}
         self.errors = True
+        self.ignored = set()
         self.conditions = {}
         # Cleared while one thread stands, so that the others wait at their next line.
         self.going = threading.Event()
@@ -60,6 +65,7 @@ class Debugger:
                 self.conditions[path] = {int(at): text for at, text in message.get("conditions", {}).items()}
             elif kind == "errors":
                 self.errors = message["on"]
+                self.ignored = set(message.get("ignore", []))
             elif kind == "run":
                 self.ready.set()
             elif kind == "pause":
@@ -108,7 +114,7 @@ class Debugger:
                     back = back.f_back
                 state.mode = "over" if back is not None else None
                 state.frame = back
-        elif event == "exception" and self.errors and not issubclass(arg[0], _QUIET):
+        elif event == "exception" and self.errors and not issubclass(arg[0], _QUIET) and not any(kind.__name__ in self.ignored for kind in arg[0].__mro__):
             seen = getattr(state, "seen", [])
             # The same error passes every caller; it is worth one stop.
             if not any(one is arg[1] for one in seen):
@@ -197,7 +203,16 @@ class Debugger:
             frame = frames[int(message["frame"])]
             scope = dict(frame.f_globals)
             scope.update(frame.f_locals)
-            return self.show(text, eval(text, scope))
+            try:
+                code = compile(text, "<evaluate>", "eval")
+            except SyntaxError:
+                # A statement, such as `count = 10`, changes the program that stands.
+                variables = frame.f_locals
+                exec(compile(text, "<evaluate>", "exec"), frame.f_globals, variables)
+                if sys.version_info < (3, 13):
+                    ctypes.pythonapi.PyFrame_LocalsToFast(ctypes.py_object(frame), ctypes.c_int(0))
+                return {"name": text, "value": "Done", "more": None}
+            return self.show(text, eval(code, scope))
         except BaseException as error:
             return {"name": text, "value": type(error).__name__ + ": " + str(error)[:500], "more": None}
 
@@ -239,23 +254,79 @@ class Debugger:
         return {"name": name, "value": text, "more": more}
 
 
+def connect(port, root, token):
+    """Takes this process under the debugger."""
+    connection = socket.create_connection(("127.0.0.1", port))
+    debugger = Debugger(connection, root)
+    # aivrelon tells the program a secret, so that no other one is taken for it.
+    debugger.say({"event": "hello", "token": token})
+    threading.Thread(target=debugger.listen, daemon=True).start()
+    debugger.ready.wait(30)
+    threading.settrace(debugger.call)
+    sys.settrace(debugger.call)
+    return debugger
+
+
+def follow_children(port, root, token):
+    """Processes that the program starts come under the debugger too."""
+    hook = tempfile.mkdtemp(prefix="aivrelon-hook-")
+    with open(os.path.join(hook, "sitecustomize.py"), "w", encoding="utf-8") as file:
+        file.write(_HOOK)
+    atexit.register(shutil.rmtree, hook, True)
+    os.environ["AIVRELON_CHILD"] = json.dumps([os.path.abspath(__file__), port, root, token])
+    before = os.environ.get("PYTHONPATH")
+    os.environ["PYTHONPATH"] = hook if not before else hook + os.pathsep + before
+
+
+_HOOK = """import json, os, sys
+try:
+    import importlib.util
+    script, port, root, token = json.loads(os.environ["AIVRELON_CHILD"])
+    spec = importlib.util.spec_from_file_location("aivrelon_pydebug", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.child(port, root, token)
+except Exception as error:
+    sys.stderr.write("aivrelon cannot debug this child process: %s\\n" % error)
+# A sitecustomize of the project or of Python itself still runs.
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:] = [one for one in sys.path if os.path.abspath(one or ".") != here]
+del sys.modules["sitecustomize"]
+try:
+    import sitecustomize
+except ImportError:
+    sys.modules["sitecustomize"] = sys.modules[__name__] = type(sys)("sitecustomize")
+"""
+
+
+def child(port, root, token):
+    connect(port, root, token)
+    forked(port, root, token)
+
+
+def forked(port, root, token):
+    # A forked copy must not talk over the socket of its parent.
+    if hasattr(os, "register_at_fork"):
+        def again():
+            sys.settrace(None)
+            connect(port, root, token)
+        os.register_at_fork(after_in_child=again)
+
+
 def main():
     port, root, mode, target = sys.argv[1:5]
     arguments = sys.argv[5:]
-    connection = socket.create_connection(("127.0.0.1", int(port)))
-    debugger = Debugger(connection, root)
-    # aivrelon tells the program a secret, so that no other one is taken for it.
-    debugger.say({"event": "hello", "token": os.environ.pop("AIVRELON_DEBUG", "")})
-    threading.Thread(target=debugger.listen, daemon=True).start()
-    debugger.ready.wait(30)
+    port = int(port)
+    token = os.environ.pop("AIVRELON_DEBUG", "")
+    follow_children(port, root, token)
+    forked(port, root, token)
     if mode == "module":
         sys.path[0] = os.getcwd()
         sys.argv = [target] + arguments
     else:
         sys.path[0] = os.path.dirname(os.path.abspath(target))
         sys.argv = [target] + arguments
-    threading.settrace(debugger.call)
-    sys.settrace(debugger.call)
+    connect(port, root, token)
     try:
         if mode == "module":
             runpy.run_module(target, run_name="__main__", alter_sys=True)
