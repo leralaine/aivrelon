@@ -704,6 +704,7 @@ final class ForgeIde extends Application:
   private val logsOutput = TextArea()
   private val metricsLabel = Label()
   private val statusLabel = Label()
+  private lazy val updates: UpdateNotice = UpdateNotice(preferences, Option(System.getProperty("jpackage.app-version")))
   private val buildToolCombo = ComboBox[BuildTool]()
   private val buildTaskCombo = ComboBox[BuildTask]()
   private val pythonFrameworkCombo = ComboBox[PythonFramework]()
@@ -826,6 +827,7 @@ final class ForgeIde extends Application:
     careful = startGuard.failedBefore && installed.toOption.exists(_.exists(resting))
     startGuard.done()
     startPause.setOnFinished(_ => startGuard.done())
+    updates.start()
     // The window was closed by force while this plugin held it.
     Option(preferences.get("hungPlugin", null)).foreach { id =>
       preferences.remove("hungPlugin")
@@ -2593,7 +2595,7 @@ final class ForgeIde extends Application:
     )
     statusLabel.textProperty().bind(state.status)
     statusLabel.getStyleClass.add("status-label")
-    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), moduleStatus, cursor, fileFormat, language)
+    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), updates.chip(), moduleStatus, cursor, fileFormat, language)
     status.setAlignment(Pos.CENTER_LEFT)
     status.getStyleClass.add("statusbar")
     bottomTabs.managedProperty().bind(bottomTabs.visibleProperty())
@@ -4426,13 +4428,16 @@ final class ForgeIde extends Application:
 
   private def constructorUpdates(): ScrollPane =
     val group = ToggleGroup()
-    val chosen = UpdateChannel.of(preferences.get("update.channel", ""))
+    val chosen = updates.channel
     val box = VBox(12)
     UpdateChannel.values.foreach { channel =>
       val radio = RadioButton(channel.title)
       radio.setToggleGroup(group)
       radio.setSelected(channel == chosen)
-      radio.setOnAction(_ => preferences.put("update.channel", channel.id))
+      radio.setOnAction { _ =>
+        preferences.put("update.channel", channel.id)
+        updates.channelChanged()
+      }
       val row = VBox(6, radio, label(channel.hint, "muted small wrap"))
       row.getStyleClass.add("card")
       box.getChildren.add(row)
@@ -4440,7 +4445,7 @@ final class ForgeIde extends Application:
     val version = Option(System.getProperty("jpackage.app-version")).fold("a development build")("version " + _)
     page(
       sectionHeader("Update channel", "You have " + version), box,
-      label("aivrelon does not look for updates yet. Your choice is kept for when it does.", "muted small wrap"))
+      sectionHeader("New versions", "Through your GitHub sign-in in Source control"), updates.pane())
 
   private def themeChoice(): ComboBox[String] =
     val builtIn = Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")

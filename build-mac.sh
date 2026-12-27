@@ -8,6 +8,9 @@ SCALA_CLI="$ROOT/.tools/scala-cli"
 [[ -x "$SCALA_CLI" ]] || SCALA_CLI="$(command -v scala-cli)" || { echo "Install scala-cli first: https://scala-cli.virtuslab.org/install"; exit 1; }
 export PATH="$JAVA_HOME/bin:$PATH"
 cd "$ROOT"
+# A build of one's own carries the number of the last release, so it is not offered that release as news.
+TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//;s/-.*//' || true)"
+VERSION="${AIVRELON_VERSION:-${TAG:-1.0.0}}"
 
 swiftc -O -parse-as-library -swift-version 5 native/VoiceCapture.swift -o native/VoiceCapture -framework AVFoundation -framework Speech
 chmod +x native/VoiceCapture
@@ -37,7 +40,7 @@ jpackage \
   --type app-image \
   --icon native/aivrelon.icns \
   --name aivrelon \
-  --app-version "${AIVRELON_VERSION:-1.0.0}" \
+  --app-version "$VERSION" \
   --dest "$STAGE" \
   --input release/aivrelon-input \
   --main-jar aivrelon.jar \

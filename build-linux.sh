@@ -5,7 +5,9 @@ cd "$(dirname "$(readlink -f "$0")")"
 command -v scala-cli >/dev/null || { echo "Install scala-cli first: https://scala-cli.virtuslab.org/install"; exit 1; }
 [[ -x "${JAVA_HOME:-}/bin/jpackage" ]] || { echo "Set JAVA_HOME to a full JDK 25"; exit 1; }
 export PATH="$JAVA_HOME/bin:$PATH"
-VERSION="${AIVRELON_VERSION:-1.0.0}"
+# A build of one's own carries the number of the last release, so it is not offered that release as news.
+TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//;s/-.*//' || true)"
+VERSION="${AIVRELON_VERSION:-${TAG:-1.0.0}}"
 # Tests and windows need a screen. Without one they get an invisible one.
 screen=()
 if [[ -z "${DISPLAY:-}" ]]; then command -v xvfb-run >/dev/null || { echo "Install xorg-server-xvfb"; exit 1; }; screen=(xvfb-run -a); fi
