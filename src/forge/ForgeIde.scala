@@ -704,9 +704,6 @@ final class ForgeIde extends Application:
   private val logsOutput = TextArea()
   private val metricsLabel = Label()
   private val statusLabel = Label()
-  private val sqlInput = TextField("SELECT * FROM builds LIMIT 4")
-  private val sqlOutput = TextArea()
-  private val dbTableCombo = ComboBox[String]()
   private val buildToolCombo = ComboBox[BuildTool]()
   private val buildTaskCombo = ComboBox[BuildTask]()
   private val pythonFrameworkCombo = ComboBox[PythonFramework]()
@@ -1015,8 +1012,8 @@ final class ForgeIde extends Application:
       case "vcs" =>
         sideContent.getChildren.add(vcs.side)
         vcs.refresh()
-      case "database" => sideContent.getChildren.add(databaseView())
-      case "docker" => sideContent.getChildren.add(dockerView())
+      case "database" => sideContent.getChildren.add(databases.view())
+      case "docker" => sideContent.getChildren.add(containers.view())
       case key if key.startsWith(panelPrefix) => panelNode(key).foreach(sideContent.getChildren.add(_))
       case "build" => sideContent.getChildren.add(buildView())
       case "node" =>
@@ -1126,65 +1123,16 @@ final class ForgeIde extends Application:
     }
     finally selectingFile = false
 
-  private def databaseView(): VBox =
-    dbTableCombo.setItems(FXCollections.observableArrayList(DemoData.dbTables.keys.toSeq.sorted*))
-    if dbTableCombo.getValue == null then dbTableCombo.setValue("builds")
-    dbTableCombo.setOnAction(_ =>
-      sqlInput.setText(s"SELECT * FROM ${dbTableCombo.getValue} LIMIT 10")
-      executeSql()
-    )
-    val run = button("Run Query", "primary-button", () => executeSql())
-    sqlInput.setOnAction(_ => executeSql())
-    sqlOutput.setEditable(false)
-    sqlOutput.getStyleClass.add("code-output")
-    sqlOutput.setPrefRowCount(12)
-    val info = label("Supports SHOW TABLES and SELECT * … LIMIT n", "muted small wrap")
-    dbTableCombo.setMaxWidth(Double.MaxValue)
-    val body = VBox(label("Demo PostgreSQL · read-only", "muted small wrap"), Ui.field("Table",dbTableCombo), Ui.field("Query",sqlInput), run, sqlOutput, info)
-    body.getStyleClass.add("side-view")
-    VBox.setVgrow(body, Priority.ALWAYS)
-    val box = VBox(Ui.paneHeader("Database"), body)
-    VBox.setVgrow(box, Priority.ALWAYS)
-    VBox.setVgrow(sqlOutput, Priority.ALWAYS)
-    executeSql()
-    box
-
-  private def executeSql(): Unit =
-    val result = DemoSql.execute(sqlInput.getText, DemoData.dbTables)
-    sqlOutput.setText(result)
-    appendLog("SQL", sqlInput.getText + " → " + result.linesIterator.toSeq.lastOption.getOrElse("ok"))
-
-  private def dockerView(): VBox =
-    val list = VBox(8)
-    DemoData.containers.foreach(container =>
-      val name = label(container.name, "row-title")
-      val image = label(container.image + "  ·  " + container.port, "muted tiny wrap")
-      val status = Label(if container.running then "Running" else "Stopped")
-      status.getStyleClass.addAll("status-pill", if container.running then "success" else "neutral")
-      val toggle = button(if container.running then "Stop" else "Start", "", () => ())
-      toggle.setOnAction(_ =>
-        container.running = !container.running
-        appendLog("DOCKER", container.name + (if container.running then " started" else " stopped"))
-        appendTerminal((if container.running then "started " else "stopped ") + container.name)
-        showSide("docker")
-      )
-      val logs = button("Logs", "link-button", () => showContainerLogs(container))
-      val actions = HBox(6, toggle, logs)
-      actions.setAlignment(Pos.CENTER_RIGHT)
-      val row = VBox(6, HBox(8, name, status), image, actions)
-      row.getStyleClass.add("card")
-      list.getChildren.add(row)
-    )
-    val scroll = ScrollPane(list)
-    scroll.setFitToWidth(true)
-    scroll.getStyleClass.add("plain-scroll")
-    val body = VBox(label("Demo engine · 3 containers", "muted small wrap"), scroll)
-    body.getStyleClass.add("side-view")
-    VBox.setVgrow(body, Priority.ALWAYS)
-    val box = VBox(Ui.paneHeader("Docker"), body)
-    VBox.setVgrow(box, Priority.ALWAYS)
-    VBox.setVgrow(scroll, Priority.ALWAYS)
-    box
+  private lazy val databases: DatabasePanel = DatabasePanel(new DatabasePanel.Ide:
+    def root = project.map(_.root)
+    def names = project.fold(Vector.empty[String])(open => open.others)
+    def memory = preferences.node("databases")
+    def ui = ForgeIde.this.ui
+    def log(text: String) = appendLog("SQL", text))
+  private lazy val containers: DockerPanel = DockerPanel(new DockerPanel.Ide:
+    def root = project.map(_.root)
+    def ui = ForgeIde.this.ui
+    def log(text: String) = appendLog("DOCKER", text))
 
   private def buildView(): VBox =
     buildToolCombo.setItems(FXCollections.observableArrayList(BuildTool.values*))
@@ -1246,10 +1194,6 @@ final class ForgeIde extends Application:
               else appendTerminal(result.combinedOutput + s"\n${tool.displayName} finished · exit ${result.exitCode}")
             ))
           catch case error: Exception => appendTerminal(error.getMessage)
-
-  private def showContainerLogs(container: Container): Unit =
-    showConsole("Logs")
-    appendLog("DOCKER", s"${container.name}: ${if container.running then "healthy · accepting connections" else "no active process"}")
 
   private def createEditor(): VBox =
     editorTabs.getStyleClass.add("editor-tabs")
@@ -2238,9 +2182,7 @@ final class ForgeIde extends Application:
 
   private def buildAiPrompt(userPrompt: String): String =
     val code = if state.aiCodeAccess.get() then selectedCode.orElse(Some(codeArea.getText)) else None
-    val database = if state.aiDatabaseAccess.get() && state.databaseEnabled.get() then
-      Some(DemoData.dbTables.map((name, rows) => s"TABLE $name\n" + rows.map(r => Seq(r.id, r.name, r.status, r.value).mkString(" | ")).mkString("\n")).mkString("\n\n"))
-    else None
+    val database = if state.aiDatabaseAccess.get() && state.databaseEnabled.get() then databases.described else None
     val terminal = if state.aiTerminalAccess.get() then Some((terminalOutput.getText + "\n" + terminalView.text).takeRight(12000)) else None
     val debug = if state.aiDebugAccess.get() then Some(formatDebugSnapshot()) else None
     AiContext.buildPrompt(userPrompt, AiContext.Parts(code, database, terminal, debug))
@@ -3566,8 +3508,8 @@ final class ForgeIde extends Application:
     case TerminalCommand.CliVersion(kind) => CliLocator.locate(kind, refresh = true) match
       case Some(executable) => runTerminalProcess(kind.versionCommand(executable))
       case None => appendTerminal(kind.displayName + ": command not found")
-    case TerminalCommand.DockerPs => appendTerminal(DemoData.containers.map(c => f"${c.name}%-20s ${c.image}%-28s ${if c.running then "Up" else "Exited"}").mkString("\n"))
-    case TerminalCommand.DbTables => appendTerminal(DemoData.dbTables.keys.toSeq.sorted.mkString("\n"))
+    case TerminalCommand.DockerPs => InBackground(Docker.containers())(done => appendTerminal(done.toEither.left.map(InBackground.message).flatten.fold(identity, _.map(c => f"${c.name}%-20s ${c.image}%-28s ${c.status}").mkString("\n"))))
+    case TerminalCommand.DbTables => appendTerminal(databases.described.getOrElse("Open the Database panel and choose a database."))
     case TerminalCommand.Run => runCurrentFile()
     case TerminalCommand.Debug => startDebug()
     case TerminalCommand.AiStatus => appendTerminal(CliKind.values.toSeq.map(k => k.displayName + ": " + CliLocator.locate(k).getOrElse("not found")).mkString("\n"))
@@ -4639,7 +4581,7 @@ final class ForgeIde extends Application:
       button("Check AI providers", "", () => checkCliVersions()),
       sectionHeader("Read-only context", "Every data type can be disabled"),
       linkedCheck(state.aiCodeAccess, "Active file and selected code"),
-      linkedCheck(state.aiDatabaseAccess, "Demo database snapshot"),
+      linkedCheck(state.aiDatabaseAccess, "Database table and column names"),
       linkedCheck(state.aiTerminalAccess, "Recent terminal output"),
       linkedCheck(state.aiDebugAccess, "Debugger state and logs"),
       label("Context switches control what aivrelon sends. External providers also have their own settings. Commands run with your user permissions.", "muted small wrap")

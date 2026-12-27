@@ -95,15 +95,6 @@ final class ServicesTest extends FunSuite:
     assert(TerminalParser.parse("rm -rf /").isInstanceOf[TerminalCommand.Unknown])
   }
 
-  test("Demo SQL applies LIMIT and reports unsupported input") {
-    val result = DemoSql.execute("SELECT * FROM builds LIMIT 2", DemoData.dbTables)
-    assert(result.contains("2 row(s)"))
-    assert(result.contains("1042"))
-    assert(!result.contains("1040"))
-    assert(DemoSql.execute("DROP TABLE builds", DemoData.dbTables).startsWith("ERROR"))
-  }
-
-
   test("Completion and prediction are language aware") {
     assert(CompletionEngine.completions(Language.Java, "sou").exists(_.label == "sout"))
     assert(CompletionEngine.completions(Language.Go, "if e").exists(_.label == "if err"))

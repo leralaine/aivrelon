@@ -323,27 +323,6 @@ object TerminalParser:
     case "ai status" => TerminalCommand.AiStatus
     case other => TerminalCommand.Unknown(other)
 
-object DemoSql:
-  private val selectPattern = "(?i)^select\\s+\\*\\s+from\\s+([a-z_][a-z0-9_]*)(?:\\s+limit\\s+(\\d+))?\\s*;?$".r
-
-  def execute(query: String, tables: Map[String, Vector[DbRow]]): String = query.trim match
-    case q if q.equalsIgnoreCase("show tables") || q.equalsIgnoreCase("show tables;") =>
-      tables.keys.toSeq.sorted.mkString("\n")
-    case selectPattern(table, limit) =>
-      tables.find(_._1.equalsIgnoreCase(table)) match
-        case None => s"ERROR: table '$table' does not exist"
-        case Some((name, rows)) =>
-          // A number too big for the computer asks for every row.
-          val count = Option(limit).fold(rows.size)(_.toIntOption.getOrElse(rows.size))
-          val selected = rows.take(count)
-          if selected.isEmpty then s"$name: 0 rows"
-          else
-            val header = f"${"ID"}%-10s ${"NAME"}%-24s ${"STATUS"}%-12s VALUE"
-            val body = selected.map(row => f"${row.id}%-10s ${row.name}%-24s ${row.status}%-12s ${row.value}")
-            (header +: body :+ s"\n${selected.size} row(s)").mkString("\n")
-    case _ => "ERROR: supported: SHOW TABLES; SELECT * FROM <table> [LIMIT n]"
-
-
 object SystemTheme:
   def isDark(): Boolean =
     if PlatformTools.mac then answer("/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle").exists(_.trim.equalsIgnoreCase("Dark"))

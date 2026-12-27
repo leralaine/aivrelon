@@ -7,12 +7,6 @@ import scala.concurrent.duration.*
 class ReliabilityTest extends munit.FunSuite:
   private val here = Path.of(System.getProperty("java.io.tmpdir"))
 
-  test("A huge LIMIT asks for every row instead of failing") {
-    val tables = Map("orders" -> Vector(DbRow("1", "a", "new", "1"), DbRow("2", "b", "new", "2")))
-    assert(DemoSql.execute("select * from orders limit 99999999999999999999", tables).contains("2 row(s)"))
-    assert(DemoSql.execute("select * from orders limit 1", tables).contains("1 row(s)"))
-  }
-
   test("Output without end is cut, and the program is not left waiting") {
     assume(!PlatformTools.windows)
     val result = CliRunner.start(Seq("/bin/sh", "-c", "head -c 9000000 /dev/zero | tr '\\0' x"), here).result.get(60, TimeUnit.SECONDS)
