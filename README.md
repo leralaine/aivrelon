@@ -112,6 +112,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **More Git** — Pull with Rebase, Cherry-Pick, Stash and Unstash in the Git menu; a conflict in a rebase or cherry-pick undoes it.
 
+**Editor Focus** (Window menu) hides the panels around the code; Configure has a filter over the languages.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.
