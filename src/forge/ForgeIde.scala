@@ -1445,7 +1445,7 @@ final class ForgeIde extends Application:
     override def breakpoint(line: Int, on: Boolean): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.point(_, line, on))
     override def condition(line: Int, text: Option[String]): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.condition(_, line, text))
     override def askCondition(line: Int, now: String): Option[String] =
-      val hint = if currentFile.language == Language.Java || currentFile.language == Language.Kotlin then "count > 3, order.name == \"tea\", ready" else "any expression, like count > 3"
+      val hint = if Set(Language.Java, Language.Kotlin, Language.Scala)(currentFile.language) then "count > 3, order.name == \"tea\", ready" else "any expression, like count > 3"
       ui.prompt(s"Stop at line ${line + 1} only when…", hint, "Set", now)
     override def exact(text: String, only: String => Boolean) = help.missing(text, only)
     override def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = help.organize(removeOnly)(done)
@@ -2742,6 +2742,7 @@ final class ForgeIde extends Application:
         item("Run Tests", "Shortcut+Alt+T")(runTests(None, None)),
         item("Run Tests of This File")(runTests(None, project.flatMap(_.paths.get(currentFile)))),
         item("Run Tests with Coverage")(runTests(None, None, coverage = true)), Line,
+        item("Run Scala Worksheet")(runWorksheet()),
         item("Debug", "Ctrl+D")(startDebug()),
         item("Pause or Resume Debugging")(pauseOrResumeDebug()),
         item("Step Over", "F8")(stepDebug()),
@@ -3669,8 +3670,26 @@ final class ForgeIde extends Application:
           runs.runTool(file.name, folder, commands)(_ => ())
         case None => runs.runFile(file)
 
+  /** Shows what every line of the open Scala file gives. */
+  private def runWorksheet(): Unit =
+    project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match
+      case Some((open, path)) if currentFile.language == Language.Scala =>
+        saveOpened()
+        setStatus("Running the worksheet…")
+        val name = currentFile.name
+        InBackground(Worksheet.run(path, open.root)) { done =>
+          val result = done.toEither.left.map(InBackground.message).flatten
+          setStatus(if result.isRight then "Worksheet finished" else "The worksheet did not run")
+          val text = TextArea(result.fold(identity, identity))
+          text.setEditable(false)
+          text.getStyleClass.add("code-output")
+          VBox.setVgrow(text, Priority.ALWAYS)
+          ui.window("Worksheet · " + name, VBox(text), 640, 460).show()
+        }
+      case _ => setStatus("Open a Scala file of a project, then run the worksheet")
+
   /** Node.js or Java can hold these files at a line. */
-  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && Set(Language.JavaScript, Language.TypeScript, Language.Java, Language.Kotlin, Language.Python)(file.language)
+  private def debuggable(file: SourceFile): Boolean = project.nonEmpty && Set(Language.JavaScript, Language.TypeScript, Language.Java, Language.Kotlin, Language.Scala, Language.Python)(file.language)
   private val debugArea = StackPane()
   private lazy val debugger: DebugPanel = DebugPanel(new DebugPanel.Ide:
     def points: Map[Path, Set[Int]] = project.fold(Map.empty)(open => open.paths.collect { case (file, path) if imports.breakpoints.get(file.name).exists(_.nonEmpty) => path -> imports.breakpoints(file.name) })
@@ -3692,12 +3711,12 @@ final class ForgeIde extends Application:
   private def debugFile(): Unit =
     val path = project.flatMap(_.paths.get(currentFile))
     if debugger.active then showConsole("Debug")
-    else if !debuggable(currentFile) then setStatus("Debugging works for Java, Kotlin, Python, JavaScript and TypeScript")
+    else if !debuggable(currentFile) then setStatus("Debugging works for Java, Kotlin, Scala, Python, JavaScript and TypeScript")
     else if currentFile.language == Language.Python then for open <- project; file <- path do
       saveOpened()
       showConsole("Debug")
       debugger.startPython(PythonProgram.of(file, codeArea.getText, open.root), open.root)
-    else if currentFile.language == Language.Java || currentFile.language == Language.Kotlin then
+    else if Set(Language.Java, Language.Kotlin, Language.Scala)(currentFile.language) then
       if !EntryPoint.runnable(currentFile) then setStatus("Open the file that has main, then start the debugger")
       else for open <- project; file <- path do
         saveOpened()

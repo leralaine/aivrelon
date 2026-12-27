@@ -4,7 +4,7 @@ import java.io.File
 import java.nio.file.{Files, Path}
 import scala.util.Try
 
-/** How a program of Java or Kotlin is built and started for the debugger. `classpath` is asked when the build is done. */
+/** How a program of Java, Kotlin or Scala is built and started for the debugger. `classpath` is asked when the build is done. */
 final case class JavaProgram(folder: Path, build: Vector[Vector[String]], classpath: () => String, main: String)
 
 object JavaProgram:
@@ -28,11 +28,33 @@ object JavaProgram:
     |}
     |""".stripMargin
 
+  /** Scala CLI compiles and then says where the classes and libraries are. */
+  private def scalaProgram(root: Path, path: Path, sources: Vector[String], main: String): JavaProgram =
+    val folder = above(path.getParent, root, "project.scala")
+    val at = folder.getOrElse(root)
+    val compile = Vector(ScalaHome.name, "compile") ++ folder.fold(sources)(_ => Vector(".")) ++ Vector("--server=false", "--jvm", "system")
+    def classpath(): String =
+      val tool = PlatformTools.program(ScalaHome.name).getOrElse(throw IllegalStateException("Scala CLI was not found"))
+      val result = CliRunner.start((tool +: compile.tail) :+ "--print-class-path", at, scala.concurrent.duration.DurationInt(5).minutes).result.get()
+      result.stdout.linesIterator.filter(_.nonEmpty).toVector.lastOption.getOrElse(throw IllegalStateException(result.combinedOutput))
+    JavaProgram(at, Vector(compile), () => classpath(), main)
+
+  /** sbt knows the classpath of its own project; the last line it prints is that. */
+  private def sbtProgram(at: Path, main: String): JavaProgram =
+    def classpath(): String =
+      val tool = PlatformTools.program("sbt").getOrElse(throw IllegalStateException("sbt was not found"))
+      val result = CliRunner.start(Vector(tool, "-batch", "-error", "export Runtime / fullClasspath"), at, scala.concurrent.duration.DurationInt(5).minutes).result.get()
+      result.stdout.linesIterator.filter(_.nonEmpty).toVector.lastOption.getOrElse(throw IllegalStateException(result.combinedOutput))
+    JavaProgram(at, Vector(Vector("sbt", "-batch", "compile")), () => classpath(), main)
+
   /** `files` are the sources of the project: without a build tool everything of one language is compiled together. */
   def of(file: SourceFile, path: Path, root: Path, files: Vector[(SourceFile, Path)]): JavaProgram =
     val main = JvmMain.name(file)
     val temp = Files.createTempDirectory("aivrelon-debug-")
-    above(path.getParent, root, "build.gradle.kts", "build.gradle") match
+    def scalaSources = (files.filter((other, at) => other.language == Language.Scala && at.startsWith(root) && at.toString.endsWith(".scala")).map(_._2.toString) :+ path.toString).distinct.sorted
+    if file.language == Language.Scala then
+      above(path.getParent, root, "build.sbt").fold(scalaProgram(root, path, scalaSources, main))(sbtProgram(_, main))
+    else above(path.getParent, root, "build.gradle.kts", "build.gradle") match
       case Some(at) =>
         val script = Files.writeString(temp.resolve("classpath.gradle"), printer)
         val found = temp.resolve("classpath.txt")
