@@ -35,3 +35,21 @@ class FileTreeTest extends munit.FunSuite:
     assertEquals((strange.letters, strange.color.length), ("Qq", 7))
     assertEquals(strange, FileIcons.look("other.qqz"))
   }
+  test("opening a folder again and again keeps only the items that are in the tree") {
+    val root = project()
+    val tree = FolderTree(Project.list, () => null, _ => null, _.apply())
+    val top = javafx.scene.control.TreeItem("top")
+    tree.fill(top, root, Set.empty)
+    val source = (0 until top.getChildren.size).map(top.getChildren.get).find(_.getValue == "src").get
+    source.setExpanded(true)
+    val (files, folders) = (tree.paths.size, tree.folders.size)
+    for _ <- 1 to 50 do
+      source.setExpanded(false)
+      source.setExpanded(true)
+    assertEquals((tree.paths.size, tree.folders.size), (files, folders))
+    assert(tree.paths.keys.forall(leaf => leaf.getParent.getChildren.contains(leaf)))
+    Files.writeString(root.resolve("src/B.java"), "x")
+    source.setExpanded(false)
+    source.setExpanded(true)
+    assert(tree.paths.values.exists(_ == root.resolve("src/B.java")))
+  }

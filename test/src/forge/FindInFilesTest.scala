@@ -12,3 +12,26 @@ class FindInFilesTest extends munit.FunSuite:
   test("replaces every place, taking the new text as written") {
     assertEquals(FindInFiles.replace("a.b A.B axb", "a.b", "$1\\", matchCase = false), ("$1\\ $1\\ axb", 2))
   }
+
+  test("an emptied buffer is empty, and a file changed after the count is left alone") {
+    import java.nio.file.Files
+    val root = Files.createTempDirectory("aivrelon-replace").toRealPath()
+    Files.writeString(root.resolve("A.java"), "needle\n")
+    Files.writeString(root.resolve("B.java"), "\ufeffneedle\r\n")
+    val project = Project.scan(root)
+    val Vector(a, b) = project.files: @unchecked
+    assertEquals(project.loaded(a), None)
+    project.load(a)
+    a.code = ""
+    assertEquals(project.loaded(a), Some(""))
+    val held = project.files.map(file => file -> project.loaded(file))
+    val plan = Replacement.plan(project, held, "needle", "pin", matchCase = true)
+    assertEquals((plan.changes.map(_.file.name), plan.places), (Vector("B.java"), 1))
+    // Somebody else writes the file while the question is on the screen.
+    Files.writeString(root.resolve("B.java"), "needle and more\n")
+    assertEquals(Replacement.write(project, plan.changes).map(_._1.name), Vector("B.java"))
+    assertEquals(Files.readString(root.resolve("B.java")), "needle and more\n")
+    Files.writeString(root.resolve("B.java"), "\ufeffneedle\r\n")
+    assertEquals(Replacement.write(project, plan.changes), Vector.empty)
+    assertEquals(Files.readString(root.resolve("B.java")), "\ufeffpin\r\n")
+  }

@@ -58,22 +58,33 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
   def dirty(file: SourceFile): Boolean =
     saved.get(file).exists(Project.shown(_) != file.code)
   def modified: Vector[SourceFile] = saved.keysIterator.filter(dirty).toVector
+  /** The text the editor holds, also an empty one; None when the file is not loaded. */
+  def loaded(file: SourceFile): Option[String] = Option.when(saved.contains(file))(file.code)
   def save(file: SourceFile): Unit =
     if dirty(file) then
       val path = checked(file, Project.largestOpened)
       val original = saved(file)
       require(Files.readString(path) == original, "File changed outside aivrelon. Copy your edits before reopening.")
-      // .editorconfig says how lines end; without it they stay as the file had them.
-      val ending = EditorConfig.of(path).endOfLine.getOrElse(if original.contains("\r\n") then "\r\n" else "\n")
-      val updated = (if original.startsWith(Project.mark) then Project.mark else "") + (if ending == "\n" then file.code else file.code.replace("\n",ending))
-      remember(path, original)
-      val temp = Files.createTempFile(path.getParent,".aivrelon-", ".tmp")
-      try
-        if !PlatformTools.windows then Files.setPosixFilePermissions(temp,Files.getPosixFilePermissions(path))
-        Files.writeString(temp,updated)
-        Files.move(temp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
-        saved(file) = updated
-      finally Files.deleteIfExists(temp)
+      saved(file) = write(path, original, file.code)
+  /** Changes a file the editor does not hold, only if it still has the text `before`. May run beside the window. */
+  def rewrite(file: SourceFile, before: String, after: String): Unit =
+    val path = checked(file, Project.largestOpened)
+    val original = Files.readString(path)
+    require(Project.shown(original) == before, "File changed in the meantime")
+    write(path, original, after)
+  /** Replaces the file in one step and returns what it has now. */
+  private def write(path: Path, original: String, code: String): String =
+    // .editorconfig says how lines end; without it they stay as the file had them.
+    val ending = EditorConfig.of(path).endOfLine.getOrElse(if original.contains("\r\n") then "\r\n" else "\n")
+    val updated = (if original.startsWith(Project.mark) then Project.mark else "") + (if ending == "\n" then code else code.replace("\n",ending))
+    remember(path, original)
+    val temp = Files.createTempFile(path.getParent,".aivrelon-", ".tmp")
+    try
+      if !PlatformTools.windows then Files.setPosixFilePermissions(temp,Files.getPosixFilePermissions(path))
+      Files.writeString(temp,updated)
+      Files.move(temp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+      updated
+    finally Files.deleteIfExists(temp)
   def release(file: SourceFile): Unit =
     saved.remove(file)
     file.code = ""

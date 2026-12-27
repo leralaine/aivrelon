@@ -80,3 +80,10 @@ class TerminalTest extends munit.FunSuite:
     assert(words.contains("привет"), words)
     assertEquals(status, 7)
   }
+
+  test("the selected columns of each line") {
+    val span = Some((1, 3) -> (3, 2))
+    assertEquals((0 to 4).map(line => TerminalView.marked(span, line, 10).toList),
+      Seq(Nil, List.range(3, 10), List.range(0, 10), List(0, 1), Nil))
+    assertEquals(TerminalView.marked(None, 0, 10).toList, Nil)
+  }
