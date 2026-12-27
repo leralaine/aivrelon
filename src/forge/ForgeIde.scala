@@ -2722,6 +2722,7 @@ final class ForgeIde extends Application:
         item("Rename…", "Shift+F6")(if fileTree.isFocused then treeMenu.rename() else inEditor(renameInFile())),
         item("Refactor This…")(inEditor(refactorThis())),
         item("Safe Delete Method")(inEditor(safeDelete())),
+        item("Change Signature…")(inEditor(changeSignature())),
         item("Ask AI to Refactor Selection") {
           sendSelectionToAi()
           if selectedCode.nonEmpty then aiInput.setText("Refactor the selected code: make it simpler and clearer without changing what it does. Explain the changes.")
@@ -2968,6 +2969,42 @@ final class ForgeIde extends Application:
           imports.edit(rest)
           setStatus("Deleted " + name)
 
+  /** New parameters for a Java method; the calls in the whole project follow. */
+  private def changeSignature(): Unit =
+    val (opened, text, line) = (currentFile, codeArea.getText, codeArea.getCurrentParagraph)
+    val here = Analyzer.Source(opened.name, opened.language, text)
+    JavaCode.signature(here, line).filter(_ => opened.language == Language.Java) match
+      case None => setStatus("Put the cursor in a Java method")
+      case Some(found) =>
+        ui.prompt("Change signature of " + found.name, "int count, String name = \"x\"", "Preview", found.parameters.mkString(", "),
+          "Parameters in their new order. A new one needs a value for the existing calls after =. Comments are not changed.").foreach { wanted =>
+          val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
+          JavaCode.change(here +: others.map(file => Analyzer.Source(file.name, file.language, textOf(file))), opened.name, line, wanted) match
+            case Left(reason) => ui.error("The signature cannot be changed", reason)
+            case Right(result) =>
+              val changedOthers = others.filter(file => result.texts.contains(file.name))
+              val shown = result.calls.take(15).mkString("\n") + (if result.calls.size > 15 then s"\nand ${result.calls.size - 15} more" else "")
+              val words = (if result.calls.isEmpty then "No calls were found." else "The calls become:\n" + shown) +
+                (if changedOthers.isEmpty then "" else "\n\nOther files are saved at once.")
+              if result.texts.nonEmpty && ui.confirm(s"Change ${found.name}?", words, "Change") && currentFile == opened && codeArea.getText == text then
+                try
+                  rewrite(changedOthers.map(file => file -> result.texts(file.name)))
+                  result.texts.get(opened.name).foreach(imports.edit)
+                  markTabs()
+                  if changedOthers.nonEmpty then vcs.refresh()
+                  setStatus("Changed " + found.name)
+                catch case error: Exception => ui.error("Cannot change every file", Option(error.getMessage).getOrElse(error.toString))
+        }
+  /** Writes new texts into files of the project that are not in front. */
+  private def rewrite(changes: Vector[(SourceFile, String)]): Unit = project.foreach(open => changes.foreach { (file, text) =>
+    val wasOpen = openedFiles.contains(file)
+    open.load(file)
+    file.code = text
+    open.save(file)
+    if !wasOpen then open.release(file)
+    open.paths.get(file).foreach(help.closed)
+  })
+
   /** What is declared by this name and where the name stands, so the person sees it before deciding. */
   private def renameContext(word: String): String =
     val here = Analyzer.Source(currentFile.name, currentFile.language, codeArea.getText)
@@ -3025,14 +3062,7 @@ final class ForgeIde extends Application:
         else if changedOthers.isEmpty || ui.confirm(s"Rename in ${changedOthers.size + 1} files?",
             result.renamed.map(_ + " → " + _).mkString("\n") + "\n\nAlso changed and saved at once:\n" + changedOthers.map(_.name).sorted.take(12).mkString("\n"), "Reformat") then
           try
-            project.foreach(open => changedOthers.foreach { other =>
-              val wasOpen = openedFiles.contains(other)
-              open.load(other)
-              other.code = result.others(other.name)
-              open.save(other)
-              if !wasOpen then open.release(other)
-              open.paths.get(other).foreach(help.closed)
-            })
+            rewrite(changedOthers.map(other => other -> result.others(other.name)))
             imports.edit(result.text)
             markTabs()
             if changedOthers.nonEmpty then vcs.refresh()
