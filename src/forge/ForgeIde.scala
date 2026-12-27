@@ -4018,6 +4018,8 @@ final class ForgeIde extends Application:
     def open(file: String, line: Int): Unit = done(pluginHost.open(file, Some(line)))
     def replaceText(text: String): Unit = done(pluginHost.replaceText(plugin, text))
     def replaceSelection(text: String): Unit = done(pluginHost.replaceSelection(plugin, text))
+    def saveAll(): Boolean = confirmChanges(project.toVector.flatMap(_.modified))
+    def filesChanged(): Unit = reloadProject()
     def message(text: String): Unit = pluginHost.message(plugin, text)
     def log(text: String): Unit = pluginHost.log(plugin, text)
     def run(command: java.util.List[String]): Unit = done(pluginHost.run(plugin, command.asScala.toVector))
