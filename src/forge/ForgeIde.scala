@@ -830,6 +830,12 @@ final class ForgeIde extends Application:
     careful = startGuard.failedBefore && installed.toOption.exists(_.exists(resting))
     startGuard.done()
     startPause.setOnFinished(_ => startGuard.done())
+    // The window was closed by force while this plugin held it.
+    Option(preferences.get("hungPlugin", null)).foreach { id =>
+      preferences.remove("hungPlugin")
+      pluginStore.turn(id, false)
+      appendLog("PLUGIN", id + " · switched off · it held the window until aivrelon was closed")
+    }
     installed.foreach(showPlugins)
     search.textProperty().addListener((_, _, value) =>
       if value.isEmpty then
@@ -4041,7 +4047,15 @@ final class ForgeIde extends Application:
     def stumbled(plugin: PluginManifest, reason: String): Unit =
       pluginHost.log(plugin, reason)
       pluginHost.message(plugin, reason.linesIterator.nextOption().getOrElse("") + " · see Logs")
-    def gaveUp(plugin: PluginManifest, reason: String): Unit = pluginHost.gaveUp(plugin, reason))
+    def gaveUp(plugin: PluginManifest, reason: String): Unit = pluginHost.gaveUp(plugin, reason)
+    override def slow(plugin: PluginManifest, millis: Long): Unit =
+      val words = s"held the window for ${(millis + 500) / 1000} s"
+      appendLog("PLUGIN", plugin.name + " · " + words)
+      setStatus(plugin.name + " " + words)
+    // Not on the thread of the window, which the plugin holds: only the preferences are touched.
+    override def hung(plugin: PluginManifest, still: Boolean): Unit =
+      if still then preferences.put("hungPlugin", plugin.id) else preferences.remove("hungPlugin")
+      Try(preferences.flush()))
 
   /** What a plugin with full access gets. */
   private final class ModuleContext(life: PluginLifetime) extends aivrelon.plugin.PluginContext:
