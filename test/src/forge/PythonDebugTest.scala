@@ -151,3 +151,63 @@ class PythonDebugTest extends munit.FunSuite:
     val program = PythonProgram.of(folder.resolve("app/main.py"), Files.readString(folder.resolve("app/main.py")), folder)
     assertEquals((program.target, program.arguments.head, program.folder), ("uvicorn", "app.main:shop", folder))
   }
+
+  test("A value can be changed, and errors of a chosen kind go by") {
+    assume(python.nonEmpty, "Python is not installed")
+    val folder = project("set.py" -> """class Missing(Exception):
+                                       |    pass
+                                       |def count():
+                                       |    number = 1
+                                       |    try:
+                                       |        raise Missing("not here")
+                                       |    except Missing:
+                                       |        pass
+                                       |    print("number is", number)
+                                       |count()
+                                       |""".stripMargin)
+    val file = folder.resolve("set.py")
+    val run = Run(PythonProgram.of(file, Files.readString(file), folder), folder, Map(file -> Set(4)), errors = true)
+    try
+      run.debugger.ignoreErrors(Set("Missing"))
+      val at = run.paused()
+      assertEquals(run.ask(at.frames.head, "number = 41"), "Done")
+      assertEquals(run.ask(at.frames.head, "number + 1"), "42")
+      run.debugger.resume()
+      assertEquals(run.next(), DebugEvent.Ended(0))
+      assert(run.output.toString.contains("number is 41"), run.output.toString)
+    finally run.debugger.stop()
+  }
+
+  test("A process that the program starts stops at a breakpoint too") {
+    assume(python.nonEmpty, "Python is not installed")
+    val folder = project(
+      "worker.py" -> "def work(one):\n    doubled = one * 2\n    print(\"worker\", doubled)\n",
+      "start.py" -> """import multiprocessing, subprocess, sys
+                      |import worker
+                      |if __name__ == "__main__":
+                      |    one = multiprocessing.Process(target=worker.work, args=(21,))
+                      |    one.start()
+                      |    one.join()
+                      |    subprocess.run([sys.executable, "-c", "import worker; worker.work(5)"])
+                      |    print("end", one.exitcode)
+                      |""".stripMargin)
+    val file = folder.resolve("start.py")
+    val worker = folder.resolve("worker.py")
+    val run = Run(PythonProgram.of(file, Files.readString(file), folder), folder, Map(worker -> Set(2)), errors = false)
+    try
+      for expected <- Vector("42", "10") do
+        val at = run.paused()
+        assertEquals((at.frames.head.file, at.frames.head.line), (Some(worker), 2))
+        assertEquals(run.ask(at.frames.head, "doubled"), expected)
+        run.debugger.resume()
+      assertEquals(run.next(), DebugEvent.Ended(0))
+      assert(run.output.toString.contains("end 0"), run.output.toString)
+    finally run.debugger.stop()
+  }
+
+  test("A file of tests is debugged through pytest") {
+    val folder = project("test_shop.py" -> "def test_one():\n    assert 1\n")
+    val file = folder.resolve("test_shop.py")
+    val program = PythonProgram.of(file, Files.readString(file), folder)
+    assertEquals((program.mode, program.target, program.arguments.head), ("module", "pytest", file.toString))
+  }
