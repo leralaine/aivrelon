@@ -30,6 +30,7 @@ class NodeDebugTest extends FunSuite:
       val inside = debug.values(user.more.get).get(10, TimeUnit.SECONDS)
       assertEquals(inside.map(item => item.name -> item.value), Vector("name" -> "\"Ann\"", "tags" -> "Array(2)"))
       assertEquals(debug.evaluate(Some(first.head.id), "user.tags.length + 1").get(10, TimeUnit.SECONDS).value, "3")
+      assertEquals(debug.evaluate(Some(first.head.id), "user.name = 'Ann'").get(10, TimeUnit.SECONDS).value, "\"Ann\"")
       assert(debug.evaluate(Some(first.head.id), "nothing.here").get(10, TimeUnit.SECONDS).value.contains("not defined"))
       debug.into()
       val (inner, _) = paused()
@@ -62,6 +63,21 @@ class NodeDebugTest extends FunSuite:
       case DebugEvent.Output(_) | DebugEvent.Running => paused()
       case other => fail(s"$other")
     try assertEquals(debug.evaluate(Some(paused().head.id), "one").get(10, TimeUnit.SECONDS).value, "7")
+    finally debug.stop()
+  }
+  test("errors of the named kinds do not stop") {
+    assume(PlatformTools.program("node").nonEmpty, "Node is not installed")
+    val root = Files.createTempDirectory("aivrelon-debug").toRealPath()
+    val file = root.resolve("throws.js")
+    Files.writeString(file, "try { null.x; } catch {}\nthrow new RangeError('this one');\n")
+    val events = LinkedBlockingQueue[DebugEvent]()
+    val debug = NodeDebug(Vector(file.toString), root, Map.empty, true, events.add(_))
+    debug.ignoreErrors(Set("TypeError"))
+    def paused(): String = events.poll(20, TimeUnit.SECONDS) match
+      case DebugEvent.Paused(_, reason) => reason
+      case DebugEvent.Output(_) | DebugEvent.Running => paused()
+      case other => fail(s"$other")
+    try assert(paused().contains("RangeError"))
     finally debug.stop()
   }
   test("addresses are written like Node.js writes them") {

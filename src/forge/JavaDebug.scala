@@ -135,7 +135,7 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
         if !stay then stay = paused(vm, step.thread(), "")
       case thrown: ExceptionEvent =>
         // Libraries throw and catch errors all the time; only those of the project's own lines are worth a stop.
-        if !stay && fileOf(thrown.location()).nonEmpty then
+        if !stay && fileOf(thrown.location()).nonEmpty && !passed(thrown.exception().referenceType()) then
           val message = Try(thrown.exception().referenceType().fieldByName("detailMessage")).toOption.flatMap(field => Option(thrown.exception().getValue(field)))
             .collect { case text: StringReference => ": " + text.value() }.getOrElse("")
           stay = paused(vm, thrown.thread(), thrown.exception().referenceType().name() + message)
@@ -144,6 +144,15 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
     }
     if alive && !stay then set.resume()
     alive
+
+  @volatile private var ignored = Set.empty[String]
+  override def ignoreErrors(names: Set[String]): Unit = ignored = names
+  /** Named by the user, or a kind of one that is: a short name or a full one. */
+  private def passed(kind: ReferenceType): Boolean =
+    ignored.nonEmpty && Iterator.iterate(Option(kind)) {
+      case Some(found: ClassType) => Option(found.superclass())
+      case _ => None
+    }.takeWhile(_.nonEmpty).flatten.map(_.name()).exists(name => ignored(name) || ignored(name.substring(name.lastIndexOf('.') + 1)))
 
   private val conditions = scala.collection.mutable.Map.from(initial)
   /** Why a breakpoint stops here: empty when it does, None when its condition does not hold. */
@@ -279,10 +288,59 @@ final class JavaDebug(program: JavaProgram, sources: Vector[Path], points: Map[P
       else member(value.asInstanceOf[ObjectReference], part)
     }
 
-  /** Not every expression: a name, then fields and places of arrays and lists, as in `order.items[0].price`. */
+  private val assignment = "(?s)\\s*([\\w$.\\[\\]]+)\\s*=(?!=)\\s*(.+?)\\s*;?\\s*".r
+
+  /** The value that a text stands for, to be put where `wanted` is declared. */
+  private def made(vm: VirtualMachine, at: StackFrame, wanted: String, text: String): Value =
+    def number = text.replace("_", "")
+    if text == "null" then null
+    else wanted match
+      case "boolean" if text == "true" || text == "false" => vm.mirrorOf(text == "true")
+      case "byte" => vm.mirrorOf(number.toByte)
+      case "short" => vm.mirrorOf(number.toShort)
+      case "int" => vm.mirrorOf(number.toInt)
+      case "long" => vm.mirrorOf(number.stripSuffix("L").stripSuffix("l").toLong)
+      case "float" => vm.mirrorOf(number.toFloat)
+      case "double" => vm.mirrorOf(number.toDouble)
+      case "char" if text.length == 3 && text.startsWith("'") && text.endsWith("'") => vm.mirrorOf(text.charAt(1))
+      case _ if text.length >= 2 && text.startsWith("\"") && text.endsWith("\"") => vm.mirrorOf(text.substring(1, text.length - 1))
+      // Another value of the program.
+      case _ => read(at, text)
+
+  /** Puts a value into a local, a field or a place of an array, and shows what is there now. */
+  private def assign(at: () => StackFrame, target: String, text: String): DebugValue =
+    val vm = at().virtualMachine()
+    val cut = target.lastIndexWhere(sign => sign == '.' || sign == '[')
+    def value(wanted: String) = made(vm, at(), wanted, text)
+    if target.endsWith("]") then
+      read(at(), target.take(cut)) match
+        case array: ArrayReference =>
+          val index = target.drop(cut + 1).dropRight(1).toInt
+          array.setValue(index, value(array.referenceType().asInstanceOf[ArrayType].componentTypeName()))
+    else
+      val (owner, name) = if cut < 0 then ("", target) else (target.take(cut), target.drop(cut + 1))
+      val local = Option.when(owner.isEmpty)(at().visibleVariableByName(name)).flatMap(Option(_))
+      local match
+        case Some(variable) => at().setValue(variable, value(variable.typeName()))
+        case None =>
+          val self = if owner.nonEmpty then Some(read(at(), owner).asInstanceOf[ObjectReference]) else Option(at().thisObject())
+          val kind = self.fold(at().location().declaringType())(_.referenceType())
+          val field = Option(kind.fieldByName(name)).get
+          if field.isStatic then kind.asInstanceOf[ClassType].setValue(field, value(field.typeName()))
+          else self.get.setValue(field, value(field.typeName()))
+    show(target, read(at(), target))
+
+  /** Not every expression: a name, then fields and places of arrays and lists, as in `order.items[0].price`, or one of
+    * these with `=` and a new value.
+    */
   def evaluate(frame: Option[String], text: String): CompletableFuture[DebugValue] =
-    ask(DebugValue(text, "Cannot be read here. Write a name, a field or a place, like order.items[0]", None)) {
-      show(text, read(held.get.frame(frame.get.toInt), text))
+    val refused = if assignment.matches(text) then "Cannot be changed. Write a name, a field or a place, then = and a value"
+      else "Cannot be read here. Write a name, a field or a place, like order.items[0]"
+    ask(DebugValue(text, refused, None)) {
+      def at = held.get.frame(frame.get.toInt)
+      text match
+        case assignment(target, value) => assign(() => at, target, value)
+        case _ => show(text, read(at, text))
     }
 
   def point(file: Path, line: Int, on: Boolean): Unit =
