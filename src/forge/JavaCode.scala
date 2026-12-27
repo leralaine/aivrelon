@@ -23,6 +23,7 @@ object JavaCode:
       val found = ("(?<![\\w$])" + java.util.regex.Pattern.quote(name) + "(?![\\w$])").r.findFirstMatchIn(source.text.substring(from))
       from + found.fold(0)(_.start)
     def at(node: Tree): Int = start(node).toInt.max(0)
+    def end(node: Tree): Int = trees.getSourcePositions.getEndPosition(tree, node).toInt
     def line(at: Int): Int = tree.getLineMap.getLineNumber(at).toInt
     def report(at: Int, message: String, suggestion: String): Diagnostic =
       Diagnostic(line(at), tree.getLineMap.getColumnNumber(at).toInt, message, suggestion, None, "analyzer", warning = true, file = Some(source.name))
@@ -61,6 +62,30 @@ object JavaCode:
           super.visitMethod(node, p)
       , ())
       found.result()
+    }
+
+  /** The method around this line (from 0): its name and the text to take away, with its comment above and its line end. */
+  def method(file: Analyzer.Source, line: Int): Option[(String, Int, Int)] =
+    parse(Vector(file)).headOption.flatMap { unit =>
+      var found = Option.empty[(String, Int, Int)]
+      unit.tree.accept(new TreeScanner[Unit, Unit]:
+        override def visitMethod(node: MethodTree, p: Unit): Unit =
+          val (from, to) = (unit.at(node), unit.end(node))
+          if node.getName.toString != "<init>" && to > from && unit.line(from) - 1 <= line && line <= unit.line(to) - 1 then
+            found = Some((node.getName.toString, from, to))
+          super.visitMethod(node, p)
+      , ())
+      found.map { (name, from, to) =>
+        val text = file.text
+        var start = text.lastIndexOf('\n', from - 1) + 1
+        // A documentation comment belongs to its method.
+        val above = text.substring(0, start).stripTrailing
+        if above.endsWith("*/") then
+          val comment = above.lastIndexOf("/**")
+          if comment >= 0 && !above.substring(comment).dropRight(2).contains("*/") then start = text.lastIndexOf('\n', comment) + 1
+        val after = text.indexOf('\n', to)
+        (name, start, if after < 0 || !text.substring(to, after).isBlank then to else after + 1)
+      }
     }
 
   /** `others` are the rest of the Java and Kotlin files: a static method may be used from them. */
