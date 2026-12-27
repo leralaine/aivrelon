@@ -7,7 +7,7 @@ import scala.util.Try
 /** What the last window had open: its project folder, its tabs in order and the tab in front. */
 final case class SavedSession(project: Path, files: Vector[String], current: Option[String])
 
-/** Keeps the last window's state between starts. A folder that no longer exists is not restored. */
+/** Keeps the tabs of each project, and which project the last window had. A folder that no longer exists is not restored. */
 final class SessionMemory(prefs: Preferences):
   def load: Option[SavedSession] = Try {
     val root = prefs.get("project", "")
@@ -17,6 +17,28 @@ final class SessionMemory(prefs: Preferences):
       SavedSession(Path.of(root), files, current)
     }
   }.toOption.flatten
+
+  /** The tabs this project had when it was open last, in whatever window. */
+  def of(root: Path): Option[SavedSession] = Try {
+    val name = node(root)
+    Option.when(prefs.nodeExists(name)) {
+      val kept = prefs.node(name)
+      SavedSession(root, kept.get("files", "").split('\n').toVector.filter(_.nonEmpty), Option(kept.get("current", "")).filter(_.nonEmpty))
+    }
+  }.toOption.flatten
+
+  /** Names of nodes are short, so a project goes by the fingerprint of its folder. */
+  private def node(root: Path): String =
+    "projects/" + java.security.MessageDigest.getInstance("SHA-256").digest(root.toString.getBytes("UTF-8")).take(16).map("%02x".format(_)).mkString
+
+  private def keep(where: Preferences, files: Vector[String], current: Option[String]): Unit =
+    // One value holds only so much; the last tabs are left out rather than all of them.
+    var list = files
+    while list.mkString("\n").length > Preferences.MAX_VALUE_LENGTH do list = list.dropRight(1)
+    where.put("files", list.mkString("\n"))
+    current match
+      case Some(name) => where.put("current", name)
+      case None => where.remove("current")
 
   /** `None` means the demo project was open, so the next start shows the demo again. */
   def save(project: Option[Path], files: Vector[String], current: Option[String]): Unit =
@@ -28,10 +50,8 @@ final class SessionMemory(prefs: Preferences):
           prefs.remove("current")
         case Some(root) =>
           prefs.put("project", root.toString)
-          prefs.put("files", files.mkString("\n"))
-          current match
-            case Some(name) => prefs.put("current", name)
-            case None => prefs.remove("current")
+          keep(prefs, files, current)
+          keep(prefs.node(node(root)), files, current)
       prefs.flush()
     }
 
