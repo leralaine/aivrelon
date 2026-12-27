@@ -355,3 +355,8 @@ The debugger of the demo workspace is a demonstration, and so is the AI Debug Ag
 ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input needs access to the microphone.
 
 The specification and acceptance criteria are in `SPEC.md`.
+
+## License and contributing
+
+aivrelon is licensed under the [Apache License 2.0](LICENSE). How to report a problem or send a change:
+[CONTRIBUTING.md](CONTRIBUTING.md). The libraries and the Java that come inside keep their own licenses.

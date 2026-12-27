@@ -13,20 +13,21 @@ import scala.util.Try
 final case class ReleaseFile(name: String, address: String, size: Long, sha256: Option[String])
 final case class Update(release: Release, file: ReleaseFile)
 
-/** The releases of aivrelon on GitHub. The repository is closed, so both the list and the files need the login of a
-  * person who has access to it. The token goes to the service itself only, never to the server that holds the file.
+/** The releases of aivrelon on GitHub. A saved login is used when there is one, an empty token means none. The token goes
+  * to the service itself only, never to the server that holds the file.
   */
 final class UpdateSource(token: String, api: String = UpdateSource.api):
   private val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).connectTimeout(Duration.ofSeconds(15)).build()
   private def request(address: String, accept: String) =
     require(address.startsWith(api + "/"), "This file does not belong to the releases of aivrelon")
-    HttpRequest.newBuilder(URI.create(address)).timeout(Duration.ofMinutes(10)).header("Authorization", "Bearer " + token)
-      .header("Accept", accept).header("User-Agent", "aivrelon").build()
+    val built = HttpRequest.newBuilder(URI.create(address)).timeout(Duration.ofMinutes(10)).header("Accept", accept).header("User-Agent", "aivrelon")
+    if token.nonEmpty then built.header("Authorization", "Bearer " + token)
+    built.build()
 
   private def explain(status: Int): Nothing = throw IllegalStateException(status match
     case 401 => "GitHub did not accept the saved login. Sign in again."
     case 403 => "GitHub refused for now. Try again later."
-    case 404 => "Your GitHub login has no access to the releases of aivrelon."
+    case 404 => "The releases of aivrelon cannot be read. Sign in to GitHub in Source control."
     case other => "GitHub answered " + other)
 
   def releases(): String =

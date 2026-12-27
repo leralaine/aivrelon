@@ -4445,7 +4445,7 @@ final class ForgeIde extends Application:
     val version = Option(System.getProperty("jpackage.app-version")).fold("a development build")("version " + _)
     page(
       sectionHeader("Update channel", "You have " + version), box,
-      sectionHeader("New versions", "Through your GitHub sign-in in Source control"), updates.pane())
+      sectionHeader("New versions", "From the releases of aivrelon on GitHub"), updates.pane())
 
   private def themeChoice(): ComboBox[String] =
     val builtIn = Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")

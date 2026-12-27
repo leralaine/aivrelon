@@ -44,7 +44,7 @@ final class UpdateNotice(preferences: Preferences, current: Option[String]):
       if asked then words.set("Looking…")
       val wanted = channel
       InBackground {
-        val token = VersionControl.savedLogin("github.com").map(_._2).getOrElse(throw IllegalStateException("Sign in to GitHub in Source control to get updates."))
+        val token = VersionControl.savedLogin("github.com").map(_._2).getOrElse("")
         val pacman = !PlatformTools.mac && !PlatformTools.windows && PlatformTools.program("pacman").nonEmpty
         UpdateSource.find(UpdateSource(token).releases(), wanted, version, UpdateSource.fits(_, PlatformTools.mac, PlatformTools.windows, pacman))
       } { result =>
@@ -68,7 +68,7 @@ final class UpdateNotice(preferences: Preferences, current: Option[String]):
       busy.set(true)
       words.set("Downloading…")
       InBackground {
-        val token = VersionControl.savedLogin("github.com").map(_._2).getOrElse(throw IllegalStateException("Sign in to GitHub first."))
+        val token = VersionControl.savedLogin("github.com").map(_._2).getOrElse("")
         var shown = 0
         UpdateSource(token).download(update.file, Paths.get(System.getProperty("user.home"), "Downloads"), part =>
           val percent = (part * 100).toInt
