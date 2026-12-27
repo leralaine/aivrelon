@@ -78,5 +78,6 @@
 | [aivrelon-67](aivrelon-67/spec.md) | Предупреждения, пропущенные тесты и .gitignore | Влито |
 | [aivrelon-68](aivrelon-68/spec.md) | Настоящие Database и Docker | Влито |
 | [aivrelon-69](aivrelon-69/spec.md) | Отладка Python: дочерние процессы, pytest, изменение значений | Влито |
+| [aivrelon-70](aivrelon-70/spec.md) | Отладчик Scala и worksheet | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
