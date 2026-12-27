@@ -69,5 +69,6 @@
 | [aivrelon-58](aivrelon-58/spec.md) | Условные точки останова | Влито |
 | [aivrelon-59](aivrelon-59/spec.md) | Stash, cherry-pick и pull с rebase | Влито |
 | [aivrelon-60](aivrelon-60/spec.md) | Режим одного редактора и поиск языков | Влито |
+| [aivrelon-61](aivrelon-61/spec.md) | Что осталось после проверки | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
