@@ -122,6 +122,8 @@ final class ForgeIde extends Application:
         setStatus("Unable to open " + dir)
         ui.error("Cannot open this folder",dir.toString + "\nCheck folder access or remove the missing entry from Recent projects.")
       else
+        // Set before the switch, so that nothing is written over the memory of this project meanwhile.
+        if restoring.forall(_.project != loaded.root) then restoring = session.of(loaded.root)
         switchProject(Some(loaded))
         restoreSession(loaded)
     ))
