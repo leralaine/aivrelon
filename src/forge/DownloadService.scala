@@ -6,8 +6,8 @@ import scala.util.Try
 enum InstallResource(val title: String, val id: String):
   case Jdk25 extends InstallResource("JDK 25 (Temurin)", "jdk-25")
   case Jdk21 extends InstallResource("JDK 21 (Temurin)", "jdk-21")
-  case GoSdk extends InstallResource("Go 1.25", "go-1.25")
-  case KotlinSdk extends InstallResource("Kotlin 2.2 compiler", "kotlin-2.2")
+  case GoSdk extends InstallResource("Go 1.27", "go-1.27")
+  case KotlinSdk extends InstallResource("Kotlin 2.5 compiler", "kotlin-2.5")
   case PythonSdk extends InstallResource("Python 3.14 via uv", "python-3.14")
   case RustSdk extends InstallResource("Rust stable via rustup", "rust-stable")
   case XcodeTools extends InstallResource("Swift / C++ Xcode toolchain", "xcode-tools")
