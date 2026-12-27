@@ -126,6 +126,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 Поиск следует .gitignore; после сборки видно, какие тесты пропущены.
 
+Database открывает SQLite и PostgreSQL, Docker показывает настоящие контейнеры.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.
@@ -310,7 +312,7 @@ Pushing a tag such as `v1.0.1` makes GitHub build, check and publish the install
 
 ## Prototype boundaries
 
-The debugger of the demo workspace is a demonstration, and so is the AI Debug Agent; in an opened folder the debugger is real. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database and Docker use local demo data. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they are not a debugger.
+The debugger of the demo workspace is a demonstration, and so is the AI Debug Agent; in an opened folder the debugger is real. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database works with the SQLite files of the project (through sqlite3) and with PostgreSQL (through psql, or inside a running container); queries are read only until you allow changes. Docker shows the containers of this computer and starts, stops and logs them. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they are not a debugger.
 
 ChatGPT uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input requires the macOS microphone permission.
 
