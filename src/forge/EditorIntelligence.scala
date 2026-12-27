@@ -239,8 +239,9 @@ object DiagnosticsEngine:
   def hasSlashComments(language: Language): Boolean = slashComments.contains(language)
 
   /** The text with strings in three quotes and single characters turned into spaces: what they hold is not code.
-    * With `comments`, comments are turned into spaces too, so a quote or bracket inside a comment is not read as code. */
-  def blank(code: String, comments: Boolean = false): String =
+    * With `comments`, comments are turned into spaces too, so a quote or bracket inside a comment is not read as code.
+    * `python` is for its comments after # and its strings in single quotes, which may hold that sign themselves. */
+  def blank(code: String, comments: Boolean = false, python: Boolean = false): String =
     val read = code.toCharArray
     def hide(from: Int, to: Int): Unit = (from until to).foreach(at => if read(at) != '\n' then read(at) = ' ')
     val single = character.matcher(code)
@@ -257,18 +258,31 @@ object DiagnosticsEngine:
         val end = if close < 0 then code.length else close + 2
         hide(i, end)
         i = end
-      else if code.startsWith("\"\"\"", i) then
-        var end = code.indexOf("\"\"\"", i + 3)
+      else if python && code(i) == '#' then
+        val end = code.indexOf('\n', i) match
+          case -1 => code.length
+          case at => at
+        hide(i, end)
+        i = end
+      else if code.startsWith("\"\"\"", i) || python && code.startsWith("'''", i) then
+        var end = code.indexOf(code.substring(i, i + 3), i + 3)
         if end < 0 then i += 3
         else
           end += 3
-          while end < code.length && code(end) == '"' do end += 1
+          while end < code.length && code(end) == code(i) do end += 1
           hide(i, end)
           i = end
       else if code(i) == '"' then
         i += 1
         while i < code.length && code(i) != '"' && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
         i += 1
+      else if python && code(i) == '\'' then
+        var end = i + 1
+        while end < code.length && code(end) != '\'' && code(end) != '\n' do end += (if code(end) == '\\' then 2 else 1)
+        if end < code.length && code(end) == '\'' then
+          hide(i, end + 1)
+          i = end + 1
+        else i += 1
       else if code(i) == '\'' && single.region(i, code.length).lookingAt() then
         hide(i, single.end)
         i = single.end
