@@ -561,7 +561,7 @@ final class ForgeIde extends Application:
     // While the last session is restored, its own tabs are opened instead of one file.
     if restoring.isEmpty then enabled.minByOption(rank).foreach(openFile)
     if enabled.isEmpty then setStatus("No supported files in " + projectName)
-    else if next.exists(_.truncated) then setStatus("Showing the first 5,000 files")
+    else if next.exists(_.truncated) then setStatus("The project is very large: search and analysis see the first 20,000 files")
 
   private def projectMenu(): Unit =
     val menu = projectButton.getItems
@@ -1355,6 +1355,9 @@ final class ForgeIde extends Application:
     menu.getItems.addAll(sendSelection, SeparatorMenuItem(), autoImport, organize, removeUnused, SeparatorMenuItem(), quickFix, breakpoint)
     codeArea.setContextMenu(menu)
 
+  /** No colours, checks or hints: in the Notepad profile, and for a file too large for them. */
+  private def plain: Boolean = state.mode == PerformanceMode.Notepad || codeArea.getLength > Project.plainFrom
+
   private def openFile(file: SourceFile): Unit =
     try project.foreach(_.load(file))
     catch case e: Exception =>
@@ -1420,7 +1423,7 @@ final class ForgeIde extends Application:
 
   private def refreshOutline(): Unit =
     outline.getChildren.clear()
-    if state.mode != PerformanceMode.Notepad then
+    if !plain then
       codeArea.getText.linesIterator.zipWithIndex.flatMap { case (line, index) =>
         (if WebKind.of(currentFile.name).nonEmpty then webDeclaration else declaration).findFirstMatchIn(line)
           .map(m => (Option(m.group(1)).getOrElse(m.group(2)), index))
@@ -1463,7 +1466,7 @@ final class ForgeIde extends Application:
 
   private def scheduleHighlight(): Unit =
     val ticket = generation
-    if state.mode == PerformanceMode.Notepad then
+    if plain then
       codeArea.clearStyle(0, codeArea.getLength)
     else
       val (text, name, kind) = (codeArea.getText, currentFile.name, currentFile.language)
@@ -1473,12 +1476,12 @@ final class ForgeIde extends Application:
 
   private def scheduleDiagnostics(): Unit =
     refreshOutline()
-    help.changed()
+    if !plain then help.changed()
     lintPause.playFromStart()
     val ticket = generation
     val text = codeArea.getText
     val (name, kind) = (currentFile.name, currentFile.language)
-    if state.mode == PerformanceMode.Notepad then
+    if plain then
       plainProblems = Vector.empty
       showProblems()
     else
@@ -1506,7 +1509,7 @@ final class ForgeIde extends Application:
   private def analyzeOpenFile(): Unit =
     val jvm = Set(Language.Java, Language.Kotlin)
     val opened = currentFile
-    if state.mode != PerformanceMode.Notepad && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
+    if !plain && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
       val text = codeArea.getText
       val others = files.filter(file => file != opened && (jvm(file.language) || OpenInView.isSettings(file.name)))
       // A very large project is read only when Analyze Code is asked for.
@@ -1525,7 +1528,7 @@ final class ForgeIde extends Application:
     val file = project.flatMap(_.paths.get(currentFile))
     val node = file.flatMap(NodeProject.of(nodes, _)).filter(found => Checks.linted(found.folder) && project.exists(open => trust.trusted(open.root)))
     val program = node.flatMap(_.tool("eslint", "eslint"))
-    if state.mode != PerformanceMode.Notepad && currentFile.language == Language.Python && project.nonEmpty && PythonHelp.tool("ruff").nonEmpty && file.nonEmpty then
+    if !plain && currentFile.language == Language.Python && project.nonEmpty && PythonHelp.tool("ruff").nonEmpty && file.nonEmpty then
       val (text, opened, root) = (codeArea.getText, currentFile, project.get.root)
       InBackground(PythonHelp.lint(root, file.get, text)) { found =>
         // An answer about an older text is dropped: the newer one is on its way.
@@ -1533,7 +1536,7 @@ final class ForgeIde extends Application:
           lintProblems = found.getOrElse(Vector.empty)
           showProblems()
       }
-    else if state.mode != PerformanceMode.Notepad && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
+    else if !plain && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
       if linting.nonEmpty then lintPause.playFromStart()
       else
         val (text, opened) = (codeArea.getText, currentFile)
@@ -1710,7 +1713,7 @@ final class ForgeIde extends Application:
       imports.answer()
 
   private def updatePrediction(): Unit =
-    predicted = if state.mode == PerformanceMode.Notepad then None else CompletionEngine.predict(currentFile.language, codeArea.getText.substring(0, codeArea.getCaretPosition))
+    predicted = if plain then None else CompletionEngine.predict(currentFile.language, codeArea.getText.substring(0, codeArea.getCaretPosition))
     predictionLabel.setText(predicted.map(text => "TAB  " + text.replace("\n", "↵").take(46)).getOrElse(""))
     predictionLabel.setVisible(predicted.nonEmpty)
 
@@ -1778,7 +1781,7 @@ final class ForgeIde extends Application:
   /** Opens the list while typing, where a program knows the language. */
   private def completeWhileTyping(inserted: String): Unit =
     val coded = currentFile.language != Language.Text && currentFile.language != Language.Json
-    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && !cursors.active && state.mode != PerformanceMode.Notepad && (help.active || coded || springFile) then
+    if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && !cursors.active && !plain && (help.active || coded || springFile) then
       val before = codeArea.getText(0, codeArea.getCaretPosition.min(codeArea.getLength))
       val word = before.reverseIterator.takeWhile(wordPart).mkString
       val start = before.length - word.length

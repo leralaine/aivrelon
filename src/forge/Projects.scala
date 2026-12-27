@@ -39,20 +39,20 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
         all += file -> path
         Right(file)
     }
-  private def checked(file: SourceFile): Path =
+  private def checked(file: SourceFile, most: Long): Path =
     val path = paths(file)
     require(path.toRealPath() == path && path.startsWith(root) && Files.isRegularFile(path), "File moved or replaced")
-    require(Files.size(path) <= 1024 * 1024, "File exceeds 1 MiB")
+    require(Files.size(path) <= most, s"File exceeds ${most / (1024 * 1024)} MiB")
     path
   def load(file: SourceFile): Unit =
     if !saved.contains(file) then
-      val content = Files.readString(checked(file))
+      val content = Files.readString(checked(file, Project.largestOpened))
       require(!content.contains(0.toChar), "Binary file")
       saved(file) = content
       file.code = Project.shown(content)
   /** The text on disk, without opening the file. */
   def peek(file: SourceFile): String =
-    val content = Files.readString(checked(file))
+    val content = Files.readString(checked(file, Project.largestScanned))
     require(!content.contains(0.toChar), "Binary file")
     Project.shown(content)
   def dirty(file: SourceFile): Boolean =
@@ -60,7 +60,7 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
   def modified: Vector[SourceFile] = saved.keysIterator.filter(dirty).toVector
   def save(file: SourceFile): Unit =
     if dirty(file) then
-      val path = checked(file)
+      val path = checked(file, Project.largestOpened)
       val original = saved(file)
       require(Files.readString(path) == original, "File changed outside aivrelon. Copy your edits before reopening.")
       // .editorconfig says how lines end; without it they stay as the file had them.
@@ -83,6 +83,14 @@ object Project:
   private val mark = "\ufeff"
   private def shown(content: String): String = content.stripPrefix(mark).replace("\r\n","\n")
   private val ignored = Set("node_modules","target","build","out","dist","__pycache__","vendor","Pods","DerivedData")
+  /** Caches and downloaded tools in hidden folders: they can hold many thousands of files that are not the project. */
+  private val caches = Set(".git",".venv",".tools",".gradle",".scala-build",".bsp",".metals",".bloop",".mypy_cache",".pytest_cache",".ruff_cache",".tox",".next",".angular",".cache")
+  /** Search and the analyzer read files up to this size. */
+  val largestScanned: Long = 1024 * 1024
+  /** The editor opens files up to this size; above `plainFrom` characters it shows them as plain text. */
+  val largestOpened: Long = 8 * 1024 * 1024
+  val plainFrom = 1_000_000
+  val mostFiles = 20_000
   private val text = Set("md","txt","xml","yml","yaml","properties","toml","scala","sbt","gradle","sql","sh","conf","ini","csv","rb","php","c","csproj","fsproj","vbproj","sln","slnx","props","targets","config","resx","fs","vb","xaml","axaml","dart","proto","graphql","lock","http","rest")
   /** Extensions of languages that plugins added. */
   @volatile var added = Set.empty[String]
@@ -120,7 +128,7 @@ object Project:
       override def preVisitDirectory(path: Path, attrs: BasicFileAttributes): FileVisitResult =
         val n = path.getFileName
         // What programs make is seen in the tree, and left out of search and analysis.
-        if path != root && (n.toString == ".git" || ignored(n.toString) || Set("bin","obj")(n.toString) && dotnet(path.getParent)) then FileVisitResult.SKIP_SUBTREE
+        if path != root && (caches(n.toString) || ignored(n.toString) || Set("bin","obj")(n.toString) && dotnet(path.getParent)) then FileVisitResult.SKIP_SUBTREE
         else FileVisitResult.CONTINUE
       override def visitFileFailed(path: Path, e: java.io.IOException): FileVisitResult =
         if path == root then throw e
@@ -131,8 +139,8 @@ object Project:
           val inside = root.relativize(path).toString.replace(java.io.File.separatorChar,'/')
           language(name).filterNot(_ => inside.startsWith(".") || inside.contains("/.")) match
             case Some(l) => found += ((SourceFile(inside,l,""),path))
-            case None => if others.size < 5000 then others += inside
-        if found.size >= 5000 then
+            case None => if others.size < mostFiles then others += inside
+        if found.size >= mostFiles then
           truncated = true
           FileVisitResult.TERMINATE
         else FileVisitResult.CONTINUE
