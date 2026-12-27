@@ -743,16 +743,12 @@ final class ForgeIde extends Application:
   private val commandResults = VBox(2)
   private var themeGeneration: Option[AiRequest] = None
   private var activeBuild: Option[CliExecution] = None
-  private var activeJvmProbe: Option[CliExecution] = None
   private var activeDownload: Option[CliExecution] = None
   private var downloadRunning = false
   private var downloadCancelled = false
   /** True while a background operation changes files on disk: the editor and its commands wait. */
   private var editorLocked = false
   private val memoryHistory = MemoryHistory()
-  private val targetPidInput = TextField()
-  private val jvmList = ListView[JvmProgram]()
-  private val jvmDiagnosticsOutput = TextArea()
   private val diagnosticsWatcher = Executors.newSingleThreadScheduledExecutor(r =>
     val thread = new Thread(r, "forge-memory-monitor")
     thread.setDaemon(true)
@@ -1929,7 +1925,7 @@ final class ForgeIde extends Application:
         stopAiButton.setDisable(false)
         setStatus("AI Debug Agent is running")
         val prompt = AiDebugAgent.prompt(formatDebugSnapshot(), memoryHistory.summary,
-          if state.aiTerminalAccess.get() then terminalOutput.getText + "\n" + terminalView.text else "", jvmDiagnosticsOutput.getText, inspectOnly)
+          if state.aiTerminalAccess.get() then terminalOutput.getText + "\n" + terminalView.text else "", jvm.text, inspectOnly)
         try
           val execution = requestModel(prompt)
           activeAi = Some(execution)
@@ -2585,7 +2581,7 @@ final class ForgeIde extends Application:
     metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
     metricsLabel.setPadding(Insets(12))
 
-    consoleTabs = Vector(Tab("Terminal", terminalView).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then Platform.runLater(() => terminalView.open()))), Tab("Output", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", createJvmDiagnosticsView()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then listJvms())),servicesTab,testsTab,gitTab,pullsTab)
+    consoleTabs = Vector(Tab("Terminal", terminalView).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then Platform.runLater(() => terminalView.open()))), Tab("Output", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", jvm.view()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then jvm.list())),servicesTab,testsTab,gitTab,pullsTab)
     consoleTabs.foreach(_.setClosable(false))
     refreshTabs()
     bottomTabs.setVisible(state.consoleAtStart.get())
@@ -3126,6 +3122,20 @@ final class ForgeIde extends Application:
         }
 
   private var finder = Option.empty[(Project, Stage)]
+  private lazy val findWindow: FindWindow = FindWindow(new FindWindow.Ide:
+    def current(open: Project): Boolean = project.contains(open)
+    def files: Vector[SourceFile] = ForgeIde.this.files
+    def front: SourceFile = currentFile
+    def open(file: SourceFile, line: Int): Unit =
+      openFile(file)
+      showLine(line)
+    def edit(text: String): Unit = imports.edit(text)
+    def changed(file: Path): Unit = help.closed(file)
+    def written(): Unit =
+      markTabs()
+      vcs.refresh()
+    def status(text: String): Unit = setStatus(text)
+    def ui: Ui = ForgeIde.this.ui)
 
   /** Edit → Find in Files: every line of the project with the text, and Replace All. */
   private def findInFiles(): Unit = project match
@@ -3134,131 +3144,7 @@ final class ForgeIde extends Application:
       val selected = oneLineSelection
       finder.filter(_._1 eq open) match
         case Some((_, window)) if window.isShowing => window.toFront()
-        case _ => finder = Some(open -> finderWindow(open, selected))
-
-  private def finderWindow(open: Project, initial: String): Stage =
-    val query = TextField(initial)
-    query.setPromptText("Text to find")
-    val replacement = TextField()
-    replacement.setPromptText("Replace with")
-    val matchCase = CheckBox("Match case")
-    val shape = CheckBox("By code structure")
-    shape.setTooltip(Tooltip("Spaces and line ends do not matter. $a$ stands for a part of an expression, $*a$ for several:\nassertEquals($a$, $b$)"))
-    val summary = Label()
-    summary.getStyleClass.add("soft")
-    val results = ListView[Hit]()
-    results.setCellFactory(_ => new ListCell[Hit]:
-      override def updateItem(hit: Hit, empty: Boolean): Unit =
-        super.updateItem(hit, empty)
-        setText(if empty || hit == null then null else s"${hit.file}:${hit.line}   ${hit.text}")
-    )
-    var asked = 0
-    def search(): Unit =
-      asked += 1
-      val (mine, wanted, exactly, structural) = (asked, query.getText, matchCase.isSelected, shape.isSelected)
-      // What is open is searched as the editor has it, the rest as it is on disk.
-      val all = files.map(file => (file, open.loaded(file)))
-      summary.setText("Searching…")
-      def texts = all.iterator.map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse("")))
-      InBackground(if structural then Structural.search(texts, wanted) else FindInFiles.search(texts, wanted, exactly)) { found =>
-        if mine == asked then
-          val hits = found.getOrElse(Vector.empty)
-          results.getItems.setAll(hits*)
-          summary.setText(if wanted.isEmpty then "" else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines" else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
-      }
-    def show(): Unit = Option(results.getSelectionModel.getSelectedItem).filter(_ => project.contains(open)).foreach { hit =>
-      files.find(_.name == hit.file).foreach { file =>
-        openFile(file)
-        showLine(hit.line)
-      }
-    }
-    val apply = Button("Replace All")
-    def plural(count: Int, one: String) = s"$count $one${if count == 1 then "" else "s"}"
-    def change(plan: Replacement.Plan): Unit =
-      // What the editor holds is changed here; the other files are written beside the window.
-      val (held, away) = plan.changes.partition(found => open.loaded(found.file).nonEmpty)
-      val refused = held.flatMap { found =>
-        val file = found.file
-        if !open.loaded(file).contains(found.before) then Some(file -> "Changed in the meantime")
-        else if file == currentFile then
-          imports.edit(found.after)
-          None
-        else
-          file.code = found.after
-          Try(open.save(file)).failed.toOption.map { error =>
-            file.code = found.before
-            file -> Option(error.getMessage).getOrElse(error.toString)
-          }
-      }
-      InBackground(Replacement.write(open, away)) { written =>
-        val skipped = refused ++ written.fold(error => away.map(found => found.file -> error.toString), identity)
-        apply.setDisable(false)
-        if project.contains(open) then
-          val left = skipped.map(_._1).toSet
-          plan.changes.filterNot(found => left(found.file)).foreach { found =>
-            // A file that was opened while it was being written shows what is on the disk now.
-            if away.contains(found) && open.loaded(found.file).nonEmpty && !open.dirty(found.file) then
-              open.release(found.file)
-              open.load(found.file)
-              if found.file == currentFile then imports.edit(found.file.code)
-            open.paths.get(found.file).foreach(help.closed)
-          }
-          markTabs()
-          vcs.refresh()
-          val places = plan.changes.filterNot(found => left(found.file)).map(_.places).sum
-          setStatus("Replaced " + plural(places, "place"))
-          if skipped.nonEmpty then
-            ui.error(plural(skipped.size, "file") + " left as before", skipped.take(12).map((file, reason) => s"${file.name}: $reason").mkString("\n"))
-          search()
-      }
-    def replaceAll(): Unit = if project.contains(open) && !apply.isDisabled then
-      val (wanted, next, exactly, structural) = (query.getText, replacement.getText, matchCase.isSelected, shape.isSelected)
-      val all = files.map(file => (file, open.loaded(file)))
-      apply.setDisable(true)
-      summary.setText("Counting…")
-      InBackground(Replacement.plan(open, all, wanted, next, exactly, structural)) { result =>
-        val confirmed = result.toOption.filter(_ => project.contains(open)).filter { plan =>
-          if plan.changes.isEmpty then
-            summary.setText("Nothing to replace")
-            false
-          else
-            val names = plan.changes.map(_.file.name)
-            ui.confirm(s"Replace ${plural(plan.places, "place")} in ${plural(names.size, "file")}?",
-              names.take(12).mkString("\n") + (if names.size > 12 then s"\nand ${names.size - 12} more" else "") +
-              (if plan.unread.isEmpty then "" else s"\n\n${plural(plan.unread.size, "file")} could not be read and will not change.") +
-              "\n\nFiles other than the one in front are saved at once.", "Replace All")
-        }
-        result.failed.foreach(error => ui.error("Cannot replace", Option(error.getMessage).getOrElse(error.toString)))
-        confirmed match
-          case Some(plan) => change(plan)
-          case None => apply.setDisable(false)
-      }
-
-    val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(300))
-    pause.setOnFinished(_ => search())
-    query.textProperty().addListener((_, _, _) => pause.playFromStart())
-    matchCase.setOnAction(_ => search())
-    shape.setOnAction(_ =>
-      matchCase.setDisable(shape.isSelected)
-      search()
-    )
-    results.getSelectionModel.selectedItemProperty().addListener((_, _, _) => show())
-    apply.setOnAction(_ => replaceAll())
-    val bottom = HBox(10, replacement, apply)
-    HBox.setHgrow(replacement, Priority.ALWAYS)
-    val box = VBox(8, query, bottom, HBox(12, matchCase, shape, summary), results)
-    box.setPadding(Insets(14))
-    VBox.setVgrow(results, Priority.ALWAYS)
-    val window = ui.window("Find in Files", box, 720, 520)
-    window.initModality(Modality.NONE)
-    // The list and the fields keep Escape for themselves, so it is taken before them.
-    box.addEventFilter(KeyEvent.KEY_PRESSED, event => if event.getCode == KeyCode.ESCAPE then
-      event.consume()
-      window.close())
-    window.show()
-    query.requestFocus()
-    search()
-    window
+        case _ => finder = Some(open -> findWindow(open, selected))
 
   /** File → Local History: what the file in front had before its saves. */
   private def showHistory(): Unit = project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match
@@ -3453,72 +3339,11 @@ final class ForgeIde extends Application:
     picture.setFitHeight(72)
     ui.dialog("About", "aivrelon", Ui.row(picture, VBox(4, label(version, ""), label("Java " + System.getProperty("java.version"), "muted small"))), 360, null, ButtonType.CLOSE).show()
 
-  private def createJvmDiagnosticsView(): VBox =
-    jvmDiagnosticsOutput.setEditable(false)
-    jvmDiagnosticsOutput.getStyleClass.add("terminal-output")
-    targetPidInput.setPromptText("or type a PID")
-    targetPidInput.setPrefWidth(150)
-    jvmList.setPrefWidth(250)
-    jvmList.setMinWidth(180)
-    jvmList.setPlaceholder(label("No Java program is running.\nStart one and press Refresh.", "muted small"))
-    jvmList.setCellFactory(_ => new ListCell[JvmProgram]:
-      override protected def updateItem(program: JvmProgram, empty: Boolean): Unit =
-        super.updateItem(program, empty)
-        setText(if empty || program == null then null else s"${program.name}   ·   PID ${program.pid}")
-        setTooltip(if empty || program == null then null else Tooltip(program.start.take(600))))
-    // A click shows at once what is inside.
-    jvmList.getSelectionModel.selectedItemProperty.addListener((_, _, program) => if program != null then
-      targetPidInput.setText(program.pid)
-      runJvmProbe(JvmProbe.HeapInfo))
-    val pidRow = HBox(8, label("Running Java programs", "small"), button("Refresh", "", () => listJvms()), targetPidInput)
-    pidRow.setAlignment(Pos.CENTER_LEFT)
-    val probes = FlowPane(6, 6, JvmProbe.values.map(probe => button(probe.title, "", () => runJvmProbe(probe)))*)
-    val analyze = button("Analyze JVM output with AI", "primary-button", () => runAiDebugAgent(inspectOnly = true))
-    val note = label("Real JCMD/JFR diagnostics for a JVM owned by your user. JFR records for 60 seconds into the Build project directory. Heap growth is a hint, not proof of a leak. Demo breakpoints are separate.", "muted tiny wrap")
-    probes.getChildren.add(analyze)
-    val inside = HBox(8, jvmList, jvmDiagnosticsOutput)
-    inside.setMinHeight(60)
-    HBox.setHgrow(jvmDiagnosticsOutput, Priority.ALWAYS)
-    val toolbar = VBox(6, pidRow, probes)
-    jvmList.setTooltip(Tooltip(note.getText))
-    val box = VBox(6, toolbar, inside)
-    box.getStyleClass.add("tool-view")
-    VBox.setVgrow(inside, Priority.ALWAYS)
-    box
-
-  private def listJvms(): Unit =
-    val jcmd = JvmDiagnostics.jcmdIn(Paths.get(System.getProperty("java.home")))
-    Try(CliRunner.start(Seq(jcmd.toString, "-l"), Paths.get(System.getProperty("user.dir")), 20.seconds)).fold(
-      error => jvmDiagnosticsOutput.setText("Cannot list Java programs: " + error.getMessage),
-      execution => execution.result.whenComplete((result, error) => Platform.runLater { () =>
-        if error != null then jvmDiagnosticsOutput.setText("Cannot list Java programs: " + error.getMessage)
-        else jvmList.getItems.setAll(JvmDiagnostics.programs(result.combinedOutput, ProcessHandle.current.pid)*)
-      }))
-
-  private def runJvmProbe(probe: JvmProbe): Unit =
-    if activeJvmProbe.nonEmpty then
-      setStatus("Another JVM probe is already running")
-      return
-    val recording = resolveUserPath(projectPathInput.getText).toAbsolutePath.normalize().resolve("aivrelon-analysis.jfr")
-    JvmDiagnostics.command(Paths.get(System.getProperty("java.home")), targetPidInput.getText, probe, recording) match
-      case Left(reason) => setStatus(reason)
-      case Right(command) =>
-        try
-          if probe == JvmProbe.JfrStart then Files.createDirectories(recording.getParent)
-          showConsole("JVM")
-          jvmDiagnosticsOutput.setText(s"Running ${probe.title} for PID ${targetPidInput.getText.trim}…\n")
-          val execution = CliRunner.start(command, Paths.get(System.getProperty("user.dir")), 30.seconds)
-          activeJvmProbe = Some(execution)
-          execution.result.whenComplete((result, error) => Platform.runLater(() =>
-            activeJvmProbe = None
-            if error != null then jvmDiagnosticsOutput.setText(Option(error.getMessage).getOrElse(error.toString))
-            else
-              val output = result.combinedOutput.linesIterator.toSeq.takeRight(400).mkString("\n")
-              jvmDiagnosticsOutput.setText(output + s"\n\n${probe.title} · exit ${result.exitCode}" + (if result.timedOut then " · timed out" else ""))
-          ))
-        catch case error: Exception =>
-          activeJvmProbe = None
-          jvmDiagnosticsOutput.setText(Option(error.getMessage).getOrElse(error.toString))
+  private lazy val jvm: JvmPanel = JvmPanel(new JvmPanel.Ide:
+    def recording: Path = resolveUserPath(projectPathInput.getText).toAbsolutePath.normalize().resolve("aivrelon-analysis.jfr")
+    def show(): Unit = showConsole("JVM")
+    def analyze(): Unit = runAiDebugAgent(inspectOnly = true)
+    def status(text: String): Unit = setStatus(text))
 
   private def configureTerminal(): Unit =
     terminalInput.setOnAction(_ =>
@@ -5043,8 +4868,7 @@ final class ForgeIde extends Application:
     activeBuild = None
     activeDownload.foreach(_.cancel())
     activeDownload = None
-    activeJvmProbe.foreach(_.cancel())
-    activeJvmProbe = None
+    jvm.cancel()
     activeVoice.foreach(_.cancel())
     activeVoice = None
     recording.foreach(_.stop())
