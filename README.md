@@ -14,7 +14,7 @@ aivrelon работает на Mac, Windows и Linux. Всё для трёх с�
 
 Java уже внутри программы.
 
-English: aivrelon runs on macOS (Apple silicon), Windows 10/11 and x86_64 Linux. On Linux, build from source for now.
+English: aivrelon runs on macOS (Apple silicon), Windows 10/11 and x86_64 Linux.
 
 ### Mac
 
@@ -30,10 +30,7 @@ English: aivrelon runs on macOS (Apple silicon), Windows 10/11 and x86_64 Linux.
 
 ### Windows
 
-**[Скачать aivrelon для Windows](https://github.com/leralaine/aivrelon-windows/releases/latest/download/aivrelon-setup.exe)**
-
-В этом репозитории общую версию для Windows ещё не выпускали, поэтому ссылка ведёт в старый `aivrelon-windows`, и нужен
-доступ к нему.
+**[Скачать aivrelon для Windows](https://github.com/leralaine/aivrelon/releases/latest/download/aivrelon-setup.exe)**
 
 1. Откройте скачанный файл `aivrelon-setup.exe`.
 2. В окне установки выберите папку и нажмите Install.
@@ -45,9 +42,7 @@ Windows может показать синее окно «Система Windows
 
 ### Linux
 
-Готовые файлы для Linux ещё не выпускали: соберите программу из исходников, см. [Build](#build).
-
-Когда выпуск появится, на Arch:
+Скачайте файл со страницы [последнего выпуска](https://github.com/leralaine/aivrelon/releases/latest). На Arch:
 
 ```bash
 sudo pacman -U aivrelon-*.pkg.tar.zst
