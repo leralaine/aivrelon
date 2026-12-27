@@ -965,7 +965,11 @@ final class ForgeIde extends Application:
 
   private val sideButtons = mutable.Map.empty[String,Button]
   private def sideButton(tooltip: String, key: String): Unit =
-    val b = navButton(tooltip, key, false, () => showSide(key))
+    val b = navButton(tooltip, key, false, () => {
+      // Asking for a panel while only the editor is shown brings the side panel back.
+      showSidePanel(true)
+      showSide(key)
+    })
     sideButtons(key) = b
     navRail.getChildren.add(b)
 
@@ -2182,6 +2186,29 @@ final class ForgeIde extends Application:
     rightPanel.setVisible(true)
     rightPanel.setManaged(true)
 
+  /** What the editor focus hid, so that the same comes back: the side panel, the assistant and the console. */
+  private var beforeFocus = Option.empty[(Boolean, Boolean, Boolean)]
+  private def showSidePanel(on: Boolean): Unit =
+    Vector(sideContent, docks.projectGrip).foreach { part =>
+      part.setVisible(on)
+      part.setManaged(on)
+    }
+  /** Window → Editor Focus: only the code and the bar of tools; once more brings the panels back. */
+  private def toggleEditorFocus(): Unit = beforeFocus match
+    case Some((side, assistant, console)) =>
+      beforeFocus = None
+      showSidePanel(side)
+      rightPanel.setVisible(assistant)
+      rightPanel.setManaged(assistant)
+      bottomTabs.setVisible(console)
+    case None =>
+      beforeFocus = Some((sideContent.isVisible, rightPanel.isVisible, bottomTabs.isVisible))
+      showSidePanel(false)
+      rightPanel.setVisible(false)
+      rightPanel.setManaged(false)
+      bottomTabs.setVisible(false)
+      codeArea.requestFocus()
+
   private def refreshAiVisibility(): Unit =
     val visible = state.aiEnabled.get() && state.mode != PerformanceMode.Notepad
     rightPanel.setVisible(visible)
@@ -2782,6 +2809,7 @@ final class ForgeIde extends Application:
         item("Annotate Lines")(toggleAnnotations()), Line,
         item("Clone Repository…")(vcs.cloneDialog())),
       "Window" -> Vector(
+        item("Editor Focus", "Shortcut+Shift+F12")(toggleEditorFocus()), Line,
         anywhere("Minimize", "Shortcut+M")(root.getScene.getWindow.asInstanceOf[Stage].setIconified(true)),
         anywhere("Zoom") { val stage = root.getScene.getWindow.asInstanceOf[Stage]; stage.setMaximized(!stage.isMaximized) }),
       "Help" -> Vector(
@@ -4232,15 +4260,24 @@ final class ForgeIde extends Application:
         state.languages(language).set(check.isSelected)
         refreshFileTree()
       )
-      languages.getChildren.add(moduleRow(language.title, Abilities.of(language), check, language.color))
+      val row = moduleRow(language.title, Abilities.of(language), check, language.color)
+      row.setUserData((language.title + " " + Abilities.of(language)).toLowerCase)
+      row.managedProperty().bind(row.visibleProperty())
+      languages.getChildren.add(row)
     )
+    val filter = TextField()
+    filter.setPromptText("Find a language, for example java or debug")
+    filter.setAccessibleText("Find a language")
+    filter.textProperty().addListener((_, _, text) =>
+      val words = text.toLowerCase.split("\\s+").filter(_.nonEmpty)
+      languages.getChildren.forEach(row => row.setVisible(words.forall(row.getUserData.toString.contains))))
     val integrations = VBox(8,
       moduleRow("Database", "Demo tables · SQL console · AI context", linkedCheck(state.databaseEnabled, ""), "#68d5db"),
       moduleRow("Docker", "Containers · logs · lifecycle controls", linkedCheck(state.dockerEnabled, ""), "#72a7ff"),
       moduleRow("AI Assistant", "ChatGPT via Codex · Kimi · Claude · voice", linkedCheck(state.aiEnabled, ""), "#c6f45d")
     )
     page(
-      sectionHeader("Languages", "Enable only what you need"), languages, sectionHeader("Integrations", "Every module is independent"), integrations)
+      sectionHeader("Languages", "Enable only what you need"), filter, languages, sectionHeader("Integrations", "Every module is independent"), integrations)
 
   private def numberField(property: javafx.beans.property.SimpleIntegerProperty, title: String): TextField =
     val field = TextField(property.get().toString)
