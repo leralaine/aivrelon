@@ -26,6 +26,25 @@ class BrowserDebugTest extends munit.FunSuite:
     finally debugger.stop()
   }
 
+  test("a page stops at a line of the file that its script was built from") {
+    assume(NodeDebug.browser.nonEmpty, "No browser with the V8 inspector is installed")
+    val folder = Files.createTempDirectory("aivrelon-page").toRealPath()
+    val page = Files.writeString(folder.resolve("index.html"), "<script src=\"app.js\"></script>")
+    val written = Files.writeString(folder.resolve("app.ts"), "const answer: number = 41 + 1;\nsetTimeout(() => console.log(answer), 200);\n")
+    val map = java.util.Base64.getEncoder.encodeToString("""{"version":3,"sources":["app.ts"],"mappings":";AAAA;AACA"}""".getBytes("UTF-8"))
+    Files.writeString(folder.resolve("app.js"), "// built\nconst answer = 41 + 1;\nsetTimeout(() => console.log(answer), 200);\n//# sourceMappingURL=data:application/json;base64," + map + "\n")
+    val events = LinkedBlockingQueue[DebugEvent]()
+    val debugger = NodeDebug(Vector.empty, folder, Map(written -> Set(1)), false, events.put(_), page = Some(BrowserPage(page.toUri.toString, NodeDebug.browser.get, headless = true)))
+    def next(): DebugEvent = events.poll(60, TimeUnit.SECONDS) match
+      case DebugEvent.Output(_) | DebugEvent.Running => next()
+      case found => found
+    try
+      next() match
+        case paused: DebugEvent.Paused => assertEquals((paused.frames.head.file, paused.frames.head.line), (Some(written), 1))
+        case other => fail(s"not paused: $other")
+    finally debugger.stop()
+  }
+
   test("an address of a server is matched to a file of the project") {
     val root = Files.createTempDirectory("aivrelon-served").toRealPath()
     Files.createDirectories(root.resolve("public/js"))
