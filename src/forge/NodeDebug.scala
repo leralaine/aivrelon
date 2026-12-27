@@ -20,7 +20,7 @@ enum DebugEvent:
   case Ended(exit: Int)
 
 /** Runs a program under Node.js and holds it where the user wants. Speaks the protocol of the V8 inspector, only on this computer. */
-final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit) extends Debugger:
+final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit, initial: Map[Path, Map[Int, String]] = Map.empty) extends Debugger:
   private val process =
     val node = PlatformTools.program("node").getOrElse(throw IllegalArgumentException("Node.js was not found"))
     val builder = ProcessBuilder((Vector(node, "--inspect-brk=127.0.0.1:0") ++ arguments)*).directory(folder.toFile)
@@ -114,9 +114,19 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
             else event(DebugEvent.Paused(frames.filter(_.file.nonEmpty) match { case Vector() => frames; case known => known }, why))
         case _ => ()
 
+  private val conditions = java.util.concurrent.ConcurrentHashMap[(Path, Int), String]()
+  initial.foreach((file, lines) => lines.foreach((line, text) => conditions.put((file, line), text)))
   def point(file: Path, line: Int, on: Boolean): Unit =
-    if on then ask("Debugger.setBreakpointByUrl", obj("lineNumber" -> line, "urlRegex" -> NodeDebug.address(file))).thenAccept(found => found.word("breakpointId").foreach(known.put((file, line), _)))
+    if on then
+      val params = obj("lineNumber" -> line, "urlRegex" -> NodeDebug.address(file))
+      Option(conditions.get((file, line))).foreach(params.addProperty("condition", _))
+      ask("Debugger.setBreakpointByUrl", params).thenAccept(found => found.word("breakpointId").foreach(known.put((file, line), _)))
     else Option(known.remove((file, line))).foreach(id => ask("Debugger.removeBreakpoint", obj("breakpointId" -> id)))
+  def condition(file: Path, line: Int, text: Option[String]): Unit =
+    text.fold(conditions.remove((file, line)))(conditions.put((file, line), _))
+    // A breakpoint of V8 keeps its condition, so it is set anew.
+    point(file, line, on = false)
+    point(file, line, on = true)
   /** Node.js itself catches what a module throws, so "uncaught" alone would miss it. Errors inside of packages are let through. */
   def stopAtErrors(on: Boolean): Unit = ask("Debugger.setPauseOnExceptions", obj("state" -> (if on then "all" else "none")))
   def resume(): Unit = ask("Debugger.resume")

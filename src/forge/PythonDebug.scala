@@ -35,7 +35,7 @@ object PythonProgram:
     else PythonProgram(python, home, "script", file.toString)
 
 /** Runs a Python program under the debugger of `pydebug.py` and holds it where the user wants. */
-final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit) extends Debugger:
+final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit, initial: Map[Path, Map[Int, String]] = Map.empty) extends Debugger:
   private val script =
     val file = Files.createTempFile("aivrelon-pydebug-", ".py")
     file.toFile.deleteOnExit()
@@ -45,6 +45,7 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
   private val token = java.util.UUID.randomUUID().toString
   private val answers = Answers()
   private val wanted = scala.collection.mutable.Map.from(points)
+  private val conditions = scala.collection.mutable.Map.from(initial)
   /** Python says real paths; the editor knows the files by these. */
   private val known = java.util.concurrent.ConcurrentHashMap[String, Path]()
   @volatile private var errors = atErrors
@@ -104,7 +105,9 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
     path
 
   private def sendPoints(file: Path, lines: Set[Int]): Unit =
-    send(obj("cmd" -> "points", "file" -> real(file), "lines" -> com.google.gson.Gson().toJsonTree(lines.map(line => Integer.valueOf(line + 1)).asJava)))
+    val texts = JsonObject()
+    synchronized(conditions.getOrElse(file, Map.empty)).foreach((line, text) => texts.addProperty((line + 1).toString, text))
+    send(obj("cmd" -> "points", "file" -> real(file), "lines" -> com.google.gson.Gson().toJsonTree(lines.map(line => Integer.valueOf(line + 1)).asJava), "conditions" -> texts))
 
   private def value(found: JsonObject): DebugValue =
     DebugValue(found.word("name").getOrElse(""), found.word("value").getOrElse(""), found.word("more"))
@@ -133,6 +136,13 @@ final class PythonDebug(program: PythonProgram, root: Path, points: Map[Path, Se
       val now = if on then before + line else before - line
       wanted(file) = now
       now
+    }
+    sendPoints(file, lines)
+  def condition(file: Path, line: Int, text: Option[String]): Unit =
+    val lines = synchronized {
+      val now = conditions.getOrElse(file, Map.empty)
+      conditions(file) = text.fold(now - line)(now.updated(line, _))
+      wanted.getOrElse(file, Set.empty)
     }
     sendPoints(file, lines)
   def stopAtErrors(on: Boolean): Unit =

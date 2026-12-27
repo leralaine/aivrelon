@@ -231,6 +231,7 @@
 .code-area .paragraph-box .debug-line { -fx-background-color: rgba(255, 196, 77, 0.28); }
 .code-area .paragraph-box .lineno.breakpoint .text { -fx-fill: white; }
 .code-area .paragraph-box .lineno.breakpoint { -fx-background-color: -forge-danger; -fx-background-insets: 1px 14px 1px 8px; -fx-background-radius: 5px; -fx-text-fill: white; }
+.code-area .paragraph-box .lineno.breakpoint.conditional { -fx-background-color: #d98b1f; }
 .fold-mark { -fx-text-fill: -forge-code-muted; -fx-font-size: 12px; -fx-min-width: 12px; -fx-alignment: center; -fx-cursor: hand; }
 .fold-mark:hover { -fx-text-fill: -forge-code-text; }
 .fold-chip:hover { -fx-text-fill: -forge-code-text; }
