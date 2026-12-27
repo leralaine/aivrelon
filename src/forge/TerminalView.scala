@@ -24,13 +24,13 @@ final class TerminalView(folder: () => Path) extends Region:
   private var screen = TerminalScreen(24, 80, say)
   private var shell = Option.empty[Shell]
   private var startedIn = Option.empty[Path]
-  private var number = 0
+  @volatile private var number = 0
   /** How many lines the view is scrolled back. */
   private var up = 0
   /** Lines and columns of the selected text, counted from the first line of the past. */
   private var mark = Option.empty[((Int, Int), (Int, Int))]
   private var pending = false
-  private val incoming = java.util.concurrent.ConcurrentLinkedQueue[(Int, Array[Byte], Int)]()
+  private val incoming = java.util.concurrent.ConcurrentLinkedQueue[(Int, Array[Byte], Int, java.util.concurrent.Semaphore)]()
 
   getStyleClass.add("terminal-view")
   sample.getStyleClass.add("terminal-sample")
@@ -72,8 +72,11 @@ final class TerminalView(folder: () => Path) extends Region:
     Shell.helper match
       case None => screen.write("The terminal needs the program aivrelon-pty, which is built for macOS and Linux only.\r\n")
       case Some(program) =>
+        val room = java.util.concurrent.Semaphore(TerminalView.waiting)
         def arrive(bytes: Array[Byte], length: Int): Unit =
-          incoming.add((mine, bytes, length))
+          // The reader waits here while the window is behind, and the program waits for the reader.
+          while mine == number && !room.tryAcquire(bytes.length, 100, java.util.concurrent.TimeUnit.MILLISECONDS) do ()
+          incoming.add((mine, bytes, length, room))
           // A program that writes fast is drawn once for many pieces.
           synchronized {
             if !pending then
@@ -94,7 +97,8 @@ final class TerminalView(folder: () => Path) extends Region:
     var piece = incoming.poll()
     var budget = 1 << 20
     while piece != null do
-      val (from, bytes, length) = piece
+      val (from, bytes, length, room) = piece
+      room.release(bytes.length)
       if from == number then
         val before = screen.scrollback
         screen.write(bytes, length)
@@ -362,6 +366,8 @@ final class TerminalView(folder: () => Path) extends Region:
     event.consume())
 
 object TerminalView:
+  /** How many bytes of a program may wait to be drawn. */
+  private val waiting = 1 << 23
   /** The selected columns of one line. `span` goes from a (line, column) to a later one, which is not included. */
   def marked(span: Option[((Int, Int), (Int, Int))], line: Int, width: Int): Range =
     span match

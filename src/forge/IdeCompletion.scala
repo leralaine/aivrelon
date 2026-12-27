@@ -120,9 +120,10 @@ private[forge] trait IdeCompletion:
     val text = codeArea.getText
     completion.exact match
       case Some(item) =>
+        val file = currentFile
         help.extra(text, end, item) { edits =>
-          // What was typed since then stands below the imports, so the lines above are the same.
-          if edits.nonEmpty then imports.edit(TextEdit(codeArea.getText, edits))
+          // Typing below the imports is fine. Another file or other lines above them are not.
+          if edits.nonEmpty && (currentFile eq file) && TextEdit.sameAbove(text, codeArea.getText, edits) then imports.edit(TextEdit(codeArea.getText, edits))
         }
         val start = item.replaces.map(place => TextEdit.offset(text, place._1)).filter(at => at <= end && end - at < 200).getOrElse(from)
         codeArea.replaceText(start, end, item.insert)
@@ -166,6 +167,22 @@ private[forge] trait IdeCompletion:
 
   private[forge] def applyQuickFix(): Unit =
     if !imports.answer() && !imports.askAtCaret(() => fixProblem()) then fixProblem()
+  /** The fixes of the language's program, made only in the text they were offered for. */
+  private def offered(problem: ServerProblem): Boolean =
+    val text = codeArea.getText
+    def late() = setStatus("The text changed meanwhile, try again")
+    help.fixes(problem) { fixes =>
+      if codeArea.getText != text then late()
+      else if fixes.isEmpty then setStatus("There is no ready fix for this problem")
+      else
+        imports.choose("Fix", fixes.map(_.title)) { index =>
+          if codeArea.getText != text then late()
+          else
+            imports.edit(TextEdit(text, fixes(index).edits.values.head))
+            setStatus(fixes(index).title)
+        }
+        imports.answer()
+    }
   private[forge] def fixProblem(): Unit =
     val line = codeArea.getCurrentParagraph
     val exact = exactProblems.toVector.flatten.filter(_.from.line == line).minByOption(item => (item.from.column - codeArea.getCaretColumn).abs)
@@ -174,14 +191,7 @@ private[forge] trait IdeCompletion:
       codeArea.replaceText(mended.get.fixedCode.get)
       appendLog("FIX", s"Line ${mended.get.line}: ${mended.get.suggestion}")
       setStatus(mended.get.suggestion)
-    else if exact.nonEmpty && help.fixes(exact.get)(fixes => fixes match
-        case Vector() => setStatus("There is no ready fix for this problem")
-        case _ =>
-          imports.choose("Fix", fixes.map(_.title)) { index =>
-            imports.edit(TextEdit(codeArea.getText, fixes(index).edits.values.head))
-            setStatus(fixes(index).title)
-          }
-          imports.answer()) then ()
+    else if exact.nonEmpty && offered(exact.get) then ()
     // The fix on the line of the caret first, then the first one in the file.
     else diagnostics.find(item => item.fixedCode.nonEmpty && item.line - 1 == line).orElse(diagnostics.find(_.fixedCode.nonEmpty)) match
       case Some(diagnostic) =>

@@ -45,7 +45,7 @@ object HttpRequests:
       else Right(Request(method, full, headers.map(pair => pair(0).trim -> pair(1).trim), body))
 
   /** The answer as text. Never call it on the window's thread. */
-  def send(request: Request): String =
+  def send(request: Request, wait: Duration = Duration.ofSeconds(60)): String =
     val builder = HttpRequest.newBuilder(URI.create(request.url)).timeout(Duration.ofSeconds(30))
     request.headers.foreach(builder.header(_, _))
     val body = if request.body.isEmpty then HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofString(request.body, UTF_8)
@@ -53,15 +53,32 @@ object HttpRequests:
     Using.resource(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()) { client =>
       val started = System.nanoTime()
       val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
-      val bytes = Using.resource(response.body())(_.readNBytes(limit + 1))
+      val (bytes, cut) = Using.resource(response.body())(read(_, wait))
       val took = (System.nanoTime() - started) / 1000000
       val headers = response.headers().map().asScala.toVector.filterNot(_._1.startsWith(":")).sortBy(_._1)
         .flatMap((name, values) => values.asScala.map(name + ": " + _))
       val text = String(bytes.take(limit), UTF_8)
       val shown = if response.headers().firstValue("content-type").orElse("").contains("json") then pretty(text) else text
       (Vector(s"${request.method} ${request.url}", s"${response.statusCode()} · $took ms", "") ++ headers ++ Vector("", shown) ++
+        (if cut then Vector(s"… the answer did not end within ${wait.toSeconds} s") else Vector.empty) ++
         (if bytes.length > limit then Vector("… only the first 1 MiB is shown") else Vector.empty)).mkString("\n")
     }
+
+  /** The body up to the limit, and whether it had to be left unfinished. */
+  private def read(body: java.io.InputStream, wait: Duration): (Array[Byte], Boolean) =
+    val late = java.util.concurrent.atomic.AtomicBoolean(false)
+    val alarm = java.util.concurrent.CompletableFuture.runAsync(() => { late.set(true); body.close() },
+      java.util.concurrent.CompletableFuture.delayedExecutor(wait.toMillis, java.util.concurrent.TimeUnit.MILLISECONDS))
+    val result = java.io.ByteArrayOutputStream()
+    val piece = new Array[Byte](1 << 14)
+    try
+      var got = body.read(piece)
+      while got >= 0 && result.size <= limit do
+        result.write(piece, 0, got.min(limit + 1 - result.size))
+        got = if result.size > limit then -1 else body.read(piece)
+    catch case error: java.io.IOException => if !late.get then throw error
+    finally alarm.cancel(false)
+    (result.toByteArray, late.get)
 
   private def pretty(json: String): String =
     Try(GsonBuilder().setPrettyPrinting().serializeNulls().disableHtmlEscaping().create().toJson(JsonParser.parseString(json))).getOrElse(json)

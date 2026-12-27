@@ -14,6 +14,10 @@ import scala.util.Try
 case class Spot(line: Int, column: Int)
 case class TextEdit(from: Spot, until: Spot, text: String)
 object TextEdit:
+  /** Whether both texts have the same lines as far down as the edits reach. */
+  def sameAbove(old: String, now: String, edits: Vector[TextEdit]): Boolean =
+    val lines = edits.map(edit => edit.until.line + (if edit.until.column > 0 then 1 else 0)).maxOption.getOrElse(0)
+    old.linesIterator.take(lines).sameElements(now.linesIterator.take(lines))
   def offset(text: String, spot: Spot): Int =
     var at = 0
     var line = 0

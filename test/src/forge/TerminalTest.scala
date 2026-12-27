@@ -67,6 +67,9 @@ class TerminalTest extends munit.FunSuite:
       code => { status = code; done.countDown() }, program)
     shell.resize(31, 77)
     shell.send("test -t 0 && echo is-a-$((1))-terminal; stty size; echo привет\r")
+    // Ctrl+C throws away what is not read yet, so the first line must be answered before it.
+    val answered = System.nanoTime() + 20_000_000_000L
+    while !said.synchronized(said.allText).contains("31 77") && System.nanoTime() < answered do Thread.sleep(50)
     // Ctrl+C stops what runs, and the shell stays.
     shell.send("sleep 30\r")
     Thread.sleep(800)

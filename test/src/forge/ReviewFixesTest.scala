@@ -171,3 +171,39 @@ class ReviewFixesTest extends munit.FunSuite:
     assert(after.contains("replace('d', 'c')"), after)
     assert(after.contains("Names.replace('f', 'e')"), after)
   }
+
+  test("an answer that stops half way is shown as far as it came") {
+    val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress)
+    val answer: Runnable = () => scala.util.Try {
+      val socket = server.accept()
+      socket.getInputStream.read(new Array[Byte](4096))
+      socket.getOutputStream.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nhalf".getBytes("US-ASCII"))
+      socket.getOutputStream.flush()
+      Thread.sleep(60000)
+    }
+    val serving = Thread(answer)
+    serving.setDaemon(true)
+    serving.start()
+    val started = System.nanoTime()
+    val shown = HttpRequests.send(HttpRequests.Request("GET", "http://127.0.0.1:" + server.getLocalPort + "/", Vector.empty, ""), java.time.Duration.ofSeconds(2))
+    assert(System.nanoTime() - started < 20_000_000_000L)
+    assert(shown.contains("half") && shown.contains("did not end within 2 s"), shown)
+    server.close()
+  }
+
+  test("a server that cannot be put in place leaves the old one") {
+    val root = temp()
+    val (target, fresh, aside) = (root.resolve("server"), root.resolve("fresh"), root.resolve("aside"))
+    write(target, "bin", "old")
+    intercept[java.io.IOException](JvmHelp.replace(fresh, target, aside))
+    assertEquals(Files.readString(target.resolve("bin")), "old")
+    write(fresh, "bin", "new")
+    JvmHelp.replace(fresh, target, aside)
+    assertEquals(Files.readString(target.resolve("bin")), "new")
+  }
+
+  test("edits that come late are used only while the lines they name are the same") {
+    val edits = Vector(TextEdit(Spot(1, 0), Spot(1, 0), "import b.C;\n"))
+    assert(TextEdit.sameAbove("package a;\n\nclass X {}\n", "package a;\n\nclass X { int y; }\n", edits))
+    assert(!TextEdit.sameAbove("package a;\n\nclass X {}\n", "// note\npackage a;\n\nclass X {}\n", edits))
+  }

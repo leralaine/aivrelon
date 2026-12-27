@@ -574,8 +574,14 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
         ask(item, () => ())
         answer()
       case None => false
-  def organize(): Unit = if !ide.tidy(false)(edits => command(TextEdit(_, edits), "Imports are in order")) then command(Imports.organize(language, _, limits), "Imports are in order")
-  def removeUnused(): Unit = if !ide.tidy(true)(edits => command(TextEdit(_, edits), "Unused imports removed")) then command(Imports.removeUnused(language, _), "Unused imports removed")
+  def organize(): Unit = if !tidied(false, "Imports are in order") then command(Imports.organize(language, _, limits), "Imports are in order")
+  def removeUnused(): Unit = if !tidied(true, "Unused imports removed") then command(Imports.removeUnused(language, _), "Unused imports removed")
+  /** The program's edits name lines of the text it was given, so another text gets none of them. */
+  private def tidied(removeOnly: Boolean, done: String): Boolean =
+    val text = area.getText
+    ide.tidy(removeOnly)(edits =>
+      if area.getText == text then command(TextEdit(_, edits), done)
+      else ide.status("The text changed meanwhile, try again"))
   def expandStars(): Unit =
     val (after, unknown) = Imports.expand(language, area.getText, index(language))
     val same = after == area.getText

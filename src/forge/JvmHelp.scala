@@ -73,6 +73,14 @@ object JvmHelp:
   private def delete(folder: Path): Unit =
     if Files.exists(folder) then Using.resource(Files.walk(folder))(_.iterator.asScala.toVector.reverse.foreach(Files.delete))
 
+  private[forge] def replace(fresh: Path, target: Path, aside: Path): Unit =
+    val had = Files.exists(target)
+    if had then Files.move(target, aside, StandardCopyOption.ATOMIC_MOVE)
+    try Files.move(fresh, target, StandardCopyOption.ATOMIC_MOVE)
+    catch case error: Exception =>
+      if had then Files.move(aside, target, StandardCopyOption.ATOMIC_MOVE)
+      throw error
+
   /** Downloads, checks and unpacks beside the old copy, which goes only when the new one is whole. Never on the thread of the window. */
   def install(wanted: Package, say: String => Unit, base: Path = home, download: (String, Path, Long => Unit) => Unit = fetch): Unit =
     Files.createDirectories(base)
@@ -91,8 +99,7 @@ object JvmHelp:
       val result = ToolRun(Vector("tar", "-xf", archive.toString, "-C", unpacked.toString), work).result()
       if result.exit != 0 then throw java.io.IOException("Cannot unpack: " + result.output.take(300))
       val target = base.resolve(wanted.folder)
-      delete(target)
-      Files.move(unpacked, target, StandardCopyOption.ATOMIC_MOVE)
+      replace(unpacked, target, work.resolve("old"))
       say(s"${wanted.title} is installed")
     finally Try(delete(work))
 
