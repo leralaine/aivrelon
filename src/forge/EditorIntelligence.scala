@@ -235,7 +235,7 @@ object DiagnosticsEngine:
   def analyze(code: String, language: Language): Vector[Diagnostic] =
     val lexemes = Lexer.read(language, code)
     // C# also has code inside its strings, which its own masker knows.
-    val read = if language == Language.CSharp then CodeText.mask(language, code) else Lexer.mask(code, lexemes)
+    val read = if language == Language.CSharp then CSharp.mask(code) else Lexer.mask(code, lexemes)
     val strings = lexemes.filter(found => found.open && !found.comment).map { found =>
       val line = code.take(found.from).count(_ == '\n') + 1
       // What closes a string of many lines goes to the end of the text, any other to the end of its line.
