@@ -145,7 +145,7 @@ final class Ui(main: () => Parent):
     val content = if note.isEmpty then input else VBox(10, label(note,"muted small wrap"), input)
     val d = dialog(headline,headline,content,if note.isEmpty then 420 else 520,null,ButtonType.CANCEL,ok)
     d.getDialogPane.lookupButton(ok).disableProperty().bind(input.textProperty().isEmpty)
-    d.setOnShown(_ => input.requestFocus())
+    d.setOnShown(_ => { input.requestFocus(); input.selectAll() })
     Option.when(d.showAndWait().orElse(ButtonType.CANCEL) == ok)(input.getText.trim).filter(_.nonEmpty)
 
 /** Runs work away from the interface thread and returns the outcome to it. */

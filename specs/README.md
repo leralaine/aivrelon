@@ -98,5 +98,6 @@
 | [aivrelon-87](aivrelon-87/spec.md) | Лицензия и правила для участников | Влито |
 | [aivrelon-88](aivrelon-88/spec.md) | Открытый репозиторий | Влито |
 | [aivrelon-90](aivrelon-90/spec.md) | Открытый Plugin Studio | Влито |
+| [aivrelon-91](aivrelon-91/spec.md) | Исправления перед 1.4.0 | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

@@ -30,6 +30,11 @@ final class TreeMenu(ui: Ui, tree: TreeView[String], ide: TreeMenu.Ide):
 
   private def folderOf(path: Path): Path = if Files.isDirectory(path) then path else path.getParent
 
+  /** Where a new thing will be made, as said to the person. */
+  private def shown(root: Path, path: Path): String =
+    val folder = folderOf(path)
+    if folder == root then "the project folder" else root.relativize(folder).toString + "/"
+
   private def done[A](result: Either[String, A])(work: A => Unit): Unit = result match
     case Left(reason) => ui.error("This did not work", reason)
     case Right(value) => work(value)
@@ -41,13 +46,13 @@ final class TreeMenu(ui: Ui, tree: TreeView[String], ide: TreeMenu.Ide):
     ui.prompt(headline, hint, action, initial)
 
   def newFile(place: String = chosen): Unit = onDisk(place) { (root, path) =>
-    ask("New file", "name.txt or folder/name.txt", "Create").filter(_ => ide.settle()).foreach { name =>
+    ask("New file in " + shown(root, path), "name.txt or folder/name.txt", "Create").filter(_ => ide.settle()).foreach { name =>
       done(TreeFiles.createFile(root, folderOf(path), name))(show(root, _, true))
     }
   }
 
   private def newFolder(place: String, isPackage: Boolean): Unit = onDisk(place) { (root, path) =>
-    ask(if isPackage then "New package" else "New directory", if isPackage then "com.example.web" else "name or name/inside", "Create").filter(_ => ide.settle()).foreach { name =>
+    ask((if isPackage then "New package in " else "New directory in ") + shown(root, path), if isPackage then "com.example.web" else "name or name/inside", "Create").filter(_ => ide.settle()).foreach { name =>
       done(TreeFiles.createFolder(root, folderOf(path), if isPackage then name.replace('.', '/') else name))(show(root, _, false))
     }
   }

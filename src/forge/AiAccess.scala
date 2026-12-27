@@ -73,7 +73,8 @@ object PlatformTools:
   val search = (Option(System.getenv("PATH")).getOrElse("").split(java.io.File.pathSeparator).toVector ++
     (if windows then Vector.empty else Vector("/opt/homebrew/bin","/usr/local/bin","/usr/bin","/bin",
       sys.props("user.home") + "/.cargo/bin",sys.props("user.home") + "/.sdkman/candidates/kotlin/current/bin",
-      "/Applications/IntelliJ IDEA.app/Contents/plugins/Kotlin/kotlinc/bin","/usr/local/share/dotnet","/usr/share/dotnet",sys.props("user.home") + "/.dotnet")) ++
+      "/Applications/IntelliJ IDEA.app/Contents/plugins/Kotlin/kotlinc/bin",
+      "/Applications/IntelliJ IDEA.app/Contents/plugins/maven/lib/maven3/bin","/usr/local/share/dotnet","/usr/share/dotnet",sys.props("user.home") + "/.dotnet")) ++
     linuxFolders ++
     Vector(sys.props("user.home") + java.io.File.separator + ".dotnet" + java.io.File.separator + "tools") ++ toolFolders).filter(s => s.nonEmpty && Try(Path.of(s).isAbsolute).getOrElse(false)).distinct
   /** The .tools folder beside the program's sources, where aivrelon keeps the tools it installs (for example scala-cli). */

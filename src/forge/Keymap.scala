@@ -107,6 +107,16 @@ object LineEdit:
     val end = code.indexOf('\n', last)
     (if from == 0 then 0 else start, if end < 0 then code.length else end)
 
+  /** What Enter writes in place of `from` to `to`, and where in it the cursor lands. The new line starts where the old one did. */
+  def newline(code: String, from: Int, to: Int, unit: String, python: Boolean): (String, Int) =
+    val before = code.substring(code.lastIndexOf('\n', from - 1) + 1, from)
+    val space = before.takeWhile(char => char == ' ' || char == '\t')
+    val last = before.stripTrailing.lastOption
+    val opens = last.exists(char => "{([".contains(char) || python && char == ':')
+    val plain = "\n" + space + (if opens then unit else "")
+    val closes = opens && to < code.length && last.exists(open => "{([".indexOf(open) >= 0 && "})]".indexOf(code(to)) == "{([".indexOf(open))
+    (if closes then plain + "\n" + space else plain, plain.length)
+
   /** Moves the lines of the selection one step of indentation right, or back. */
   def indent(code: String, from: Int, to: Int, unit: String, back: Boolean): Change =
     val (start, end) = block(code, from, to)

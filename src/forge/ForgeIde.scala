@@ -1190,7 +1190,7 @@ final class ForgeIde extends Application:
           recent.touch(project)
           appendTerminal(s"$tool $task in $project")
           try
-            val execution = CliRunner.start(command, project, 120.seconds)
+            val execution = CliRunner.start(command, project, 600.seconds)
             activeBuild = Some(execution)
             execution.result.whenComplete((result, error) => Platform.runLater(() =>
               activeBuild = None
@@ -1285,6 +1285,32 @@ final class ForgeIde extends Application:
           else codeArea.replaceSelection(unit)
           event.consume()
         })
+    codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event =>
+      if event.getCode == KeyCode.ENTER && !event.isConsumed && !event.isShiftDown && !event.isShortcutDown && !event.isAltDown && !event.isControlDown && !completionList.showing && !cursors.active && codeArea.isEditable then
+        val selection = codeArea.getSelection
+        val unit = project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).getOrElse("    ")
+        val (inserted, caret) = LineEdit.newline(codeArea.getText, selection.getStart, selection.getEnd, unit, currentFile.language == Language.Python)
+        codeArea.replaceText(selection.getStart, selection.getEnd, inserted)
+        codeArea.moveTo(selection.getStart + caret)
+        codeArea.requestFollowCaret()
+        event.consume())
+    if PlatformTools.mac then codeArea.addEventFilter(KeyEvent.KEY_PRESSED, event => if !event.isControlDown then
+      import org.fxmisc.richtext.NavigationActions.SelectionPolicy
+      val policy = if event.isShiftDown then SelectionPolicy.ADJUST else SelectionPolicy.CLEAR
+      val move: Option[() => Unit] = event.getCode match
+        case KeyCode.LEFT if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.lineStart(policy))
+        case KeyCode.RIGHT if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.lineEnd(policy))
+        case KeyCode.UP if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.start(policy))
+        case KeyCode.DOWN if event.isShortcutDown && !event.isAltDown => Some(() => codeArea.end(policy))
+        case KeyCode.LEFT if event.isAltDown && !event.isShortcutDown => Some(() => codeArea.wordBreaksBackwards(2, policy))
+        case KeyCode.RIGHT if event.isAltDown && !event.isShortcutDown => Some(() => codeArea.wordBreaksForwards(2, policy))
+        case _ => None
+      move.foreach { run =>
+        completionList.hide()
+        run()
+        codeArea.requestFollowCaret()
+        event.consume()
+      })
     codeArea.addEventHandler(KeyEvent.KEY_PRESSED, event =>
       if event.getCode == KeyCode.SPACE && event.isControlDown then
         showCompletions()
@@ -1295,6 +1321,8 @@ final class ForgeIde extends Application:
         predictionLabel.setVisible(false)
         event.consume()
       else if event.getCode == KeyCode.ESCAPE then
+        completionPause.stop()
+        completionList.refused = codeArea.getCaretPosition - codeArea.getText(0, codeArea.getCaretPosition).reverseIterator.takeWhile(wordPart).length
         predicted = None
         predictionLabel.setVisible(false)
     )
@@ -1770,7 +1798,9 @@ final class ForgeIde extends Application:
         // Ready pieces of code stand above words only when their whole name is typed.
         val exact = found.map(item => Completion(item.label, item.insert, Vector(item.kind, item.detail).filter(_.nonEmpty).mkString("  "), exact = Some(item)))
         val (first, rest) = known.partition(_.label == word)
-        offer(if member then exact else first ++ exact.filterNot(item => first.exists(_.label == item.label)) ++ rest, caret - word.length)
+        // Closed with Esc while the language program was still thinking.
+        if !typed || completionList.refused != caret - word.length then
+          offer(if member then exact else first ++ exact.filterNot(item => first.exists(_.label == item.label)) ++ rest, caret - word.length)
     }
     // Without a program that knows the language, the list is made of what aivrelon knows itself.
     if !asked then offer(known.distinctBy(c => (c.label, c.path)), caret - (if member then whole.length else word.length))
@@ -1793,7 +1823,8 @@ final class ForgeIde extends Application:
       if start != completionList.refused then completionList.refused = -1
       // A dot needs a program that knows the type before it.
       val wanted = inserted == "." && (help.active || springFile) || word.length >= 2 && !word.last.isDigit && start != completionList.refused
-      if !completionList.showing && wanted && !CompletionEngine.inText(currentFile.language, before.substring(before.lastIndexOf('\n') + 1)) then completionPause.playFromStart()
+      if !completionList.showing && wanted && !CompletionEngine.inText(currentFile.language, before.substring(before.lastIndexOf('\n') + 1)) &&
+        !CompletionEngine.naming(before.substring(before.lastIndexOf('\n') + 1, start)) then completionPause.playFromStart()
 
   private def insertCompletion(completion: Completion, from: Int): Unit =
     val end = codeArea.getCaretPosition
@@ -2927,6 +2958,7 @@ final class ForgeIde extends Application:
   private def jumpTo(from: Int, forward: Boolean): Unit = TextTools.find(codeArea.getText, searched, from, forward) match
     case Some(at) =>
       codeArea.selectRange(at, at + searched.length)
+      codeArea.showParagraphAtTop((codeArea.getCurrentParagraph - 8).max(0))
       codeArea.requestFollowCaret()
       codeArea.requestFocus()
       setStatus("Found \"" + searched + "\"")
