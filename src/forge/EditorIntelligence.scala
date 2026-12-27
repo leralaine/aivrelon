@@ -232,14 +232,32 @@ object DiagnosticsEngine:
 
   private val character = "'(\\\\u[0-9a-fA-F]{4}|\\\\.|[^\\\\'\n])'".r.pattern
 
-  /** The text with strings in three quotes and single characters turned into spaces: what they hold is not code. */
-  def blank(code: String): String =
+  /** Languages whose comments start with // or are written as slash-star blocks. */
+  private val slashComments = Set[Language](Language.Swift, Language.Cpp, Language.Java, Language.Kotlin, Language.Scala,
+    Language.Go, Language.Rust, Language.CSharp, Language.JavaScript, Language.TypeScript)
+
+  def hasSlashComments(language: Language): Boolean = slashComments.contains(language)
+
+  /** The text with strings in three quotes and single characters turned into spaces: what they hold is not code.
+    * With `comments`, comments are turned into spaces too, so a quote or bracket inside a comment is not read as code. */
+  def blank(code: String, comments: Boolean = false): String =
     val read = code.toCharArray
     def hide(from: Int, to: Int): Unit = (from until to).foreach(at => if read(at) != '\n' then read(at) = ' ')
     val single = character.matcher(code)
     var i = 0
     while i < code.length do
-      if code.startsWith("\"\"\"", i) then
+      if comments && code.startsWith("//", i) then
+        val end = code.indexOf('\n', i) match
+          case -1 => code.length
+          case at => at
+        hide(i, end)
+        i = end
+      else if comments && code.startsWith("/*", i) then
+        val close = code.indexOf("*/", i + 2)
+        val end = if close < 0 then code.length else close + 2
+        hide(i, end)
+        i = end
+      else if code.startsWith("\"\"\"", i) then
         var end = code.indexOf("\"\"\"", i + 3)
         if end < 0 then i += 3
         else

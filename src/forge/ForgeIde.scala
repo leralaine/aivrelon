@@ -1510,7 +1510,7 @@ final class ForgeIde extends Application:
         // Plain words in a page may hold any bracket or quote.
         if kind == Language.Html then Vector.empty
         else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
-        else DiagnosticsEngine.analyze(text) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name)).thenAccept(found => Platform.runLater(() =>
+        else DiagnosticsEngine.analyze(text, DiagnosticsEngine.blank(text, DiagnosticsEngine.hasSlashComments(kind))) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name)).thenAccept(found => Platform.runLater(() =>
         if ticket == generation then
           plainProblems = found
           showProblems()
