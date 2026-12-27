@@ -61,5 +61,6 @@
 | [aivrelon-50](aivrelon-50/spec.md) | Покрытие тестами | Влито |
 | [aivrelon-51](aivrelon-51/spec.md) | Отладчик Python | Влито |
 | [aivrelon-52](aivrelon-52/spec.md) | Исправления по отчёту о проверке | Влито |
+| [aivrelon-53](aivrelon-53/spec.md) | Кнопки и служба доступности | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
