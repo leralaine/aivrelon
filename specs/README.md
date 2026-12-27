@@ -84,5 +84,6 @@
 | [aivrelon-73](aivrelon-73/spec.md) | Слежение за плагинами, которые держат окно | Влито |
 | [aivrelon-74](aivrelon-74/spec.md) | Начало разделения ForgeIde | Влито |
 | [aivrelon-75](aivrelon-75/spec.md) | Тесты окна и доступности | Влито |
+| [aivrelon-76](aivrelon-76/spec.md) | Проверки на Windows и список оставшегося | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
