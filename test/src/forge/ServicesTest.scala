@@ -33,7 +33,8 @@ final class ServicesTest extends FunSuite:
   test("Kimi and Claude use real non-interactive CLI contracts") {
     assertEquals(CliKind.Kimi.promptCommand("kimi"), Seq("kimi", "--agent-file", "aivrelon-agent.md", "--prompt", "--stdin", "--output-format", "stream-json"))
     val claude = CliKind.Claude.promptCommand("claude")
-    assert(claude.contains("--print") && claude.contains("plan"))
+    assert(claude.contains("--print") && claude.contains("--strict-mcp-config") && claude.takeRight(2) == Seq("--tools", ""))
+    assert(!claude.contains("plan"))
     assertEquals(claude.takeRight(2), Seq("--tools", ""))
   }
 
