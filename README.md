@@ -106,6 +106,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Smoother typing** — the outline and the analyzer read beside the window thread.
 
+**Sessions per project** — each folder gets back its own tabs.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.

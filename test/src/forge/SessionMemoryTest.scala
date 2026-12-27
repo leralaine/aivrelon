@@ -54,3 +54,15 @@ class NewWindowTest extends FunSuite:
     assertEquals(NewWindow.command("java", Seq("-Dx=1", "--enable-native-access=ALL-UNNAMED"), "a.jar;b.jar", "forge.Main", "C:/p"),
       Seq("java", "-Dx=1", "--enable-native-access=ALL-UNNAMED", "-cp", "a.jar;b.jar", "forge.Main", "C:/p"))
   }
+
+  test("Each project keeps its own tabs, whatever another window saved after it") {
+    val prefs = java.util.prefs.Preferences.userRoot().node("aivrelon-test-" + System.nanoTime())
+    try
+      val (one, two) = (java.nio.file.Files.createTempDirectory("one"), java.nio.file.Files.createTempDirectory("two"))
+      SessionMemory(prefs).save(Some(one), Vector("a"), Some("a"))
+      SessionMemory(prefs).save(Some(two), Vector("b", "x" * 9000), None)
+      assertEquals(SessionMemory(prefs).of(one), Some(SavedSession(one, Vector("a"), Some("a"))))
+      assertEquals(SessionMemory(prefs).of(two).map(_.files), Some(Vector("b")))
+      assertEquals(SessionMemory(prefs).load.map(_.project), Some(two))
+    finally prefs.removeNode()
+  }
