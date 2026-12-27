@@ -22,7 +22,9 @@ class ReliabilityTest extends munit.FunSuite:
     assert(result.timedOut)
     val child = ProcessHandle.of(Files.readString(note).trim.toLong)
     Thread.sleep(800)
-    assert(!child.isPresent || !child.get.isAlive)
+    // In a container nobody collects an orphan: it has ended, and Linux still lists it, as a zombie.
+    def ended = scala.util.Try(Files.readString(Path.of(s"/proc/${child.get.pid}/stat"))).toOption.exists(stat => stat.substring(stat.lastIndexOf(')') + 2).startsWith("Z"))
+    assert(!child.isPresent || !child.get.isAlive || ended)
     Files.delete(note)
   }
 
