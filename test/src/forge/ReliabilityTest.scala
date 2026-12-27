@@ -78,3 +78,22 @@ class ReliabilityTest extends munit.FunSuite:
     assertEquals(target("app = FastAPI()\nif __name__ == '__main__':\n    run()\n"), file.toString)
     Files.delete(root)
   }
+
+class ProjectLimitsTest extends munit.FunSuite:
+  test("Caches in hidden folders do not take the places of sources, and a large file can be opened") {
+    val root = Files.createTempDirectory("walk")
+    try
+      Files.createDirectories(root.resolve(".venv/lib"))
+      Files.writeString(root.resolve(".venv/lib/a.py"), "x = 1\n")
+      Files.writeString(root.resolve(".env"), "A=1\n")
+      Files.writeString(root.resolve("big.txt"), "line\n" * 400_000)
+      Files.writeString(root.resolve("huge.txt"), "line\n" * 2_000_000)
+      val project = Project.scan(root)
+      assertEquals(project.files.map(_.name), Vector("big.txt", "huge.txt"))
+      assertEquals(project.others, Vector(".env"))
+      project.load(project.files.head)
+      assertEquals(project.files.head.code.length, 2_000_000)
+      intercept[IllegalArgumentException](project.peek(project.files.head))
+      intercept[IllegalArgumentException](project.load(project.files(1)))
+    finally scala.util.Using.resource(Files.walk(root))(_.sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete(_)))
+  }
