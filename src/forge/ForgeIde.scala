@@ -1354,7 +1354,9 @@ final class ForgeIde extends Application:
     quickFix.setOnAction(_ => applyQuickFix())
     val breakpoint = MenuItem("Toggle breakpoint on current line")
     breakpoint.setOnAction(_ => toggleBreakpoint())
-    menu.getItems.addAll(sendSelection, SeparatorMenuItem(), autoImport, organize, removeUnused, SeparatorMenuItem(), quickFix, breakpoint)
+    val condition = MenuItem("Breakpoint condition…")
+    condition.setOnAction(_ => if project.nonEmpty then imports.editCondition(codeArea.getCurrentParagraph))
+    menu.getItems.addAll(sendSelection, SeparatorMenuItem(), autoImport, organize, removeUnused, SeparatorMenuItem(), quickFix, breakpoint, condition)
     codeArea.setContextMenu(menu)
 
   /** No colours, checks or hints: in the Notepad profile, and for a file too large for them. */
@@ -1478,6 +1480,10 @@ final class ForgeIde extends Application:
     def status(text: String): Unit = setStatus(text)
     override def canStop: Boolean = debuggable(currentFile)
     override def breakpoint(line: Int, on: Boolean): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.point(_, line, on))
+    override def condition(line: Int, text: Option[String]): Unit = project.flatMap(_.paths.get(currentFile)).foreach(debugger.condition(_, line, text))
+    override def askCondition(line: Int, now: String): Option[String] =
+      val hint = if currentFile.language == Language.Java || currentFile.language == Language.Kotlin then "count > 3, order.name == \"tea\", ready" else "any expression, like count > 3"
+      ui.prompt(s"Stop at line ${line + 1} only when…", hint, "Set", now)
     override def exact(text: String, only: String => Boolean) = help.missing(text, only)
     override def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = help.organize(removeOnly)(done)
     def dress(box: javafx.scene.Parent): Unit =
@@ -2749,7 +2755,8 @@ final class ForgeIde extends Application:
         item("Step Into", "F7")(debugger.step(_.into())),
         item("Step Out", "Shift+F8")(debugger.step(_.out())),
         item("Stop Debugging")(stopDebug()),
-        item("Toggle Breakpoint", "Shortcut+F8")(inEditor(toggleBreakpoint()))),
+        item("Toggle Breakpoint", "Shortcut+F8")(inEditor(toggleBreakpoint())),
+        item("Breakpoint Condition…", "Shortcut+Shift+F8")(inEditor(if project.nonEmpty then imports.editCondition(codeArea.getCurrentParagraph)))),
       "Tools" -> Vector(
         item("Install Java Code Help…")(if !offerJvmHelp(Language.Java) then setStatus("Java code help is installed")),
         item("Install Kotlin Code Help…")(if !offerJvmHelp(Language.Kotlin) then setStatus("Kotlin code help is installed")),
@@ -3622,6 +3629,7 @@ final class ForgeIde extends Application:
   private val debugArea = StackPane()
   private lazy val debugger: DebugPanel = DebugPanel(new DebugPanel.Ide:
     def points: Map[Path, Set[Int]] = project.fold(Map.empty)(open => open.paths.collect { case (file, path) if imports.breakpoints.get(file.name).exists(_.nonEmpty) => path -> imports.breakpoints(file.name) })
+    def conditions: Map[Path, Map[Int, String]] = project.fold(Map.empty)(open => open.paths.collect { case (file, path) if imports.conditions.get(file.name).exists(_.nonEmpty) => path -> imports.conditions(file.name) })
     def stand(place: Option[(Path, Int)]): Unit = place match
       case Some((path, line)) => if bridge.openAt(path, Some(line + 1)) then imports.stand(Some(line)) else imports.stand(None)
       case None => imports.stand(None)

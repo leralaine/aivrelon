@@ -84,3 +84,30 @@ class JavaDebugTest extends munit.FunSuite:
       assert(output.contains("total 3"), output)
     finally debug.stop()
   }
+
+  test("a breakpoint with a condition stops only when it holds") {
+    val code = "public class Loop {\n  public static void main(String[] args) {\n    for (int one = 0; one < 10; one++) {\n      System.out.println(one);\n    }\n  }\n}\n"
+    val root = Files.createTempDirectory("aivrelon-debugged-").toRealPath()
+    val path = root.resolve("Loop.java")
+    Files.writeString(path, code)
+    val file = SourceFile("Loop.java", Language.Java, code)
+    val events = LinkedBlockingQueue[DebugEvent]()
+    val debug = JavaDebug(JavaProgram.of(file, path, root, Vector(file -> path)), Vector(path), Map(path -> Set(3)), atErrors = false, events.put(_), Map(path -> Map(3 -> "one >= 7")))
+    def stopped(): DebugEvent.Paused = events.poll(60, TimeUnit.SECONDS) match
+      case paused: DebugEvent.Paused => paused
+      case DebugEvent.Output(_) | DebugEvent.Running => stopped()
+      case other => fail(s"not paused: $other")
+    try assertEquals(debug.evaluate(Some(stopped().frames.head.id), "one").get(30, TimeUnit.SECONDS).value, "7")
+    finally debug.stop()
+  }
+
+  test("conditions compare a value with a plain value") {
+    val values = Map("count" -> "5", "name" -> "\"tea\"", "ready" -> "false", "gone" -> "null")
+    def holds(text: String) = Condition.holds(text, values.get)
+    assertEquals(holds("count > 3"), Right(true))
+    assertEquals(holds("count != 5"), Right(false))
+    assertEquals(holds("name == \"tea\""), Right(true))
+    assertEquals(holds("!ready"), Right(true))
+    assertEquals(holds("gone == null"), Right(true))
+    assert(holds("missing == 1").isLeft && holds("count + 1 > 2").isLeft && holds("name > 1").isLeft)
+  }

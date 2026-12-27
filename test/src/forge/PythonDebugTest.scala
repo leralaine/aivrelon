@@ -33,6 +33,26 @@ class PythonDebugTest extends munit.FunSuite:
     def values(frame: DebugFrame) = debugger.values(frame.scopes.head._2).get(10, TimeUnit.SECONDS)
     def ask(frame: DebugFrame, text: String) = debugger.evaluate(Some(frame.id), text).get(10, TimeUnit.SECONDS).value
 
+  test("A breakpoint with a condition stops only when it holds, and a broken condition says so") {
+    assume(python.nonEmpty, "Python is not installed")
+    val folder = project("loop.py" -> "for one in range(10):\n    print(one)\nlast = 1\n")
+    val file = folder.resolve("loop.py")
+    val events = LinkedBlockingQueue[DebugEvent]()
+    val debugger = PythonDebug(PythonProgram.of(file, Files.readString(file), folder), folder, Map(file -> Set(1, 2)), false, events.put(_), Map(file -> Map(1 -> "one == 7", 2 -> "missing > 1")))
+    def paused(): DebugEvent.Paused = events.poll(20, TimeUnit.SECONDS) match
+      case found: DebugEvent.Paused => found
+      case DebugEvent.Output(_) | DebugEvent.Running => paused()
+      case other => fail(s"not paused: $other")
+    try
+      val first = paused()
+      assertEquals((first.frames.head.line, first.reason), (1, ""))
+      assertEquals(debugger.evaluate(Some(first.frames.head.id), "one").get(10, TimeUnit.SECONDS).value, "7")
+      debugger.resume()
+      val broken = paused()
+      assert(broken.reason.startsWith("Condition failed: NameError"), broken.reason)
+    finally debugger.stop()
+  }
+
   test("A program stops at a line, steps, shows values and goes on") {
     assume(python.nonEmpty, "Python is not installed")
     val folder = project("shop.py" -> """def total(items):

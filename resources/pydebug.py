@@ -28,6 +28,10 @@ class Debugger:
         self.root = os.path.realpath(root) + os.sep
         self.points = {}
         self.errors = True
+        self.conditions = {}
+        # Cleared while one thread stands, so that the others wait at their next line.
+        self.going = threading.Event()
+        self.going.set()
         self.wanted_pause = False
         self.commands = queue.Queue()
         self.stopped_thread = None
@@ -51,7 +55,9 @@ class Debugger:
             message = json.loads(line)
             kind = message["cmd"]
             if kind == "points":
-                self.points[os.path.realpath(message["file"])] = set(message["lines"])
+                path = os.path.realpath(message["file"])
+                self.points[path] = set(message["lines"])
+                self.conditions[path] = {int(at): text for at, text in message.get("conditions", {}).items()}
             elif kind == "errors":
                 self.errors = message["on"]
             elif kind == "run":
@@ -82,9 +88,13 @@ class Debugger:
         state = self.local
         mode = getattr(state, "mode", None)
         if event == "line":
+            if not self.going.is_set() and threading.get_ident() != self.stopped_thread:
+                self.going.wait()
             reason = None
             if frame.f_lineno in self.points.get(self.path(frame.f_code), ()):
-                reason = ""
+                reason = self.wanted(frame)
+            if reason is not None:
+                pass
             elif self.wanted_pause or mode == "into" or (mode == "over" and frame is state.frame):
                 reason = ""
             if reason is not None:
@@ -110,6 +120,19 @@ class Debugger:
                 self.stop(frame, arg[0].__name__ + (": " + words[:500] if words else ""))
         return self.line
 
+    def wanted(self, frame):
+        """Why a breakpoint stops here: "" when it does, None when its condition does not hold."""
+        text = self.conditions.get(self.path(frame.f_code), {}).get(frame.f_lineno)
+        if not text:
+            return ""
+        sys.settrace(None)
+        try:
+            return "" if eval(text, frame.f_globals, frame.f_locals) else None
+        except BaseException as error:
+            return "Condition failed: " + type(error).__name__ + ": " + str(error)[:300]
+        finally:
+            sys.settrace(self.call)
+
     def stop(self, frame, reason):
         sys.settrace(None)
         with self.one_at_a_time:
@@ -132,6 +155,7 @@ class Debugger:
                 found.append({"id": str(number), "name": "(top level)" if name == "<module>" else name,
                               "file": self.path(one.f_code), "line": one.f_lineno, "scopes": scopes})
             self.stopped_thread = threading.get_ident()
+            self.going.clear()
             self.say({"event": "paused", "frames": found, "reason": reason})
             # The thread that stands answers itself: some things, like a database connection, belong to it.
             while True:
@@ -141,10 +165,15 @@ class Debugger:
                     opener = self.opened.get(message["id"])
                     self.say({"event": "answer", "req": message["req"], "values": self.safely(opener, [])})
                 elif kind == "evaluate":
-                    self.say({"event": "answer", "req": message["req"], "values": [self.evaluate(frames, message)]})
+                    # The expression may need another thread, which must not wait for us.
+                    self.going.set()
+                    found_value = self.evaluate(frames, message)
+                    self.going.clear()
+                    self.say({"event": "answer", "req": message["req"], "values": [found_value]})
                 elif kind in ("resume", "over", "into", "out"):
                     break
             self.stopped_thread = None
+            self.going.set()
             self.say({"event": "running"})
             if kind == "into":
                 state.mode = "into"
