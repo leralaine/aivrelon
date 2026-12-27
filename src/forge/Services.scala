@@ -137,7 +137,10 @@ object CliRunner:
       ()
     try
       if kind == CliKind.Kimi then Files.writeString(directory.resolve(agentFile), agent)
-      val task = start(kind.promptCommand(executable, watch.nonEmpty), directory, timeout, environment, Some(text), read = kind.answer, silence = silence, watch = watch)
+      // Live output of Claude repeats the answer piece by piece: the pieces are watched but not kept, or a long answer would not fit.
+      val pieces = kind == CliKind.Claude && watch.nonEmpty
+      val task = start(kind.promptCommand(executable, watch.nonEmpty), directory, timeout, environment, Some(text), read = kind.answer, silence = silence, watch = watch,
+        onLine = Option.when(pieces)((_: String) => ()), keep = line => !pieces || !line.startsWith("{\"type\":\"stream_event\""))
       task.result.whenComplete((_, _) => clean())
       task
     catch case error: Exception =>
@@ -153,7 +156,8 @@ object CliRunner:
       onLine: Option[String => Unit] = None,
       read: String => String = identity,
       silence: Option[Duration] = None,
-      watch: Option[(String, Boolean) => Unit] = None
+      watch: Option[(String, Boolean) => Unit] = None,
+      keep: String => Boolean = _ => true
   ): CliExecution =
     val builder = new ProcessBuilder(command.asJava)
     builder.directory(workingDirectory.toFile)
@@ -172,13 +176,14 @@ object CliRunner:
     val stdout = CompletableFuture.supplyAsync(() => onLine match
       case None => text(heard(process.getInputStream, false))
       case Some(receive) =>
-        val reader = process.inputReader(java.nio.charset.StandardCharsets.UTF_8)
+        val reader = java.io.BufferedReader(java.io.InputStreamReader(heard(process.getInputStream, false), java.nio.charset.StandardCharsets.UTF_8))
         val kept = StringBuilder()
         var full = false
         // An answer of an AI is one long line of JSON, so a line may be long here, but not endless.
         Lines.of(reader, most).foreach { line =>
           receive(line)
-          if !full && kept.length + line.length <= most then
+          if !keep(line) then ()
+          else if !full && kept.length + line.length <= most then
             if kept.nonEmpty then kept += '\n'
             kept ++= line
           else if !full then

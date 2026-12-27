@@ -13,6 +13,26 @@ class LiveAiTest extends munit.FunSuite:
     assert(CliKind.Claude.promptCommand("claude").contains("text"))
   }
 
+  test("a long live answer of Claude is not cut") {
+    assume(!PlatformTools.windows)
+    val dir = java.nio.file.Files.createTempDirectory("claude")
+    val fake = dir.resolve("claude")
+    java.nio.file.Files.writeString(fake, """#!/bin/sh
+cat >/dev/null
+echo '{"type":"system"}'
+piece=$(head -c 1000 /dev/zero | tr '\0' x)
+i=0; while [ $i -lt 6000 ]; do echo "{\"type\":\"stream_event\",\"text\":\"$piece\"}"; i=$((i+1)); done
+echo '{"type":"result","result":"the whole answer"}'
+""")
+    fake.toFile.setExecutable(true)
+    var seen = 0L
+    val result = CliRunner.prompt(CliKind.Claude, fake.toString, "question", 120.seconds, watch = Some((text, _) => seen += text.length)).result.get(120, TimeUnit.SECONDS)
+    assertEquals(result.stdout, "the whole answer")
+    assert(seen > CliRunner.most, seen.toString)
+    java.nio.file.Files.delete(fake)
+    java.nio.file.Files.delete(dir)
+  }
+
   test("a program that keeps talking is not stopped, a silent one is") {
     assume(!PlatformTools.windows)
     def run(script: String) = CliRunner.start(Seq("/bin/sh", "-c", script), Path.of(System.getProperty("java.io.tmpdir")), 60.seconds, silence = Some(2.seconds),

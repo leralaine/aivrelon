@@ -47,5 +47,6 @@ export PATH="$TOOLS:$JAVA_HOME/bin:$PATH"
 if [[ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && ! command -v xvfb-run >/dev/null; then
   fail "No screen was found. Run this in a desktop session, or install xorg-server-xvfb."
 fi
+command -v cc >/dev/null || fail "No C compiler was found. Install gcc (Arch: sudo pacman -S base-devel; Debian and Ubuntu: sudo apt install build-essential) and run this again."
 [[ "${1:-}" == "--tools-only" ]] && { echo "Tools are ready."; exit 0; }
 exec ./build-linux.sh

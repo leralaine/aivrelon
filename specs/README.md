@@ -101,5 +101,6 @@
 | [aivrelon-91](aivrelon-91/spec.md) | Исправления перед 1.4.0 | Влито |
 | [aivrelon-93](aivrelon-93/spec.md) | Сборки выпуска на GitHub | Влито |
 | [aivrelon-94](aivrelon-94/spec.md) | Ход долгого запроса к ИИ | Влито |
+| [aivrelon-95](aivrelon-95/spec.md) | Длинный ответ Claude и сборка на Linux одной командой | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
