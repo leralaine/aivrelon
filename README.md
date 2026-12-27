@@ -134,6 +134,8 @@ Database открывает SQLite и PostgreSQL, Docker показывает н
 
 Отладка JavaScript на странице в Chrome.
 
+Поиск и замена по структуре кода, Safe Delete.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.

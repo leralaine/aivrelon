@@ -2719,6 +2719,7 @@ final class ForgeIde extends Application:
       "Refactor" -> Vector(
         item("Rename…", "Shift+F6")(if fileTree.isFocused then treeMenu.rename() else inEditor(renameInFile())),
         item("Refactor This…")(inEditor(refactorThis())),
+        item("Safe Delete Method")(inEditor(safeDelete())),
         item("Ask AI to Refactor Selection") {
           sendSelectionToAi()
           if selectedCode.nonEmpty then aiInput.setText("Refactor the selected code: make it simpler and clearer without changing what it does. Explain the changes.")
@@ -2948,6 +2949,23 @@ final class ForgeIde extends Application:
       if TextTools.isName(name) then changed(TextTools.rename(codeArea.getText, word, name), "Renamed")
       else setStatus(s"\"$name\" cannot be a name")
     }
+  /** Takes a Java method away only when nothing in the project names it. */
+  private def safeDelete(): Unit =
+    val text = codeArea.getText
+    val source = Analyzer.Source(currentFile.name, currentFile.language, text)
+    JavaCode.method(source, codeArea.getCurrentParagraph) match
+      case _ if currentFile.language != Language.Java => setStatus("Safe Delete works for Java methods")
+      case None => setStatus("Put the cursor in the method to delete")
+      case Some((name, from, to)) =>
+        val word = ("(?<![\\w$])" + java.util.regex.Pattern.quote(name) + "(?![\\w$])").r
+        val rest = text.substring(0, from) + text.substring(to)
+        val places = files.map(file => file.name -> word.findAllIn(Analyzer.blank(if file == currentFile then rest else textOf(file))).size).filter(_._2 > 0)
+        if places.nonEmpty then
+          ui.error(s"$name is still used", places.take(12).map((file, count) => s"$file ($count)").mkString("\n"))
+        else if ui.confirm(s"Delete the method $name?", "Nothing in the project names it. Undo brings it back.", "Delete", danger = true) && codeArea.getText == text then
+          imports.edit(rest)
+          setStatus("Deleted " + name)
+
   /** What is declared by this name and where the name stands, so the person sees it before deciding. */
   private def renameContext(word: String): String =
     val here = Analyzer.Source(currentFile.name, currentFile.language, codeArea.getText)
@@ -3118,6 +3136,8 @@ final class ForgeIde extends Application:
     val replacement = TextField()
     replacement.setPromptText("Replace with")
     val matchCase = CheckBox("Match case")
+    val shape = CheckBox("By code structure")
+    shape.setTooltip(Tooltip("Spaces and line ends do not matter. $a$ stands for a part of an expression, $*a$ for several:\nassertEquals($a$, $b$)"))
     val summary = Label()
     summary.getStyleClass.add("soft")
     val results = ListView[Hit]()
@@ -3129,11 +3149,12 @@ final class ForgeIde extends Application:
     var asked = 0
     def search(): Unit =
       asked += 1
-      val (mine, wanted, exactly) = (asked, query.getText, matchCase.isSelected)
+      val (mine, wanted, exactly, structural) = (asked, query.getText, matchCase.isSelected, shape.isSelected)
       // What is open is searched as the editor has it, the rest as it is on disk.
       val all = files.map(file => (file, open.loaded(file)))
       summary.setText("Searching…")
-      InBackground(FindInFiles.search(all.iterator.map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse(""))), wanted, exactly)) { found =>
+      def texts = all.iterator.map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse("")))
+      InBackground(if structural then Structural.search(texts, wanted) else FindInFiles.search(texts, wanted, exactly)) { found =>
         if mine == asked then
           val hits = found.getOrElse(Vector.empty)
           results.getItems.setAll(hits*)
@@ -3185,11 +3206,11 @@ final class ForgeIde extends Application:
           search()
       }
     def replaceAll(): Unit = if project.contains(open) && !apply.isDisabled then
-      val (wanted, next, exactly) = (query.getText, replacement.getText, matchCase.isSelected)
+      val (wanted, next, exactly, structural) = (query.getText, replacement.getText, matchCase.isSelected, shape.isSelected)
       val all = files.map(file => (file, open.loaded(file)))
       apply.setDisable(true)
       summary.setText("Counting…")
-      InBackground(Replacement.plan(open, all, wanted, next, exactly)) { result =>
+      InBackground(Replacement.plan(open, all, wanted, next, exactly, structural)) { result =>
         val confirmed = result.toOption.filter(_ => project.contains(open)).filter { plan =>
           if plan.changes.isEmpty then
             summary.setText("Nothing to replace")
@@ -3211,11 +3232,15 @@ final class ForgeIde extends Application:
     pause.setOnFinished(_ => search())
     query.textProperty().addListener((_, _, _) => pause.playFromStart())
     matchCase.setOnAction(_ => search())
+    shape.setOnAction(_ =>
+      matchCase.setDisable(shape.isSelected)
+      search()
+    )
     results.getSelectionModel.selectedItemProperty().addListener((_, _, _) => show())
     apply.setOnAction(_ => replaceAll())
     val bottom = HBox(10, replacement, apply)
     HBox.setHgrow(replacement, Priority.ALWAYS)
-    val box = VBox(8, query, bottom, HBox(12, matchCase, summary), results)
+    val box = VBox(8, query, bottom, HBox(12, matchCase, shape, summary), results)
     box.setPadding(Insets(14))
     VBox.setVgrow(results, Priority.ALWAYS)
     val window = ui.window("Find in Files", box, 720, 520)
