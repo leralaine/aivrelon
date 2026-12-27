@@ -2744,6 +2744,7 @@ final class ForgeIde extends Application:
         item("Run Tests with Coverage")(runTests(None, None, coverage = true)), Line,
         item("Run Scala Worksheet")(runWorksheet()),
         item("Debug", "Ctrl+D")(startDebug()),
+        item("Debug in Browser…")(debugInBrowser()),
         item("Pause or Resume Debugging")(pauseOrResumeDebug()),
         item("Step Over", "F8")(stepDebug()),
         item("Step Into", "F7")(debugger.step(_.into())),
@@ -3669,6 +3670,22 @@ final class ForgeIde extends Application:
           saveOpened()
           runs.runTool(file.name, folder, commands)(_ => ())
         case None => runs.runFile(file)
+
+  /** A page of the project in Chrome, held at the breakpoints of its scripts. */
+  private def debugInBrowser(): Unit = project match
+    case None => setStatus("Open a folder first")
+    case Some(open) =>
+      NodeDebug.browser match
+        case None => setStatus("Chrome, Edge or Chromium is needed to debug a page")
+        case Some(browser) =>
+          val here = open.paths.get(currentFile).filter(_.toString.endsWith(".html")).map(_.toUri.toString)
+          ui.prompt("Debug a page in the browser", "http://localhost:3000", "Debug", here.getOrElse("http://localhost:3000"),
+            "Start your server first. Breakpoints work in JavaScript files that the page loads as they are; built or TypeScript code is not mapped back.")
+            .map(_.trim).filter(_.matches("(https?|file)://.+")).foreach { url =>
+              saveOpened()
+              showConsole("Debug")
+              debugger.startBrowser(BrowserPage(url, browser), open.root)
+            }
 
   /** Shows what every line of the open Scala file gives. */
   private def runWorksheet(): Unit =
