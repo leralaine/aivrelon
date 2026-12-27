@@ -111,8 +111,8 @@
 | [aivrelon-104](aivrelon-104/spec.md) | Комментарии и строки Python в проверке скобок | Влито |
 | [aivrelon-105](aivrelon-105/spec.md) | Секреты в командах для ИИ | Влито |
 | [aivrelon-106](aivrelon-106/spec.md) | Права сборки голосового ввода | Влито |
-| [aivrelon-107](aivrelon-107/spec.md) | Замечания ревью: ошибки, ожидания, повторы, хеш обновления | Ждёт вливания |
-| [aivrelon-108](aivrelon-108/spec.md) | Лексер для проверки кода | Ждёт вливания |
-| [aivrelon-109](aivrelon-109/spec.md) | ForgeIde.scala по частям | Ждёт вливания |
+| [aivrelon-107](aivrelon-107/spec.md) | Замечания ревью: ошибки, ожидания, повторы, хеш обновления | Влито |
+| [aivrelon-108](aivrelon-108/spec.md) | Лексер для проверки кода | Влито |
+| [aivrelon-109](aivrelon-109/spec.md) | ForgeIde.scala по частям | Влито |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
