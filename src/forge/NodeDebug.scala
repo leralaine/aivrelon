@@ -19,11 +19,23 @@ enum DebugEvent:
   case Running
   case Ended(exit: Int)
 
-/** Runs a program under Node.js and holds it where the user wants. Speaks the protocol of the V8 inspector, only on this computer. */
-final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit, initial: Map[Path, Map[Int, String]] = Map.empty) extends Debugger:
+/** A page to debug: Chrome or a relative of it, started with a profile of its own that is thrown away afterwards. */
+final case class BrowserPage(url: String, browser: String, headless: Boolean = false)
+
+/** Runs a program under Node.js, or a page in a browser, and holds it where the user wants. Speaks the protocol of the V8
+  * inspector, only on this computer.
+  */
+final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path, Set[Int]], atErrors: Boolean, event: DebugEvent => Unit, initial: Map[Path, Map[Int, String]] = Map.empty, page: Option[BrowserPage] = None) extends Debugger:
+  private val profile = page.map(_ => java.nio.file.Files.createTempDirectory("aivrelon-browser-"))
   private val process =
-    val node = PlatformTools.program("node").getOrElse(throw IllegalArgumentException("Node.js was not found"))
-    val builder = ProcessBuilder((Vector(node, "--inspect-brk=127.0.0.1:0") ++ arguments)*).directory(folder.toFile)
+    val command = page match
+      case Some(open) =>
+        Vector(open.browser, "--remote-debugging-port=0", "--user-data-dir=" + profile.get, "--no-first-run", "--no-default-browser-check") ++
+          Option.when(open.headless)("--headless=new") :+ "about:blank"
+      case None =>
+        val node = PlatformTools.program("node").getOrElse(throw IllegalArgumentException("Node.js was not found"))
+        Vector(node, "--inspect-brk=127.0.0.1:0") ++ arguments
+    val builder = ProcessBuilder(command*).directory(folder.toFile)
     PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
     builder.environment().put("NO_COLOR", "1")
     builder.start()
@@ -41,7 +53,10 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
   private def read(stream: java.io.InputStream, error: Boolean): Thread = Thread.ofPlatform().daemon().name("node-debug").start(() =>
     scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(stream, "UTF-8"))) { reader =>
       Lines.of(reader).foreach { line =>
-        if error && line.startsWith("Debugger listening on ws://") then connect(line.stripPrefix("Debugger listening on ").trim)
+        if page.nonEmpty then
+          // A browser talks about itself a lot; only where it listens is needed.
+          if error && line.startsWith("DevTools listening on ws://") then attach(URI.create(line.stripPrefix("DevTools listening on ").trim).getPort)
+        else if error && line.startsWith("Debugger listening on ws://") then connect(line.stripPrefix("Debugger listening on ").trim)
         else if error && (line.startsWith("Debugger attached") || line.startsWith("For help, see: https://nodejs.org") || line.startsWith("Debugger ending on") || line.startsWith("Waiting for the debugger to disconnect")) then
           // It waits for us to leave before it ends.
           if line.startsWith("Waiting") then socket.thenAccept(_.abort())
@@ -54,7 +69,27 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
     readers.foreach(_.join(2000))
     answers.stop()
     client.close()
-    event(DebugEvent.Ended(exit)))
+    profile.foreach(dir => Try(scala.util.Using.resource(java.nio.file.Files.walk(dir))(_.iterator.asScala.toVector.reverse.foreach(java.nio.file.Files.deleteIfExists))))
+    // A browser that was closed by hand or stopped is not a failure of the program.
+    event(DebugEvent.Ended(if page.nonEmpty then 0 else exit)))
+
+  /** The browser says where its pages are. */
+  private def attach(port: Int): Unit =
+    def find(left: Int): Option[String] =
+      val found = Try {
+        val request = java.net.http.HttpRequest.newBuilder(URI.create(s"http://127.0.0.1:$port/json/list")).build()
+        val answer = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString()).body()
+        JsonParser.parseString(answer).getAsJsonArray.asScala.map(_.getAsJsonObject).find(_.word("type").contains("page")).flatMap(_.word("webSocketDebuggerUrl"))
+      }.toOption.flatten
+      if found.nonEmpty || left == 0 then found
+      else
+        Thread.sleep(100)
+        find(left - 1)
+    find(100) match
+      case Some(address) => connect(address)
+      case None =>
+        event(DebugEvent.Output("The browser shows no page"))
+        stop()
 
   private lazy val client = HttpClient.newHttpClient()
   private def connect(address: String): Unit =
@@ -67,6 +102,10 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
           text.clear()
           Try(JsonParser.parseString(whole).getAsJsonObject).foreach(message => Try(receive(message)))
         web.request(1)
+        null
+      override def onClose(web: WebSocket, code: Int, reason: String): CompletionStage[?] =
+        // The tab was closed; the browser of the debugger goes with it.
+        if page.nonEmpty then NodeDebug.this.stop()
         null)
       .whenComplete((web, error) => if error != null then { event(DebugEvent.Output("The debugger cannot connect: " + error.getMessage)); stop() } else
         socket.complete(web)
@@ -76,14 +115,21 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
         ask("Debugger.setBlackboxPatterns", obj("patterns" -> Vector("^node:")))
         stopAtErrors(atErrors)
         points.foreach((file, lines) => lines.foreach(point(file, _, on = true)))
-        ask("Runtime.runIfWaitingForDebugger"))
+        page match
+          case Some(open) =>
+            started = true
+            ask("Page.navigate", obj("url" -> open.url))
+          case None => ask("Runtime.runIfWaitingForDebugger"))
   private def ask(method: String, params: JsonObject = JsonObject()): CompletableFuture[JsonObject] =
     val (id, answer) = answers.next()
     val message = obj("id" -> id, "method" -> method, "params" -> params).toString
     // The socket takes one message after the other.
     sending.synchronized { last = last.handle((_, _) => ()).thenCompose(_ => socket).thenCompose(web => web.sendText(message, true)) }
     answer.thenApply(found => found.child("result").getOrElse(JsonObject()))
-  private def path(url: String): Option[Path] = if url.startsWith("file:") then Try(Path.of(URI.create(url))).toOption else None
+  private def path(url: String): Option[Path] =
+    if url.startsWith("file:") then Try(Path.of(URI.create(url))).toOption
+    else if page.nonEmpty && url.startsWith("http") then NodeDebug.served(folder, url)
+    else None
 
   private def receive(message: JsonObject): Unit = message.count("id") match
     case Some(id) => answers.give(id, message)
@@ -92,6 +138,8 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
       message.word("method") match
         case Some("Debugger.scriptParsed") => for id <- params.word("scriptId"); url <- params.word("url") do scripts.put(id, url)
         case Some("Debugger.resumed") => event(DebugEvent.Running)
+        case Some("Runtime.consoleAPICalled") if page.nonEmpty =>
+          event(DebugEvent.Output(params.items("args").flatMap(_.objects).map(item => item.word("value").orElse(item.word("description")).getOrElse("")).mkString(" ")))
         case Some("Debugger.paused") =>
           val reason = params.word("reason").getOrElse("")
           // The first stop is only there to set the breakpoints in time.
@@ -118,7 +166,8 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
   initial.foreach((file, lines) => lines.foreach((line, text) => conditions.put((file, line), text)))
   def point(file: Path, line: Int, on: Boolean): Unit =
     if on then
-      val params = obj("lineNumber" -> line, "urlRegex" -> NodeDebug.address(file))
+      val address = if page.isEmpty then NodeDebug.address(file) else NodeDebug.address(file) + "|" + NodeDebug.pageAddress(folder, file)
+      val params = obj("lineNumber" -> line, "urlRegex" -> address)
       Option(conditions.get((file, line))).foreach(params.addProperty("condition", _))
       ask("Debugger.setBreakpointByUrl", params).thenAccept(found => found.word("breakpointId").foreach(known.put((file, line), _)))
     else Option(known.remove((file, line))).foreach(id => ask("Debugger.removeBreakpoint", obj("breakpointId" -> id)))
@@ -162,6 +211,27 @@ final class NodeDebug(arguments: Vector[String], folder: Path, points: Map[Path,
     }.exceptionally(error => DebugValue(text, "No answer", None))
 
 object NodeDebug:
+  /** The browsers that speak this protocol, where each system installs them. */
+  def browser: Option[String] =
+    val places =
+      if PlatformTools.mac then Vector("Google Chrome", "Microsoft Edge", "Chromium", "Brave Browser").map(name => s"/Applications/$name.app/Contents/MacOS/$name")
+      else if PlatformTools.windows then Vector("ProgramFiles", "ProgramFiles(x86)", "LocalAppData").flatMap(sys.env.get).flatMap(at => Vector(at + "\\Google\\Chrome\\Application\\chrome.exe", at + "\\Microsoft\\Edge\\Application\\msedge.exe"))
+      else Vector.empty
+    places.find(path => java.nio.file.Files.isExecutable(java.nio.file.Paths.get(path)))
+      .orElse(Vector("google-chrome", "chromium", "chromium-browser", "microsoft-edge").iterator.flatMap(PlatformTools.locate).nextOption())
+
+  /** Which file of the project a server gives out at this address: the folder itself or its usual folders for pages. */
+  def served(root: Path, url: String): Option[Path] =
+    Try(URI.create(url).getPath).toOption.flatMap(Option(_)).map(_.stripPrefix("/")).filter(_.nonEmpty).flatMap { local =>
+      Vector("", "public", "static", "dist", "src", "www").iterator.map(folder => root.resolve(folder).resolve(local).normalize)
+        .find(file => file.startsWith(root) && java.nio.file.Files.isRegularFile(file))
+    }
+  /** The addresses under which a server may give out this file. */
+  def pageAddress(root: Path, file: Path): String =
+    val parts = Try(root.relativize(file)).toOption.fold(Vector(file.getFileName.toString))(_.iterator.asScala.map(_.toString).toVector)
+    val names = if parts.size > 1 && Set("public", "static", "dist", "src", "www")(parts.head) then Vector(parts.tail, parts) else Vector(parts)
+    "^https?://[^/]+/(?:" + names.map(name => java.util.regex.Pattern.compile("[.*+?^${}()|\\[\\]\\\\]").matcher(name.mkString("/")).replaceAll("\\\\$0")).mkString("|") + ")(?:[?#].*)?$"
+
   /** A pattern for the address of a file. Versions of Node.js differ in which signs they write as %5B and which as they are. */
   def address(file: Path): String =
     val path = file.toString.replace('\\', '/')
