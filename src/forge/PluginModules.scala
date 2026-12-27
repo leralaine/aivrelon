@@ -1,5 +1,6 @@
 package forge
 
+import scala.annotation.nowarn
 import aivrelon.plugin.{EditorState as PluginEditorState, Plugin, PluginContext as FullContext}
 import java.nio.file.{Files, Path}
 import java.util.function.Consumer
@@ -23,6 +24,8 @@ final class PluginLifetime(val plugin: PluginManifest, val dir: Path, broke: Thr
         remove
     if ended then removal.run() else removals = removal :: removals
     removal
+  // A plugin must not take the window down, whatever it throws; survivable() lets the fatal errors through.
+  @nowarn("id=E235")
   def guard(work: => Unit): Unit = try work catch case error: Throwable if PluginModules.survivable(error) => broke(error)
 
   def onCommand(id: String, action: Runnable): Runnable =
@@ -81,6 +84,7 @@ final class PluginModules(host: ModuleHost):
   private def stamp(manifest: PluginManifest, dir: Path): Long =
     manifest.jar.flatMap(jar => Try(Files.getLastModifiedTime(dir.resolve(jar)).toMillis).toOption).getOrElse(0L)
 
+  @nowarn("id=E235")
   private def launch(manifest: PluginManifest, dir: Path, stamp: Long): Unit =
     host.starting()
     val loader = PluginLoader(manifest.id, dir.resolve(manifest.jar.get))
@@ -97,6 +101,7 @@ final class PluginModules(host: ModuleHost):
       giveUp(manifest, "It could not start. " + explain(error))
 
   /** Closing the loader also frees the jar, which Windows needs before the folder can be replaced. */
+  @nowarn("id=E235")
   def stop(id: String): Unit = running.get(id).foreach { item =>
     running -= id
     try item.module.stop() catch case error: Throwable if survivable(error) => host.stumbled(item.life.plugin, "Problem while stopping. " + explain(error))

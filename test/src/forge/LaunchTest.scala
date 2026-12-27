@@ -130,7 +130,7 @@ class LongTextTest extends munit.FunSuite:
       try
         EntryPoint.runnable(SourceFile("a.py", Language.Python, long))
         SyntaxHighlighter.compute("a.py", Language.Python, long)
-      catch case error: Throwable => failed = Some(error), "small", 512 * 1024)
+      catch case error: (Exception | Error) => failed = Some(error), "small", 512 * 1024)
     reading.start()
     reading.join()
     assertEquals(failed.map(_.toString), None)

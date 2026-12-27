@@ -1,5 +1,6 @@
 package forge
 
+import scala.annotation.nowarn
 import javafx.animation.{KeyFrame, Timeline}
 import javafx.application.{Application, Platform}
 import javafx.beans.property.ReadOnlyStringWrapper
@@ -773,7 +774,8 @@ final class ForgeIde extends Application:
     root = BorderPane()
     root.getStyleClass.addAll("root","app-root")
     if PlatformTools.mac then
-      stage.initStyle(StageStyle.EXTENDED)
+      // A preview of JavaFX, which it marks as deprecated until it is final.
+      stage.initStyle(StageStyle.EXTENDED: @nowarn("cat=deprecation"))
       HeaderBar.setPrefButtonHeight(stage, 52)
     root.setTop(createTopBar())
     root.setLeft(createWorkspaceNavigation())
@@ -926,7 +928,7 @@ final class ForgeIde extends Application:
       ), pluginTools, moduleTools, tool("Configure", "settings", () => openConstructor()))
     actions.setAlignment(Pos.CENTER_RIGHT)
     val top: Region =
-      if PlatformTools.mac then HeaderBar(brand, search, actions)
+      if PlatformTools.mac then HeaderBar(brand, search, actions): @nowarn("cat=deprecation")
       else
         val bar = HBox(10,brand,spacerHBox(),search,spacerHBox(),actions)
         bar.setAlignment(Pos.CENTER_LEFT)
@@ -2595,7 +2597,7 @@ final class ForgeIde extends Application:
     debugStepButton.setOnAction(_ => stepDebug())
     debugStopButton.setOnAction(_ => stopDebug())
     val variables = TableView[VariableRow](variableRows)
-    variables.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY)
+    variables.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN)
     variables.setPlaceholder(label("Variables appear while debugging", "muted"))
     variables.getColumns.add(stringColumn("Variable", _.name))
     variables.getColumns.add(stringColumn("Value", _.value))
@@ -3707,10 +3709,10 @@ final class ForgeIde extends Application:
     if file.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(file)).flatMap(all.of).nonEmpty) then
       runDotnet()
       return
-    Try(project.foreach(_.load(file))).failed.foreach { error =>
-      setStatus("Cannot read " + file.name + ": " + error.getMessage)
+    val unreadable = Try(project.foreach(_.load(file))).failed.toOption
+    if unreadable.nonEmpty then
+      setStatus("Cannot read " + file.name + ": " + unreadable.get.getMessage)
       return
-    }
     val path = project.flatMap(_.paths.get(file))
     if path.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript) then
       // It may use its neighbours and packages, so it runs where it lies.
@@ -4268,7 +4270,8 @@ final class ForgeIde extends Application:
     commandResults.setManaged(found.nonEmpty || own.nonEmpty)
     showSymbols()
 
-  /** Every class and method of the project, read beside the window and kept for a while. */
+  /** Every class and method of the project, read beside the window; a file is parsed again only when it changed. */
+  private val symbolIndex = SymbolIndex()
   private var symbols = Vector.empty[JavaCode.Symbol]
   private var symbolsOf = Option.empty[(Project, Long)]
   private var readingSymbols = false
@@ -4277,11 +4280,8 @@ final class ForgeIde extends Application:
     if !fresh && !readingSymbols then
       readingSymbols = true
       if !symbolsOf.exists(_._1 eq open) then symbols = Vector.empty
-      val held = files.take(3000).map(file => (file, open.loaded(file)))
-      InBackground {
-        val (java, others) = held.flatMap((file, text) => text.orElse(Try(open.peek(file)).toOption).map(Analyzer.Source(file.name, file.language, _))).partition(_.language == Language.Java)
-        JavaCode.symbols(java) ++ others.flatMap(source => Outline.of(source.name, source.text).map((name, line) => JavaCode.Symbol(name, name, source.name, line, false)))
-      } { found =>
+      val held = files.map(file => (file, open.loaded(file), open.paths.get(file)))
+      InBackground(symbolIndex.read(held, open.peek)) { found =>
         readingSymbols = false
         if project.contains(open) then
           symbols = found.getOrElse(Vector.empty)
