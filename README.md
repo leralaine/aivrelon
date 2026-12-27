@@ -118,6 +118,8 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 Плагин уязвимостей показывает для Go настоящий номер новой версии.
 
+Замена по проекту не блокирует окно и не затирает чужие правки; дерево и терминал не делают лишней работы.
+
 **Spring settings** — `application.properties` and `application.yml` suggest the settings of Spring Boot and their values, read from the jars that Maven or Gradle downloaded. Nothing of the project is run.
 
 **HTTP requests** — write requests in a `.http` file, as in IntelliJ IDEA, put the cursor on one and choose **Run → Send HTTP Request** (Ctrl/⌘+Enter). The answer opens beside the code.

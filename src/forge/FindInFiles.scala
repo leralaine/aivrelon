@@ -21,10 +21,16 @@ object FindInFiles:
         Option.when(found.find())(Hit(name, index + 1, found.start + 1, line.strip.take(200)))
       }).take(limit).toVector
 
-  /** The text with every place replaced, and how many there were. The new text is taken as it is written. */
-  def replace(text: String, query: String, replacement: String, matchCase: Boolean): (String, Int) =
-    if query.isEmpty then (text, 0)
+  /** Replaces every place in a text and counts them. The new text is taken as it is written. */
+  def replacer(query: String, replacement: String, matchCase: Boolean): String => (String, Int) =
+    if query.isEmpty then text => (text, 0)
     else
-      val found = pattern(query, matchCase).matcher(text)
-      val count = Iterator.continually(found.find()).takeWhile(identity).size
-      (found.reset().replaceAll(Matcher.quoteReplacement(replacement)), count)
+      val wanted = pattern(query, matchCase)
+      val written = Matcher.quoteReplacement(replacement)
+      text =>
+        var count = 0
+        val result = wanted.matcher(text).replaceAll(_ => { count += 1; written })
+        (result, count)
+
+  def replace(text: String, query: String, replacement: String, matchCase: Boolean): (String, Int) =
+    replacer(query, replacement, matchCase)(text)

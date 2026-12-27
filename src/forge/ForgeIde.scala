@@ -61,8 +61,14 @@ final class ForgeIde extends Application:
   private var project = Option.empty[Project]
   private var switching = false
   private val treeFiles = mutable.Map.empty[TreeItem[String],SourceFile]
-  private val treePaths = mutable.Map.empty[TreeItem[String],Path]
-  private val folderItems = mutable.WeakHashMap.empty[TreeItem[String],Path]
+  private val folderTree = FolderTree(Project.list, () => icon("folder"), FileIcons(_), fill => {
+    val selecting = selectingFile
+    selectingFile = true
+    try fill()
+    finally selectingFile = selecting
+  })
+  private def treePaths = folderTree.paths
+  private def folderItems = folderTree.folders
   private def files = project.map(_.files).getOrElse(DemoData.files)
   private def shortName(file: SourceFile) = Path.of(file.name).getFileName.toString
   private def projectName = project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
@@ -814,7 +820,10 @@ final class ForgeIde extends Application:
     startPause.setOnFinished(_ => startGuard.done())
     installed.foreach(showPlugins)
     search.textProperty().addListener((_, _, value) =>
-      refreshFileTree(value)
+      if value.isEmpty then
+        treePause.stop()
+        refreshFileTree(value)
+      else treePause.playFromStart()
       refreshCommandResults()
     )
     fileTree.getStyleClass.add("file-tree")
@@ -1018,72 +1027,55 @@ final class ForgeIde extends Application:
     VBox.setVgrow(box, Priority.ALWAYS)
     box
 
+  /** The folders that were open before the tree showed search results. */
+  private var openBeforeFilter = Option.empty[Set[Path]]
+  private val mostShown = 1000
+
   private def refreshFileTree(filter: String = search.getText): Unit =
-    val open = openFolders
+    val open = openBeforeFilter.getOrElse(Option(fileTree.getRoot).fold(Set.empty[Path])(folderTree.openUnder))
+    openBeforeFilter = Option.when(filter.nonEmpty)(open)
     treeFiles.clear()
-    treePaths.clear()
+    folderTree.clear()
     val rootItem = TreeItem(projectName, icon("folder"))
     rootItem.setExpanded(true)
     project match
       // Without a filter the tree is the folder on disk, everything in it.
-      case Some(found) if filter.isEmpty => fillFolder(rootItem, found.root, open)
+      case Some(found) if filter.isEmpty => folderTree.fill(rootItem, found.root, open)
       case _ =>
         val folders = mutable.Map("" -> rootItem)
-        def add(name: String): Option[TreeItem[String]] =
-          Option.when(name.toLowerCase.contains(filter.toLowerCase)) {
-            val pieces = if project.isEmpty then List("src",name) else name.split("/").toList
-            var parent = rootItem
-            var key = ""
-            pieces.init.foreach { folder =>
-              key += "/" + folder
-              parent = folders.getOrElseUpdate(key, {
-                val node = TreeItem(folder,icon("folder"))
-                node.setExpanded(true)
-                parent.getChildren.add(node)
-                node
-              })
-            }
-            val leaf = TreeItem(pieces.last,FileIcons(pieces.last))
-            parent.getChildren.add(leaf)
-            leaf
+        def add(name: String): TreeItem[String] =
+          val pieces = if project.isEmpty then List("src",name) else name.split("/").toList
+          var parent = rootItem
+          var key = ""
+          pieces.init.foreach { folder =>
+            key += "/" + folder
+            parent = folders.getOrElseUpdate(key, {
+              val node = TreeItem(folder,icon("folder"))
+              node.setExpanded(true)
+              parent.getChildren.add(node)
+              node
+            })
           }
-        files.foreach(file => add(file.name).foreach(treeFiles(_) = file))
-        project.foreach(found => found.others.foreach(name => add(name).foreach(treePaths(_) = found.root.resolve(name))))
+          val leaf = TreeItem(pieces.last,FileIcons(pieces.last))
+          parent.getChildren.add(leaf)
+          leaf
+        val wanted = filter.toLowerCase
+        def matches(name: String) = name.toLowerCase.contains(wanted)
+        val code = files.filter(file => matches(file.name))
+        val others = project.fold(Vector.empty[String])(_.others.filter(matches))
+        code.take(mostShown).foreach(file => treeFiles(add(file.name)) = file)
+        project.foreach(found => others.take(mostShown - code.size).foreach(name => treePaths(add(name)) = found.root.resolve(name)))
+        // Thousands of rows would stop the window, and nobody reads them.
+        val more = code.size + others.size - mostShown
+        if more > 0 then rootItem.getChildren.add(TreeItem(s"… $more more, type more letters"))
     fileTree.setRoot(rootItem)
     selectCurrent()
 
-  /** Folders stay open when the tree is made again. */
-  private def openFolders: Set[Path] =
-    def under(item: TreeItem[String]): Iterator[Path] =
-      item.getChildren.asScala.iterator.filter(_.isExpanded).flatMap(child => folderItems.get(child).iterator ++ under(child))
-    Option(fileTree.getRoot).fold(Set.empty[Path])(under(_).toSet)
-
-  private def fillFolder(item: TreeItem[String], folder: Path, open: Set[Path]): Unit =
-    item.getChildren.setAll(Project.list(folder).map { (path, isFolder) =>
-      val name = path.getFileName.toString
-      if isFolder then folderItem(name, path, open)
-      else
-        val leaf = TreeItem(name, FileIcons(name))
-        treePaths(leaf) = path
-        leaf
-    }.asJava)
-
-  /** What a folder holds is read when it is first opened, so a huge one costs nothing until then. */
-  private def folderItem(name: String, path: Path, open: Set[Path]): TreeItem[String] =
-    val item = TreeItem(name, icon("folder"))
-    folderItems(item) = path
-    // Something to open. It is replaced by what is really there.
-    item.getChildren.add(TreeItem(""))
-    item.expandedProperty().addListener((_, _, expanded) =>
-      if expanded then
-        val selecting = selectingFile
-        selectingFile = true
-        try fillFolder(item, path, open)
-        finally selectingFile = selecting
-    )
-    if open(path) then item.setExpanded(true)
-    item
-
+  /** Typing quickly makes the tree once, after a short pause. */
+  private lazy val treePause =
+    val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(150))
+    pause.setOnFinished(_ => refreshFileTree())
+    pause
 
   /** Opening the folders above a file moves the selection for a moment. That must not open other files. */
   private var selectingFile = false
@@ -1545,7 +1537,7 @@ final class ForgeIde extends Application:
       // A very large project is read only when Analyze Code is asked for.
       if others.size <= 1500 then
         // What is in memory is taken here; the rest is read from the disk beside the window.
-        val known = others.map(file => file -> Option.when(file.code.nonEmpty)(file.code))
+        val known = others.map(file => file -> project.flatMap(_.loaded(file)))
         val open = project
         InBackground {
           val sources = Analyzer.Source(opened.name, opened.language, text) +: known.map((file, code) =>
@@ -3154,7 +3146,7 @@ final class ForgeIde extends Application:
       asked += 1
       val (mine, wanted, exactly) = (asked, query.getText, matchCase.isSelected)
       // What is open is searched as the editor has it, the rest as it is on disk.
-      val all = files.map(file => (file, Option.when(file.code.nonEmpty)(file.code)))
+      val all = files.map(file => (file, open.loaded(file)))
       summary.setText("Searching…")
       InBackground(FindInFiles.search(all.iterator.map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse(""))), wanted, exactly)) { found =>
         if mine == asked then
@@ -3168,37 +3160,73 @@ final class ForgeIde extends Application:
         showLine(hit.line)
       }
     }
-    def replaceAll(): Unit = if project.contains(open) then
-      val (wanted, next, exactly) = (query.getText, replacement.getText, matchCase.isSelected)
-      val changes = files.flatMap(file => Some(FindInFiles.replace(textOf(file), wanted, next, exactly)).filter(_._2 > 0).map(file -> _))
-      val places = changes.map(_._2._2).sum
-      if changes.isEmpty then summary.setText("Nothing to replace")
-      else if ui.confirm(s"Replace $places place${if places == 1 then "" else "s"} in ${changes.size} file${if changes.size == 1 then "" else "s"}?",
-          changes.map(_._1.name).take(12).mkString("\n") + (if changes.size > 12 then s"\nand ${changes.size - 12} more" else "") +
-          "\n\nFiles other than the one in front are saved at once.", "Replace All") then
-        try
-          changes.foreach { case (file, (text, _)) =>
-            if file == currentFile then imports.edit(text)
-            else
-              val opened = openedFiles.contains(file)
-              open.load(file)
-              file.code = text
-              open.save(file)
-              if !opened then open.release(file)
-              open.paths.get(file).foreach(help.closed)
+    val apply = Button("Replace All")
+    def plural(count: Int, one: String) = s"$count $one${if count == 1 then "" else "s"}"
+    def change(plan: Replacement.Plan): Unit =
+      // What the editor holds is changed here; the other files are written beside the window.
+      val (held, away) = plan.changes.partition(found => open.loaded(found.file).nonEmpty)
+      val refused = held.flatMap { found =>
+        val file = found.file
+        if !open.loaded(file).contains(found.before) then Some(file -> "Changed in the meantime")
+        else if file == currentFile then
+          imports.edit(found.after)
+          None
+        else
+          file.code = found.after
+          Try(open.save(file)).failed.toOption.map { error =>
+            file.code = found.before
+            file -> Option(error.getMessage).getOrElse(error.toString)
+          }
+      }
+      InBackground(Replacement.write(open, away)) { written =>
+        val skipped = refused ++ written.fold(error => away.map(found => found.file -> error.toString), identity)
+        apply.setDisable(false)
+        if project.contains(open) then
+          val left = skipped.map(_._1).toSet
+          plan.changes.filterNot(found => left(found.file)).foreach { found =>
+            // A file that was opened while it was being written shows what is on the disk now.
+            if away.contains(found) && open.loaded(found.file).nonEmpty && !open.dirty(found.file) then
+              open.release(found.file)
+              open.load(found.file)
+              if found.file == currentFile then imports.edit(found.file.code)
+            open.paths.get(found.file).foreach(help.closed)
           }
           markTabs()
           vcs.refresh()
-          setStatus(s"Replaced $places place${if places == 1 then "" else "s"}")
-        catch case error: Exception => ui.error("Cannot replace in every file", Option(error.getMessage).getOrElse(error.toString))
-        search()
+          val places = plan.changes.filterNot(found => left(found.file)).map(_.places).sum
+          setStatus("Replaced " + plural(places, "place"))
+          if skipped.nonEmpty then
+            ui.error(plural(skipped.size, "file") + " left as before", skipped.take(12).map((file, reason) => s"${file.name}: $reason").mkString("\n"))
+          search()
+      }
+    def replaceAll(): Unit = if project.contains(open) && !apply.isDisabled then
+      val (wanted, next, exactly) = (query.getText, replacement.getText, matchCase.isSelected)
+      val all = files.map(file => (file, open.loaded(file)))
+      apply.setDisable(true)
+      summary.setText("Counting…")
+      InBackground(Replacement.plan(open, all, wanted, next, exactly)) { result =>
+        val confirmed = result.toOption.filter(_ => project.contains(open)).filter { plan =>
+          if plan.changes.isEmpty then
+            summary.setText("Nothing to replace")
+            false
+          else
+            val names = plan.changes.map(_.file.name)
+            ui.confirm(s"Replace ${plural(plan.places, "place")} in ${plural(names.size, "file")}?",
+              names.take(12).mkString("\n") + (if names.size > 12 then s"\nand ${names.size - 12} more" else "") +
+              (if plan.unread.isEmpty then "" else s"\n\n${plural(plan.unread.size, "file")} could not be read and will not change.") +
+              "\n\nFiles other than the one in front are saved at once.", "Replace All")
+        }
+        result.failed.foreach(error => ui.error("Cannot replace", Option(error.getMessage).getOrElse(error.toString)))
+        confirmed match
+          case Some(plan) => change(plan)
+          case None => apply.setDisable(false)
+      }
 
     val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(300))
     pause.setOnFinished(_ => search())
     query.textProperty().addListener((_, _, _) => pause.playFromStart())
     matchCase.setOnAction(_ => search())
     results.getSelectionModel.selectedItemProperty().addListener((_, _, _) => show())
-    val apply = Button("Replace All")
     apply.setOnAction(_ => replaceAll())
     val bottom = HBox(10, replacement, apply)
     HBox.setHgrow(replacement, Priority.ALWAYS)
@@ -3595,7 +3623,7 @@ final class ForgeIde extends Application:
     FindMain.in(files.filter(file => state.languageEnabled(file.language)), Some(currentFile.language), textOf)
   /** The text of a file, also of one that was never opened. */
   private def textOf(file: SourceFile): String =
-    if file.code.nonEmpty then file.code else project.flatMap(open => Try(open.peek(file)).toOption).getOrElse("")
+    project.fold(file.code)(open => open.loaded(file).orElse(Try(open.peek(file)).toOption).getOrElse(""))
 
   /** Runs a program of the project. With several the person chooses once, and it is remembered. */
   private def withMain(ask: Boolean): Unit = project match
