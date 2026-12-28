@@ -1,4 +1,4 @@
-# aivrelon-98: что сделано
+# aivrelon-98: what was done
 
-Описание действия `run` для авторов плагинов (и для ИИ) теперь прямо говорит, что вывод программы в скрипт не возвращается.
-Из-за неясности Claude написал в Plugin Studio нерабочий плагин.
+The description of the `run` action for plugin authors (and for AI) now says plainly that the program's output does not return to the script.
+Because this was unclear, Claude wrote a plugin that did not work in Plugin Studio.

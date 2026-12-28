@@ -1,15 +1,15 @@
-# aivrelon-28: разработка в самой aivrelon и `open-in-view`
+# aivrelon-28: development inside aivrelon and `open-in-view`
 
-Ветка `aivrelon-28`, от `main`. Попросили 26.12.2026.
+Branch `aivrelon-28`, from `main`. Asked 26.12.2026.
 
-## Что нужно
+## What is needed
 
-- Всю разработку IDE вести в самой aivrelon. Выходить из неё только когда она не даёт сделать работу, и это записывать, чтобы починить.
-- Пока `spring.jpa.open-in-view` не выключен, не предупреждать об исключении там, где в веб-запросе его не будет.
-- Kotlin проверять и оформлять не «по-старому».
+- Do all development of the IDE inside aivrelon. Leave it only when it does not let you do the work, and write that down to fix it.
+- While `spring.jpa.open-in-view` is not off, do not warn about an exception where there will be none in a web request.
+- Check and format Kotlin not "the old way".
 
-## Как поймём, что готово
+## How we will know it is done
 
-- Правило записано в `AGENTS.md`, недостатки — в `docs/ide-gaps.md`.
-- При включённом `open-in-view` контроллеры не подчёркнуты, у остальных предупреждений сказано, что веб-запрос их скрывает.
-- При `spring.jpa.open-in-view=false` всё как раньше.
+- The rule is written in `AGENTS.md`, the shortcomings in `docs/ide-gaps.md`.
+- With `open-in-view` on, controllers are not underlined, and warnings of the others say the web request hides them.
+- With `spring.jpa.open-in-view=false` everything is as before.

@@ -1,8 +1,8 @@
-# aivrelon-31: как aivrelon работает с Python
+# aivrelon-31: how aivrelon works with Python
 
-Ветка `aivrelon-31`, от `aivrelon-30`. Попросили 26.12.2026.
+Branch `aivrelon-31`, from `aivrelon-30`. Asked 26.12.2026.
 
-## Что нужно
+## What is needed
 
-- Полноценное веб-приложение на FastAPI: `examples/fastapi-shop`.
-- Проверить разработку и главное — ошибки: находит ли анализатор их до запуска, показывает ли и исправляет ли.
+- A full FastAPI web application: `examples/fastapi-shop`.
+- Check development and above all mistakes: whether the analyzer finds them before running, whether it shows and fixes them.

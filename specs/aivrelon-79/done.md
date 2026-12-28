@@ -1,9 +1,9 @@
-# aivrelon-79: что сделано
+# aivrelon-79: what was done
 
-Замечание 12.6: source maps и TypeScript в отладчике браузера.
+Remark 12.6: source maps and TypeScript in the browser debugger.
 
-Если у собранного скрипта есть source map (отдельным файлом или внутри), точки остановки ставятся в исходных файлах
-(TypeScript и другие), а стек показывает их же строки. Работает и в браузере, и под Node.js для собранных файлов.
+If a built script has a source map (as a separate file or inside), breakpoints are set in the source files
+(TypeScript and others), and the stack shows their lines. It works in a browser and under Node.js for built files.
 
-Проверено тестами: Node.js и настоящий Chrome без окна, с вручную написанной картой. С настоящими Vite, webpack или
-Angular не пробовали. Значения переменных показываются под именами из собранного скрипта.
+Checked by tests: Node.js and real headless Chrome, with a hand-written map. Not tried with real Vite, webpack or
+Angular. Variable values are shown under the names from the built script.

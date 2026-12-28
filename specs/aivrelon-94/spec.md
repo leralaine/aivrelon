@@ -1,3 +1,3 @@
-# aivrelon-94: Ход долгого запроса к ИИ
+# aivrelon-94: Progress of a long request to AI
 
-Ветка `aivrelon-94`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-94`. A feature from the [plan](../../docs/roadmap.md).

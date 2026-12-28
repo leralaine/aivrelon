@@ -1,9 +1,9 @@
-# aivrelon-75: что сделано
+# aivrelon-75: what was done
 
-Замечания Q-02 и UX-02: проверки окна и доступности.
+Remarks Q-02 and UX-02: checks of the window and accessibility.
 
-Новые тесты строят части окна (панели Database и Docker, вкладки JVM и Debug) без показа на экране и проверяют, что у
-каждого элемента управления есть имя для программ чтения с экрана и что кнопки не уезжают за край.
+New tests build parts of the window (Database and Docker panels, JVM and Debug tabs) without showing them on screen and check that
+every control has a name for screen readers and that buttons do not go past the edge.
 
-UX-02 (службе доступности macOS кнопки видны выключенными) не исправлено: причина в JavaFX 25.0.1. Проверить новую версию
-JavaFX можно только после её скачивания. Главное окно целиком тесты не строят.
+UX-02 (buttons appear disabled to the macOS accessibility service) is not fixed: the reason is in JavaFX 25.0.1. A new version of
+JavaFX can be checked only after downloading it. The tests do not build the whole main window.

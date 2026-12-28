@@ -1,3 +1,3 @@
-# aivrelon-50: покрытие тестами
+# aivrelon-50: test coverage
 
-Ветка `aivrelon-50`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-50`. A feature from the [plan](../../docs/roadmap.md).

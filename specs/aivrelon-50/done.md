@@ -1,28 +1,28 @@
-# aivrelon-50: что сделано
+# aivrelon-50: what was done
 
-**Покрытие тестами** для Java, Kotlin и Python (пункт 20 [списка отличий](../../docs/intellij-comparison.md)).
+**Test coverage** for Java, Kotlin and Python (item 20 of the [list of differences](../../docs/intellij-comparison.md)).
 
-## Что есть
+## What there is
 
-- Кнопка **Run with coverage** во вкладке Tests и **Run → Run Tests with Coverage**.
-- У номеров строк полоска: зелёная — строка выполнялась, жёлтая — не все ветки, красная — не выполнялась.
-- Во вкладке Tests проценты по проекту и по файлам, сначала самые непокрытые; щелчок показывает номера непокрытых строк,
-  двойной щелчок открывает файл.
-- Java и Kotlin: JaCoCo 0.8.14 через Maven или Gradle, в проекте ничего менять не нужно; Maven и Gradle сами скачивают
-  JaCoCo при первом запуске.
-- Python: coverage.py. Если пакета нет, aivrelon спрашивает и ставит его в `.venv` проекта.
-- После правки файла его отметки прячутся (номера строк уже другие) и возвращаются, если правку отменить.
+- The **Run with coverage** button in the Tests tab and **Run → Run Tests with Coverage**.
+- A stripe by line numbers: green — the line ran, yellow — not all branches, red — did not run.
+- In the Tests tab percentages for the project and files, the least covered first; a click shows the numbers of uncovered lines,
+  a double click opens the file.
+- Java and Kotlin: JaCoCo 0.8.14 through Maven or Gradle, nothing needs changing in the project; Maven and Gradle download
+  JaCoCo themselves at the first run.
+- Python: coverage.py. If the package is absent, aivrelon asks and installs it into the project's `.venv`.
+- After a file is edited its marks hide (the line numbers are already different) and return if the edit is undone.
 
-## Чего нет
+## What is missing
 
 - JavaScript, .NET, Scala.
-- Отчёт не сохраняется после закрытия программы и не выгружается в файл.
-- Для Maven с несколькими модулями общего отчёта `report-aggregate` нет: каждый модуль считает только свои тесты.
+- The report is not kept after the program is closed and is not exported to a file.
+- For Maven with several modules there is no common `report-aggregate` report: each module counts only its own tests.
 
-## Как проверено
+## How it was checked
 
-- Тесты разбора отчётов JaCoCo и coverage.py и составления команд.
-- В окне на Mac: маленький проект Java (Maven) и проект FastAPI: проценты, полоски, номера непокрытых строк, установка
-  coverage по вопросу, правка и отмена.
-- **Не проверялись** Kotlin, Gradle, несколько модулей, пункт меню Run, Windows и Linux в работе.
-- С покрытием IntelliJ IDEA не сравнивалось.
+- Tests of parsing JaCoCo and coverage.py reports and composing commands.
+- In the window on a Mac: a small Java project (Maven) and a FastAPI project: percentages, stripes, numbers of uncovered lines, installing
+  coverage after a question, edit and undo.
+- **Not checked:** Kotlin, Gradle, several modules, the Run menu item, Windows and Linux at work.
+- Not compared with IntelliJ IDEA coverage.

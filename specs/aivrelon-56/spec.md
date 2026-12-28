@@ -1,3 +1,3 @@
-# aivrelon-56: Структура кода без задержек окна
+# aivrelon-56: Code structure without window delays
 
-Ветка `aivrelon-56`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-56`. A feature from the [plan](../../docs/roadmap.md).

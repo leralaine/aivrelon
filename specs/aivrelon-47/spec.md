@@ -1,3 +1,3 @@
-# aivrelon-47: исправления после проверки команд в окне
+# aivrelon-47: fixes after checking commands in the window
 
-Ветка `aivrelon-47`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-47`. A feature from the [plan](../../docs/roadmap.md).

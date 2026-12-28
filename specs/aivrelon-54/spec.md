@@ -1,3 +1,3 @@
-# aivrelon-54: Ограничения для длинных строк и сообщений
+# aivrelon-54: Limits for long lines and messages
 
-Ветка `aivrelon-54`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-54`. A feature from the [plan](../../docs/roadmap.md).

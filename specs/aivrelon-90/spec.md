@@ -1,3 +1,3 @@
-# aivrelon-90: Открытый Plugin Studio
+# aivrelon-90: Public Plugin Studio
 
-Ветка `aivrelon-90`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-90`. A feature from the [plan](../../docs/roadmap.md).

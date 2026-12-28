@@ -1,3 +1,3 @@
-# aivrelon-63: Версия Go в плагине уязвимостей
+# aivrelon-63: Go version in the vulnerability plugin
 
-Ветка `aivrelon-63`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-63`. A feature from the [plan](../../docs/roadmap.md).

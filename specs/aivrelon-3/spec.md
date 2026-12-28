@@ -1,18 +1,18 @@
-# aivrelon-3: тема светлее и темнее
+# aivrelon-3: lighter and darker theme
 
-Статус: сделано 25.12.2026
-Ветка: `aivrelon-3`
+Status: done 25.12.2026
+Branch: `aivrelon-3`
 
-## Зачем
+## Why
 
-Готовую тему нельзя было сделать чуть светлее или темнее. Теперь это один ползунок.
+A ready theme could not be made a little lighter or darker. Now it is one slider.
 
-## Требования
+## Requirements
 
-- **TR-01.** В Settings → Appearance есть ползунок **Darkness** от 0 (самая светлая) до 100 (самая тёмная).
-- **TR-02.** Нынешняя фиолетовая тема (Graphite, она же aivrelon в профиле Full IDE) стоит на 60%. У других тем своя отметка. На ней тема выглядит точно так же, как раньше.
-- **TR-03.** Цвета меняются плавно, оттенок темы сохраняется: зелёная остаётся зелёной. Около 30% тема один раз переключается с тёмной на светлую: текст посередине было бы не прочитать.
-- **TR-04.** Текст читается на любом значении: контраст не меньше 4.5, у второстепенного не меньше 3, у кода не меньше 7.
-- **TR-05.** Каждая тема помнит своё значение. Кнопка **Original** возвращает исходный вид.
-- **TR-06.** Работает и для тем от ИИ, и для тем плагинов. Contrast не меняется: он нужен именно таким.
-- **TR-07.** Изменение видно сразу во всех окнах, значок программы следует за темой, если это включено.
+- **TR-01.** Settings → Appearance has a **Darkness** slider from 0 (the lightest) to 100 (the darkest).
+- **TR-02.** The current violet theme (Graphite, also aivrelon in the Full IDE profile) stands at 60%. Other themes have their own mark. At it a theme looks exactly as before.
+- **TR-03.** Colours change smoothly, the hue of a theme is kept: green stays green. Around 30% a theme switches once from dark to light: text in the middle could not be read.
+- **TR-04.** Text is readable at any value: contrast at least 4.5, secondary at least 3, code at least 7.
+- **TR-05.** Every theme remembers its value. The **Original** button returns the original look.
+- **TR-06.** It works for themes from AI and themes of plugins too. Contrast does not change: it is needed exactly as it is.
+- **TR-07.** The change is visible at once in all windows; the program icon follows the theme if that is on.

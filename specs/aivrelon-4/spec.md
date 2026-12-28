@@ -1,82 +1,82 @@
-# aivrelon-4: плагины JetBrains в aivrelon
+# aivrelon-4: JetBrains plugins in aivrelon
 
-Статус: утверждена 25.12.2026
-Ветка: `aivrelon-4`
+Status: approved 25.12.2026
+Branch: `aivrelon-4`
 
-## 1. Зачем
+## 1. Why
 
-Для IntelliJ IDEA и других IDE JetBrains уже есть тысячи плагинов. Часть из них можно перенести в aivrelon автоматически, часть — с помощью ИИ. Человек выбирает плагин и сразу видит, что перенесётся, а что нет.
+There are thousands of plugins for IntelliJ IDEA and other JetBrains IDEs. Some of them can be ported to aivrelon automatically, some with the help of AI. A person chooses a plugin and sees at once what will be ported and what will not.
 
-## 2. Что получится перенести
+## 2. What can be ported
 
-Плагин JetBrains — это zip или jar с описанием `plugin.xml`. Внутри бывает разное, и от этого всё зависит.
+A JetBrains plugin is a zip or jar with a `plugin.xml` description. What is inside varies, and everything depends on it.
 
-| Что внутри | Как переносим | Во что превращается |
+| What is inside | How we port it | What it turns into |
 |---|---|---|
-| Тема окна (`.theme.json`) | Само | Тема |
-| Цвета кода (`.icls`, `.xml`) | Само | Цвета кода в теме |
-| Шаблоны кода (live templates) | Само | Шаблоны `snippets` |
-| Внешние инструменты (External Tools) | Само | Команды `run` |
-| Команды, которые меняют текст | С помощью ИИ, нужен исходный код | Скрипт или плагин с полным доступом |
-| Простые панели (tool windows) | С помощью ИИ, нужен исходный код | Панель плагина |
-| Поддержка языка через LSP | Пока нет, см. раздел 8 | — |
-| Проверки, рефакторинг и поддержка языков на PSI | Нет | — |
+| Window theme (`.theme.json`) | By itself | Theme |
+| Code colours (`.icls`, `.xml`) | By itself | Code colours of a theme |
+| Code templates (live templates) | By itself | `snippets` templates |
+| External Tools | By itself | `run` commands |
+| Commands that change text | With AI, source code needed | A script or a full-access plugin |
+| Simple panels (tool windows) | With AI, source code needed | A plugin panel |
+| Language support through LSP | Not yet, see section 8 | — |
+| Inspections, refactoring and language support on PSI | No | — |
 
-**Почему последняя строка невозможна.** Такие плагины опираются на внутренний разбор кода IntelliJ. В самой IntelliJ IDEA на этом Mac зарегистрировано больше 1800 проверок кода и 439 быстрых действий, почти все на PSI. Повторить его — значит написать IntelliJ заново.
+**Why the last row is impossible.** Such plugins rest on the internal code model of IntelliJ. IntelliJ IDEA on this Mac alone registers more than 1800 code inspections and 439 quick actions, almost all on PSI. Repeating it means writing IntelliJ anew.
 
-## 3. Сценарии
+## 3. Scenarios
 
-- **JS-01. Тема или шаблоны.** Settings → Plugins → Install file… → выбрать файл плагина JetBrains. Программа показывает отчёт, предпросмотр и ставит плагин.
-- **JS-02. Плагин с кодом.** В Plugin Studio — новый способ начать: **Port a JetBrains plugin**. Выбираем папку с исходным кодом. Studio показывает отчёт, ИИ пишет перенос, дальше всё как обычно: просмотр, Check, Try.
-- **JS-03. Не получится.** Отчёт называет части, которые перенести нельзя, и почему. Пустой или наполовину рабочий плагин молча не ставится.
+- **JS-01. A theme or templates.** Settings → Plugins → Install file… → choose a JetBrains plugin file. The program shows a report and a preview and installs the plugin.
+- **JS-02. A plugin with code.** In Plugin Studio there is a new way to start: **Port a JetBrains plugin**. We choose the folder with the source code. Studio shows a report, AI writes the port, then everything as usual: review, Check, Try.
+- **JS-03. It will not work.** The report names the parts that cannot be ported, and why. An empty or half-working plugin is not installed silently.
 
-## 4. Требования
+## 4. Requirements
 
-- **JR-01. Чтение.** Файлы `.zip` и `.jar`, папка с исходным кодом. Код плагина при чтении не запускается. Действуют те же пределы и защита от опасных архивов, что у `.aivplugin`.
-- **JR-02. Отчёт.** По `plugin.xml` считаются команды, темы, шаблоны, панели, проверки и зависимости. У каждой части пометка: переносится само, с ИИ или не переносится.
-- **JR-03. Темы.** Учитываются родительская тема, именованные цвета и прозрачность. Контраст проверяется, при нехватке цвет подправляется, и отчёт об этом говорит.
-- **JR-04. Цвета кода.** Наш формат темы получает необязательные цвета: ключевые слова, строки, числа, комментарии, типы, вызовы, курсор, выделение.
-- **JR-05. Шаблоны.** `$ИМЯ$` и `$END$` переносятся как места для ввода: Tab переходит к следующему. Для этого наши `snippets` получают такие места.
-- **JR-06. Перенос с ИИ.** ИИ получает исходный код плагина, наши правила и таблицу соответствий: `AnAction` → команда, `Document` и `SelectionModel` → правка текста, `ToolWindowFactory` → панель, `Notification` → сообщение. Он выбирает самый простой уровень.
-- **JR-07. Права.** Отчёт показывает лицензию плагина. Если её нет, Studio предупреждает. Код платных плагинов не переносится: они помечены в `plugin.xml`.
-- **JR-08. Приватность.** Код уходит только выбранному ИИ и только после нажатия кнопки.
-- **JR-09. Формат остаётся прежним.** Новые поля необязательные, старые плагины работают без изменений.
+- **JR-01. Reading.** `.zip` and `.jar` files, a folder with source code. Plugin code is not run while reading. The same limits and protection against dangerous archives apply as for `.aivplugin`.
+- **JR-02. Report.** Commands, themes, templates, panels, inspections and dependencies are counted from `plugin.xml`. Each part is marked: ported by itself, with AI, or not ported.
+- **JR-03. Themes.** The parent theme, named colours and transparency are taken into account. Contrast is checked; if it is lacking the colour is adjusted, and the report says so.
+- **JR-04. Code colours.** Our theme format gets optional colours: keywords, strings, numbers, comments, types, calls, cursor, selection.
+- **JR-05. Templates.** `$NAME$` and `$END$` are ported as places for input: Tab goes to the next. For this our `snippets` get such places.
+- **JR-06. Porting with AI.** The AI receives the plugin's source code, our rules and a table of correspondences: `AnAction` → command, `Document` and `SelectionModel` → text edit, `ToolWindowFactory` → panel, `Notification` → message. It chooses the simplest level.
+- **JR-07. Rights.** The report shows the plugin's licence. If there is none, Studio warns. The code of paid plugins is not ported: they are marked in `plugin.xml`.
+- **JR-08. Privacy.** Code goes only to the chosen AI and only after a button press.
+- **JR-09. The format stays.** New fields are optional, old plugins work without changes.
 
-## 5. Порядок работы
+## 5. Order of work
 
-1. Чтение плагина и отчёт.
-2. Темы и цвета кода.
-3. Шаблоны с местами для ввода и внешние инструменты.
-4. Перенос кода с ИИ в Plugin Studio.
-5. Инструкция и правила для ИИ.
+1. Reading a plugin and the report.
+2. Themes and code colours.
+3. Templates with places for input and external tools.
+4. Porting code with AI in Plugin Studio.
+5. Instructions and rules for AI.
 
-После каждого шага программа запускается и тесты проходят.
+After every step the program starts and the tests pass.
 
-## 6. Как поймём, что готово
+## 6. How we will know it is done
 
-1. Три открытые темы JetBrains выглядят в aivrelon узнаваемо, текст читается.
-2. Набор шаблонов переносится целиком, Tab ходит по местам для ввода.
-3. Два небольших открытых плагина с командами перенесены ИИ и проходят Check.
-4. Плагин с проверками кода получает честный отчёт «не переносится».
-5. Опасный или испорченный архив отклоняется.
+1. Three open JetBrains themes look recognizable in aivrelon, the text is readable.
+2. A set of templates is ported whole, Tab walks through the places for input.
+3. Two small open plugins with commands are ported by AI and pass Check.
+4. A plugin with code inspections gets an honest "cannot be ported" report.
+5. A dangerous or damaged archive is rejected.
 
-Плагины для проверки берём только с открытой лицензией, её проверяем до начала.
+For checking we take only plugins with an open licence, and check it before starting.
 
-## 7. Риски
+## 7. Risks
 
-- **Качество переноса с ИИ** зависит от плагина. Отчёт обещает только то, что проверено.
-- **Чужие права.** Перенести плагин для себя и раздавать его другим — разные вещи. Studio напоминает об этом перед Pack.
-- **Формат JetBrains меняется.** Незнакомые части попадают в отчёт, а не ломают перенос.
+- **The quality of porting with AI** depends on the plugin. The report promises only what is checked.
+- **Other people's rights.** Porting a plugin for yourself and handing it to others are different things. Studio reminds of this before Pack.
+- **The JetBrains format changes.** Unknown parts get into the report and do not break the port.
 
-## 8. Чего не будет
+## 8. What there will not be
 
-- Запуска плагинов JetBrains как есть, без переноса. Для этого пришлось бы повторить большую часть IntelliJ.
-- Загрузки с JetBrains Marketplace: файл человек скачивает сам.
-- Поддержки LSP. Это общий способ подключать языки, он дал бы больше, чем перенос языковых плагинов по одному. Предлагаю сделать его отдельной фичей.
+- Running JetBrains plugins as they are, without porting. It would require repeating a large part of IntelliJ.
+- Downloading from JetBrains Marketplace: a person downloads the file.
+- LSP support. It is a common way of connecting languages and would give more than porting language plugins one by one. I propose making it a separate feature.
 
-## 9. Решения
+## 9. Decisions
 
-1. **Перенос с ИИ — в Plugin Studio.** В Studio уже есть просмотр изменений, проверка и упаковка.
-2. **Начинаем с тем и шаблонов.** Они дают видимый результат сразу и почти без риска.
+1. **Porting with AI is in Plugin Studio.** Studio already has review of changes, checking and packing.
+2. **We start with themes and templates.** They give a visible result at once and almost without risk.
 
-Источники: [устройство темы](https://plugins.jetbrains.com/docs/intellij/theme-structure.html), [цвета редактора](https://plugins.jetbrains.com/docs/intellij/themes-extras.html), [настройка тем](https://plugins.jetbrains.com/docs/intellij/themes-customize.html), [лицензии плагинов](https://plugins.jetbrains.com/docs/marketplace/eula.html).
+Sources: [theme structure](https://plugins.jetbrains.com/docs/intellij/theme-structure.html), [editor colours](https://plugins.jetbrains.com/docs/intellij/themes-extras.html), [theme customization](https://plugins.jetbrains.com/docs/intellij/themes-customize.html), [plugin licences](https://plugins.jetbrains.com/docs/marketplace/eula.html).

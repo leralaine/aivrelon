@@ -1,76 +1,76 @@
-# Фичи по списку отличий от IntelliJ
+# Features from the list of differences with IntelliJ
 
-Номера пунктов — из [intellij-comparison.md](intellij-comparison.md). Каждая фича: ветка, тесты, отправка, слияние в `main`
-(разрешено 26.12.2026; релиз — отдельно).
+Item numbers are from [intellij-comparison.md](intellij-comparison.md). Every feature: a branch, tests, push, merge into `main`
+(allowed on 26.12.2026; a release is separate).
 
-| Ветка | Что | Пункты | Нужно скачивать |
+| Branch | What | Items | Needs downloading |
 | --- | --- | --- | --- |
-| aivrelon-34 (влито) | Push ветки, начатой от `origin/main`; номера строк | неполадки | нет |
-| aivrelon-35 (влито) | Недавние файлы и закладки | 11 | нет |
-| aivrelon-36 (влито) | Кто и когда менял строку | 15 | нет |
-| aivrelon-37 (влито) | Поиск и замена по проекту | 5 | нет |
-| aivrelon-38 (влито) | `.editorconfig` | 14 | нет |
-| aivrelon-39 (влито) | Локальная история файла | 17 | нет |
-| aivrelon-40 (влито) | HTTP-запросы из файлов `.http` | 19 | нет |
-| aivrelon-41 (влито) | Подсказки настроек Spring | 18 | нет |
-| aivrelon-42 (влито) | Дерево тестов для Java, Kotlin и Python | 6 | нет |
-| aivrelon-43 (влито) | Два файла рядом | 10 | нет |
-| aivrelon-44 (влито) | Несколько курсоров | 9 | нет |
-| aivrelon-45 (влито) | Окно разрешения конфликтов Git | 16 | нет |
-| aivrelon-49 (влито) | Настоящий терминал (Mac и Linux) | 7 | нет |
-| aivrelon-50 (влито) | Покрытие тестами (Java, Kotlin, Python) | 20 | нет |
-| aivrelon-51 (влито) | Отладчик Python | — | нет |
-| aivrelon-52 (влито) | Исправления по отчёту о проверке | — | нет |
-| aivrelon-54 (влито) | Ограничения для длинных строк и сообщений | — | нет |
-| aivrelon-55 (влито) | Обход проекта и большие файлы | — | нет |
-| aivrelon-56 (влито) | Структура кода без задержек окна | — | нет |
-| aivrelon-57 (влито) | Свои вкладки у каждого проекта | — | нет |
-| aivrelon-58 (влито) | Условные точки останова | — | нет |
-| aivrelon-59 (влито) | Stash, cherry-pick и pull с rebase | — | нет |
-| aivrelon-60 (влито) | Режим одного редактора и поиск языков | — | нет |
-| aivrelon-62 (влито) | Плагин уязвимостей | — | нет |
-| aivrelon-63 (влито) | Версия Go в плагине уязвимостей | — | нет |
-| aivrelon-64 (влито) | Замечания о скорости и порядке в коде | — | нет |
-| aivrelon-65 (влито) | Отчёт о сравнении с IntelliJ на Java-проекте | — | нет |
-| aivrelon-66 (влито) | Подчёркивание на кнопках | — | нет |
-| aivrelon-67 (влито) | Предупреждения, пропущенные тесты и .gitignore | — | нет |
-| aivrelon-68 (влито) | Настоящие Database и Docker | — | нет |
-| aivrelon-69 (влито) | Отладка Python: дочерние процессы, pytest, изменение значений | — | нет |
-| aivrelon-70 (влито) | Отладчик Scala и worksheet | — | нет |
-| aivrelon-71 (влито) | Отладка страницы в браузере | — | нет |
-| aivrelon-72 (влито) | Поиск по структуре кода и Safe Delete | — | нет |
-| aivrelon-73 (влито) | Слежение за плагинами, которые держат окно | — | нет |
-| aivrelon-74 (влито) | Начало разделения ForgeIde | — | нет |
-| aivrelon-75 (влито) | Тесты окна и доступности | — | нет |
-| aivrelon-76 (влито) | Проверки на Windows и список оставшегося | — | нет |
-| aivrelon-77 (влито) | Отметка о сравнении с IntelliJ | — | нет |
-| aivrelon-78 (влито) | Фильтры исключений и изменение значений для Java и Node.js | — | нет |
-| aivrelon-79 (влито) | Source maps в отладчике | — | нет |
-| aivrelon-80 (влито) | Изменение сигнатуры метода Java | — | нет |
-| aivrelon-81 (влито) | Поиск повторяющегося кода | — | нет |
-| aivrelon-82 (влито) | Список оставшегося | — | нет |
-| дальше | Дерево тестов (6), два файла рядом (10), несколько курсоров (9), конфликты (16) | 6, 9, 10, 16 | нет |
-| aivrelon-46 (влито) | Отладчик Java и Kotlin | 4 | нет |
-| aivrelon-48 (влито) | Понимание кода Java и Kotlin | 1–3, 8, 12, 13 | да |
-| дальше | Точки останова с условием (21), замена кода в работающей программе (22) | 21, 22 | нет |
+| aivrelon-34 (merged) | Push of a branch started from `origin/main`; line numbers | faults | no |
+| aivrelon-35 (merged) | Recent files and bookmarks | 11 | no |
+| aivrelon-36 (merged) | Who changed a line and when | 15 | no |
+| aivrelon-37 (merged) | Search and replace over the project | 5 | no |
+| aivrelon-38 (merged) | `.editorconfig` | 14 | no |
+| aivrelon-39 (merged) | Local file history | 17 | no |
+| aivrelon-40 (merged) | HTTP requests from `.http` files | 19 | no |
+| aivrelon-41 (merged) | Hints for Spring settings | 18 | no |
+| aivrelon-42 (merged) | Test tree for Java, Kotlin and Python | 6 | no |
+| aivrelon-43 (merged) | Two files side by side | 10 | no |
+| aivrelon-44 (merged) | Several cursors | 9 | no |
+| aivrelon-45 (merged) | Git conflict resolution window | 16 | no |
+| aivrelon-49 (merged) | A real terminal (Mac and Linux) | 7 | no |
+| aivrelon-50 (merged) | Test coverage (Java, Kotlin, Python) | 20 | no |
+| aivrelon-51 (merged) | Python debugger | — | no |
+| aivrelon-52 (merged) | Fixes from the check report | — | no |
+| aivrelon-54 (merged) | Limits for long lines and messages | — | no |
+| aivrelon-55 (merged) | Project walk and large files | — | no |
+| aivrelon-56 (merged) | Code outline without window delays | — | no |
+| aivrelon-57 (merged) | Own tabs for every project | — | no |
+| aivrelon-58 (merged) | Conditional breakpoints | — | no |
+| aivrelon-59 (merged) | Stash, cherry-pick and pull with rebase | — | no |
+| aivrelon-60 (merged) | Single-editor mode and language search | — | no |
+| aivrelon-62 (merged) | Vulnerability plugin | — | no |
+| aivrelon-63 (merged) | Go version in the vulnerability plugin | — | no |
+| aivrelon-64 (merged) | Remarks about speed and order in the code | — | no |
+| aivrelon-65 (merged) | Report of the comparison with IntelliJ on a Java project | — | no |
+| aivrelon-66 (merged) | Underlines on buttons | — | no |
+| aivrelon-67 (merged) | Warnings, skipped tests and .gitignore | — | no |
+| aivrelon-68 (merged) | Real Database and Docker | — | no |
+| aivrelon-69 (merged) | Python debugging: child processes, pytest, changing values | — | no |
+| aivrelon-70 (merged) | Scala debugger and worksheet | — | no |
+| aivrelon-71 (merged) | Debugging a page in a browser | — | no |
+| aivrelon-72 (merged) | Structural code search and Safe Delete | — | no |
+| aivrelon-73 (merged) | Watching plugins that hold the window | — | no |
+| aivrelon-74 (merged) | Start of splitting ForgeIde | — | no |
+| aivrelon-75 (merged) | Window and accessibility tests | — | no |
+| aivrelon-76 (merged) | Checks on Windows and the list of what is left | — | no |
+| aivrelon-77 (merged) | Note about the comparison with IntelliJ | — | no |
+| aivrelon-78 (merged) | Exception filters and changing values for Java and Node.js | — | no |
+| aivrelon-79 (merged) | Source maps in the debugger | — | no |
+| aivrelon-80 (merged) | Changing a Java method signature | — | no |
+| aivrelon-81 (merged) | Search for duplicated code | — | no |
+| aivrelon-82 (merged) | List of what is left | — | no |
+| later | Test tree (6), two files side by side (10), several cursors (9), conflicts (16) | 6, 9, 10, 16 | no |
+| aivrelon-46 (merged) | Java and Kotlin debugger | 4 | no |
+| aivrelon-48 (merged) | Code understanding for Java and Kotlin | 1–3, 8, 12, 13 | yes |
+| later | Breakpoints with a condition (21), replacing code in a running program (22) | 21, 22 | no |
 
-## Что осталось после отчёта о проверке `1300c17` (27.12.2026)
+## What is left after the check report `1300c17` (27.12.2026)
 
-Сделано в aivrelon-54 – 60 и 67 – 81. Осталось:
+Done in aivrelon-54 – 60 and 67 – 81. Left:
 
-| Что | Замечание | Что мешает |
+| What | Remark | What is in the way |
 | --- | --- | --- |
-| `ForgeIde.scala` всё ещё около 5 000 строк | A-01 | выносить по частям дальше |
-| Плагины работают в потоке окна (теперь за ними следят) | A-06 | иначе сломаются все плагины |
-| Кнопки видны службе доступности выключенными | UX-02 | нужна новая JavaFX (скачивание) |
-| Проверки на GitHub не запускаются: оплата или лимит расходов | Q-01 | решает владелец аккаунта |
-| MySQL; проверить PostgreSQL и запущенный Docker | D-02 | нет программ на этом компьютере |
-| Подсказки компилятора для Scala | 12.5 | нужны программы для Scala (скачивание) |
+| `ForgeIde.scala` is still about 5,000 lines | A-01 | keep moving parts out |
+| Plugins run on the window thread (now they are watched) | A-06 | otherwise all plugins break |
+| Buttons look disabled to the accessibility service | UX-02 | a new JavaFX is needed (download) |
+| Checks on GitHub do not run: payment or spending limit | Q-01 | the account owner decides |
+| MySQL; check PostgreSQL and a running Docker | D-02 | the programs are not on this computer |
+| Compiler hints for Scala | 12.5 | programs for Scala are needed (download) |
 
-## Просьбы на потом
+## Requests for later
 
-- **Один репозиторий и обновления** (просьба 27.12.2026) — сделано: aivrelon-83 – 85, [правила выпусков](releases.md).
-  Осталось проверить на первом настоящем выпуске.
+- **One repository and updates** (request of 27.12.2026) — done: aivrelon-83 – 85, [release rules](releases.md).
+  Still to be checked on the first real release.
 
-- **Плагин уязвимостей** (просьба 27.12.2026) — сделан в aivrelon-62: `examples/plugins/vulnerabilities`. Осталось:
-  `pyproject.toml`, блокировки yarn и pnpm, .NET; проверить на настоящих проектах Maven, Gradle, Go и Cargo.
+- **Vulnerability plugin** (request of 27.12.2026) — done in aivrelon-62: `examples/plugins/vulnerabilities`. Left:
+  `pyproject.toml`, yarn and pnpm lock files, .NET; check on real Maven, Gradle, Go and Cargo projects.

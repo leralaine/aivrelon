@@ -1,3 +1,3 @@
-# aivrelon-81: Поиск повторяющегося кода
+# aivrelon-81: Searching for repeated code
 
-Ветка `aivrelon-81`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-81`. A feature from the [plan](../../docs/roadmap.md).

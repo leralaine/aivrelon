@@ -1,9 +1,9 @@
-# aivrelon-30: проверить непроверенное после Kotlin
+# aivrelon-30: check what was not checked after Kotlin
 
-Ветка `aivrelon-30`, от `main`. Попросили 26.12.2026: «давай дальше всё проверять».
+Branch `aivrelon-30`, from `main`. Asked 26.12.2026: "go on and check everything".
 
-## Что нужно
+## What is needed
 
-- Запустить Kotlin-пример на настоящем Hibernate.
-- Посмотреть проверки на GitHub у Windows и Linux.
-- Попробовать оформление кода и список Problems в окне aivrelon.
+- Run the Kotlin example on real Hibernate.
+- Look at the GitHub checks for Windows and Linux.
+- Try code formatting and the Problems list in the aivrelon window.

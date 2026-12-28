@@ -1,12 +1,12 @@
-Сделано всё из spec.md.
+Everything from spec.md is done.
 
-- UX-02: причина в JavaFX (до 27.0.1.1 включительно): в её классе элементов нет `isAccessibilityEnabled`.
-  `MacAccessibility` добавляет его при запуске; выключенные кнопки остаются выключенными (проверено на пробном окне).
-  С VoiceOver не проверялось. В OpenJFX не сообщалось.
+- UX-02: the reason is in JavaFX (up to and including 27.0.1.1): its element class has no `isAccessibilityEnabled`.
+  `MacAccessibility` adds it at start; disabled buttons stay disabled (checked on a trial window).
+  Not checked with VoiceOver. Not reported to OpenJFX.
 
-Не менялось:
-- A-06: плагины с полным доступом работают в потоке окна: они строят части окна, иначе их пришлось бы переписать.
-  Зависший плагин уже замечается и называется.
-- A-05r: предел сообщения языкового сервера 64 МиБ оставлен: серверы присылают и большие ответы.
-- Отладчика для .NET нет: это отдельная большая работа.
-- Остальные пункты реестра были исправлены раньше.
+Not changed:
+- A-06: full-access plugins work on the window thread: they build parts of the window, otherwise they would have to be rewritten.
+  A hung plugin is already noticed and named.
+- A-05r: the limit of a language server message of 64 MiB is left: servers send large answers too.
+- There is no debugger for .NET: that is a separate large piece of work.
+- The other items of the register were fixed earlier.

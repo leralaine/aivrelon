@@ -1,7 +1,7 @@
-# aivrelon-20: анализатор кода
+# aivrelon-20: code analyzer
 
-Ветка `aivrelon-20`. Попросили 25.12.2026.
+Branch `aivrelon-20`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Включаемый анализатор: утечки памяти, в Java с Hibernate — где сущность не подгрузится и вылетит LazyInitializationException, и похожие ошибки. Чтобы мог искать перед запуском программы.
+An optional analyzer: memory leaks, in Java with Hibernate where an entity will not be loaded and LazyInitializationException will fly, and similar mistakes. So that it can look before a program is run.

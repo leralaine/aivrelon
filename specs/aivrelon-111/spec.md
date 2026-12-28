@@ -1,6 +1,6 @@
-# aivrelon-111: обновить всё
+# aivrelon-111: update everything
 
-По просьбе владельца: все библиотеки, инструменты и скачиваемое — до новейших версий.
+At the owner's request: all libraries, tools and downloads to the newest versions.
 
-Kotlin 2.5.0; ktfmt 0.64 (новее нет) не работает с ним, поэтому кладётся отдельным файлом со своим компилятором
-(`tools/FetchKtfmt.scala`) и загружается обособленно (`Ktfmt`). Приложение больше на ~70 МБ.
+Kotlin 2.5.0; ktfmt 0.64 (there is no newer) does not work with it, so it is placed as a separate file with its own compiler
+(`tools/FetchKtfmt.scala`) and loaded in isolation (`Ktfmt`). The application is ~70 MB larger.

@@ -1,3 +1,3 @@
-# aivrelon-42: дерево тестов Java, Kotlin и Python
+# aivrelon-42: test tree for Java, Kotlin and Python
 
-Ветка `aivrelon-42`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-42`. A feature from the [plan](../../docs/roadmap.md).

@@ -1,8 +1,8 @@
-# aivrelon-23: что сделано
+# aivrelon-23: what was done
 
-Всё из spec.md, плюс «Показать в Finder / Explorer», «Открыть в терминале» и «Перечитать с диска».
+Everything from spec.md, plus "Reveal in Finder / Explorer", "Open in Terminal" and "Reload from Disk".
 
-- Операции с файлами: `src/forge/TreeFiles.scala`, меню и клавиши: `src/forge/TreeMenu.scala`.
-- Обновление кода при переименовании сравнивает слова, а не разбирает программу: меняются и такие же слова в комментариях и строках. Поэтому сначала показывается список файлов.
+- File operations: `src/forge/TreeFiles.scala`, menu and keys: `src/forge/TreeMenu.scala`.
+- Updating code on rename compares words and does not parse the program: the same words in comments and strings change too. So the list of files is shown first.
 
-Проверено: тесты `TreeFilesTest`; на Linux с виртуальным экраном — меню, создание класса в демо-проекте, переименование, копирование и вставка, удаление. На Mac и Windows руками не проверялось.
+Checked: `TreeFilesTest` tests; on Linux with a virtual screen the menu, creating a class in the demo project, rename, copy and paste, delete. Not checked by hand on Mac and Windows.

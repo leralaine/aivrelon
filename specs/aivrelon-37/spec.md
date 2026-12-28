@@ -1,3 +1,3 @@
-# aivrelon-37: поиск и замена по проекту
+# aivrelon-37: search and replace across the project
 
-Ветка `aivrelon-37`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-37`. A feature from the [plan](../../docs/roadmap.md).

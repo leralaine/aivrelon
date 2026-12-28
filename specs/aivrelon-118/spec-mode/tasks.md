@@ -1,12 +1,12 @@
-# Spec Mode: задачи
+# Spec Mode: tasks
 
-Каждая задача — отдельная ветка, с тестами, и что-то работающее в конце.
+Every task is a separate branch, with tests, and something working at the end.
 
-- [x] 1. Читать фичи и номера, показывать ошибки номеров. AC-1.1, AC-1.2, AC-2.2. Файлы: `src/forge/Specs.scala`.
-- [ ] 2. Панель со списком фич и переходом к строке; создание новой фичи. AC-1.3, AC-2.1. Файлы: `src/forge/SpecPanel.scala`.
-- [ ] 3. Метки в тестах и ссылки из `tasks.md`, переходы в обе стороны. AC-3.1, AC-3.2, AC-3.3. Файлы: `src/forge/SpecLinks.scala`.
-- [ ] 4. Покрытие по результатам тестов и состояние Validated. AC-4.1 – AC-4.4. Файлы: `src/forge/SpecState.scala`.
-- [ ] 5. Пометки при изменении критерия. AC-5.1 – AC-5.3.
-- [ ] 6. Предложения ИИ различиями. AC-6.1 – AC-6.3.
+- [x] 1. Read features and numbers, show number errors. AC-1.1, AC-1.2, AC-2.2. Files: `src/forge/Specs.scala`.
+- [ ] 2. A panel with the list of features and a jump to the line; creating a new feature. AC-1.3, AC-2.1. Files: `src/forge/SpecPanel.scala`.
+- [ ] 3. Marks in tests and links from `tasks.md`, jumps both ways. AC-3.1, AC-3.2, AC-3.3. Files: `src/forge/SpecLinks.scala`.
+- [ ] 4. Coverage by test results and the Validated state. AC-4.1 – AC-4.4. Files: `src/forge/SpecState.scala`.
+- [ ] 5. Marks when a criterion changes. AC-5.1 – AC-5.3.
+- [ ] 6. AI proposals as differences. AC-6.1 – AC-6.3.
 
-После задачи 4 aivrelon переводит на Spec Mode эту же фичу: проверяем на себе.
+After task 4 aivrelon moves this very feature to Spec Mode: we check it on ourselves.

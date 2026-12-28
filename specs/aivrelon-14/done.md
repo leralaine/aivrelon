@@ -1,8 +1,8 @@
-# aivrelon-14: что сделано
+# aivrelon-14: what was done
 
-- Settings → My Setup → Keyboard shortcuts: «aivrelon», «VS Code», «IntelliJ IDEA». Выбор запоминается, меню и окно «Keyboard Shortcuts» показывают выбранные клавиши.
-- Новые команды: копия строки, удаление строки, перенос строки вверх и вниз.
-- Исправлено: на Windows и Linux из всех сочетаний работали только открытие, сохранение и поиск. Теперь работают все; где Ctrl совпадал бы, Run — F5, Debug — F9, полный экран — F11.
-- Сочетание плагина, совпадающее с выбранным набором, не действует.
+- Settings → My Setup → Keyboard shortcuts: "aivrelon", "VS Code", "IntelliJ IDEA". The choice is remembered, the menu and the "Keyboard Shortcuts" window show the chosen keys.
+- New commands: duplicate line, delete line, move line up and down.
+- Fixed: on Windows and Linux only open, save and search worked out of all combinations. Now all work; where Ctrl would clash, Run is F5, Debug F9, full screen F11.
+- A plugin combination that clashes with the chosen set does not act.
 
-Двойные сочетания вроде Ctrl+K Ctrl+O и двойной Shift не поддерживаются. На Windows и Linux клавиши вживую не проверялись: проверены тесты и окно на Mac.
+Double combinations like Ctrl+K Ctrl+O and double Shift are not supported. On Windows and Linux the keys were not checked live: the tests and the window on a Mac were checked.

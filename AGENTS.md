@@ -1,38 +1,39 @@
-# Правила для нейросетей
+# Rules for AI assistants
 
-Прочитай это до любой работы в репозитории.
+Read this before any work in the repository.
 
-## 1. Работать только в aivrelon
+## 1. Work only in aivrelon
 
-aivrelon — наша IDE, и этот репозиторий — её код. Вся разработка идёт в ней:
+aivrelon is our IDE, and this repository is its code. All development happens in it:
 
-- открывай проекты в aivrelon (`/Applications/aivrelon.app`);
-- пиши и правь код и документы, запускай, тестируй и отлаживай там;
-- не открывай для работы IntelliJ IDEA, VS Code, Xcode и другие IDE.
+- open projects in aivrelon (`/Applications/aivrelon.app`);
+- write and edit code and documents, run, test and debug there;
+- do not open IntelliJ IDEA, VS Code, Xcode or other IDEs for work.
 
-IntelliJ IDEA нужна только для сравнения (раздел 2).
+IntelliJ IDEA is needed only for comparison (section 2).
 
-Если установленный aivrelon старее кода в репозитории, собери свежий (`./setup.sh`, затем `./build.sh`) и скажи об этом.
+If the installed aivrelon is older than the code in the repository, build a fresh one (`./setup.sh`, then `./build.sh`) and say so.
 
-Выйти из aivrelon можно только когда она сама не даёт сделать работу: отказ, нет нужной функции, сломалась. Тогда **обязательно** запиши подробности в [docs/ide-gaps.md](docs/ide-gaps.md) и скажи человеку: это потом чинят. Молча заменять aivrelon другой программой нельзя. Туда же записывай и то, что в aivrelon мешает, даже если его можно обойти.
+You may leave aivrelon only when it cannot do the work itself: it refuses, a function is missing, or it is broken. Then you **must** write the details into [docs/ide-gaps.md](docs/ide-gaps.md) and tell the person, so that it gets fixed. Replacing aivrelon with another program silently is not allowed. Also write down there whatever in aivrelon gets in the way, even if you can work around it.
 
-Сейчас вне aivrelon приходится запускать команды терминала, сборку и тесты самой aivrelon (подробности в том же файле).
+For now terminal commands, the build and the tests of aivrelon itself have to run outside aivrelon (details in the same file).
 
-## 2. Сравнивать с IntelliJ IDEA
+## 2. Compare with IntelliJ IDEA
 
-Каждое действие, которое ты проверяешь в aivrelon (открытие проекта, подсказки, ошибки, исправления, запуск, отладка, тесты, Git), повтори в IntelliJ IDEA, установленной на этом компьютере, и запиши отличия в [docs/intellij-comparison.md](docs/intellij-comparison.md).
+Repeat every action you check in aivrelon (opening a project, completion, errors, fixes, run, debug, tests, Git) in the IntelliJ IDEA installed on this computer, and write the differences into [docs/intellij-comparison.md](docs/intellij-comparison.md).
 
-- Сравнивай на отдельном пробном проекте, а не на проектах человека. Открытые им окна не трогай и не снимай.
-- Пиши только то, что видел сам. Чего не проверял — так и помечай.
-- Настройки IntelliJ не меняй. Доверять папке («Trust Project») — только с разрешения человека.
-- Отличие не исправляй по своей воле: запиши, а что делать дальше, решает человек.
+- Compare on a separate trial project, not on the person's projects. Do not touch or capture the windows they have open.
+- Write only what you saw yourself. Mark what you did not check as not checked.
+- Do not change the settings of IntelliJ. Trust a folder ("Trust Project") only with the person's permission.
+- Do not fix a difference on your own: write it down, the person decides what to do next.
 
-## 3. Правила репозитория
+## 3. Repository rules
 
-- Ветка на задачу: `aivrelon-<номер>`. Перед выбором номера посмотри ветки на GitHub: параллельно могут работать другие.
-- Названия коммитов только на английском и начинаются с имени ветки.
-- На каждую задачу папка `specs/aivrelon-<номер>/` (`spec.md`, `done.md`) и строка в `specs/README.md`.
-- Вливать в `main` и выпускать релиз — только с разрешения человека.
-- `aivrelon` и `aivrelon-plugin-studio` открытые (лицензия Apache 2.0): не клади в них пароли, ключи, личные данные и чужие файлы. Чужие изменения приходят через pull request и вливаются только с одобрения владельца.
-- Остальные репозитории закрытые: не делай их открытыми. Никого не приглашай ни в один.
-- Mac, Windows и Linux — один этот репозиторий, `leralaine/aivrelon` (раньше `aivrelon-mac`): общий код в `src/`, для каждой системы свои сценарии сборки (`build-mac.sh`, `build-linux.sh`, `build.cmd`) и проверки в `.github/workflows/`. Старые репозитории `aivrelon-windows` и `aivrelon-linux` больше не обновляются. Plugin Studio — в `aivrelon-plugin-studio` (берёт часть файлов отсюда; после `sync.sh` прогоняй её тесты).
+- One branch per task: `aivrelon-<number>`. Before choosing a number, look at the branches on GitHub: others may be working in parallel.
+- Commit titles are in English and start with the branch name.
+- Every task has a folder `specs/aivrelon-<number>/` (`spec.md`, `done.md`) and a row in `specs/README.md`.
+- Specifications, documents and plans are written in English. The one page in Russian is `README.ru.md`.
+- Merge into `main` and publish a release only with the person's permission.
+- `aivrelon` and `aivrelon-plugin-studio` are public (Apache License 2.0): put no passwords, keys, personal data or other people's files into them. Changes of others come through pull requests and are merged only with the owner's approval.
+- The other repositories are private: do not make them public. Invite nobody to any of them.
+- Mac, Windows and Linux share this one repository, `leralaine/aivrelon` (formerly `aivrelon-mac`): common code in `src/`, its own build scripts for every system (`build-mac.sh`, `build-linux.sh`, `build.cmd`) and checks in `.github/workflows/`. The old repositories `aivrelon-windows` and `aivrelon-linux` are no longer updated. Plugin Studio lives in `aivrelon-plugin-studio` (it takes some files from here; run its tests after `sync.sh`).

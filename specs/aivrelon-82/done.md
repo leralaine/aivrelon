@@ -1,3 +1,3 @@
-# aivrelon-82: что сделано
+# aivrelon-82: what was done
 
-Обновлён список оставшегося в `docs/roadmap.md` и отметка о том, что не сравнивалось с IntelliJ IDEA.
+The list of what remains in `docs/roadmap.md` and the note on what was not compared with IntelliJ IDEA were updated.

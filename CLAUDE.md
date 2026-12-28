@@ -1,3 +1,3 @@
-Правила для всех нейросетей общие:
+Rules shared by all AI assistants:
 
 @AGENTS.md

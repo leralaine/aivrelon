@@ -1,3 +1,3 @@
-# aivrelon-68: Настоящие Database и Docker
+# aivrelon-68: Real Database and Docker
 
-Ветка `aivrelon-68`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-68`. A feature from the [plan](../../docs/roadmap.md).

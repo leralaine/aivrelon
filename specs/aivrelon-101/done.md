@@ -1,4 +1,4 @@
-# aivrelon-101: что сделано
+# aivrelon-101: what was done
 
-Плагины-скрипты получают в событиях не только строку, но и колонку курсора (`column`): без этого перенесённый плагин не мог взять слово под курсором.
-В окне IDE не проверено.
+Script plugins receive in events not only the line but also the column of the cursor (`column`): without it a ported plugin could not take the word under the cursor.
+Not checked in the IDE window.

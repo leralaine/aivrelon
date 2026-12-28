@@ -1,3 +1,3 @@
-# aivrelon-73: Слежение за плагинами, которые держат окно
+# aivrelon-73: Watching plugins that hold the window
 
-Ветка `aivrelon-73`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-73`. A feature from the [plan](../../docs/roadmap.md).

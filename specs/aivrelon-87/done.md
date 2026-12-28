@@ -1,9 +1,9 @@
-# aivrelon-87: что сделано
+# aivrelon-87: what was done
 
-Подготовка к открытию репозитория.
+Preparation for opening the repository.
 
-- Лицензия Apache 2.0 (`LICENSE`, `NOTICE`).
-- `CONTRIBUTING.md` и `.github/CODEOWNERS`: замечания и pull request — от кого угодно, одобрение — владельца.
-- Проверка обновлений работает и без входа в GitHub.
+- Apache 2.0 licence (`LICENSE`, `NOTICE`).
+- `CONTRIBUTING.md` and `.github/CODEOWNERS`: remarks and pull requests from anyone, approval from the owner.
+- The update check works without a GitHub sign-in too.
 
-Репозиторий этим не открывается: это отдельное действие после подтверждения.
+This does not open the repository: that is a separate action after confirmation.

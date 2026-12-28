@@ -1,6 +1,6 @@
-# Магазин на FastAPI
+# A shop on FastAPI
 
-Пробное веб-приложение для проверки того, как aivrelon работает с Python: товары и заказы, SQLite, страница и тесты.
+A trial web application for checking how aivrelon works with Python: products and orders, SQLite, a page and tests.
 
 ```bash
 python3 -m venv .venv

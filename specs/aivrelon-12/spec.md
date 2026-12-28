@@ -1,7 +1,7 @@
 # aivrelon-12: Scala
 
-Ветка `aivrelon-12`. Попросили 25.12.2026.
+Branch `aivrelon-12`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Scala наравне с другими языками: цвета, подсказки, запуск, новые проекты, пресеты, значок.
+Scala on a par with other languages: colours, completion, run, new projects, presets, icon.

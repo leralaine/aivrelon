@@ -1,61 +1,61 @@
-# aivrelon-9: первый запуск и настройка под себя
+# aivrelon-9: first start and making it your own
 
-Статус: сделано, ждёт слияния
-Ветка: `aivrelon-9`
+Status: done, waiting for merge
+Branch: `aivrelon-9`
 
-## Зачем
+## Why
 
-Новый человек не должен видеть сразу всё. Программа открывается в самом простом виде и предлагает настроить её под себя.
+A new person should not see everything at once. The program opens in the simplest form and offers to set it up.
 
-## Что есть сейчас
+## What there is now
 
-В настройках можно выключить языки, базы данных, Docker и ИИ, есть три режима: Notepad, Balanced и Full IDE. Пресетов по профессиям и окна первого запуска в коде нет, их делаем с нуля.
+In settings languages, databases, Docker and AI can be turned off, there are three modes: Notepad, Balanced and Full IDE. There are no presets by occupation and no first-start window in the code; we make them from scratch.
 
-## Первый запуск
+## First start
 
-- **FR-01.** Программа открывается в самом простом виде: файлы, редактор и ничего лишнего.
-- **FR-02.** Поверх — небольшое окошко: «Это базовая версия. Настройте её под себя». Три кнопки: **выбрать пресет**, **настроить подробно**, **оставить так**.
-- **FR-03.** Окошко появляется один раз. Кто его закрыл, остаётся в простом виде.
-- **FR-04.** У тех, кто уже пользуется aivrelon, после обновления ничего не меняется и окошко само не появляется.
+- **FR-01.** The program opens in the simplest form: files, editor and nothing extra.
+- **FR-02.** On top a small window: "This is the basic version. Make it your own". Three buttons: **choose a preset**, **set it up in detail**, **leave it so**.
+- **FR-03.** The window appears once. Whoever closed it stays in the simple form.
+- **FR-04.** For those who already use aivrelon nothing changes after an update and the window does not appear by itself.
 
-## Пресеты
+## Presets
 
-- **FR-05.** Сначала человек выбирает язык, потом — чем занимается. Можно выбрать несколько пресетов, они складываются.
-- **FR-06.** До применения видно, что включится.
+- **FR-05.** First a person chooses a language, then what they do. Several presets can be chosen, they add up.
+- **FR-06.** Before applying it is visible what will be turned on.
 
-| Язык | Пресеты |
+| Language | Presets |
 |---|---|
-| Python | Разработчик, Backend, анализ данных, машинное обучение, автоматизация и скрипты |
-| Kotlin | Backend, Android, общий код для разных платформ |
-| Java | Backend, программы для компьютера, Android |
-| JavaScript и TypeScript | React, Angular, Node.js, всё вместе (full stack) |
-| C# и .NET | Веб-сервисы, программы для компьютера, игры на Unity |
-| Swift | Приложения для iPhone и Mac, сервер |
-| C++ | Системные программы, игры, встроенные устройства |
-| Go | Backend, инфраструктура и DevOps, консольные программы |
-| Rust | Системные программы, Backend, консольные программы |
-| Без языка | Учусь программировать, только заметки и тексты |
+| Python | Developer, backend, data analysis, machine learning, automation and scripts |
+| Kotlin | Backend, Android, shared code for several platforms |
+| Java | Backend, desktop programs, Android |
+| JavaScript and TypeScript | React, Angular, Node.js, everything together (full stack) |
+| C# and .NET | Web services, desktop programs, Unity games |
+| Swift | iPhone and Mac applications, server |
+| C++ | System programs, games, embedded devices |
+| Go | Backend, infrastructure and DevOps, console programs |
+| Rust | System programs, backend, console programs |
+| No language | Learning to program, only notes and texts |
 
-- **FR-07.** Пресет меняет только то, что в программе действительно есть: языки, панели, режим, шаблоны кода, вид. Если для работы нужна отдельная программа, например Android SDK, пресет говорит об этом и ничего не ставит сам.
-- **FR-08.** Два пресета одного языка должны заметно отличаться. Если разницы нет, такого пресета не будет.
+- **FR-07.** A preset changes only what the program really has: languages, panels, mode, code templates, look. If work needs a separate program, for example the Android SDK, the preset says so and installs nothing itself.
+- **FR-08.** Two presets of one language must differ noticeably. If there is no difference, there will be no such preset.
 
-## Подробная настройка
+## Detailed setup
 
-- **FR-09.** Большое окно с разделами слева: языки, вид, панели, плагины, ИИ, Git и GitHub, базы данных и Docker, сборка и запуск, клавиши.
-- **FR-10.** В каждом разделе сверху несколько главных вопросов простыми словами. Редкие настройки спрятаны под «Ещё».
-- **FR-11.** Есть поиск, а рядом показано, как изменится окно программы.
-- **FR-12.** Любой раздел можно пропустить. «Готово» доступно всегда.
-- **FR-13.** Вход в аккаунты и доступ ИИ к коду включает только сам человек. Пресет этого не делает.
+- **FR-09.** A large window with sections on the left: languages, look, panels, plugins, AI, Git and GitHub, databases and Docker, build and run, keys.
+- **FR-10.** In every section a few main questions in simple words on top. Rare settings are hidden under "More".
+- **FR-11.** There is a search, and beside it is shown how the program window will change.
+- **FR-12.** Any section can be skipped. "Done" is always available.
+- **FR-13.** Sign-in to accounts and AI access to code are turned on only by the person. A preset does not do it.
 
-## Потом
+## Later
 
-- **FR-14.** В настройках есть пункт, который снова открывает пресеты и подробную настройку. То же через поиск действий.
-- **FR-15.** Перед сменой пресета видно, что изменится. Ручные настройки не теряются молча, последнюю смену можно отменить.
+- **FR-14.** Settings have an item that opens presets and detailed setup again. The same through action search.
+- **FR-15.** Before a preset change it is visible what changes. Manual settings are not lost silently, the last change can be undone.
 
-## Порядок работы
+## Order of work
 
-1. Простой вид и окошко первого запуска.
-2. Пресеты.
-3. Подробная настройка и пункт в настройках.
+1. The simple view and the first-start window.
+2. Presets.
+3. Detailed setup and the item in settings.
 
-Делаем после JavaScript и .NET: тогда пресеты для них включают настоящие возможности.
+Done after JavaScript and .NET: then their presets turn on real features.

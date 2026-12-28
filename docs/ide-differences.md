@@ -1,26 +1,26 @@
-# Отличия aivrelon и IntelliJ IDEA
+# Differences between aivrelon and IntelliJ IDEA
 
-Список того, что нашлось при разработке двух Kotlin-приложений (список дел в aivrelon, конвертер температур в IntelliJ).
-В колонке «Статус» указано, проверено это или нет.
+A list of what turned up while developing two Kotlin applications (a to-do list in aivrelon, a temperature converter in IntelliJ).
+The "Status" column says whether it was checked.
 
-| # | Что | aivrelon | IntelliJ IDEA | Статус |
+| # | What | aivrelon | IntelliJ IDEA | Status |
 |---|-----|----------|---------------|--------|
-| 1 | Где берётся компилятор Kotlin | Только `kotlinc` из PATH. Файл `kotlinc` в IDE не находился. | Встроен: `plugins\Kotlin\kotlinc` внутри установки. | Проверено. Исправлено: aivrelon ищет компилятор в `.tools\kotlinc`, в PATH и в установках IntelliJ (`KotlinHome`). |
-| 2 | Запуск `kotlinc.bat` из IntelliJ | — | `kotlinc.bat` не работает, если путь установки содержит пробелы: `Could not find or load main class org.jetbrains.kotlin.preloading.Preloader`. | Проверено. Исправлено: компилятор запускается напрямую через `java -cp lib\* org.jetbrains.kotlin.cli.jvm.K2JVMCompiler`. |
-| 3 | Кодировка вывода программы | Вывод читался в системной кодировке. Кириллица показывалась как `????` или как `Ð”ÐµÐ»Ð°`. | Не проверено (ожидается UTF-8). | Проверено в aivrelon. Исправлено: Java и Kotlin запускаются с `-Dstdout.encoding=UTF-8`, IDE читает вывод как UTF-8. |
-| 4 | Открытие папки проекта | Папка открывается из меню, из «Недавних» и аргументом командной строки. | Команда `idea64.exe <папка>` при уже запущенном экземпляре дала `Start Failed`: процесс уже запущен, сокет не поднялся (`Invalid argument: bind`). Проект не открылся. | Проверено. |
-| 5 | Как запускается Kotlin | Кнопка «Запустить» собирает файл (`kotlinc`, затем `java -jar`) и показывает вывод в панели. | Через конфигурацию запуска или зелёную стрелку у `fun main`. В IntelliJ зелёная кнопка и пункт Run дают «The file in the editor is not runnable», хотя модуль и JDK 25 назначены. Причина не найдена. | Проверено в aivrelon. В IntelliJ не запускается (см. описание). |
-| 6 | Восстановление при перезапуске | Открывает последний проект и его вкладки, а не демо. | По умолчанию переоткрывает прошлые проекты. | Проверено в aivrelon (перезапуск вернул `aivrelon-windows` с `Program.cs`). В IntelliJ не проверено. |
-| 7 | Второй проект | Спрашивает: «This window» или «New window». | Открывает проект в новом окне или заменяет текущий, по настройке. | В aivrelon проверен выбор проекта, кнопка «New window» проверена только тестом команды запуска. В IntelliJ не проверено. |
-| 8 | Диалог выбора папки | Системный диалог Windows. | Собственный диалог IntelliJ. | В aivrelon проверен. В IntelliJ не проверено. |
-| 9 | Сборка без файла сборки | Компилятор вызывается напрямую, Gradle не нужен. | Для Kotlin обычно нужен SDK и настройка модуля. | Не проверено. |
+| 1 | Where the Kotlin compiler comes from | Only `kotlinc` from PATH. A `kotlinc` file was not found in the IDE. | Built in: `plugins\Kotlin\kotlinc` inside the installation. | Checked. Fixed: aivrelon looks for the compiler in `.tools\kotlinc`, in PATH and in IntelliJ installations (`KotlinHome`). |
+| 2 | Running `kotlinc.bat` from IntelliJ | — | `kotlinc.bat` does not work when the install path has spaces: `Could not find or load main class org.jetbrains.kotlin.preloading.Preloader`. | Checked. Fixed: the compiler is started directly with `java -cp lib\* org.jetbrains.kotlin.cli.jvm.K2JVMCompiler`. |
+| 3 | Encoding of program output | Output was read in the system encoding. Cyrillic showed as `????` or as `Ð”ÐµÐ»Ð°`. | Not checked (UTF-8 expected). | Checked in aivrelon. Fixed: Java and Kotlin run with `-Dstdout.encoding=UTF-8`, the IDE reads output as UTF-8. |
+| 4 | Opening a project folder | A folder opens from the menu, from Recent and by a command-line argument. | `idea64.exe <folder>` with an instance already running gave `Start Failed`: the process is running, the socket did not come up (`Invalid argument: bind`). The project did not open. | Checked. |
+| 5 | How Kotlin is run | The Run button compiles the file (`kotlinc`, then `java -jar`) and shows the output in a panel. | Through a run configuration or the green arrow at `fun main`. In IntelliJ the green button and Run give "The file in the editor is not runnable", although a module and JDK 25 are set. The reason was not found. | Checked in aivrelon. Does not run in IntelliJ (see the description). |
+| 6 | Restoring after a restart | Opens the last project and its tabs, not the demo. | By default reopens previous projects. | Checked in aivrelon (a restart brought back `aivrelon-windows` with `Program.cs`). Not checked in IntelliJ. |
+| 7 | A second project | Asks: "This window" or "New window". | Opens the project in a new window or replaces the current one, depending on a setting. | In aivrelon the project choice was checked; the "New window" button was checked only by a test of the start command. Not checked in IntelliJ. |
+| 8 | Folder chooser | The Windows system dialog. | IntelliJ's own dialog. | Checked in aivrelon. Not checked in IntelliJ. |
+| 9 | Building without a build file | The compiler is called directly, Gradle is not needed. | Kotlin usually needs an SDK and a module setup. | Not checked. |
 
-## Результаты
+## Results
 
-- Приложение «Дела» (`C:\Users\Msi\kotlin-web-aivrelon`): собрано и запущено в aivrelon. Добавление дела через HTTP работает, кириллица сохраняется. Порт 8081.
-- Конвертер температур (`C:\Users\Msi\kotlin-web-intellij`): собрано встроенным компилятором IntelliJ и проверено по HTTP (`36,6 °C = 97,9 °F = 309,75 K`). Запуск из самой IntelliJ не выполнен. Порт 8082.
+- The to-do application (`C:\Users\Msi\kotlin-web-aivrelon`): built and run in aivrelon. Adding an item over HTTP works, Cyrillic is kept. Port 8081.
+- The temperature converter (`C:\Users\Msi\kotlin-web-intellij`): built with the compiler bundled with IntelliJ and checked over HTTP (`36.6 °C = 97.9 °F = 309.75 K`). It was not run from IntelliJ itself. Port 8082.
 
-## Что осталось
+## What is left
 
-- Открыть `C:\Users\Msi\kotlin-web-intellij` в IntelliJ (File → Open) и запустить через зелёную стрелку у `fun main`, затем обновить строки 5, 7, 8 и 9.
-- Проверить, как IntelliJ выводит кириллицу в консоль запуска (строка 3).
+- Open `C:\Users\Msi\kotlin-web-intellij` in IntelliJ (File → Open) and run it with the green arrow at `fun main`, then update rows 5, 7, 8 and 9.
+- Check how IntelliJ prints Cyrillic in the run console (row 3).

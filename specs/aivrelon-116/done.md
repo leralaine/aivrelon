@@ -1,11 +1,11 @@
-# aivrelon-116: что сделано
+# aivrelon-116: what was done
 
-- `LibraryClasses`: классы из библиотек проекта (Maven, Gradle, `lib`), с зависимостями этих библиотек по их POM.
-- Подсказки показывают все пакеты имени: `java.util.List`, `java.awt.List`, `com.google.common.collect.Lists`.
-- Git → Amend Last Commit; вопрос перед изменением отправленного коммита и перед коммитом без ветки.
+- `LibraryClasses`: classes from the project's libraries (Maven, Gradle, `lib`), with the dependencies of these libraries by their POM.
+- Suggestions show all packages of a name: `java.util.List`, `java.awt.List`, `com.google.common.collect.Lists`.
+- Git → Amend Last Commit; a question before changing a pushed commit and before a commit without a branch.
 
-Проверено: все тесты проходят (новые `LibraryClassesTest`, `GitAmendTest`); в окне на Maven-проекте с Guava набрано `Li`.
+Checked: all tests pass (new `LibraryClassesTest`, `GitAmendTest`); in the window on a Maven project with Guava `Li` was typed.
 
-Не проверено в окне: Amend и оба вопроса. Подсказки в IntelliJ не вызывались.
+Not checked in the window: Amend and both questions. Suggestions in IntelliJ were not invoked.
 
-Код и документы писались в самой aivrelon.
+Code and documents were written in aivrelon itself.

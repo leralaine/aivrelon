@@ -1,6 +1,6 @@
 fastapi
 uvicorn
 pydantic
-# для тестов
+# for tests
 pytest
 httpx

@@ -1,11 +1,11 @@
-# aivrelon-30: что проверено
+# aivrelon-30: what was checked
 
-- **Hibernate:** все методы с пометкой `// lazy` в Kotlin-примере падают, остальные работают (оба теста `LazyTest` прошли).
-  Анализатор предупреждает ровно там же. Чтобы пример собирался, в него добавлены импорты, класс приложения и тест.
-- **Linux:** проверка GitHub на свежем Arch для `aivrelon-29` прошла (тесты, пакет, 15 запусков).
-- **Windows:** проверка Installer на `main` прошла: тесты, установщик, 15 запусков, чистая установка одной командой. С первого
-  раза упала чистая установка: пример плагина `todo-list` не уложился в 10 секунд в `PluginDocsTest`; повтор прошёл.
-  Тест зависит от скорости машины, это стоит поправить.
-- **Окно aivrelon:** подчёркивания видны (проверено в aivrelon-29). Ctrl+Cmd+L и вкладка Problems в фоне не отозвались,
-  поэтому не проверены; экран не занимался.
-- **IntelliJ:** не сравнивалось.
+- **Hibernate:** all methods marked `// lazy` in the Kotlin example fail, the others work (both `LazyTest` tests passed).
+  The analyzer warns exactly there. For the example to build, imports, an application class and a test were added to it.
+- **Linux:** the GitHub check on a fresh Arch for `aivrelon-29` passed (tests, package, 15 starts).
+- **Windows:** the Installer check on `main` passed: tests, installer, 15 starts, clean installation by one command. The first
+  time the clean installation failed: the `todo-list` plugin example did not fit into 10 seconds in `PluginDocsTest`; the retry passed.
+  The test depends on the speed of the machine, this is worth fixing.
+- **aivrelon window:** the underlines are visible (checked in aivrelon-29). Ctrl+Cmd+L and the Problems tab did not respond in the background,
+  so they were not checked; the screen was not taken over.
+- **IntelliJ:** not compared.

@@ -164,7 +164,7 @@ class PluginDocsTest extends munit.FunSuite:
   test("The schema and the tables are up to date") {
     val made = Vector(kit.resolve("plugin.schema.json") -> PluginDocs.schema,
       kit.resolve("AGENTS.md") -> PluginDocs.fill(text(kit.resolve("AGENTS.md")), PluginDocs.tables(false)),
-      docs.resolve("reference.md") -> PluginDocs.fill(text(docs.resolve("reference.md")), PluginDocs.tables(true)))
+      docs.resolve("reference.md") -> PluginDocs.fill(text(docs.resolve("reference.md")), PluginDocs.tables(false)))
     if System.getenv("AIVRELON_WRITE_DOCS") == "1" then made.foreach((path, content) => Files.writeString(path, content))
     made.foreach((path, content) => assert(text(path) == content, s"$path is old. Run the tests with AIVRELON_WRITE_DOCS=1."))
   }

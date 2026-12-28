@@ -1,27 +1,27 @@
-# aivrelon-49: что сделано
+# aivrelon-49: what was done
 
-Вкладка **Terminal** — настоящий терминал (пункт 7 [списка отличий](../../docs/intellij-comparison.md)).
+The **Terminal** tab is a real terminal (item 7 of the [list of differences](../../docs/intellij-comparison.md)).
 
-## Что есть
+## What there is
 
-- Обычная оболочка человека (`$SHELL`, как login shell) в папке проекта, на настоящем псевдотерминале: `git status`,
-  `vim`, `less`, дополнение по Tab, история, Ctrl+C и Ctrl+R работают. Цвета, русские и широкие буквы.
-- Прокрутка назад (5000 строк), выделение мышью, ⌘C и ⌘V, ⌘K очищает.
-- Без новых библиотек: псевдотерминал держит своя программка `native/pty.c` (собирается при сборке), экран разбирает и
-  рисует aivrelon.
-- Прежнее поле с сообщениями сборок и командами `help` переехало во вкладку **Output**.
-- Доступ ИИ к терминалу, если он включён, теперь отдаёт и текст настоящего терминала.
+- The person's ordinary shell (`$SHELL`, as a login shell) in the project folder, on a real pseudo-terminal: `git status`,
+  `vim`, `less`, Tab completion, history, Ctrl+C and Ctrl+R work. Colours, Russian and wide letters.
+- Scrollback (5000 lines), mouse selection, ⌘C and ⌘V, ⌘K clears.
+- No new libraries: the pseudo-terminal is held by our own small program `native/pty.c` (compiled at build), the screen is parsed and
+  drawn by aivrelon.
+- The former field with build messages and `help` commands moved to the **Output** tab.
+- AI access to the terminal, if on, now gives the text of the real terminal too.
 
-## Чего нет
+## What is missing
 
-- Только одна вкладка терминала. При открытии другого проекта оболочка перезапускается в его папке.
-- Программы в терминале не получают мышь, ссылки не открываются щелчком, строки не переносятся заново при смене ширины.
-- **Windows:** настоящего терминала нет, вкладка пишет об этом. Нужна отдельная работа (ConPTY).
-- **Linux:** код и сборка подготовлены, но на Linux не собирались и не запускались.
+- Only one terminal tab. When another project is opened the shell restarts in its folder.
+- Programs in the terminal do not get the mouse, links do not open on click, lines do not reflow when the width changes.
+- **Windows:** there is no real terminal, the tab says so. Separate work is needed (ConPTY).
+- **Linux:** code and build are prepared, but were not built or run on Linux.
 
-## Как проверено
+## How it was checked
 
-- Тесты разбора экрана и тест, в котором `/bin/sh` отвечает через программку (размер, Ctrl+C, русские буквы, код выхода).
-- В окне на Mac: `git status`, `ls` с цветами, `vim`, Tab, стрелка вверх, Ctrl+C, Ctrl+R, копирование и вставка, прокрутка;
-  после закрытия программы оболочка не остаётся.
-- С терминалом IntelliJ IDEA не сравнивалось.
+- Tests of screen parsing and a test where `/bin/sh` answers through the small program (size, Ctrl+C, Russian letters, exit code).
+- In the window on a Mac: `git status`, `ls` with colours, `vim`, Tab, arrow up, Ctrl+C, Ctrl+R, copy and paste, scrolling;
+  after closing the program no shell remains.
+- Not compared with the IntelliJ IDEA terminal.

@@ -1,2 +1,2 @@
-Сделано, сборка и тесты проходят. Окно не открывали.
-Это лексер комментариев и строк, не полный разбор языка. Подсказка «внутри комментария или строки» (`inText`) не менялась.
+Done, the build and tests pass. The window was not opened.
+This is a lexer of comments and strings, not a full parser of the language. The "inside a comment or string" hint (`inText`) did not change.

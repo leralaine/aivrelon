@@ -1,19 +1,19 @@
-# aivrelon-24: что сделано
+# aivrelon-24: what was done
 
-Всё из spec.md, кроме того, что перечислено в разделе «Не проверено».
+Everything from spec.md except what is listed in the "Not checked" section.
 
-- Блок `source` в `plugin.json`: `PluginFormat.source` (новый вид поля `Single`), разбор в `PluginManifest.parse` и `sourceOf`. Модель и адреса: `src/forge/PluginSource.scala`. Каталог `catalog.json` читается тем же файлом.
-- Получение кода: `src/forge/PluginRepositories.scala`. Архив GitHub (без верхней папки, пути за пределы папки отклоняются, предел 200 МБ и 5000 файлов), git (`clone --depth 1 --branch`; для хэша коммита — клон и `checkout`; без git — понятное сообщение). Коммит, который выбрал GitHub для тега, запрашивается через API; если API не ответил, в `.source.json` коммит пустой.
-- Сборка: `build: none` ничего не собирает; `build: javac` всегда собирает `src/` заново через `PluginBuild.build` с `-proc:none`, даже если в репозитории есть готовый jar. Скрипты сборки из репозитория не запускаются.
-- Проверки: адрес репозитория в `plugin.json` должен совпадать с тем, что ввёл пользователь; платформа (`platforms`) проверяется до сборки.
-- Установка и обновление: `src/forge/PluginPage.scala`. Кнопки «From GitHub…», «Catalog…» и «Update» на карточке плагина из репозитория. Дальше всё как раньше: `prepare`, окно разрешений, `install`. «Обновить» ничего не ставит, если версия и коммит совпадают.
-- Каталог: `catalog.json` в корне основного репозитория (пока пустой список). Без сети показывается сохранённая копия с пометкой.
-- Тесты: `test/src/forge/PluginSourceTest.scala` (27 тестов): разбор и ошибки блока `source`, адрес архива, платформы, `.source.json`, каталог, совпадение репозитория, сборка `javac` и `none`, сбой компиляции с файлом и строкой, сборочный скрипт не запускается, распаковка архива и защита от путей наружу.
+- The `source` block in `plugin.json`: `PluginFormat.source` (a new field kind `Single`), parsing in `PluginManifest.parse` and `sourceOf`. Model and addresses: `src/forge/PluginSource.scala`. The `catalog.json` catalogue is read by the same file.
+- Getting the code: `src/forge/PluginRepositories.scala`. A GitHub archive (without the top folder, paths outside the folder are rejected, limit 200 MB and 5000 files), git (`clone --depth 1 --branch`; for a commit hash a clone and `checkout`; without git an understandable message). The commit GitHub chose for a tag is requested through the API; if the API did not answer, the commit in `.source.json` is empty.
+- Building: `build: none` builds nothing; `build: javac` always builds `src/` anew through `PluginBuild.build` with `-proc:none`, even if the repository has a ready jar. Build scripts from the repository are not run.
+- Checks: the repository address in `plugin.json` must match what the user typed; the platform (`platforms`) is checked before building.
+- Installation and update: `src/forge/PluginPage.scala`. The buttons "From GitHub…", "Catalog…" and "Update" on the card of a plugin from a repository. Then everything as before: `prepare`, the permissions window, `install`. "Update" installs nothing if the version and commit match.
+- Catalogue: `catalog.json` in the root of the main repository (an empty list for now). Without network the saved copy is shown with a note.
+- Tests: `test/src/forge/PluginSourceTest.scala` (27 tests): parsing and errors of the `source` block, archive address, platforms, `.source.json`, catalogue, repository match, `javac` and `none` builds, compile failure with file and line, a build script is not run, archive unpacking and protection from paths outside.
 
-## Не проверено
+## Not checked
 
-- Установка из настоящего репозитория на GitHub и из git: сеть в этой сессии не использовалась; тесты не ходят в интернет.
-- Окно «Плагины» в запущенной IDE: кнопки и диалоги не открывались.
-- Проверка на Linux и Windows вручную: не делалась.
-- Для нескольких плагинов из `catalog.json` ещё нет репозиториев, поэтому каталог пустой.
-- Вывод git читается целиком до ожидания завершения: очень большой вывод или зависший git могут задержать установку (таймаут есть только на ожидание процесса).
+- Installation from a real repository on GitHub and from git: the network was not used in this session; tests do not go to the internet.
+- The "Plugins" window in a running IDE: buttons and dialogs were not opened.
+- A check by hand on Linux and Windows: not done.
+- There are no repositories yet for several plugins of `catalog.json`, so the catalogue is empty.
+- The git output is read whole before waiting for the end: very large output or a hung git may delay the installation (the timeout is only on waiting for the process).

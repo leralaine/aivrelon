@@ -1,26 +1,26 @@
-# aivrelon-29: что сделано
+# aivrelon-29: what was done
 
-## Сделано
+## Done
 
-- `KotlinParser` — разбор Kotlin парсером его компилятора (2.3.20).
-- `KotlinLazy` — то же, что `JavaLazy`, для Kotlin: методы репозиториев, `JOIN FETCH`, графы, спецификации, `let`/`run`/`apply`,
-  свойства вместо геттеров, `open-in-view`. Если среди Kotlin-файлов нет сущностей (они на Java), остаётся проверка по тексту.
-- **Reformat Code** для Kotlin — ktfmt 0.64 в стиле kotlinlang.org.
-- Пример `examples/spring-hibernate-kotlin` и тесты.
+- `KotlinParser` — parsing Kotlin with the parser of its compiler (2.3.20).
+- `KotlinLazy` — the same as `JavaLazy`, for Kotlin: repository methods, `JOIN FETCH`, graphs, specifications, `let`/`run`/`apply`,
+  properties instead of getters, `open-in-view`. If there are no entities among the Kotlin files (they are in Java), the text check remains.
+- **Reformat Code** for Kotlin — ktfmt 0.64 in the kotlinlang.org style.
+- The example `examples/spring-hibernate-kotlin` and tests.
 
-## Проверено
+## Checked
 
-- Все тесты прошли.
-- Анализатор и оформление запущены из jar собранного приложения с теми же модулями Java, что у него.
-- В собранной aivrelon на примере видны подчёркивания на ленивых связях.
+- All tests passed.
+- The analyzer and formatting were run from the jar of the built application with the same Java modules it has.
+- In the built aivrelon on the example the underlines on lazy links are visible.
 
-## Не проверено
+## Not checked
 
-- Запуск примера на настоящем Hibernate — сделан позже, см. [aivrelon-30](../aivrelon-30/done.md).
-- Сочетание клавиш Reformat Code и список Problems в окне на Kotlin не проверялись.
-- С IntelliJ не сравнивалось.
-- На Windows и Linux не переносилось (после слияния).
+- Running the example on real Hibernate — done later, see [aivrelon-30](../aivrelon-30/done.md).
+- The Reformat Code shortcut and the Problems list in the window on Kotlin were not checked.
+- Not compared with IntelliJ.
+- Not carried over to Windows and Linux (after merging).
 
-## Цена
+## Price
 
-Приложение выросло с 252 до 332 МБ.
+The application grew from 252 to 332 MB.

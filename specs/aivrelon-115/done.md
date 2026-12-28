@@ -1,29 +1,29 @@
-# aivrelon-115: что сделано
+# aivrelon-115: what was done
 
-## Тесты
+## Tests
 
-Добавлены тесты, которые запускают само приложение в невидимом окне: редактор и вкладки, панели Git, дерева файлов, Node, .NET, запуска и конфликтов. Тестами найдены и исправлены две ошибки: падение при снятии нескольких курсоров и пустой редактор после повторного открытия файла.
+Tests were added that start the application itself in an invisible window: editor and tabs, Git, file tree, Node, .NET, run and conflict panels. The tests found and two mistakes were fixed: a crash when removing several cursors and an empty editor after reopening a file.
 
-## Замечания ревью (ChatGPT — 19, Kimi — 8, часть совпала)
+## Review remarks (ChatGPT — 19, Kimi — 8, partly the same)
 
-- Папка с чужими настройками Git или Mercurial, которые запускают программы, читается только после «Trust this repository».
-- Репозиторий плагина не может своими ссылками писать вне своей папки; распаковка, загрузка и `git` ограничены по размеру и времени.
-- Правки, сделанные, пока работала команда, не пропадают при перечитывании папки. Перед записью нескольких файлов проверяются все; при ошибке записанные возвращаются.
-- Перенос пакета меняет только перенесённое и не трогает строки в кавычках. Change Signature не трогает вызовы библиотек.
-- Safe Delete отказывается, если прочитаны не все файлы. При неудачном сохранении ничего не запускается; упавший прогон тестов не выглядит успешным.
-- Команда, которая кончилась мгновенно, теперь всегда сообщает свой результат (нашла проверка на Linux).
-- Запоздавшие ответы нейросети, Git и языковых программ не меняют то, что уже другое.
-- Терминал не копит вывод без предела, ввод в программу не подвешивает окно, HTTP-ответ без конца обрывается, временные папки сборки удаляются.
-- Файлы со старыми переводами строк CR не остаются «изменёнными» после сохранения.
-- Обновление языковой программы не удаляет старую, пока новая не на месте.
+- A folder with foreign Git or Mercurial settings that run programs is read only after "Trust this repository".
+- A plugin repository cannot write outside its folder through its links; unpacking, downloading and `git` are limited in size and time.
+- Edits made while a command was running are not lost when the folder is reread. Before writing several files all are checked; on an error the written ones are returned.
+- Moving a package changes only what is moved and does not touch lines in quotes. Change Signature does not touch library calls.
+- Safe Delete refuses if not all files were read. On a failed save nothing is started; a crashed test run does not look successful.
+- A command that finished instantly now always reports its result (found by the check on Linux).
+- Late answers of AI, Git and language programs do not change what is already different.
+- The terminal does not pile up output without limit, input into a program does not hang the window, an endless HTTP response is cut off, temporary build folders are removed.
+- Files with old CR line endings do not stay "changed" after saving.
+- Updating a language program does not remove the old one until the new one is in place.
 
-## Что не проверено
+## What was not checked
 
-- Ограничение очереди терминала не покрыто отдельным тестом.
-- В aivrelon эти действия вручную не повторялись, с IntelliJ IDEA не сравнивались.
+- The limit of the terminal queue is not covered by a separate test.
+- These actions were not repeated by hand in aivrelon, not compared with IntelliJ IDEA.
 
-## Покрытие
+## Coverage
 
-Было 52,1% строк, стало 77,9% (ветвления 38,8%, методы 44,1%). До 90% не доведено. Больше всего непокрытого: проекты и запуск, AI-помощник, плагины, вставки импортов, программы языков, окно настройки, голосовой ввод, загрузки.
+It was 52.1% of lines, became 77.9% (branches 38.8%, methods 44.1%). 90% was not reached. The most uncovered: projects and running, AI assistant, plugins, inserting imports, language programs, the setup window, voice input, downloads.
 
-Тест «lines are duplicated…» один раз из нескольких полных прогонов упал на отмене действия; отдельно проходит. Причина не выяснена.
+The test "lines are duplicated…" failed once on undo in several full runs; alone it passes. The reason was not found.

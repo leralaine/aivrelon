@@ -1,7 +1,7 @@
-# aivrelon-115: тесты на весь код
+# aivrelon-115: tests for all the code
 
-Цель владельца: покрыть тестами не меньше 90% строк, стремиться к 100%. Тесты должны ловить сценарии, где что-то может сломаться.
+The owner's goal: cover at least 90% of lines with tests, aim for 100%. The tests must catch scenarios where something can break.
 
-## Ревью другими нейросетями
+## Review by other AI assistants
 
-Владелец попросил: показать код ChatGPT и Kimi, исправить замеченное, отправить и влить. Оба читали копию `src` и `test`, ничего не запуская. Каждое замечание проверено по коду; исправления — в `done.md`.
+The owner asked: show the code to ChatGPT and Kimi, fix what was noticed, push and merge. Both read a copy of `src` and `test`, running nothing. Every remark was checked against the code; the fixes are in `done.md`.

@@ -1,2 +1,2 @@
-Проверка пропускает в Python комментарии после `#`, строки в одинарных кавычках и в трёх кавычках обоих видов.
-Настоящие незакрытые скобки и строки по-прежнему находятся. Проверено тестами, в окне IDE не проверено.
+The check skips, in Python, comments after `#`, strings in single quotes and in triple quotes of both kinds.
+Real unclosed brackets and strings are still found. Checked by tests, not checked in the IDE window.

@@ -1,19 +1,19 @@
-# Примеры плагинов
+# Plugin examples
 
-Как поставить: в aivrelon откройте **Settings → Plugins → Install folder…** и выберите папку примера.
+How to install: in aivrelon open **Settings → Plugins → Install folder…** and choose the folder of the example.
 
-| Пример | Что показывает |
+| Example | What it shows |
 |---|---|
-| `explain-simply` | Один запрос к ИИ. Выделите код и нажмите **Explain simply** в меню редактора, на панели ИИ или клавишами ⇧⌘E (Ctrl+Shift+E на Windows). |
-| `everyday-kit` | Всё остальное, что умеет простой плагин: вставка текста с вопросом (**Add a note**, ⇧⌘T), запуск программы (**File history**), шаблон кода `readfile` для Python и Java, тема **Quiet mint**. |
-| `todo-list` | Скрипт на Python с панелью. Показывает все TODO открытого файла, нажмите на строку, чтобы перейти к ней. Нужен Python 3. |
-| `tidy-text` | Скрипт на JavaScript, который меняет текст и спрашивает ИИ. **Tidy this file** убирает лишние пробелы и пустые строки (⇧⌘U). Нужен Node.js. |
-| `markdown-view` | Полный доступ. Рисует открытый файл `.md` в своей панели и раскрашивает его текст (⇧⌘D). |
-| `focus-mode` | Полный доступ. Прячет всё, кроме кода, и увеличивает буквы: кнопка **Focus** наверху или ⇧⌥⌘F. |
-| `vulnerabilities` | Полный доступ. Панель **Dependencies**: проверка всего дерева зависимостей по базе osv.dev, **Update all dependencies**, сборка после обновления с разбором, что её сломало, и **Undo update**. Maven, Gradle, npm, `requirements.txt`, Go, Cargo. Названия и версии библиотек уходят на osv.dev и в репозитории пакетов; нужны программы самого проекта (`mvn` или `mvnw`, `npm`, `go`…). |
+| `explain-simply` | One request to AI. Select code and press **Explain simply** in the editor menu, on the AI panel or with ⇧⌘E (Ctrl+Shift+E on Windows). |
+| `everyday-kit` | Everything else a simple plugin can do: inserting text with a question (**Add a note**, ⇧⌘T), running a program (**File history**), the `readfile` code template for Python and Java, the **Quiet mint** theme. |
+| `todo-list` | A Python script with a panel. Shows all TODOs of the open file, click a row to jump to it. Needs Python 3. |
+| `tidy-text` | A JavaScript script that changes text and asks AI. **Tidy this file** removes extra spaces and blank lines (⇧⌘U). Needs Node.js. |
+| `markdown-view` | Full access. Draws the open `.md` file in its own panel and colours its text (⇧⌘D). |
+| `focus-mode` | Full access. Hides everything but the code and enlarges the letters: the **Focus** button at the top or ⇧⌥⌘F. |
+| `vulnerabilities` | Full access. The **Dependencies** panel: checks the whole dependency tree against the osv.dev database, **Update all dependencies**, a build after the update with an analysis of what broke it, and **Undo update**. Maven, Gradle, npm, `requirements.txt`, Go, Cargo. Library names and versions go to osv.dev and to package repositories; the project's own programs are needed (`mvn` or `mvnw`, `npm`, `go`…). |
 
-Плагины со скриптами добавляют на боковую панель кнопку с двумя буквами: она открывает панель плагина.
+Plugins with scripts add a button with two letters to the side bar: it opens the plugin's panel.
 
-Чтобы сделать свой плагин, скопируйте папку, поменяйте `id` и `name` в `plugin.json` и установите копию.
+To make your own plugin, copy the folder, change `id` and `name` in `plugin.json` and install the copy.
 
-Шаблон кода: наберите начало его имени и нажмите Ctrl+Space. Тема: **Settings → Appearance → Theme**.
+Code template: type the start of its name and press Ctrl+Space. Theme: **Settings → Appearance → Theme**.

@@ -1,3 +1,3 @@
-# aivrelon-33: список отличий от IntelliJ и предложения
+# aivrelon-33: list of differences from IntelliJ and proposals
 
-Ветка `aivrelon-33`, от `main`. Попросили 26.12.2026. Готовый список — в [docs/intellij-comparison.md](../../docs/intellij-comparison.md).
+Branch `aivrelon-33`, from `main`. Asked 26.12.2026. The ready list is in [docs/intellij-comparison.md](../../docs/intellij-comparison.md).

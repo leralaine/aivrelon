@@ -1,10 +1,10 @@
-# aivrelon-76: что сделано
+# aivrelon-76: what was done
 
-Замечание о проверках на Windows и Linux.
+Remark about checks on Windows and Linux.
 
-Проверка Linux уже была (на каждую отправку), но GitHub её не запускает: «recent account payments have failed or your
-spending limit needs to be increased» (раздел Billing & plans аккаунта). Это значит, что на Linux тесты давно не
-выполнялись. Для Windows добавлена такая же проверка тестов: раз в неделю и вручную. Пока оплата не исправлена, она тоже
-не запустится, и ни разу ещё не выполнялась.
+The Linux check already existed (on every push), but GitHub does not run it: "recent account payments have failed or your
+spending limit needs to be increased" (the Billing & plans section of the account). It means tests have long not been
+run on Linux. The same test check was added for Windows: once a week and by hand. Until payment is fixed it will not
+run either, and it has never been run yet.
 
-Заодно обновлён список оставшегося в `docs/roadmap.md`.
+The list of what remains in `docs/roadmap.md` was updated too.

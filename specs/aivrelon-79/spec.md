@@ -1,3 +1,3 @@
-# aivrelon-79: Source maps в отладчике
+# aivrelon-79: Source maps in the debugger
 
-Ветка `aivrelon-79`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-79`. A feature from the [plan](../../docs/roadmap.md).

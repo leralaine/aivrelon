@@ -1,3 +1,3 @@
-# aivrelon-59: Stash, cherry-pick и pull с rebase
+# aivrelon-59: Stash, cherry-pick and pull with rebase
 
-Ветка `aivrelon-59`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-59`. A feature from the [plan](../../docs/roadmap.md).

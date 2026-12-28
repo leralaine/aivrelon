@@ -1,34 +1,34 @@
-# aivrelon-9: что сделано
+# aivrelon-9: what was done
 
-## Первый запуск (25.12.2026)
+## First start (25.12.2026)
 
-- Новый человек видит файлы и редактор. ИИ, базы, Docker, сборка и консоль выключены, доступ ИИ к коду тоже.
-- Небольшое окошко с тремя кнопками: выбрать пресет, настроить подробно, оставить так. Появляется один раз.
-- Кто уже пользовался aivrelon, ничего не заметит: окошка нет, всё включено как было.
+- A new person sees files and the editor. AI, databases, Docker, build and console are off, AI access to code too.
+- A small window with three buttons: choose a preset, set it up in detail, leave it so. It appears once.
+- Whoever already used aivrelon notices nothing: no window, everything on as before.
 
-## Пресеты
+## Presets
 
-31 пресет: по 2–5 на язык, «Учусь программировать» и «Только заметки и тексты». Можно выбрать несколько, они складываются.
+31 presets: 2–5 for a language, "Learning to program" and "Only notes and texts". Several can be chosen, they add up.
 
-Пресет меняет языки, панели слева, вкладки консоли, режим, шаблоны кода, инструмент сборки и первый шаблон нового проекта. До согласия видно, что появится, что уберётся и каких программ не хватает. Последнюю смену можно отменить.
+A preset changes languages, panels on the left, console tabs, mode, code templates, build tool and the first new project template. Before agreeing you see what appears, what goes away and which programs are missing. The last change can be undone.
 
-Чтобы пресеты отличались по-настоящему, добавлены:
+So that presets really differ, these were added:
 
-- шаблоны кода по профессиям: 24 набора, больше ста штук;
-- новые проекты на Python (5), Java, Kotlin, Go (2), Rust (2), C++ (2) и Swift;
-- запуск программы в папке проекта, а не отдельной копии: Python берёт пакеты из `.venv`, Go, Rust, Swift и Gradle запускают весь проект.
+- code templates by occupation: 24 sets, more than a hundred items;
+- new projects in Python (5), Java, Kotlin, Go (2), Rust (2), C++ (2) and Swift;
+- running a program in the project folder, not a separate copy: Python takes packages from `.venv`, Go, Rust, Swift and Gradle run the whole project.
 
-Если язык выключен, его файлы в проекте скрыты. Теперь над списком файлов написано, сколько их и какие. Нажатие открывает список языков.
+If a language is off, its files in the project are hidden. Now above the file list it says how many there are and which. A press opens the language list.
 
-## Подробная настройка
+## Detailed setup
 
-Десять разделов: языки, вид, редактор, панели, плагины, ИИ, Git и аккаунты, базы и Docker, сборка и запуск, клавиши. Сверху главные вопросы, редкое под More. Есть поиск и рисунок окна, который меняется сразу.
+Ten sections: languages, look, editor, panels, plugins, AI, Git and accounts, databases and Docker, build and run, keys. The main questions on top, the rare ones under More. There is a search and a picture of the window that changes at once.
 
-Открыть потом: Configure → My setup или Presets, меню aivrelon на Mac, слово setup в поиске.
+Open it later: Configure → My setup or Presets, the aivrelon menu on Mac, the word setup in search.
 
-## Проверка
+## Check
 
-- `PresetsTest`: пресеты цельные и отличаются друг от друга, шаблоны правильно вставляются, настройка сохраняется и читается, программы запускаются на месте.
-- Проекты на Python и Go созданы и запущены на Mac. Проекты с пакетами, Rust, Java, Kotlin и C++ проверяются на Windows в GitHub.
-- Окна пройдены по шагам в светлой и тёмной теме.
-- Не проверено: шаблон Swift запуском, пресеты с Android SDK и Unity на компьютере, где эти программы есть.
+- `PresetsTest`: presets are whole and differ from each other, templates insert correctly, the setup is saved and read, programs run in place.
+- Python and Go projects were created and run on a Mac. Projects with packages, Rust, Java, Kotlin and C++ are checked on Windows in GitHub.
+- The windows were walked step by step in the light and dark theme.
+- Not checked: the Swift template by running it, presets with Android SDK and Unity on a computer that has these programs.

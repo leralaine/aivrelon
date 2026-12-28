@@ -1,3 +1,3 @@
-# aivrelon-77: Отметка о сравнении с IntelliJ
+# aivrelon-77: A note on the comparison with IntelliJ
 
-Ветка `aivrelon-77`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-77`. A feature from the [plan](../../docs/roadmap.md).

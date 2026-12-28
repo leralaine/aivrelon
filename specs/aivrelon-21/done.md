@@ -1,9 +1,9 @@
-# aivrelon-21: что сделано
+# aivrelon-21: what was done
 
-- Configure → My setup → Languages: десять направлений, в каждом свои языки с галочками. Один язык в разных направлениях — это одна настройка.
-- У языка кнопка «Tools…»: что добавится в окно и какие программы нужны. «Add these tools» только добавляет, ничего не убирает.
-- Недостающие программы отмечаются галочками. «Download and install ticked» показывает команды, после «да» открывает терминал и запускает их. То же есть в окне Presets.
-- Ставит менеджер пакетов системы: Mac — Homebrew (если его нет, сначала ставится он), Windows — winget, Arch — pacman.
+- Configure → My setup → Languages: ten fields, each with its languages and checkboxes. One language in different fields is one setting.
+- A language has a "Tools…" button: what gets added to the window and which programs are needed. "Add these tools" only adds, removes nothing.
+- Missing programs are ticked. "Download and install ticked" shows the commands, after "yes" opens a terminal and runs them. The same is in the Presets window.
+- The system's package manager installs: on Mac Homebrew (installed first if absent), on Windows winget, on Arch pacman.
 
-Что одной кнопкой не ставится (остаётся ссылка): на Windows — Gradle, Maven, Kotlin, компилятор C++, Swift; на Linux — Scala CLI, Android Studio, Unity, Swift; нигде — Xcode.
-Сама установка по кнопке ни на одной системе не запускалась: проверены имена пакетов и команды. Настройки Windows и Linux на экране не проверялись.
+What is not installed by one button (a link stays): on Windows Gradle, Maven, Kotlin, a C++ compiler, Swift; on Linux Scala CLI, Android Studio, Unity, Swift; nowhere Xcode.
+The installation by button was not run on any system: package names and commands were checked. The Windows and Linux settings were not checked on screen.

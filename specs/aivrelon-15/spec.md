@@ -1,7 +1,7 @@
-# aivrelon-15: Run находит программу во всём проекте
+# aivrelon-15: Run finds the program anywhere in the project
 
-Ветка `aivrelon-15`. Попросили 25.12.2026.
+Branch `aivrelon-15`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-В большом проекте IDE сама находит, где `main`, и запускает его, какой бы файл ни был открыт.
+In a large project the IDE itself finds where `main` is and runs it, whatever file is open.

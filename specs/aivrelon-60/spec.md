@@ -1,3 +1,3 @@
-# aivrelon-60: Режим одного редактора и поиск языков
+# aivrelon-60: Editor-only mode and searching languages
 
-Ветка `aivrelon-60`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-60`. A feature from the [plan](../../docs/roadmap.md).

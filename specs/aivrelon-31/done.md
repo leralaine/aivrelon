@@ -1,34 +1,34 @@
-# aivrelon-31: что получилось
+# aivrelon-31: the result
 
-**Коротко: до запуска aivrelon не находит в Python почти ничего и ничего не исправляет.**
+**In short: before running, aivrelon finds almost nothing in Python and fixes nothing.**
 
-В копию приложения внесли ошибки и проверили анализатор и живую проверку редактора из собранной aivrelon:
+Mistakes were put into a copy of the application, and the analyzer and the live editor check of the built aivrelon were tried:
 
-| Ошибка | Анализатор | Редактор при наборе |
+| Mistake | Analyzer | Editor while typing |
 |---|---|---|
-| нет двоеточия после `def` | нет | нет |
-| опечатка в имени переменной | нет | нет |
-| нет `import json` | нет | нет |
-| лишние аргументы при вызове | нет | нет |
-| нет такого поля у модели | нет | нет |
-| строка + число | нет | нет |
-| изменяемое значение по умолчанию | нет | нет |
-| забытый `await` | нет | нет |
-| `time.sleep` внутри `async def` | нет | нет |
-| имя в пути не совпадает с аргументом | нет | нет |
-| файл не закрыт (`return handle.read()`) | нет, хотя правило для этого есть | нет |
+| no colon after `def` | no | no |
+| typo in a variable name | no | no |
+| no `import json` | no | no |
+| extra arguments in a call | no | no |
+| the model has no such field | no | no |
+| string + number | no | no |
+| mutable default value | no | no |
+| forgotten `await` | no | no |
+| `time.sleep` inside `async def` | no | no |
+| name in the path does not match the argument | no | no |
+| file not closed (`return handle.read()`) | no, although there is a rule for it | no |
 
-- Синтаксическую ошибку показывает только сборка (**Build** вызывает `compileall`) или сам запуск.
-- Перед запуском (**Analyze before run**) для Python проверяется одно правило — незакрытый файл, и оно пропускает случай,
-  когда из файла читают прямо в `return`.
-- Причина: для JavaScript и C# aivrelon подключает программу, понимающую язык (языковой сервер), а для Python — нет.
+- A syntax error is shown only by building (**Build** calls `compileall`) or by running itself.
+- Before a run (**Analyze before run**) one rule is checked for Python — an unclosed file, and it misses the case
+  when the file is read right in `return`.
+- Reason: for JavaScript and C# aivrelon connects a program that understands the language (a language server), for Python it does not.
 
-## Что предлагается
+## What is proposed
 
-Подключить для Python [Ruff](https://docs.astral.sh/ruff/) (находит и сам исправляет) и basedpyright (типы, имена, подсказки).
-Это скачивание, поэтому ждёт разрешения.
+Connect [Ruff](https://docs.astral.sh/ruff/) for Python (finds and fixes by itself) and basedpyright (types, names, hints).
+This is a download, so it waits for permission.
 
-## Не проверено
+## Not checked
 
-- Приложение не запускалось и его тесты не прогонялись: FastAPI на этом компьютере не ставили.
-- Отладка, автодополнение и запуск Python в окне aivrelon; кнопка ИИ **Fix error**; сравнение с IntelliJ.
+- The application was not run and its tests were not run: FastAPI was not installed on this computer.
+- Debugging, completion and running Python in the aivrelon window; the **Fix error** AI button; comparison with IntelliJ.

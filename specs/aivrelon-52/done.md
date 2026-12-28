@@ -1,28 +1,28 @@
-# aivrelon-52: что сделано
+# aivrelon-52: what was done
 
-Исправления по внешнему отчёту о проверке (ревью aivrelon-50): только то, что подтвердилось по коду.
+Fixes from an external review report (review of aivrelon-50): only what was confirmed by the code.
 
-## Что исправлено
+## What was fixed
 
-- **Строка состояния** не уходит за край окна: нижняя панель не выше, чем есть места.
-- **Запуск программ** (нейросети в командной строке и другие разовые команды): из каждого потока хранится не больше 4 МБ;
-  при остановке и по истечении времени завершаются и дочерние процессы.
-- **Языковые серверы:** если сервер сам упал, его последние сообщения видны во вкладке Logs; слишком большие и испорченные
-  сообщения не принимаются (не больше 64 МБ).
-- **Демо-SQL:** огромное число после `LIMIT` больше не вызывает ошибку.
-- **Настройки языков:** у каждого языка написано, что для него есть на самом деле.
-- **README и сравнение с IntelliJ** больше не называют сделанное отсутствующим.
+- The **status bar** does not go beyond the window edge: the bottom panel is no taller than there is room.
+- **Running programs** (command-line models and other one-off commands): from each stream no more than 4 MB is kept;
+  on stop and on timeout child processes are ended too.
+- **Language servers:** if a server fell by itself, its last messages are visible in the Logs tab; too large and broken
+  messages are not accepted (no more than 64 MB).
+- **Demo SQL:** a huge number after `LIMIT` no longer causes an error.
+- **Language settings:** each language says what there really is for it.
+- **README and the comparison with IntelliJ** no longer call done things missing.
 
-## Что из отчёта не сделано
+## What from the report was not done
 
-- Разделение `ForgeIde.scala`, работа редактора на потоке окна, обход служебных папок и лимит 5000 файлов, плагины на потоке
-  окна, общая сессия на все окна, лимит файла 1 МиБ.
-- Замечание, что кнопки видны программам доступности как выключенные, **не проверялось**.
-- Настоящие Docker и базы данных.
+- Splitting `ForgeIde.scala`, editor work on the window thread, walking service folders and the 5000-file limit, plugins on the window
+  thread, one session for all windows, the 1 MiB file limit.
+- The remark that buttons appear disabled to accessibility programs **was not checked**.
+- Real Docker and databases.
 
-## Как проверено
+## How it was checked
 
-- Новые тесты: `LIMIT`, обрезка вывода, завершение дочерних процессов, испорченные сообщения сервера, его последние слова,
-  подписи языков.
-- В окне на Mac: строка состояния при открытой консоли, в том числе растянутой до предела, и подписи в настройках.
-- Сообщения упавшего сервера во вкладке Logs в окне не смотрели. На Windows и Linux не запускали.
+- New tests: `LIMIT`, output trimming, ending child processes, broken server messages, its last words,
+  language labels.
+- In the window on a Mac: the status bar with an open console, including stretched to the limit, and the labels in settings.
+- Messages of a fallen server in the Logs tab were not looked at in the window. Not run on Windows and Linux.

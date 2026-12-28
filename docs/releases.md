@@ -1,24 +1,24 @@
-# Выпуски и каналы обновлений
+# Releases and update channels
 
-Пользователь выбирает канал в **Configure → Updates**. Канал выпуска задаётся меткой версии:
+The user chooses a channel in **Configure → Updates**. The channel of a release is set by the version tag:
 
-| Канал | Метка | Что получает тот, кто его выбрал |
+| Channel | Tag | What those who chose it receive |
 | --- | --- | --- |
-| LTS | `v1.4.0-lts` | только LTS |
-| Stable (обычный, по умолчанию) | `v1.4.1` | обычные и LTS |
-| Rolling release | `v1.5.0-rolling` | всё |
+| LTS | `v1.4.0-lts` | only LTS |
+| Stable (ordinary, the default) | `v1.4.1` | ordinary and LTS |
+| Rolling release | `v1.5.0-rolling` | everything |
 
-- Номера `X.Y.Z` не повторяются между каналами: новее тот выпуск, у которого номер больше.
-- Программа получает номер без суффикса.
-- Rolling публикуется на GitHub как pre-release, LTS не становится «latest»: ссылки `releases/latest` ведут на обычный.
-- Выпуск создаётся меткой и только с разрешения владельца репозитория. Само по себе вливание в `main` ничего не выпускает.
+- Numbers `X.Y.Z` are not repeated between channels: the release with the larger number is newer.
+- The program gets the number without the suffix.
+- Rolling is published on GitHub as a pre-release, LTS does not become "latest": the `releases/latest` links lead to the ordinary one.
+- A release is made by a tag and only with the permission of the repository owner. Merging into `main` alone releases nothing.
 
-## Как программа узнаёт о новой версии
+## How the program learns about a new version
 
-- Через двадцать секунд после запуска и дальше раз в шесть часов (галочка «Look for new versions by itself»), а также по
-  кнопке **Check now**. Список выпусков берётся из этого репозитория; вход GitHub из
-  Source control используется, если он есть.
-- Если в своём канале есть выпуск новее и в нём есть файл для этой системы, в строке состояния появляется сообщение с
-  кнопками **Download** и **Not now**. Ничего не закрывается.
-- Файл скачивается в «Загрузки», его размер и контрольная сумма сверяются. Устанавливает его человек.
-- Сборка на своём компьютере получает номер последней метки `v*`.
+- Twenty seconds after start and then every six hours (the "Look for new versions by itself" checkbox), and also on the
+  **Check now** button. The list of releases is taken from this repository; the GitHub sign-in from
+  Source control is used if there is one.
+- If the chosen channel has a newer release with a file for this system, a message appears in the status bar with
+  **Download** and **Not now** buttons. Nothing is closed.
+- The file is downloaded into Downloads, its size and checksum are verified. A person installs it.
+- A build on your own computer gets the number of the last `v*` tag.

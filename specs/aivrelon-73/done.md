@@ -1,11 +1,11 @@
-# aivrelon-73: что сделано
+# aivrelon-73: what was done
 
-Замечание A-06: плагины с полным доступом в потоке окна.
+Remark A-06: full-access plugins on the window thread.
 
-Убрать их из этого потока нельзя: они сами строят части окна, и все существующие плагины сломались бы; остановить
-зависший код снаружи Java не позволяет. Поэтому за ними теперь следят:
+They cannot be removed from this thread: they build parts of the window themselves, and all existing plugins would break; Java does not
+allow stopping hung code from outside. So now they are watched:
 
-- вызов дольше секунды — сообщение в строке состояния и в Logs, с названием плагина;
-- вызов дольше 15 секунд сразу записывается: если окно пришлось закрыть силой, при следующем запуске этот плагин выключен.
+- a call longer than a second: a message in the status bar and in Logs, with the plugin's name;
+- a call longer than 15 seconds is written down at once: if the window had to be closed by force, at the next start this plugin is turned off.
 
-Изоляция плагинов этим не решена. Проверено тестом; с настоящим зависшим плагином в окне не пробовали.
+Plugin isolation is not solved by this. Checked by a test; not tried with a real hung plugin in the window.

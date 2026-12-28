@@ -1,3 +1,3 @@
-# aivrelon-61: что осталось после проверки
+# aivrelon-61: what remained after the review
 
-Ветка `aivrelon-61`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-61`. A feature from the [plan](../../docs/roadmap.md).

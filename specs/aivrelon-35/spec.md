@@ -1,3 +1,3 @@
-# aivrelon-35: недавние файлы и закладки
+# aivrelon-35: recent files and bookmarks
 
-Ветка `aivrelon-35`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-35`. A feature from the [plan](../../docs/roadmap.md).

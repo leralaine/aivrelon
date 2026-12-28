@@ -1,5 +1,5 @@
-# aivrelon-119: Spec Mode, задача 1
+# aivrelon-119: Spec Mode, task 1
 
-Читать фичи из `specs/<имя>/requirements.md` и показывать ошибки номеров. Критерии AC-1.1, AC-1.2, AC-2.2 из [требований](../aivrelon-118/spec-mode/requirements.md).
+Read features from `specs/<name>/requirements.md` and show number errors. Criteria AC-1.1, AC-1.2, AC-2.2 from the [requirements](../aivrelon-118/spec-mode/requirements.md).
 
-Готово, когда номер, использованный дважды или пропущенный, виден в Problems с файлом и строкой.
+Done when a number used twice or skipped is visible in Problems with file and line.

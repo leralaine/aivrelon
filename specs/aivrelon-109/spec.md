@@ -1,4 +1,4 @@
-# aivrelon-109: разрезать ForgeIde.scala
+# aivrelon-109: cut up ForgeIde.scala
 
-П. 1 из docs/code-review-2026-12-27.md. Код главного окна разложен по функциям в `src/forge/Ide*.scala` (трейты `ForgeIde`),
-без изменения поведения: методы перенесены как есть, поля — туда же, если им не нужно ничего из самого окна.
+Item 1 from docs/code-review-2026-12-27.md. The code of the main window is spread by function over `src/forge/Ide*.scala` (traits of `ForgeIde`),
+without changing behaviour: methods are moved as they are, fields go there too if they need nothing from the window itself.

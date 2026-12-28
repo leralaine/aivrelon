@@ -1,13 +1,13 @@
-# aivrelon-20: что сделано
+# aivrelon-20: what was done
 
-- Code → Analyze Code: находки в разделе Problems.
-- Настройка «Check for mistakes before Run» (по умолчанию выключена): перед запуском показывает находки и спрашивает, запускать ли.
+- Code → Analyze Code: findings in the Problems section.
+- The "Check for mistakes before Run" setting (off by default): before a run it shows the findings and asks whether to run.
 
-Что ищет:
-- Hibernate: ленивое поле читается без `@Transactional`; сущность с ленивым полем отдаётся из контроллера как JSON; `toString` Lombok читает ленивое поле.
-- Утечки: незакрытые файлы, сокеты, соединения; статические коллекции, которые только растут; пулы потоков без `shutdown`; `ThreadLocal` без `remove`.
-- `@Transactional`, который Spring не увидит; сравнение строк через `==`; пустой `catch`.
-- Python: незакрытый `open`. JavaScript: `setInterval` и слушатели без снятия.
+What it looks for:
+- Hibernate: a lazy field is read without `@Transactional`; an entity with a lazy field is returned from a controller as JSON; Lombok `toString` reads a lazy field.
+- Leaks: unclosed files, sockets, connections; static collections that only grow; thread pools without `shutdown`; `ThreadLocal` without `remove`.
+- `@Transactional` that Spring will not see; comparing strings with `==`; an empty `catch`.
+- Python: unclosed `open`. JavaScript: `setInterval` and listeners without removal.
 
-Это поиск по тексту, а не настоящее выполнение: он находит вероятные места, не все, и может ошибаться.
-На большом настоящем проекте не проверялся.
+This is a search over text, not real execution: it finds likely places, not all, and may be wrong.
+Not checked on a large real project.

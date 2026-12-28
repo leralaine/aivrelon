@@ -1,3 +1,3 @@
-# aivrelon-99: Чтение двоичных файлов плагином
+# aivrelon-99: Reading binary files by a plugin
 
-Ветка `aivrelon-99`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-99`. A feature from the [plan](../../docs/roadmap.md).

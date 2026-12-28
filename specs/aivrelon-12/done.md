@@ -1,9 +1,9 @@
-# aivrelon-12: что сделано
+# aivrelon-12: what was done
 
-- Язык Scala (`.scala`, `.sc`, `.sbt`): цвета, шаблоны, свёрнутые импорты.
-- Запуск: `@main`, `def main` и `extends App`. Проект с `project.scala` запускается целиком через Scala CLI, с `build.sbt` — через `sbt run`.
-- Новые проекты: программа с тестом и веб-служба, обе на Scala CLI.
-- Пресеты «Scala developer» и «Scala backend».
+- The Scala language (`.scala`, `.sc`, `.sbt`): colours, templates, folded imports.
+- Running: `@main`, `def main` and `extends App`. A project with `project.scala` runs whole through Scala CLI, with `build.sbt` through `sbt run`.
+- New projects: a program with a test and a web service, both on Scala CLI.
+- Presets "Scala developer" and "Scala backend".
 
-Для запуска нужен Scala CLI. Подсказок типов и проверки ошибок от компилятора (Metals) нет.
-На Mac заготовки не запускались, потому что Scala CLI здесь не установлен; их создаёт и запускает проверка на Windows.
+Running needs Scala CLI. There are no type hints and no compiler error checking (Metals).
+On the Mac the starters were not run, because Scala CLI is not installed here; the Windows check creates and runs them.

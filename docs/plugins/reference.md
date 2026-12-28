@@ -1,254 +1,254 @@
-# Справочник
+# Reference
 
-Таблицы ниже составлены из того же описания формата, по которому aivrelon проверяет плагины.
+The tables below are made from the same format description by which aivrelon checks plugins.
 
 <!-- format:start -->
 ### plugin.json
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `$schema` | текст |  | Помогает редакторам проверять файл при наборе: `./plugin.schema.json`. |
-| `id` | текст | да | Уникальное имя: строчные латинские буквы, цифры и дефис, до 64 знаков. |
-| `name` | текст до 60 | да | Название, которое видит пользователь. |
-| `version` | текст | да | Три числа: `1.0.0`. |
-| `api` | число | да | Всегда `1`. |
-| `description` | текст до 300 |  | Одно предложение о том, что делает плагин. |
-| `author` | текст до 80 |  | Кто его сделал. |
-| `commands` | список, до 200 |  | Кнопки, пункты меню и клавиши. |
-| `snippets` | список, до 200 |  | Шаблоны кода. |
-| `themes` | список, до 200 |  | Цветовые темы. |
-| `main` | текст |  | Файл скрипта в папке плагина. |
-| `runtime` | список текстов |  | Программа, которая запускает `main`. Нужна для файлов, кроме `.py`, `.js`, `.mjs`, `.cjs`, `.rb` и `.sh`. |
-| `events` | список из `opened`, `changed`, `saved`, `selection` |  | О чём сообщать скрипту. |
-| `permissions` | список из `files.read`, `files.write`, `run`, `ai`, `full` |  | Что скрипт может делать через aivrelon. Простым командам указывать не нужно. |
-| `icon` | текст |  | Картинка для кнопок, PNG или JPG в папке плагина. |
-| `jar` | текст |  | Полный доступ: jar с плагином. Если в папке `src` есть файлы Java, aivrelon соберёт его сама. |
-| `class` | текст |  | Полный доступ: класс, который реализует `aivrelon.plugin.Plugin`, например `example.MyPlugin`. |
-| `source` | объект |  | Откуда берётся плагин, чтобы ставить его из репозитория. |
+| `$schema` | text |  | Lets editors check the file while you type: "./plugin.schema.json". |
+| `id` | text | yes | Unique name. Lowercase Latin letters, digits and hyphens, up to 64. |
+| `name` | text up to 60 | yes | What the user sees. |
+| `version` | text | yes | Three numbers: "1.0.0". |
+| `api` | number | yes | Always 1. |
+| `description` | text up to 300 |  | One sentence about what the plugin does. |
+| `author` | text up to 80 |  | Who made it. |
+| `commands` | list, up to 200 |  | Buttons, menu items and shortcuts. |
+| `snippets` | list, up to 200 |  | Pieces of code. |
+| `themes` | list, up to 200 |  | Colour themes. |
+| `main` | text |  | Script file in the plugin folder. |
+| `runtime` | list of texts |  | Program that runs "main". Needed for files other than .py, .js, .mjs, .cjs, .rb and .sh. |
+| `events` | list of `opened`, `changed`, `saved`, `selection` |  | What the script wants to hear about. |
+| `permissions` | list of `files.read`, `files.write`, `run`, `ai`, `full` |  | What the script may do through aivrelon. Simple commands need none. |
+| `icon` | text |  | Picture for the buttons, PNG or JPG in the plugin folder. |
+| `jar` | text |  | Full access: the jar with the plugin. With Java files in "src" aivrelon builds it by itself. |
+| `class` | text |  | Full access: the class that implements aivrelon.plugin.Plugin, for example "example.MyPlugin". |
+| `source` | object |  | Where the plugin comes from, to install it from a repository. |
 
-### Команды: `commands`
+### Commands
 
-Команда. В ней ровно одно из `ask`, `insert` и `run`. Если у плагина есть `main` или `jar`, можно не писать ни одного: тогда скрипт получит событие `command`, а класс — вызов `onCommand`.
+A command. It has exactly one of ask, insert and run; with "main" or "jar" it may have none, then the script receives the event "command" and the class its onCommand.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст | да | Имя команды внутри плагина: строчные латинские буквы, цифры и дефис. |
-| `title` | текст до 60 | да | Название, которое видит пользователь. |
-| `show` | список из `editor-menu`, `toolbar`, `sidebar`, `ai-panel`, `search` |  | Где показать команду. Если не указано, она видна только в поиске. |
-| `shortcut` | текст |  | Клавиши через +, среди них Shortcut, Ctrl или Alt: `Shortcut+Shift+E`. Shortcut — это Command на Mac и Ctrl на Windows. |
-| `ask` | текст до 20000 |  | Запрос к ИИ пользователя. Работают подстановки. |
-| `insert` | текст до 20000 |  | Текст, который встанет на место выделенного. Работают подстановки. |
-| `run` | список текстов |  | Программа и её аргументы, каждый отдельно. Подстановки работают только в аргументах. |
+| `id` | text | yes | Unique in this plugin. Lowercase Latin letters, digits and hyphens. |
+| `title` | text up to 60 | yes | What the user sees. |
+| `show` | list of `editor-menu`, `toolbar`, `sidebar`, `ai-panel`, `search` |  | Where the command appears. Without it, only in search. |
+| `shortcut` | text |  | Keys joined with +, including Shortcut, Ctrl or Alt: "Shortcut+Shift+E". Shortcut is Command on Mac and Ctrl on Windows. |
+| `ask` | text up to 20000 |  | Text to send to the user's AI. Placeholders work. |
+| `insert` | text up to 20000 |  | Text that replaces the selection. Placeholders work. |
+| `run` | list of texts |  | A program and its arguments, one per item, without a shell. Placeholders work in arguments only. |
 
-### Подстановки
+### Placeholders
 
-| Напишите | Что встанет |
+| Write | Becomes |
 |---|---|
-| `${selection}` | выделенный текст |
-| `${file}` | открытый файл: полный путь в `run`, путь внутри проекта в остальных случаях |
-| `${fileName}` | имя открытого файла |
-| `${language}` | язык открытого файла |
-| `${project}` | папка проекта: полный путь в `run`, имя в остальных случаях |
-| `${input:Вопрос}` | сначала задаёт пользователю этот вопрос |
+| `${selection}` | the selected text |
+| `${file}` | the open file; a full path in "run", a path inside the project elsewhere |
+| `${fileName}` | the name of the open file |
+| `${language}` | the language of the open file |
+| `${project}` | the project folder; a full path in "run", its name elsewhere |
+| `${input:Question}` | asks the user this question first |
 
-### Шаблоны: `snippets`
+### Snippets
 
-Шаблон кода. Вставляется, если набрать начало его имени и нажать Ctrl+Space.
+A piece of code inserted by typing the start of its name and pressing Ctrl+Space.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `name` | текст до 60 | да | Имя, которое набирают. Лучше только буквы и цифры. |
-| `languages` | список из `Swift`, `C++`, `Java`, `Kotlin`, `Scala`, `Go`, `Rust`, `Python`, `C#`, `JavaScript`, `TypeScript`, `HTML`, `CSS`, `JSON`, `Text` |  | Для каких языков предлагать. Если не указано, для всех. |
-| `text` | текст до 20000 | да | Сам код. Подстановки здесь не работают. Если есть `fields`, `$NAME$` отмечает место для ввода, а `$END$` — где в конце встанет курсор. |
-| `fields` | список, до 30 |  | Места для ввода. Tab переходит к следующему, одинаковые имена заполняются вместе. |
-| `description` | текст до 300 |  | Пояснение в списке рядом с именем. |
+| `name` | text up to 60 | yes | The name to type. Use letters and digits only. |
+| `languages` | list of `Swift`, `C++`, `Java`, `Kotlin`, `Scala`, `Go`, `Rust`, `Python`, `C#`, `JavaScript`, `TypeScript`, `HTML`, `CSS`, `JSON`, `Text` |  | Languages where it is offered. Without it, all. |
+| `text` | text up to 20000 | yes | The code. Placeholders do not work here. With fields, $NAME$ marks the place of a field and $END$ the last place of the cursor. |
+| `fields` | list, up to 30 |  | Places to fill in. Tab goes to the next one, the same name is filled in everywhere at once. |
+| `description` | text up to 300 |  | Shown in the list beside the name. |
 
-### Темы: `themes`
+### Themes
 
-Цветовая тема. Контраст текста с фоном не меньше 4.5, акцента с фоном кода не меньше 3.
+A colour theme. Contrast of text to background must be at least 4.5, of accent to codeBackground at least 3.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст | да | Имя темы внутри плагина. |
-| `name` | текст | да | Название, которое видит пользователь. |
-| `base` | одно из `dark`, `light` | да | Тёмная или светлая. |
-| `background` | текст | да | Фон окна, `#RRGGBB`. |
-| `panel` | текст | да | Фон панелей. |
-| `text` | текст | да | Основной текст. |
-| `muted` | текст | да | Второстепенный текст. |
-| `accent` | текст | да | Кнопки и выделение. |
-| `codeBackground` | текст | да | Фон редактора. |
-| `codeText` | текст |  | Обычный код. Если цвета кода не указать, aivrelon подберёт их сама. |
-| `keyword` | текст |  | Ключевые слова. |
-| `string` | текст |  | Строки. |
-| `number` | текст |  | Числа. |
-| `comment` | текст |  | Комментарии. |
-| `type` | текст |  | Имена типов. |
-| `call` | текст |  | Вызовы функций. |
+| `id` | text | yes | Unique in this plugin. |
+| `name` | text | yes | What the user sees. |
+| `base` | one of `dark`, `light` | yes | The kind of theme. |
+| `background` | text | yes | Window background, #RRGGBB. |
+| `panel` | text | yes | Panels. |
+| `text` | text | yes | Main text. |
+| `muted` | text | yes | Secondary text. |
+| `accent` | text | yes | Buttons and highlights. |
+| `codeBackground` | text | yes | Editor background. |
+| `codeText` | text |  | Ordinary code. The colours of the code are chosen by aivrelon when they are missing. |
+| `keyword` | text |  | Keywords. |
+| `string` | text |  | Strings. |
+| `number` | text |  | Numbers. |
+| `comment` | text |  | Comments. |
+| `type` | text |  | Names of types. |
+| `call` | text |  | Calls of functions. |
 
-### Разрешения: `permissions`
+### Permissions
 
-| Разрешение | Что можно |
+| Permission | Allows |
 |---|---|
-| `files.read` | `text`, `selection`, `line` и `project` в событиях; действия `files`, `read`, `open` |
-| `files.write` | действия `edit` |
-| `run` | действия `run` |
-| `ai` | действия `ask` |
-| `full` | приходит вместе с `jar`, писать не нужно |
+| `files.read` | text, selection, line and project in events; actions `files`, `read`, `open` |
+| `files.write` | actions `edit` |
+| `run` | actions `run` |
+| `ai` | actions `ask` |
+| `full` | comes with `jar`, do not list it |
 
-### События
+### Events
 
-Скрипт читает их из стандартного ввода.
+The script reads them from its input.
 
-| Событие | Когда | Писать в `events` |
+| Event | When | List it in events |
 |---|---|---|
-| `start` | Скрипт запущен. |  |
-| `command` | Выбрана команда плагина: в `command` её `id`. |  |
-| `panel` | Использован элемент панели: в `control` его `id`, в `value` значение, в `values` значения всех элементов. |  |
-| `answer` | Результат действия с `id`: поля `id`, `ok` и `value` либо `error`. |  |
-| `opened` | Открыт другой файл. | да |
-| `changed` | Текст изменился, и набор остановился. | да |
-| `saved` | Файл сохранён. | да |
-| `selection` | Выделено другое место. | да |
+| `start` | The script has started. |  |
+| `command` | A command of the plugin was chosen: "command" is its id. |  |
+| `panel` | A control was used: "control" is its id, "value" its value, "values" the values of all controls. |  |
+| `answer` | The result of an action with an id: "id", "ok", then "value" or "error". |  |
+| `opened` | Another file was opened. | yes |
+| `changed` | The text changed and typing paused. | yes |
+| `saved` | The file was saved. | yes |
+| `selection` | Another part is selected. | yes |
 
-В каждом событии есть и состояние редактора:
+Every event also has the state of the editor:
 
-| Поле | Что это | Нужно `files.read` |
+| Field | Meaning | Needs files.read |
 |---|---|---|
-| `event` | Что произошло. |  |
-| `api` | Номер правил, сейчас 1. |  |
-| `file` | Открытый файл, путь внутри проекта. Нет поля, если ничего не открыто. |  |
-| `language` | Его язык. |  |
-| `version` | Растёт с каждым изменением текста. |  |
-| `text` | Весь текст. | да |
-| `selection` | Выделенный текст или пустая строка. | да |
-| `line` | Строка курсора, считая с 1. | да |
-| `column` | Место курсора в строке, считая с 1. Вместе с `line` показывает, на каком слове стоит курсор. | да |
-| `project` | Полный путь папки проекта. Нет поля, если проект не открыт. | да |
+| `event` | What happened. |  |
+| `api` | 1. |  |
+| `file` | The open file, path inside the project. Missing when nothing is open. |  |
+| `language` | Its language. |  |
+| `version` | Grows with every change of the text. |  |
+| `text` | The whole text. | yes |
+| `selection` | The selected text or "". | yes |
+| `line` | Line of the cursor, from 1. | yes |
+| `column` | Place of the cursor in its line, from 1. With "line" it says which word the cursor is on. | yes |
+| `project` | Full path of the project folder. Missing without a project. | yes |
 
-### Действия
+### Actions
 
-Скрипт их печатает. У каждого есть поле `do`.
+The script prints them. Each has the field `do`.
 
-**`done`** — Заканчивает каждое событие. Следующее придёт только после него.
+**`done`** — Ends every event. The next event comes only after it.
 
-**`message`** — Показывает строку внизу окна.
+**`message`** — Shows a line at the bottom of the window.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `text` | текст до 300 | да | Текст. |
-| `id` | текст или число |  | Любое имя. Результат придёт в событии `answer` с этим же `id`. |
+| `text` | text up to 300 | yes | The text. |
+| `id` | text or number |  | Any id. The result comes back in the event "answer" with the same id. |
 
-**`panel`** — Показывает или обновляет панель плагина. Пустой `items` убирает её.
+**`panel`** — Shows or replaces the plugin's panel. An empty "items" removes it.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `title` | текст до 60 |  | Нужно, если `items` не пустой. |
-| `items` | список | да | Из чего состоит панель, см. ниже. |
-| `show` | `true` / `false` |  | Открывает панель. Работает только в ответ на действие пользователя. |
-| `id` | текст или число |  | Любое имя. Результат придёт в событии `answer` с этим же `id`. |
+| `title` | text up to 60 |  | Needed when there are items. |
+| `items` | list | yes | What the panel is made of, see below. |
+| `show` | `true` / `false` |  | Brings the panel forward; works only as an answer to the user. |
+| `id` | text or number |  | Any id. The result comes back in the event "answer" with the same id. |
 
-**`files`** — Возвращает список файлов проекта. Нужно разрешение `files.read`.
+**`files`** — Answers with the files of the project. Needs `files.read`.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст или число |  | Любое имя. Результат придёт в событии `answer` с этим же `id`. |
+| `id` | text or number |  | Any id. The result comes back in the event "answer" with the same id. |
 
-**`read`** — Возвращает текст файла проекта. Нужно разрешение `files.read`.
+**`read`** — Answers with the text of a project file. Needs `files.read`.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `file` | текст | да | Путь внутри проекта. |
-| `id` | текст или число |  | Любое имя. Результат придёт в событии `answer` с этим же `id`. |
+| `file` | text | yes | Path inside the project. |
+| `id` | text or number |  | Any id. The result comes back in the event "answer" with the same id. |
 
-**`open`** — Открывает файл в редакторе. Нужно разрешение `files.read`.
+**`open`** — Opens a file in the editor. Needs `files.read`.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `file` | текст | да | Путь внутри проекта. |
-| `line` | число |  | К какой строке перейти, считая с 1. |
-| `id` | текст или число |  | Любое имя. Результат придёт в событии `answer` с этим же `id`. |
+| `file` | text | yes | Path inside the project. |
+| `line` | number |  | Line to go to, from 1. |
+| `id` | text or number |  | Any id. The result comes back in the event "answer" with the same id. |
 
-**`edit`** — Меняет открытый файл. Нужно либо `text` вместе с `version`, либо `selection`. Правку можно отменить. Нужно разрешение `files.write`.
+**`edit`** — Changes the open file. Give either text with version, or selection. The user can undo it. Needs `files.write`.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `text` | текст до 1048576 |  | Новый текст всего файла. |
-| `version` | число |  | `version` из события, по которому сделан текст. |
-| `selection` | текст до 1048576 |  | Текст вместо выделенного. |
-| `file` | текст |  | Не менять, если открыт другой файл. |
-| `id` | текст или число |  | Любое имя. Результат придёт в событии `answer` с этим же `id`. |
+| `text` | text up to 1048576 |  | New text of the whole file. |
+| `version` | number |  | The version from the event that the text was made from. |
+| `selection` | text up to 1048576 |  | Text instead of the selected part. |
+| `file` | text |  | Refuses the edit when another file is open. |
+| `id` | text or number |  | Any id. The result comes back in the event "answer" with the same id. |
 
-**`run`** — Запускает программу в папке проекта и показывает её вывод человеку в Services. Ответ говорит только, что она запущена: вывод в скрипт не возвращается. Если вывод нужен скрипту, он запускает программу сам. Нужно разрешение `run`.
+**`run`** — Starts a program in the project folder and shows its output to the person in Services. The answer only says that it started: the output never comes back to the script. A script that needs the output starts the program itself. Needs `run`.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `command` | список текстов | да | Программа и её аргументы. |
-| `id` | текст или число |  | Любое имя. Результат придёт в событии `answer` с этим же `id`. |
+| `command` | list of texts | yes | The program and its arguments. |
+| `id` | text or number |  | Any id. The result comes back in the event "answer" with the same id. |
 
-**`ask`** — Спрашивает ИИ пользователя. По одному вопросу, до пяти после каждого действия пользователя. Нужно разрешение `ai`.
+**`ask`** — Asks the user's AI. One question at a time, up to five after each action of the user. Needs `ai`.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `text` | текст до 200000 | да | Вопрос. |
-| `id` | текст или число | да | С ним вернётся ответ. |
+| `text` | text up to 200000 | yes | The question. |
+| `id` | text or number | yes | The answer comes back with it. |
 
-### Элементы панели
+### Panel items
 
-У каждого есть поле `type`.
+Each has the field `type`.
 
-**`text`** — Текст.
+**`text`** — Text.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `text` | текст до 10000 | да | Сам текст. |
-| `style` | одно из `normal`, `title`, `muted`, `code`, `warning` |  | Как он выглядит. |
+| `text` | text up to 10000 | yes | The text. |
+| `style` | one of `normal`, `title`, `muted`, `code`, `warning` |  | How it looks. |
 
-**`button`** — Кнопка. Приходит без `value`.
+**`button`** — A button. Its event has no value.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст до 100 | да | Имя внутри панели, без повторов. |
-| `text` | текст до 100 | да | Надпись. |
-| `primary` | `true` / `false` |  | Главная кнопка панели. |
+| `id` | text up to 100 | yes | Unique in the panel. |
+| `text` | text up to 100 | yes | Its title. |
+| `primary` | `true` / `false` |  | The main button of the panel. |
 
-**`field`** — Поле ввода. Значение приходит после Enter, а в `values` — с любым событием панели.
+**`field`** — A line of text. Its value comes after Enter, and in "values" with every other event.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст до 100 | да | Имя внутри панели, без повторов. |
-| `label` | текст до 100 | да | Подпись. |
-| `value` | текст до 10000 |  | Начальный текст. |
+| `id` | text up to 100 | yes | Unique in the panel. |
+| `label` | text up to 100 | yes | Text beside it. |
+| `value` | text up to 10000 |  | Starting text. |
 
-**`list`** — Список. В `value` придёт `id` выбранной строки.
+**`list`** — Rows to choose from. The value is the id of the row.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст до 100 | да | Имя внутри панели, без повторов. |
-| `rows` | список, до 500 | да | Строки: `{"id", "text"}`. |
+| `id` | text up to 100 | yes | Unique in the panel. |
+| `rows` | list, up to 500 | yes | Rows: {"id", "text"}. |
 
-**`table`** — Таблица для чтения.
+**`table`** — A table to read.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `columns` | список текстов | да | Названия столбцов. |
-| `rows` | список | да | Строки, каждая — список текстов. До 500. |
+| `columns` | list of texts | yes | Column titles. |
+| `rows` | list | yes | Rows, each a list of texts. Up to 500. |
 
-**`switch`** — Переключатель. В `value` придёт `true` или `false`.
+**`switch`** — An on/off switch. The value is true or false.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст до 100 | да | Имя внутри панели, без повторов. |
-| `label` | текст до 100 | да | Подпись. |
-| `on` | `true` / `false` |  | Начальное состояние. |
+| `id` | text up to 100 | yes | Unique in the panel. |
+| `label` | text up to 100 | yes | Text beside it. |
+| `on` | `true` / `false` |  | Starting state. |
 
-**`slider`** — Ползунок. Значение приходит, когда его отпустят.
+**`slider`** — A number. The value comes when the user lets it go.
 
-| Поле | Значение | Нужно | Что это |
+| Field | Value | Required | Meaning |
 |---|---|---|---|
-| `id` | текст до 100 | да | Имя внутри панели, без повторов. |
-| `label` | текст до 100 | да | Подпись. |
-| `min` | число |  | По умолчанию 0. |
-| `max` | число |  | По умолчанию 100. |
-| `value` | число |  | Начальное число. |
+| `id` | text up to 100 | yes | Unique in the panel. |
+| `label` | text up to 100 | yes | Text beside it. |
+| `min` | number |  | 0 by default. |
+| `max` | number |  | 100 by default. |
+| `value` | number |  | Starting number. |
 <!-- format:end -->

@@ -1,3 +1,3 @@
-# aivrelon-86: Название aivrelon и описание трёх систем
+# aivrelon-86: The name aivrelon and a description of three systems
 
-Ветка `aivrelon-86`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-86`. A feature from the [plan](../../docs/roadmap.md).

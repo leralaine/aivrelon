@@ -1,11 +1,11 @@
-# aivrelon-117: панель структуры не накрывает дерево файлов
+# aivrelon-117: the outline panel does not cover the file tree
 
-## Задача
+## Task
 
-В большом файле список структуры (Outline) рисовался поверх дерева проекта и результатов поиска, клики по дереву попадали в структуру.
+In a large file the outline list was drawn over the project tree and search results, clicks on the tree hit the outline.
 
-Причина: наименьшая высота списка равнялась всему его содержимому и перебивала предел в 220.
+Cause: the smallest height of the list equalled all its contents and overrode the limit of 220.
 
-## Готово, когда
+## Done when
 
-Структура не выше 220, прокручивается, дерево над ней видно и не перекрыто.
+The outline is no higher than 220, scrolls, the tree above it is visible and not covered.

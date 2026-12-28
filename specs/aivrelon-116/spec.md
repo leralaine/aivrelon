@@ -1,14 +1,14 @@
-# aivrelon-116: подсказки из библиотек и две мелочи Git
+# aivrelon-116: suggestions from libraries and two Git details
 
-## Задача
+## Task
 
-Сравнить с IntelliJ IDEA подсказки, настройки, стиль кода, плагины, сборку и Git и добавить то, чего не хватает. Пример от человека: при `li` должны предлагаться `java.util.List`, `List` из других пакетов и списки из известных библиотек.
+Compare suggestions, settings, code style, plugins, build and Git with IntelliJ IDEA and add what is missing. The person's example: on `li` there should be offered `java.util.List`, `List` from other packages and lists from well-known libraries.
 
-## Что делаем
+## What we do
 
-1. В подсказках — все пакеты одного имени, привычный первым.
-2. Классы библиотек, названных в `pom.xml`, Gradle и лежащих в `lib`, `libs`; только из jar на этом компьютере.
-3. Git → Amend Last Commit; перед изменением отправленного коммита — вопрос.
-4. Вопрос перед коммитом без ветки (detached HEAD).
+1. In suggestions, all packages of one name, the familiar one first.
+2. Classes of libraries named in `pom.xml`, Gradle and lying in `lib`, `libs`; only from jars on this computer.
+3. Git → Amend Last Commit; before changing a pushed commit, a question.
+4. A question before a commit without a branch (detached HEAD).
 
-Остальные отличия записаны в [сравнении](../../docs/intellij-comparison.md) и ждут решения человека.
+The other differences are written in the [comparison](../../docs/intellij-comparison.md) and wait for the person's decision.

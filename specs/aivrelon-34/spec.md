@@ -1,3 +1,3 @@
-# aivrelon-34: отправка ветки и номера строк
+# aivrelon-34: pushing a branch and line numbers
 
-Ветка `aivrelon-34`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-34`. A feature from the [plan](../../docs/roadmap.md).

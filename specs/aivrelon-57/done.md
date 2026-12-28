@@ -1,8 +1,8 @@
-# aivrelon-57: что сделано
+# aivrelon-57: what was done
 
-Замечание A-07 из отчёта о проверке `1300c17`.
+Remark A-07 from the review report of `1300c17`.
 
-Вкладки запоминаются отдельно для каждого проекта и возвращаются при любом открытии этой папки. При запуске без папки,
-как и раньше, открывается проект окна, которое сохраняло последним.
+Tabs are remembered separately for each project and return whenever that folder is opened. When started without a folder,
+as before, the project of the window that saved last is opened.
 
-Проверено тестом; в двух окнах не пробовали.
+Checked by a test; not tried in two windows.

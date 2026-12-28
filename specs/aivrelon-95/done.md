@@ -1,6 +1,6 @@
-# aivrelon-95: что сделано
+# aivrelon-95: what was done
 
-- Длинный ответ Claude в потоковом виде помещается целиком: кусочки показываются, но не хранятся.
-- Linux: `setup.sh` сразу говорит, что нужен компилятор C, а проверка «одной командой» на GitHub его ставит.
+- A long Claude answer in streaming form fits whole: the pieces are shown but not stored.
+- Linux: `setup.sh` says at once that a C compiler is needed, and the "one command" check on GitHub installs it.
 
-Проверено: тесты на Mac проходят. Проверка на Linux идёт на GitHub.
+Checked: tests on a Mac pass. The check on Linux runs on GitHub.

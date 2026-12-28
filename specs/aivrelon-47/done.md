@@ -1,16 +1,16 @@
-# aivrelon-47: что сделано
+# aivrelon-47: what was done
 
-Команды фич 34–46 нажаты в окне на пробных копиях проектов. Исправлено найденное:
+The commands of features 34–46 were pressed in the window on trial copies of projects. What was found is fixed:
 
-- Cmd+\ (два редактора рядом) и старые Cmd+0 – Cmd+4 не срабатывали: в меню были неверные названия клавиш. Тест меню теперь это ловит.
-- Окно Find in Files не закрывалось по Escape.
-- Списки Recent Files и Bookmarks не получали клавиатуру и показывали чужую подсказку ⌥⏎.
-- Внизу всегда было написано «Spaces 4 · LF»; теперь отступ и концы строк берутся из `.editorconfig` и файла.
-- После Java-файла в коротком файле оставалась кнопка «import …».
+- Cmd+\ (two editors side by side) and the old Cmd+0 – Cmd+4 did not work: the menu had wrong key names. The menu test now catches this.
+- The Find in Files window did not close on Escape.
+- The Recent Files and Bookmarks lists did not get the keyboard and showed an unrelated hint ⌥⏎.
+- The bottom always said "Spaces 4 · LF"; now the indent and line endings are taken from `.editorconfig` and the file.
+- After a Java file, the "import …" button remained in a short file.
 
-Проверено в окне: несколько курсоров, два редактора, поиск по файлам, недавние файлы, закладки, локальная история и восстановление,
-авторы строк, конфликты Git, отладчик Java (остановка, шаги, значения), HTTP-запрос, дерево тестов pytest, подсказки Spring,
-отступ из `.editorconfig`, Push своей ветки.
+Checked in the window: several cursors, two editors, search in files, recent files, bookmarks, local history and restoring,
+line authors, Git conflicts, the Java debugger (stop, steps, values), an HTTP request, the pytest test tree, Spring suggestions,
+indent from `.editorconfig`, Push of own branch.
 
-Не проверено в окне: отладчик Kotlin, деревья тестов Java и Kotlin, замена в Find in Files, Alt+щелчок и курсоры выше/ниже.
-С IntelliJ IDEA не сравнивали.
+Not checked in the window: the Kotlin debugger, Java and Kotlin test trees, replace in Find in Files, Alt+click and cursors above/below.
+Not compared with IntelliJ IDEA.

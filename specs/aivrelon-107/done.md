@@ -1,5 +1,5 @@
-Сделано, сборка и тесты проходят. Окно не открывали.
+Done, the build and tests pass. The window was not opened.
 
-П. 10 (`curl | bash`): подтверждение с показом команды уже было (окно «Set up an AI» и «Download and install»), не менялось.
-Установщик Homebrew берётся из HEAD — так велит сам Homebrew.
-Два режима в `Main` оставлены: на `--check-plugin` опирается проверка плагинов.
+Item 10 (`curl | bash`): a confirmation showing the command already existed (the "Set up an AI" and "Download and install" windows), it did not change.
+The Homebrew installer is taken from HEAD — Homebrew itself says so.
+The two modes in `Main` were left: the plugin check relies on `--check-plugin`.

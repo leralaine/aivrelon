@@ -1,12 +1,12 @@
-# aivrelon-68: что сделано
+# aivrelon-68: what was done
 
-Замечание D-02: панели Database и Docker были демонстрационными, теперь настоящие.
+Remark D-02: the Database and Docker panels were demonstrational, now they are real.
 
-- **Database**: сама находит файлы SQLite в проекте и PostgreSQL в запущенных контейнерах; PostgreSQL можно добавить по
-  адресу (без пароля: его psql берёт из `~/.pgpass`). Таблицы, запросы, результат таблицей (первые 500 строк).
-  Только чтение, пока не поставлена галочка «Allow changes»; изменяющий запрос ещё раз подтверждается.
-- **Docker**: настоящие контейнеры, Start/Stop/Restart, логи, Up/Stop для compose-файла проекта.
-- ИИ вместо выдуманных строк получает только названия таблиц и колонок, и только если это разрешено.
+- **Database**: finds SQLite files in the project and PostgreSQL in running containers by itself; PostgreSQL can be added by
+  address (without a password: psql takes it from `~/.pgpass`). Tables, queries, results as a table (first 500 rows).
+  Read only until the "Allow changes" checkbox is set; a changing query is confirmed once more.
+- **Docker**: real containers, Start/Stop/Restart, logs, Up/Stop for the project's compose file.
+- Instead of invented rows AI receives only names of tables and columns, and only if that is allowed.
 
-Проверено тестами на настоящем SQLite и в окне (база найдена, сообщение «Docker не запущен»). С настоящими PostgreSQL и
-запущенным Docker не проверено: psql на компьютере нет, Docker не был запущен. MySQL нет.
+Checked by tests on real SQLite and in the window (database found, the message "Docker is not running"). Not checked with real PostgreSQL and
+a running Docker: there is no psql on the computer, Docker was not running. There is no MySQL.

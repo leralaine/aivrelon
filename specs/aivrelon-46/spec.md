@@ -1,3 +1,3 @@
-# aivrelon-46: отладчик Java и Kotlin
+# aivrelon-46: Java and Kotlin debugger
 
-Ветка `aivrelon-46`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-46`. A feature from the [plan](../../docs/roadmap.md).

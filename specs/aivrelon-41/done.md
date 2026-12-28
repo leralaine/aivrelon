@@ -1,9 +1,9 @@
-# aivrelon-41: что сделано
+# aivrelon-41: what was done
 
-- В `application*.properties`, `application*.yml`, `bootstrap*` подсказываются настройки Spring Boot и значения (в YAML —
-  по одной ступени). Подсказки выходят при наборе и по **Code → Complete Code**.
-- Список берётся из jar-файлов Spring Boot в `~/.m2` и `~/.gradle` той версии, что названа в `pom.xml` или Gradle, и из
-  `spring-configuration-metadata.json` собранного проекта. Код проекта не запускается.
-- Проверено на `examples/spring-hibernate`: 1968 настроек, `spring.jpa.hibernate.ddl` находит `ddl-auto`. Все тесты прошли.
-- В самом окне не печатали. Настройки библиотек не из Spring Boot (например springdoc) видны только после сборки проекта,
-  если они в нём описаны; ошибки в именах настроек не подчёркиваются.
+- In `application*.properties`, `application*.yml`, `bootstrap*` Spring Boot settings and values are suggested (in YAML
+  one step at a time). Suggestions come while typing and by **Code → Complete Code**.
+- The list is taken from Spring Boot jar files in `~/.m2` and `~/.gradle` of the version named in `pom.xml` or Gradle, and from
+  `spring-configuration-metadata.json` of a built project. Project code is not run.
+- Checked on `examples/spring-hibernate`: 1968 settings, `spring.jpa.hibernate.ddl` finds `ddl-auto`. All tests passed.
+- Nothing was typed in the window itself. Settings of libraries outside Spring Boot (for example springdoc) are visible only after building the project,
+  if described in it; mistakes in setting names are not underlined.

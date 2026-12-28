@@ -1,13 +1,13 @@
-# aivrelon-85: что сделано
+# aivrelon-85: what was done
 
-Сообщение о новой версии и кнопка «Загрузить».
+A message about a new version and a "Download" button.
 
-- Программа ищет выпуск новее своего в выбранном канале через вход GitHub из Source control; репозиторий остаётся закрытым.
-- Тихое сообщение в строке состояния: **Download**, **Not now**. На вкладке Configure → Updates — **Check now**, скачивание и
-  галочка, отключающая проверку.
-- Файл скачивается в «Загрузки» и сверяется по размеру и контрольной сумме; токен не уходит на сервер с файлом. Ничего не
-  устанавливается и не закрывается само.
-- Сборки на своём компьютере получают номер последней метки, чтобы им не предлагали старую версию.
+- The program looks for a release newer than its own in the chosen channel through the GitHub sign-in of Source control; the repository stays closed.
+- A quiet message in the status bar: **Download**, **Not now**. On the Configure → Updates tab: **Check now**, the download and
+  a checkbox that turns the check off.
+- The file is downloaded into "Downloads" and verified by size and checksum; the token does not go to the file server. Nothing is
+  installed or closed by itself.
+- Builds on your own computer get the number of the last tag, so that they are not offered an old version.
 
-Проверено тестами с пробным сервером на этом компьютере. С настоящим GitHub не проверено: выпуска новее 1.3.0 нет. Само
-сообщение и вкладку в окне не видела.
+Checked by tests with a trial server on this computer. Not checked with real GitHub: there is no release newer than 1.3.0. The
+message itself and the tab in the window were not seen.

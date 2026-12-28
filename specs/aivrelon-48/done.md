@@ -1,31 +1,31 @@
-# aivrelon-48: что сделано
+# aivrelon-48: what was done
 
-aivrelon понимает Java и Kotlin по смыслу кода (пункты 1–3, 8, 12, 13 [списка отличий](../../docs/intellij-comparison.md)).
+aivrelon understands Java and Kotlin by the meaning of code (items 1–3, 8, 12, 13 of the [list of differences](../../docs/intellij-comparison.md)).
 
-## Что есть
+## What there is
 
-- Для этого скачиваются две программы разбора: Eclipse JDT LS 1.64.0 (51 МБ) и Kotlin Language Server 271.6135.0 от
-  JetBrains (371 МБ, альфа, часть кода закрыта, около 1,1 ГБ на диске). aivrelon спрашивает перед скачиванием, проверяет
-  SHA-256 и кладёт в `~/.aivrelon`. Пункты **Tools → Install … Code Help**. Статистика не отправляется.
-- Ошибки до запуска, подсказки методов, Go to Definition, Find Uses, переименование по смыслу.
-- **Refactor → Refactor This…**: в Java — извлечь в переменную, поле, константу, метод, параметр и другое.
-- **Navigate → Who Calls This** и **Class Hierarchy**.
-- Подсказки имён параметров и типов для текущей строки (**View → Line Hints**).
-- Проект со сборкой (Maven, Gradle) разбирается только после «Turn on»: сервер может выполнять код сборки.
+- For this two analysis programs are downloaded: Eclipse JDT LS 1.64.0 (51 MB) and Kotlin Language Server 271.6135.0 from
+  JetBrains (371 MB, alpha, part of the code is closed, about 1.1 GB on disk). aivrelon asks before downloading, verifies
+  SHA-256 and puts them into `~/.aivrelon`. Items **Tools → Install … Code Help**. No statistics are sent.
+- Errors before running, method suggestions, Go to Definition, Find Uses, renaming by meaning.
+- **Refactor → Refactor This…**: in Java — extract to variable, field, constant, method, parameter and more.
+- **Navigate → Who Calls This** and **Class Hierarchy**.
+- Parameter name and type hints for the current line (**View → Line Hints**).
+- A project with a build (Maven, Gradle) is analyzed only after "Turn on": the server may execute build code.
 
-## Отличия от IntelliJ и чего нет
+## Differences from IntelliJ and what is missing
 
-- Подсказки пишутся после конца текущей строки, а не внутри каждой строки: редактор не умеет раздвигать текст.
-- Change Signature серверы не дают. Извлечь метод и переменную в Kotlin сервер не умеет: только мелкие преобразования.
-- Kotlin без Maven или Gradle показывает только синтаксические ошибки. С Maven нужен установленный Maven (подходит
-  встроенный в IntelliJ IDEA); при первом разборе сервер докачивает плагины Maven в `~/.m2`.
-- Переход внутрь библиотек и JDK не работает.
+- Hints are written after the end of the current line, not inside each line: the editor cannot push text apart.
+- The servers do not offer Change Signature. In Kotlin the server cannot extract a method or variable: only small transformations.
+- Kotlin without Maven or Gradle shows only syntax errors. With Maven an installed Maven is needed (the one
+  built into IntelliJ IDEA will do); at the first analysis the server downloads Maven plugins into `~/.m2`.
+- Jumping inside libraries and the JDK does not work.
 
-## Как проверено
+## How it was checked
 
-- Тесты и сборка на Mac. Обе программы запускались на маленьких пробных проектах: ошибки, подсказки, переходы,
-  переименование, извлечение, вызовы, классы.
-- В окне: Java — ошибки, подсказки методов, переход, переименование, извлечение в переменную, вызовы, подсказка строки;
-  Kotlin с Maven — вопрос о доверии и подсветка ошибок.
-- Не проверено: проекты Gradle и большие проекты (Spring), Windows и Linux (там только компиляция), сравнение с IntelliJ
-  IDEA в этой задаче не проводилось.
+- Tests and the build on a Mac. Both programs were run on small trial projects: errors, suggestions, jumps,
+  renaming, extraction, calls, classes.
+- In the window: Java — errors, method suggestions, jump, rename, extract to variable, calls, line hint;
+  Kotlin with Maven — the trust question and highlighting of errors.
+- Not checked: Gradle projects and large projects (Spring), Windows and Linux (only compilation there), comparison with IntelliJ
+  IDEA was not done in this task.

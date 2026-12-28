@@ -1,3 +1,3 @@
-# aivrelon-75: Тесты окна и доступности
+# aivrelon-75: Window and accessibility tests
 
-Ветка `aivrelon-75`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-75`. A feature from the [plan](../../docs/roadmap.md).

@@ -1,41 +1,41 @@
-# Spec Mode: требования
+# Spec Mode: requirements
 
-Фича в IDE связывает требования, решения, план, код, тесты и критерии приёмки. Слова «должна» и «когда» читать буквально: по ним пишутся тесты.
+A feature in the IDE links requirements, decisions, plan, code, tests and acceptance criteria. Read the words "must" and "when" literally: tests are written from them.
 
-## R-1. Спецификация — обычные файлы проекта
-- AC-1.1. Фича — папка `specs/<имя>/` с `requirements.md`, `design.md`, `tasks.md`.
-- AC-1.2. Файлы читаются и правятся без aivrelon и хранятся в Git.
-- AC-1.3. Из окна можно создать новую фичу с заготовками трёх файлов.
+## R-1. A specification is ordinary project files
+- AC-1.1. A feature is a folder `specs/<name>/` with `requirements.md`, `design.md`, `tasks.md`.
+- AC-1.2. The files are read and edited without aivrelon and kept in Git.
+- AC-1.3. A new feature with starters of the three files can be created from the window.
 
-## R-2. Требования и критерии
-- AC-2.1. IDE показывает список фич, их требования `R-N` и критерии `AC-N.M`.
-- AC-2.2. Повторный или пропущенный номер показывается как проблема с файлом и строкой.
+## R-2. Requirements and criteria
+- AC-2.1. The IDE shows a list of features, their requirements `R-N` and criteria `AC-N.M`.
+- AC-2.2. A repeated or skipped number is shown as a problem with file and line.
 
-## R-3. Связь с кодом и тестами
-- AC-3.1. Тест связан с критерием, если его имя или комментарий содержит `AC-N.M` и имя фичи.
-- AC-3.2. Задача в `tasks.md` называет критерии и файлы, которых она касается.
-- AC-3.3. От критерия можно перейти к его тестам и файлам, и обратно.
+## R-3. Link with code and tests
+- AC-3.1. A test is linked to a criterion if its name or comment contains `AC-N.M` and the feature name.
+- AC-3.2. A task in `tasks.md` names the criteria and the files it touches.
+- AC-3.3. From a criterion one can go to its tests and files, and back.
 
-## R-4. Покрытие и состояние
-- AC-4.1. Покрытие — доля критериев, у которых есть хотя бы один тест и все их тесты прошли при последнем запуске.
-- AC-4.2. Состояние Validated — только при покрытии 100% и без изменений после запуска.
-- AC-4.3. Пропущенный или не запускавшийся тест не считается пройденным.
-- AC-4.4. Рядом с цифрой сказано, что это связь с тестами, а не доказательство правильности.
+## R-4. Coverage and state
+- AC-4.1. Coverage is the share of criteria that have at least one test and all their tests passed in the last run.
+- AC-4.2. The Validated state only at 100% coverage and with no changes after the run.
+- AC-4.3. A skipped or never run test does not count as passed.
+- AC-4.4. Beside the number it is said that this is a link with tests, not a proof of correctness.
 
-## R-5. Что затронет изменение
-- AC-5.1. Когда текст критерия изменён, IDE помечает его и показывает связанные файлы и тесты.
-- AC-5.2. Пометка снимается после успешного запуска этих тестов и подтверждения разработчика.
-- AC-5.3. Всё это работает без ИИ.
+## R-5. What a change will affect
+- AC-5.1. When the text of a criterion is changed, the IDE marks it and shows linked files and tests.
+- AC-5.2. The mark is removed after a successful run of these tests and the developer's confirmation.
+- AC-5.3. All of this works without AI.
 
-## R-6. Помощь ИИ
-- AC-6.1. ИИ может предложить требования, устройство или задачи; предложение видно как различия.
-- AC-6.2. Без согласия разработчика файлы не меняются.
-- AC-6.3. ИИ получает только то, что разрешено в настройках доступа.
+## R-6. AI help
+- AC-6.1. AI may propose requirements, design or tasks; the proposal is visible as differences.
+- AC-6.2. Files do not change without the developer's consent.
+- AC-6.3. AI receives only what is allowed in the access settings.
 
-## Не входит в первую версию
-Команда агентов, карта архитектуры, стоимость, голос, связь с внешними трекерами.
+## Not part of the first version
+Agent team, architecture map, cost, voice, link with external trackers.
 
-## Вопросы, которые решает владелица
-1. Хватит ли метки `AC-N.M` в имени или комментарии теста? Так предложено: работает на всех языках.
-2. Нужны ли три файла или достаточно одного? Предложено три.
-3. Переносить ли старые `specs/aivrelon-N/` в новый вид? Предложено нет.
+## Questions the owner decides
+1. Is the `AC-N.M` mark in the name or comment of a test enough? Proposed so: it works in all languages.
+2. Are three files needed or is one enough? Three are proposed.
+3. Should the old `specs/aivrelon-N/` be moved to the new form? Proposed no.

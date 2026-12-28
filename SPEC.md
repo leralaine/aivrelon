@@ -1,239 +1,239 @@
-# aivrelon — спецификация прототипа
+# aivrelon — prototype specification
 
-Статус: accepted baseline  
-Платформа: macOS arm64, Scala 3, JDK 25, JavaFX 25  
-Принцип: нативный JVM desktop, без Electron, Chromium и Node.js в runtime приложения.
+Status: accepted baseline
+Platform: macOS arm64, Scala 3, JDK 25, JavaFX 25
+Principle: a native JVM desktop application, without Electron, Chromium or Node.js at runtime.
 
-## 1. Цель и границы
+## 1. Goal and boundaries
 
-aivrelon — модульная desktop IDE, которую пользователь собирает как конструктор: языки, БД, Docker, ИИ и инструменты отладки включаются независимо. Профиль Notepad оставляет быстрый редактор, Balanced добавляет рабочие панели, Full IDE включает весь доступный инструментарий.
+aivrelon is a modular desktop IDE that the user assembles like a construction set: languages, databases, Docker, AI and debugging tools are switched on independently. The Notepad profile keeps a fast editor, Balanced adds working panels, Full IDE includes the whole toolset.
 
-Прототип должен быть запускаемым приложением, а не статичным макетом. Все видимые элементы управления имеют действие. Компиляция Swift/C++/Java/Kotlin/Go, подключение к внешним СУБД и выполнение произвольного кода не входят в первый срез; соответствующие сценарии явно помечаются как demo. Kimi и Claude, наоборот, подключаются к реально установленным CLI пользователя.
+The prototype must be a running application, not a static mock-up. Every visible control does something. Compiling Swift/C++/Java/Kotlin/Go, connecting to external database servers and running arbitrary code are not part of the first slice; the matching scenarios are clearly marked as demo. Kimi and Claude, on the contrary, connect to the CLIs the user really has installed.
 
-## 2. Роли и основные сценарии
+## 2. Roles and main scenarios
 
-### US-01. Собрать свою IDE
-Пользователь открывает «Конструктор», отключает ненужные языки и интеграции, выбирает профиль производительности и тему. Рабочая область меняется сразу; настройки сохраняются между запусками.
+### US-01. Assemble your own IDE
+The user opens the constructor, turns off the languages and integrations they do not need, chooses a performance profile and a theme. The workspace changes at once; the settings are kept between launches.
 
-### US-02. Редактировать проект
-Пользователь выбирает файл поддерживаемого языка, редактирует код с номерами строк и асинхронной подсветкой, переключается между открытыми вкладками. Изменения не теряются при переключении файлов внутри сессии.
+### US-02. Edit a project
+The user picks a file of a supported language, edits code with line numbers and asynchronous highlighting, switches between open tabs. Changes are not lost when switching files within a session.
 
-### US-03. Работать с данными и контейнерами
-При включённом модуле БД пользователь видит демонстрационные таблицы и выполняет ограниченный SQL-подобный запрос. При включённом Docker видит контейнеры, запускает/останавливает их и читает логи. Отключённый модуль исчезает из навигации и из ИИ-контекста.
+### US-03. Work with data and containers
+With the database module on, the user sees demo tables and runs a limited SQL-like query. With Docker on, they see containers, start and stop them and read logs. A module that is off disappears from the navigation and from the AI context.
 
-### US-04. Использовать реальные Kimi и Claude CLI
-Пользователь выбирает Kimi, Claude или ChatGPT, проверяет доступность CLI и отправляет prompt. Kimi вызывается как `kimi --prompt <prompt> --output-format text`; Claude — как `claude --print <prompt> --output-format text --permission-mode plan`. Ответ и ошибки показываются в чате. Вызов не блокирует UI и может быть отменён.
+### US-04. Use the real Kimi and Claude CLIs
+The user chooses Kimi, Claude or Codex, checks that the CLI is available and sends a prompt. Kimi is called as `kimi --prompt <prompt> --output-format text`; Claude as `claude --print <prompt> --output-format text --permission-mode plan`. The answer and errors are shown in the chat. The call does not block the UI and can be cancelled.
 
-ChatGPT в первом срезе не имеет локального адаптера и помечается «не настроен». Запрещено выдавать локальный шаблонный ответ за ответ реальной модели.
+In the first slice Codex has no local adapter and is marked "not configured". Presenting a local template answer as an answer of a real model is forbidden.
 
-### US-05. Контролировать доступ ИИ
-Отдельные переключатели разрешают добавлять в prompt: код активного файла, содержимое текущей демо-БД, последний вывод терминала и состояние отладчика. Доступ к БД действует только при включённом модуле БД. Секреты и переменные окружения не передаются.
+### US-05. Control the access of AI
+Separate switches allow adding to the prompt: the code of the active file, the content of the current demo database, the latest terminal output and the debugger state. Database access works only with the database module on. Secrets and environment variables are not sent.
 
-CLI не получает произвольных shell-команд от IDE. Доступ к данным первого среза осуществляется через ограниченный текстовый контекст, а не через неограниченное выполнение инструментов моделью.
+The CLI receives no arbitrary shell commands from the IDE. In the first slice data is reached through a limited text context, not through unlimited tool execution by the model.
 
-### US-06. Отлаживать с наблюдаемым состоянием
-Пользователь запускает demo debug session, ставит/снимает breakpoint на текущей строке, ставит выполнение на паузу, делает шаг и останавливает сессию. Консоль, стек/строка, переменные и статус меняются синхронно. ИИ получает этот снимок только при включённом разрешении.
+### US-06. Debug with an observable state
+The user starts a demo debug session, sets and removes a breakpoint on the current line, pauses, steps and stops the session. Console, stack/line, variables and status change together. AI receives this snapshot only when permitted.
 
-### US-07. Работать в терминале
-Терминал поддерживает `help`, `clear`, `pwd`, `ls`, `date`, `java -version`, `kimi --version`, `claude --version`, `docker ps`, `db tables`, `run`, `debug`, `ai status`. Реальные версии CLI запрашиваются через ProcessBuilder. Неизвестная команда возвращает понятную ошибку и подсказку `help`.
+### US-07. Work in a terminal
+The terminal supports `help`, `clear`, `pwd`, `ls`, `date`, `java -version`, `kimi --version`, `claude --version`, `docker ps`, `db tables`, `run`, `debug`, `ai status`. Real CLI versions are queried through ProcessBuilder. An unknown command returns a clear error and a hint about `help`.
 
-### US-08. Получить помощь прямо в редакторе
-Пользователь вызывает автодополнение по Ctrl+Space или принимает локальное предсказание клавишей Tab. Выделенный фрагмент отправляется в ИИ вместе с произвольным вопросом. Команды Organize Imports и Remove Unused Imports изменяют только соответствующие import-блоки.
+### US-08. Get help right in the editor
+The user calls completion with Ctrl+Space or accepts a local prediction with Tab. A selected fragment is sent to AI together with any question. The Organize Imports and Remove Unused Imports commands change only the matching import blocks.
 
-### US-09. Исправить ошибку с ИИ
-Локальная диагностика подсвечивает проблемную строку и предлагает детерминированный quick fix. Пользователь может применить его или отправить сообщение ошибки, код строки и окружающий контекст реальному Kimi/Claude CLI. Ответ модели не применяется к файлу автоматически.
+### US-09. Fix an error with AI
+Local diagnostics highlight the problem line and offer a deterministic quick fix. The user can apply it or send the error message, the code line and the surrounding context to the real Kimi/Claude CLI. The model's answer is not applied to the file automatically.
 
-### US-10. Диктовать запрос
-Кнопка микрофона запускает нативный macOS helper на Speech/AVFoundation. Распознанный текст вставляется в поле ИИ; повторное нажатие или Stop завершает запись. Отсутствие разрешения, микрофона или helper показывается как точная ошибка. Голос не отправляется внешнему CLI до явного нажатия Send.
+### US-10. Dictate a request
+The microphone button starts a native macOS helper built on Speech/AVFoundation. The recognized text is inserted into the AI field; pressing again or Stop ends the recording. A missing permission, microphone or helper is shown as an exact error. Voice is not sent to an external CLI before Send is pressed.
 
-### US-11. Собирать JVM, C/C++ и Rust проекты
-Build panel определяет Maven, Gradle, CMake и Cargo, показывает доступные команды и project descriptor. Run запускает реальный CLI только при наличии соответствующего дескриптора (`pom.xml`, `build.gradle[.kts]`, `CMakeLists.txt`, `Cargo.toml`); иначе показывает точное требование. Rust доступен как независимый языковой модуль с редактором, completion и demo runner.
+### US-11. Build JVM, C/C++ and Rust projects
+The Build panel detects Maven, Gradle, CMake and Cargo, shows the available commands and the project descriptor. Run starts the real CLI only when the matching descriptor exists (`pom.xml`, `build.gradle[.kts]`, `CMakeLists.txt`, `Cargo.toml`); otherwise it shows the exact requirement. Rust is an independent language module with an editor, completion and a demo runner.
 
-### US-12. Сгенерировать тему через ИИ
-Пользователь описывает настроение темы. IDE вызывает выбранный реальный CLI со строгим JSON-контрактом, валидирует HEX-цвета и контраст текста/фона, затем применяет Custom theme. Невалидный ответ не меняет текущую тему и показывает причину.
+### US-12. Generate a theme with AI
+The user describes the mood of a theme. The IDE calls the chosen real CLI with a strict JSON contract, validates the HEX colours and the text/background contrast, then applies a Custom theme. An invalid answer does not change the current theme and shows the reason.
 
-### US-13. Работать только на английском
-Все системные labels, actions, diagnostics, demo logs и настройки используют английский язык. Пользовательский prompt и ответ модели сохраняют исходный язык.
+### US-13. Work in English only
+All system labels, actions, diagnostics, demo logs and settings are in English. The user's prompt and the model's answer keep their own language.
 
-### US-14. Делегировать ИИ безопасную отладку
-Пользователь вызывает AI Debug Agent. Модель получает разрешённый snapshot и возвращает ровно одно JSON-действие из allowlist: inspect, set/remove breakpoint, pause, resume, step или stop. aivrelon валидирует действие до применения. Breakpoints и stepping относятся к demo session и явно маркируются.
+### US-14. Delegate safe debugging to AI
+The user calls the AI Debug Agent. The model receives a permitted snapshot and returns exactly one JSON action from the allowlist: inspect, set/remove breakpoint, pause, resume, step or stop. aivrelon validates the action before applying it. Breakpoints and stepping belong to the demo session and are clearly marked.
 
-### US-15. Исследовать память живой JVM
-Пользователь вводит PID доступного ему JVM-процесса и запускает JCMD heap/class histogram или 60-секундную JFR-запись. Текстовый результат можно передать ИИ для анализа. Рост heap считается лишь признаком возможной утечки, а не доказательством. JFR сохраняется в выбранную Build project directory.
+### US-15. Inspect the memory of a live JVM
+The user enters the PID of a JVM process they can access and runs a JCMD heap/class histogram or a 60-second JFR recording. The text result can be given to AI for analysis. Heap growth is only a sign of a possible leak, not proof. JFR is saved into the chosen Build project directory.
 
-## 3. Функциональные требования
+## 3. Functional requirements
 
-### FR-01. Модули
-- Независимые переключатели: Swift, C++, Java, Kotlin, Go, Rust, Python, Database, Docker, AI.
-- Отключение языка скрывает его файлы и запрещает запуск соответствующего demo-проекта.
-- Отключение AI скрывает панель и останавливает активный CLI-процесс.
-- Состояние модулей хранится в Java Preferences.
+### FR-01. Modules
+- Independent switches: Swift, C++, Java, Kotlin, Go, Rust, Python, Database, Docker, AI.
+- Turning a language off hides its files and forbids running its demo project.
+- Turning AI off hides the panel and stops the active CLI process.
+- Module state is stored in Java Preferences.
 
-### FR-02. Профили производительности
-- Notepad: без фоновой подсветки, панелей AI/DB/Docker и расширенного анализа; редактор и терминал остаются.
-- Balanced: подсветка, AI и включённые пользователем модули.
-- Full IDE: дополнительно показывает Problems, Metrics и расширенный debug inspector.
-- Переключение профиля не перезапускает приложение.
+### FR-02. Performance profiles
+- Notepad: no background highlighting, no AI/DB/Docker panels, no extended analysis; the editor and terminal remain.
+- Balanced: highlighting, AI and the modules the user turned on.
+- Full IDE: additionally shows Problems, Metrics and an extended debug inspector.
+- Switching profiles does not restart the application.
 
-### FR-03. Внешний вид
-- Визуальный язык: iOS-inspired Liquid Glass по приложенному референсу, фиолетово-синяя полупрозрачность, тонкие specular borders, мягкие тени и superellipse-иконки; это не веб-страница и не Electron.
-- Системный шрифт SF Pro Text/SF Mono через локальный macOS font stack; внешние font downloads не требуются.
-- Темы System, Graphite, Light, Ocean, Rose, Forest и High Contrast.
-- System определяет AppleInterfaceStyle и обновляет оформление при смене системной светлой/тёмной темы.
-- Full IDE использует насыщенный glass первого референса; Balanced/Notepad — упрощённую композицию второго референса.
-- Акценты Violet, Blue, Lime, Mint, Cyan, Rose, Amber и Orange.
-- Размер UI-шрифта 12–16 px; плотность Compact/Comfortable.
-- Notepad отключает blur, decorative gradients и animated effects; Full IDE включает максимальную глубину.
-- Все темы имеют читаемый контраст и видимый focus.
-- Иконка приложения рисуется в `AppIcon`: насыщенность, глубина (от плоской до объёмной) и цвета темы настраиваются; Dock меняется сразу, выбранная иконка сохраняется в bundle без изменения подписи.
+### FR-03. Appearance
+- Visual language: iOS-inspired Liquid Glass after the attached reference, violet-blue translucency, thin specular borders, soft shadows and superellipse icons; it is not a web page and not Electron.
+- System font SF Pro Text/SF Mono through the local macOS font stack; no external font downloads are needed.
+- Themes System, Graphite, Light, Ocean, Rose, Forest and High Contrast.
+- System reads AppleInterfaceStyle and updates the look when the system switches between light and dark.
+- Full IDE uses the rich glass of the first reference; Balanced/Notepad use the simplified composition of the second.
+- Accents Violet, Blue, Lime, Mint, Cyan, Rose, Amber and Orange.
+- UI font size 12–16 px; density Compact/Comfortable.
+- Notepad turns off blur, decorative gradients and animated effects; Full IDE turns on maximum depth.
+- All themes have readable contrast and visible focus.
+- The application icon is drawn in `AppIcon`: saturation, depth (from flat to deep) and theme colours are adjustable; the Dock changes at once, the chosen icon is stored in the bundle without changing the signature.
 
-### FR-04. CLI-адаптеры
-- Поиск команд в PATH и стандартных пользовательских каталогах (`~/.kimi-code/bin`, `~/.local/bin`).
-- Кэш результата поиска внутри процесса; кнопка повторной проверки сбрасывает кэш.
-- Таймаут prompt-запроса 120 секунд, version-запроса 10 секунд.
-- Один активный prompt на провайдера; кнопка Stop уничтожает процесс.
-- Поток stdout/stderr читается в фоне; итог возвращается на JavaFX Application Thread.
-- Ошибка запуска, авторизации или ненулевой exit code показывается без изменения текста ошибки.
+### FR-04. CLI adapters
+- Commands are searched in PATH and the standard user directories (`~/.kimi-code/bin`, `~/.local/bin`).
+- The search result is cached inside the process; a re-check button clears the cache.
+- Timeout of a prompt request is 120 seconds, of a version request 10 seconds.
+- One active prompt per provider; the Stop button destroys the process.
+- stdout/stderr are read in the background; the result returns on the JavaFX Application Thread.
+- A start error, an authorization error or a non-zero exit code is shown without changing the error text.
 
-### FR-05. Отладчик
-- Состояния: Idle → Running ↔ Paused → Finished/Stopped.
-- Step разрешён в Paused; Pause в Running; Resume в Paused; Stop в Running/Paused.
-- Лог содержит время, уровень и сообщение.
-- Breakpoint на текущей строке сохраняется для активного файла внутри сессии.
+### FR-05. Debugger
+- States: Idle → Running ↔ Paused → Finished/Stopped.
+- Step is allowed in Paused; Pause in Running; Resume in Paused; Stop in Running/Paused.
+- The log holds time, level and message.
+- A breakpoint on the current line is kept for the active file within the session.
 
-### FR-06. БД, Docker, терминал
-- SQL demo поддерживает `SHOW TABLES` и `SELECT * FROM <table> [LIMIT n]`.
-- Docker demo меняет состояние контейнера и пишет событие в лог.
-- Терминал сохраняет последние 300 строк; `clear` очищает только вывод.
-- Любая блокирующая команда выполняется вне UI thread.
+### FR-06. Database, Docker, terminal
+- The SQL demo supports `SHOW TABLES` and `SELECT * FROM <table> [LIMIT n]`.
+- The Docker demo changes a container's state and writes an event to the log.
+- The terminal keeps the last 300 lines; `clear` clears only the output.
+- Every blocking command runs outside the UI thread.
 
 ### FR-07. Editor Intelligence
-- Ctrl+Space открывает список language-aware completion; выбор вставляет snippet на позицию каретки.
-- Локальный prediction engine предлагает continuation для известных паттернов; Tab принимает, Esc скрывает. В Notepad остаются только completions, prediction и фоновый анализ отключены.
-- Auto Import добавляет известный import для неразрешённого символа из ограничительного каталога Java/Kotlin/Swift/Go/C++.
-- Remove Unused Imports удаляет только доказуемо неиспользуемые строки; неизвестные wildcard/import-side-effect сохраняются.
-- Diagnostics первого среза: несбалансированные скобки, незакрытая строка, известные ошибки demo-кода. Для каждой: строка, сообщение и опциональный fix.
-- «Ask AI» передаёт выбранный diagnostic и код, но не применяет сгенерированный patch автоматически.
+- Ctrl+Space opens a list of language-aware completions; choosing one inserts a snippet at the caret.
+- A local prediction engine offers a continuation for known patterns; Tab accepts, Esc hides. In Notepad only completions remain, prediction and background analysis are off.
+- Auto Import adds a known import for an unresolved symbol from a limited Java/Kotlin/Swift/Go/C++ catalogue.
+- Remove Unused Imports removes only provably unused lines; unknown wildcard and side-effect imports are kept.
+- First-slice diagnostics: unbalanced brackets, an unclosed string, known errors of the demo code. Each has a line, a message and an optional fix.
+- "Ask AI" sends the chosen diagnostic and code but does not apply the generated patch automatically.
 
-### FR-08. Голосовой ввод
-- Native helper компилируется из `native/VoiceCapture.swift` системным `swiftc`; JVM вызывает его отдельным процессом.
-- Запись длится до 2 минут; helper (macOS 26+) распознаёт английский и русский одновременно и выводит JSON-строки, текст появляется в поле во время речи.
-- Знаки препинания для английского ставит Apple, для русского — `Dictation.russian` по паузам и союзам.
-- UI имеет состояния Recording/Processing/Ready и кнопку остановки.
-- Нельзя утверждать, что голосовой сценарий проверен, без реального разрешения и завершённой записи; в этом случае он помечается «требует проверки пользователем».
+### FR-08. Voice input
+- The native helper is compiled from `native/VoiceCapture.swift` by the system `swiftc`; the JVM starts it as a separate process.
+- A recording lasts up to 2 minutes; the helper (macOS 26+) recognizes English and Russian at the same time and prints JSON lines, so text appears in the field during speech.
+- Punctuation for English is set by Apple, for Russian by `Dictation.russian` from pauses and conjunctions.
+- The UI has the states Recording/Processing/Ready and a stop button.
+- The voice scenario must not be claimed as checked without a real permission and a finished recording; in that case it is marked "needs checking by the user".
 
 ### FR-09. Build tools
-- Независимые адаптеры Maven, Gradle, CMake и Cargo с командами version, clean, build и test.
-- Project descriptor проверяется до запуска; команда формируется как Seq[String] без shell interpolation.
-- Вывод, exit code и cancellation отображаются в Build/Terminal; UI не блокируется.
-- Rust добавлен к language modules, file tree, completion, diagnostics и demo runner.
+- Independent Maven, Gradle, CMake and Cargo adapters with the commands version, clean, build and test.
+- The project descriptor is checked before a run; the command is formed as Seq[String] without shell interpolation.
+- Output, exit code and cancellation are shown in Build/Terminal; the UI is not blocked.
+- Rust is added to language modules, file tree, completion, diagnostics and the demo runner.
 
 ### FR-10. Theme customization contract
 - `ThemeDefinition`: id, name, base (dark/light), background, panel, text, muted, accent, codeBackground.
-- Все цвета — `#RRGGBB`; text/background контраст ≥ 4.5:1; accent/codeBackground контраст ≥ 3:1 для UI checks.
-- AI response принимается только как JSON object без markdown и дополнительных ключей в роли команд.
-- Пользовательский CSS не выполняется; применяются только валидированные токены.
-- Custom theme сохраняется в Preferences; System/Graphite/Light/Ocean/Rose/Forest/Contrast остаются доступны.
+- All colours are `#RRGGBB`; text/background contrast ≥ 4.5:1; accent/codeBackground contrast ≥ 3:1 for UI checks.
+- An AI response is accepted only as a JSON object without markdown and without extra keys acting as commands.
+- User CSS is not executed; only validated tokens are applied.
+- A Custom theme is saved in Preferences; System/Graphite/Light/Ocean/Rose/Forest/Contrast stay available.
 
 ### FR-11. English UI
-- Системные строки и diagnostics — English only; перевод выполняется централизованно для существующего UI.
-- Голосовой ввод понимает `en-US` и `ru-RU`.
+- System strings and diagnostics are English only; translation of the existing UI is done centrally.
+- Voice input understands `en-US` and `ru-RU`.
 
 ### FR-12. Download Center
-- Каталог установок: JDK 25/21, Go, Kotlin compiler, Python через uv, Rust через rustup, Maven libraries.
-- Все SDK устанавливаются только в выбранную пользователем локальную папку; системные Java/PATH не изменяются.
-- Загрузки выполняются по HTTPS в фоне, имеют cancel и точные stderr/exit code; архивы распаковываются без записи вне target directory.
-- Maven coordinate формата `group:artifact:version` разрешается через Scala CLI/Coursier с транзитивными зависимостями.
-- Swift и C++ на macOS используют Xcode toolchain: если он отсутствует, показывается системное требование, без выдуманной установки.
+- Catalogue of installations: JDK 25/21, Go, Kotlin compiler, Python through uv, Rust through rustup, Maven libraries.
+- All SDKs are installed only into the local folder the user chose; system Java and PATH are not changed.
+- Downloads run over HTTPS in the background, have cancel and exact stderr/exit code; archives are unpacked without writing outside the target directory.
+- A Maven coordinate `group:artifact:version` is resolved through Scala CLI/Coursier with transitive dependencies.
+- Swift and C++ on macOS use the Xcode toolchain: if it is missing, the system requirement is shown, with no invented installation.
 
 ### FR-13. Python frameworks
-- Python module поддерживает Django, Flask, FastAPI и pytest snippets.
-- Build panel предоставляет команды разработки выбранного framework и `python3 -m pytest`.
+- The Python module supports Django, Flask, FastAPI and pytest snippets.
+- The Build panel offers the development commands of the chosen framework and `python3 -m pytest`.
 
-### FR-14. AI Debug Agent и JVM diagnostics
-- Ответ модели для debug action — один JSON object; неизвестные действия и невалидные line numbers отклоняются.
-- Разрешены только inspect, set/remove breakpoint, pause, resume, step и stop; shell-команды от модели не выполняются.
-- AI actions управляют demo debugger и не выдаются за native debugging edited source.
-- JCMD разрешает только GC.heap_info, GC.class_histogram и JFR start/stop для числового PID; JFR summary читается через системный jfr.
-- Heap history aivrelon собирается в фоне, хранит последние 120 samples и не передаёт секреты.
-- AI-анализ реального JVM output работает в inspection-only режиме без действий над demo debugger.
+### FR-14. AI Debug Agent and JVM diagnostics
+- The model's answer for a debug action is one JSON object; unknown actions and invalid line numbers are rejected.
+- Only inspect, set/remove breakpoint, pause, resume, step and stop are allowed; shell commands from the model are not executed.
+- AI actions control the demo debugger and are not presented as native debugging of the edited source.
+- JCMD allows only GC.heap_info, GC.class_histogram and JFR start/stop for a numeric PID; the JFR summary is read through the system jfr.
+- The heap history of aivrelon is collected in the background, keeps the last 120 samples and sends no secrets.
+- AI analysis of real JVM output works in inspection-only mode without actions on the demo debugger.
 
-### FR-15. Единый стиль и настройка темы
+### FR-15. One style and theme settings
 
-- Все окна, панели, меню и диалоги используют одни токены `-forge-*` из `Theme.Tokens` и помощники `Ui`. Системные диалоги JavaFX без стиля не используются.
-- Theme strength (0–100, по умолчанию 100) и Liquid Glass (0–100, по умолчанию 75) применяются сразу ко всем открытым окнам и сохраняются.
-- Основной текст сохраняет контраст не ниже 4.5:1 при любых значениях ползунков. Notepad всегда плоский, Contrast игнорирует оба ползунка.
+- All windows, panels, menus and dialogs use the same `-forge-*` tokens from `Theme.Tokens` and the `Ui` helpers. Unstyled JavaFX system dialogs are not used.
+- Theme strength (0–100, default 100) and Liquid Glass (0–100, default 75) apply at once to all open windows and are saved.
+- Main text keeps a contrast of at least 4.5:1 at any slider values. Notepad is always flat, Contrast ignores both sliders.
 
 ### FR-16. Git
 
-- Состояние, индекс, коммит, история, diff, ветки, слияние, конфликты, fetch, pull, push и clone через установленный Git.
-- Удаление изменений и веток требует подтверждения. Pull не делает rebase, push не делает force.
-- Токен хранит только credential helper Git.
+- Status, index, commit, history, diff, branches, merge, conflicts, fetch, pull, push and clone through the installed Git.
+- Discarding changes and deleting branches needs confirmation. Pull does not rebase, push does not force.
+- The token is stored only by Git's credential helper.
 
 ### FR-17. Pull requests
 
-- GitHub, GitLab и Bitbucket Cloud: список открытых запросов, ветки комментариев, переход к строке, ответ, создание запроса.
-- Действия ИИ над комментарием: Analyze, Fix as suggested, Find a better fix. Текст комментария считается недоверенными данными.
-- Правка ИИ применяется только к буферу редактора и только после просмотра.
+- GitHub, GitLab and Bitbucket Cloud: list of open requests, comment threads, jump to a line, reply, create a request.
+- AI actions on a comment: Analyze, Fix as suggested, Find a better fix. The text of a comment counts as untrusted data.
+- An AI edit is applied only to the editor buffer and only after review.
 
-## 4. Нефункциональные требования
+## 4. Non-functional requirements
 
-- NFR-01: JDK 25 поставляется локально для разработки; системная Java не изменяется.
-- NFR-02: после прогрева целевой cold start ≤ 4 секунды на текущей машине; переключение панели ≤ 100 мс.
-- NFR-03: подсветка и CLI никогда не выполняются на JavaFX Application Thread.
-- NFR-04: списки файлов, таблиц и контейнеров используют виртуализированные JavaFX controls.
-- NFR-05: кодовый файл до 100 КБ подсвечивается асинхронно; устаревший результат не применяется.
-- NFR-06: приложение не требует Node.js, Electron или браузер для своей работы.
-- NFR-07: процессы завершаются при выходе; настройки сохраняются без plaintext-секретов.
+- NFR-01: JDK 25 is supplied locally for development; system Java is not changed.
+- NFR-02: after warm-up the target cold start is ≤ 4 seconds on the current machine; switching a panel ≤ 100 ms.
+- NFR-03: highlighting and CLIs never run on the JavaFX Application Thread.
+- NFR-04: lists of files, tables and containers use virtualized JavaFX controls.
+- NFR-05: a code file up to 100 KB is highlighted asynchronously; a stale result is not applied.
+- NFR-06: the application needs no Node.js, Electron or browser to work.
+- NFR-07: processes end on exit; settings are saved without plaintext secrets.
 
-## 5. Архитектурные контракты
+## 5. Architecture contracts
 
-- `IdeState` — единственное observable-состояние модулей и настроек.
-- `CliLocator` — чистый поиск executable + диагностика пути.
-- `CliRunner` — ProcessBuilder, timeout, cancel, stdout/stderr; никакой JavaFX-зависимости.
-- `AiService` — выбор адаптера Kimi/Claude и формирование разрешённого контекста.
-- `DebugSession` — конечный автомат и снимки переменных; никакой JavaFX-зависимости.
-- `TerminalService` — разбор ограниченного набора команд; никакого unrestricted shell.
-- `CompletionEngine` — чистые language-aware completions, predictions и import transforms.
-- `DiagnosticsEngine` — чистый анализ кода и небольшие проверяемые fixes.
-- `VoiceService` — жизненный цикл нативного Speech helper; никакой записи без явного действия пользователя.
-- `ForgeIde` — только JavaFX-композиция, bindings и обработчики представления.
+- `IdeState` — the only observable state of modules and settings.
+- `CliLocator` — pure executable search plus path diagnostics.
+- `CliRunner` — ProcessBuilder, timeout, cancel, stdout/stderr; no JavaFX dependency.
+- `AiService` — chooses the Kimi/Claude adapter and forms the permitted context.
+- `DebugSession` — a state machine and variable snapshots; no JavaFX dependency.
+- `TerminalService` — parses a limited set of commands; no unrestricted shell.
+- `CompletionEngine` — pure language-aware completions, predictions and import transforms.
+- `DiagnosticsEngine` — pure code analysis and small verifiable fixes.
+- `VoiceService` — life cycle of the native Speech helper; no recording without an explicit action of the user.
+- `ForgeIde` — only JavaFX composition, bindings and view handlers.
 
-## 6. Приёмочные тесты
+## 6. Acceptance tests
 
-| ID | Проверка | Ожидаемый результат |
+| ID | Check | Expected result |
 |---|---|---|
-| AT-01 | Отключить Kotlin | Файлы Kotlin скрыты; модуль остаётся выключенным после перезапуска |
-| AT-02 | Выбрать Notepad | AI/DB/Docker скрыты; редактор доступен; подсветка отключена |
-| AT-03 | Сменить Graphite → Light → Ocean | Контрастная тема меняется без перезапуска |
-| AT-04 | Проверить CLI | Для Kimi и Claude показан реальный путь и версия либо точная ошибка |
-| AT-05 | Отправить prompt в Kimi | Создан реальный `kimi --prompt`; UI отзывчив; ответ/stderr виден |
-| AT-06 | Отправить prompt в Claude | Создан реальный `claude --print`; UI отзывчив; ответ/stderr виден |
-| AT-07 | Запретить доступ к терминалу | В prompt нет вывода терминала |
-| AT-08 | Отменить prompt | Процесс завершён, чат показывает отмену, UI доступен |
-| AT-09 | Debug → Pause → Step → Stop | Соблюдены состояния; строка, переменные и логи изменились |
-| AT-10 | `SELECT * FROM builds LIMIT 2` | Показаны ровно две строки builds |
-| AT-11 | Stop контейнера postgres | Статус stopped, событие в логе, ИИ видит изменение |
-| AT-12 | `kimi --version` в терминале | Показана реальная версия или stderr, не заглушка |
-| AT-13 | Сборка проекта | Scala CLI компилирует и собирает приложение на JDK 25 без ошибок |
-| AT-14 | Холодный запуск | Окно появляется; в логах нет uncaught exception |
-| AT-15 | Ctrl+Space → выбрать completion | Snippet вставлен в позицию каретки |
-| AT-16 | Prediction → Tab | Предложенный continuation вставлен один раз |
-| AT-17 | Выделить код → Ask AI | В prompt попадают именно выделение и вопрос пользователя |
-| AT-18 | Organize/Remove Imports | Используемые imports сохранены; неиспользуемый известный import удалён |
-| AT-19 | Внести незакрытую скобку | Строка отмечена; Problems содержит сообщение и quick fix |
-| AT-20 | Ask AI about error | Реальный CLI получает diagnostic и контекст; файл не изменён автоматически |
-| AT-21 | Нажать микрофон | Запущен native helper или показана точная ошибка разрешения; текст вставлен после распознавания |
-| AT-22 | Выбрать SDK и папку в Downloads | Команды идут в фоне, пишут только в target; cancel останавливает процесс |
-| AT-23 | Ввести Maven coordinate | Scala CLI разрешает библиотеку и транзитивные зависимости в isolated cache |
-| AT-24 | Сгенерировать Custom theme | Только валидный JSON с достаточным контрастом применяется и сохраняется |
-| AT-25 | AI Debug Agent → set breakpoint | Валидное JSON-действие меняет только demo debugger; неизвестное действие отклоняется |
-| AT-26 | JVM Heap info / Class histogram | JCMD возвращает реальный output либо точную ошибку PID/attach; AI работает inspection-only |
+| AT-01 | Turn Kotlin off | Kotlin files are hidden; the module stays off after a restart |
+| AT-02 | Choose Notepad | AI/DB/Docker hidden; editor available; highlighting off |
+| AT-03 | Change Graphite → Light → Ocean | The contrasting theme changes without a restart |
+| AT-04 | Check CLI | For Kimi and Claude the real path and version are shown, or the exact error |
+| AT-05 | Send a prompt to Kimi | A real `kimi --prompt` is created; the UI stays responsive; answer/stderr visible |
+| AT-06 | Send a prompt to Claude | A real `claude --print` is created; the UI stays responsive; answer/stderr visible |
+| AT-07 | Forbid access to the terminal | The prompt has no terminal output |
+| AT-08 | Cancel a prompt | The process ends, the chat shows the cancellation, the UI is available |
+| AT-09 | Debug → Pause → Step → Stop | States are respected; line, variables and logs changed |
+| AT-10 | `SELECT * FROM builds LIMIT 2` | Exactly two rows of builds are shown |
+| AT-11 | Stop the postgres container | Status stopped, event in the log, AI sees the change |
+| AT-12 | `kimi --version` in the terminal | The real version or stderr is shown, not a stub |
+| AT-13 | Build the project | Scala CLI compiles and builds the application on JDK 25 without errors |
+| AT-14 | Cold start | The window appears; no uncaught exception in the logs |
+| AT-15 | Ctrl+Space → choose a completion | The snippet is inserted at the caret |
+| AT-16 | Prediction → Tab | The offered continuation is inserted once |
+| AT-17 | Select code → Ask AI | The prompt gets exactly the selection and the user's question |
+| AT-18 | Organize/Remove Imports | Used imports kept; an unused known import removed |
+| AT-19 | Add an unclosed bracket | The line is marked; Problems holds a message and a quick fix |
+| AT-20 | Ask AI about error | The real CLI receives the diagnostic and context; the file is not changed automatically |
+| AT-21 | Press the microphone | The native helper starts or the exact permission error is shown; text is inserted after recognition |
+| AT-22 | Choose an SDK and folder in Downloads | Commands run in the background and write only into the target; cancel stops the process |
+| AT-23 | Enter a Maven coordinate | Scala CLI resolves the library and transitive dependencies into an isolated cache |
+| AT-24 | Generate a Custom theme | Only valid JSON with enough contrast is applied and saved |
+| AT-25 | AI Debug Agent → set breakpoint | A valid JSON action changes only the demo debugger; an unknown action is rejected |
+| AT-26 | JVM Heap info / Class histogram | JCMD returns real output or the exact PID/attach error; AI works inspection-only |
 
 ## 7. Definition of Done
 
-1. Все AT-01…AT-26 выполнены или явно перечислены как невыполненные.
-2. Unit-тесты проходят для CLI locator/runner, debug state machine и terminal/parser.
-3. Приложение собрано на локальном JDK 25 и запущено как desktop process.
-4. Основные сценарии проверены в реальном окне; визуальные дефекты исправлены.
-5. README содержит точные команды запуска и ограничения прототипа.
+1. All of AT-01…AT-26 are done or explicitly listed as not done.
+2. Unit tests pass for the CLI locator/runner, the debug state machine and the terminal parser.
+3. The application is built on the local JDK 25 and started as a desktop process.
+4. The main scenarios are checked in a real window; visual defects are fixed.
+5. README holds the exact run commands and the limits of the prototype.

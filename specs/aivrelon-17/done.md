@@ -1,6 +1,6 @@
-# aivrelon-17: что сделано
+# aivrelon-17: what was done
 
-- В разделе JVM слева список запущенных Java-программ, обновляется при открытии раздела и кнопкой Refresh.
-- Щелчок по программе сразу показывает её память (Heap info); остальные проверки — кнопками. PID можно ввести и вручную.
+- The JVM section on the left has a list of running Java programs, refreshed when the section is opened and by the Refresh button.
+- A click on a program shows its memory at once (Heap info); other checks by buttons. A PID can also be typed by hand.
 
-Поле с ответом низкое: чтобы читать длинный ответ, консоль нужно потянуть вверх.
+The answer field is low: to read a long answer the console has to be pulled up.

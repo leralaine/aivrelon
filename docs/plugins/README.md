@@ -1,25 +1,25 @@
-# Плагины aivrelon
+# aivrelon plugins
 
-Плагин добавляет в aivrelon то, чего вам не хватает: кнопку, запрос к ИИ, шаблон кода, тему или целую панель.
+A plugin adds to aivrelon what you are missing: a button, a request to AI, a code template, a theme or a whole panel.
 
-| Глава | Кому |
+| Chapter | For whom |
 |---|---|
-| [1. Первый плагин за 5 минут](1-first-plugin.md) | Всем. Программировать не нужно |
-| [2. Плагин с помощью ИИ](2-with-ai.md) | Тем, кто хочет просто описать идею словами |
-| [3. Плагин со скриптом](3-script.md) | Тем, кто немного программирует |
-| [4. Полный доступ](4-full-access.md) | Тем, кто пишет на Java и хочет менять само окно |
-| [5. Перенос плагина JetBrains](5-from-jetbrains.md) | Тем, у кого есть любимый плагин для IntelliJ IDEA |
-| [Справочник](reference.md) | Все поля, события и действия |
+| [1. Your first plugin in 5 minutes](1-first-plugin.md) | Everyone. No programming needed |
+| [2. A plugin with the help of AI](2-with-ai.md) | Those who want to just describe the idea in words |
+| [3. A plugin with a script](3-script.md) | Those who program a little |
+| [4. Full access](4-full-access.md) | Those who write Java and want to change the window itself |
+| [5. Porting a JetBrains plugin](5-from-jetbrains.md) | Those who have a favourite plugin for IntelliJ IDEA |
+| [Reference](reference.md) | All fields, events and actions |
 
-Готовые примеры лежат в папке [examples/plugins](../../examples/plugins/README.md), заготовка для нового плагина — в папке [plugin-kit](../../plugin-kit).
+Ready examples are in [examples/plugins](../../examples/plugins/README.md), a starter for a new plugin in [plugin-kit](../../plugin-kit).
 
-## Что выбрать
+## What to choose
 
-- Кнопка, которая просит ИИ, вставляет текст или запускает программу → глава 1.
-- Плагин должен сам следить за файлом, считать, менять текст или показывать панель → глава 2 или 3.
-- Нужно изменить само окно, добавить язык или нарисовать что-то своё → глава 4.
-- Уже есть плагин или тема для IntelliJ IDEA → глава 5.
+- A button that asks AI, inserts text or runs a program → chapter 1.
+- The plugin has to watch a file itself, calculate, change text or show a panel → chapter 2 or 3.
+- The window itself has to change, a language has to be added or something of your own drawn → chapter 4.
+- There is already a plugin or theme for IntelliJ IDEA → chapter 5.
 
-## Как поделиться
+## How to share
 
-Сожмите папку плагина в zip и поменяйте расширение `.zip` на `.aivplugin`. Другой человек ставит этот файл через **Settings → Plugins → Install file…**.
+Zip the plugin folder and change the extension `.zip` to `.aivplugin`. The other person installs this file through **Settings → Plugins → Install file…**.

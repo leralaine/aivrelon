@@ -1,50 +1,50 @@
-# aivrelon-8: JavaScript, React, Angular и Node.js
+# aivrelon-8: JavaScript, React, Angular and Node.js
 
-Статус: сделано, см. [done.md](done.md)
-Ветка: `aivrelon-8`
+Status: done, see [done.md](done.md)
+Branch: `aivrelon-8`
 
-## Зачем
+## Why
 
-Чтобы в aivrelon можно было полноценно начать веб-проект или сервер на Node.js: открыть, писать код, запустить, проверить и собрать.
+So that a web project or a Node.js server can be fully started in aivrelon: open, write code, run, check and build.
 
-## Требования
+## Requirements
 
-**Языки**
-- **WR-01.** JavaScript (`.js`, `.mjs`, `.cjs`) и TypeScript (`.ts`, `.mts`, `.cts`): раскраска, подсказки, структура файла, комментарии, свёрнутые импорты. TypeScript нужен обязательно: на нём пишут Angular и многие проекты на React.
-- **WR-02.** JSX и TSX: теги внутри кода раскрашены, закрывающий тег ставится сам.
-- **WR-03.** HTML, CSS, SCSS и JSON: раскраска и свёртывание, без них веб-проект неудобен.
-- **WR-04.** Автоимпорт из файлов проекта и установленных пакетов, по правилам [aivrelon-6](../aivrelon-6/spec.md).
+**Languages**
+- **WR-01.** JavaScript (`.js`, `.mjs`, `.cjs`) and TypeScript (`.ts`, `.mts`, `.cts`): colouring, completion, file outline, comments, folded imports. TypeScript is a must: Angular and many React projects are written in it.
+- **WR-02.** JSX and TSX: tags inside code are coloured, the closing tag is put by itself.
+- **WR-03.** HTML, CSS, SCSS and JSON: colouring and folding; without them a web project is awkward.
+- **WR-04.** Auto import from project files and installed packages, by the rules of [aivrelon-6](../aivrelon-6/spec.md).
 
-**Проект**
-- **WR-05.** Программа узнаёт проект по `package.json` и сама видит, что внутри: React, Angular, Next.js, Vite, Express, NestJS. Папки `node_modules`, `dist` и `.angular` скрыты.
-- **WR-06.** Команды из `scripts` видны списком и запускаются нажатием. Работает с npm, pnpm, yarn и bun: нужный определяется по файлу блокировки версий.
-- **WR-07.** Пакеты: поставить всё, добавить, удалить, увидеть устаревшие. Перед установкой видно, какая команда запустится.
-- **WR-08.** Новый проект: React, Angular, Node.js с Express, NestJS, просто TypeScript. Создают официальные программы этих библиотек.
+**Project**
+- **WR-05.** The program recognizes a project by `package.json` and sees what is inside: React, Angular, Next.js, Vite, Express, NestJS. The `node_modules`, `dist` and `.angular` folders are hidden.
+- **WR-06.** Commands from `scripts` are shown as a list and run on a press. It works with npm, pnpm, yarn and bun: the right one is determined by the lock file.
+- **WR-07.** Packages: install all, add, remove, see outdated ones. Before installing it is visible which command will run.
+- **WR-08.** New project: React, Angular, Node.js with Express, NestJS, plain TypeScript. The official programs of these libraries create them.
 
-**React и Angular**
-- **WR-09.** React: шаблоны компонента и хуков, переход от тега к компоненту.
-- **WR-10.** Angular: создание компонента, сервиса и других частей через `ng generate`, переход между классом, шаблоном и стилями.
+**React and Angular**
+- **WR-09.** React: component and hook templates, jumping from a tag to the component.
+- **WR-10.** Angular: creating a component, service and other parts through `ng generate`, moving between class, template and styles.
 
 **Node.js**
-- **WR-11.** Запуск и остановка сервера, вывод в Services, ссылка `localhost` открывается нажатием.
-- **WR-12.** Отладка Node.js: точки остановки, шаги, переменные.
-- **WR-13.** Тесты Vitest, Jest и встроенные в Node.js: запуск всех или одного, упавший открывается на нужной строке.
-- **WR-14.** Ошибки TypeScript и ESLint видны в Problems. Берутся программы из самого проекта.
-- **WR-15.** Если Node.js не установлен, программа говорит об этом и ведёт на его сайт. Сама ничего не ставит.
+- **WR-11.** Starting and stopping a server, output in Services, a `localhost` link opens on a press.
+- **WR-12.** Debugging Node.js: breakpoints, steps, variables.
+- **WR-13.** Vitest, Jest and the tests built into Node.js: run all or one, a failed one opens at the right line.
+- **WR-14.** TypeScript and ESLint errors are visible in Problems. The programs of the project itself are used.
+- **WR-15.** If Node.js is not installed, the program says so and leads to its site. It installs nothing itself.
 
-## Порядок работы
+## Order of work
 
-1. Языки: JavaScript, TypeScript, JSX, HTML, CSS, JSON.
-2. Проект, команды и пакеты.
-3. React и Angular.
-4. Тесты и ошибки в Problems.
-5. Отладка Node.js.
+1. Languages: JavaScript, TypeScript, JSX, HTML, CSS, JSON.
+2. Project, commands and packages.
+3. React and Angular.
+4. Tests and errors in Problems.
+5. Debugging Node.js.
 
-## Решить в начале
+## Decide at the start
 
-Точные подсказки, переименование и автоимпорт для TypeScript даёт его языковой сервер. Подключить его — значит сделать общую поддержку LSP. Она пригодилась бы и для [.NET](../aivrelon-7/spec.md), поэтому предлагаю сделать её здесь один раз для обоих.
+Exact completion, renaming and auto import for TypeScript come from its language server. Connecting it means making common LSP support. It would serve [.NET](../aivrelon-7/spec.md) too, so I propose doing it here once for both.
 
-## Чего пока не будет
+## What there will not be yet
 
-- Vue, Svelte и других библиотек: их файлы откроются как HTML.
-- Отладки в браузере.
+- Vue, Svelte and other libraries: their files open as HTML.
+- Debugging in a browser.

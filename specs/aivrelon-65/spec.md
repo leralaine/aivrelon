@@ -1,3 +1,3 @@
-# aivrelon-65: Отчёт о сравнении с IntelliJ на Java-проекте
+# aivrelon-65: Report on comparing with IntelliJ on a Java project
 
-Ветка `aivrelon-65`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-65`. A feature from the [plan](../../docs/roadmap.md).

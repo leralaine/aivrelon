@@ -1,8 +1,8 @@
-# aivrelon-56: что сделано
+# aivrelon-56: what was done
 
-Замечание A-03 из отчёта о проверке `1300c17`.
+Remark A-03 from the review report of `1300c17`.
 
-- Структура кода (Outline) читается в фоне и после паузы в наборе; список не пересоздаётся, если не изменился.
-- Анализатор читает остальные файлы проекта с диска в фоне, а не в потоке окна.
+- The code structure (Outline) is read in the background and after a pause in typing; the list is not recreated if unchanged.
+- The analyzer reads the other project files from disk in the background, not on the window thread.
 
-Задержку набора не измеряли. Подсказки при наборе и предсказание по-прежнему работают в потоке окна.
+Typing delay was not measured. Suggestions while typing and prediction still work on the window thread.

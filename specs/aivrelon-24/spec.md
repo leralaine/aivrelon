@@ -1,25 +1,25 @@
-# aivrelon-24: установка плагинов из репозиториев
+# aivrelon-24: installing plugins from repositories
 
-Попросили 25.12.2026.
+Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Любой может написать плагин для aivrelon и положить его в свой репозиторий на GitHub. Пользователь должен ставить такой плагин в одно действие: вставить адрес репозитория или выбрать плагин из каталога. Приложение само находит исходники, собирает их на компьютере пользователя и ставит плагин в `PluginStore`.
+Anyone can write a plugin for aivrelon and put it into their GitHub repository. The user must install such a plugin in one action: paste the repository address or choose a plugin from the catalogue. The application finds the sources itself, builds them on the user's computer and puts the plugin into `PluginStore`.
 
-Плагины бывают разные: простые (только `plugin.json`), со скриптом и с кодом на Java. Сборка нужна только для кода.
+Plugins differ: simple ones (only `plugin.json`), with a script and with Java code. Building is needed only for code.
 
-## Как получаем плагин
+## How we get a plugin
 
-Два способа, пользователь выбирает. По умолчанию — архив.
+Two ways, the user chooses. The default is the archive.
 
-- **Архив.** Приложение скачивает zip-архив репозитория с GitHub (`https://github.com/<владелец>/<репозиторий>/archive/<ref>.zip`). Git не нужен.
-- **Git.** Приложение выполняет `git clone --depth 1 --branch <ref>`. Нужен установленный git. Если ref — это хэш коммита, приложение клонирует без `--branch` и переключается на него. Если git не найден, приложение пишет, что нужен git, и предлагает архив.
+- **Archive.** The application downloads a zip archive of the repository from GitHub (`https://github.com/<owner>/<repository>/archive/<ref>.zip`). Git is not needed.
+- **Git.** The application runs `git clone --depth 1 --branch <ref>`. An installed git is needed. If ref is a commit hash, the application clones without `--branch` and switches to it. If git is not found, the application says git is needed and offers the archive.
 
-Поддерживаются только адреса `https://github.com/...`. Другие хосты в этой версии не принимаются.
+Only `https://github.com/...` addresses are supported. Other hosts are not accepted in this version.
 
-## Блок `source` в `plugin.json`
+## The `source` block in `plugin.json`
 
-Блок необязателен. Плагин без него ставится как раньше, из локального `.aivplugin` или папки.
+The block is optional. A plugin without it installs as before, from a local `.aivplugin` or folder.
 
 ```json
 "source": {
@@ -30,26 +30,26 @@
 }
 ```
 
-| Поле | Обязательно | Значение |
+| Field | Required | Value |
 |---|---|---|
-| `repository` | да | адрес репозитория на GitHub |
-| `ref` | да | тег, ветка или хэш коммита. Для релиза — тег, например `v1.2.0` |
-| `build` | да | `none` или `javac`. Другие значения — в следующих версиях |
-| `platforms` | нет | какие системы поддерживает плагин: `mac`, `windows`, `linux`. Нет поля — все системы |
+| `repository` | yes | address of the repository on GitHub |
+| `ref` | yes | tag, branch or commit hash. For a release a tag, for example `v1.2.0` |
+| `build` | yes | `none` or `javac`. Other values in later versions |
+| `platforms` | no | which systems the plugin supports: `mac`, `windows`, `linux`. No field means all |
 
-Ошибка в любом поле даёт сообщение с названием поля и подсказкой, как и для остальных полей `plugin.json`. Плагин при этом не ставится.
+An error in any field gives a message with the field name and a hint, as for other fields of `plugin.json`. The plugin is not installed then.
 
-## Сборка
+## Building
 
-- `build: none` — сборка не нужна. Файлы берутся как есть.
-- `build: javac` — приложение компилирует все `.java` из папки `src/` встроенным компилятором (`PluginBuild.build`) и кладёт результат в файл, который назван в поле `jar`. Если `jar` не указан, а `build` равен `javac`, это ошибка манифеста.
-- Скрипты сборки из репозитория (`build.sh`, `Makefile` и т.п.) не запускаются. В этой версии сборка только встроенная.
-- Компилятор запускается с `-proc:none`: обработчики аннотаций из репозитория не выполняются.
-- Ошибки компиляции показываются в окне установки с файлом и строкой.
+- `build: none` — no build needed. The files are taken as they are.
+- `build: javac` — the application compiles all `.java` from `src/` with the built-in compiler (`PluginBuild.build`) and puts the result into the file named in the `jar` field. If `jar` is not given and `build` is `javac`, it is a manifest error.
+- Build scripts from the repository (`build.sh`, `Makefile` and the like) are not run. In this version there is only the built-in build.
+- The compiler runs with `-proc:none`: annotation processors from the repository are not executed.
+- Compile errors are shown in the installation window with file and line.
 
-## Каталог
+## Catalogue
 
-Каталог — это обычный файл `catalog.json` в корне основного репозитория `aivrelon-mac`. Он перечисляет плагины, которые мы рекомендуем, и говорит, где их взять:
+The catalogue is an ordinary file `catalog.json` in the root of the main repository `aivrelon-mac`. It lists the plugins we recommend and says where to get them:
 
 ```json
 [
@@ -58,63 +58,63 @@
     "name": "Tidy text",
     "repository": "https://github.com/leralaine/aivrelon-plugin-tidy",
     "ref": "v1.2.0",
-    "description": "Убирает лишние пробелы и пустые строки."
+    "description": "Removes extra spaces and blank lines."
   }
 ]
 ```
 
-- Приложение читает файл по адресу `https://raw.githubusercontent.com/leralaine/aivrelon-mac/main/catalog.json`. Прочитанный список сохраняется, чтобы работать без сети.
-- Каталог только перечисляет. Ставка всё равно идёт через `source`, и пользователь видит адрес репозитория и разрешения перед установкой.
-- Плагины, которых нет в каталоге, ставятся по адресу репозитория. Каталог не даёт права, он только указывает.
+- The application reads the file at `https://raw.githubusercontent.com/leralaine/aivrelon-mac/main/catalog.json`. The read list is saved to work without network.
+- The catalogue only lists. Installation still goes through `source`, and the user sees the repository address and permissions before installing.
+- Plugins that are not in the catalogue install by repository address. The catalogue gives no rights, it only points.
 
-Поиск по теме GitHub (`aivrelon-plugin`) в эту версию не входит.
+Searching by the GitHub topic (`aivrelon-plugin`) is not part of this version.
 
-## Установка
+## Installation
 
-1. Пользователь вставляет адрес репозитория или выбирает плагин из каталога, выбирает архив или git.
-2. Приложение получает `plugin.json` и проверяет поле `api` (оно должно совпадать точно), `platforms` и `source`.
-3. Приложение скачивает или клонирует код, собирает его по `build`.
-4. Записывает найденный коммит в файл `.source.json` в папке плагина. По нему видно, какой код установлен.
-5. Показывает адрес репозитория, версию, разрешения и уровень доступа. Для уровня «Полный доступ» нужно отдельное подтверждение, в котором назван адрес репозитория.
-6. Ставит плагин через `PluginStore.install`. Новый плагин не включается, пока пользователь не подтвердит разрешения (как сейчас).
+1. The user pastes a repository address or chooses a plugin from the catalogue, chooses archive or git.
+2. The application gets `plugin.json` and checks the `api` field (it must match exactly), `platforms` and `source`.
+3. The application downloads or clones the code and builds it by `build`.
+4. It writes the found commit into `.source.json` in the plugin folder. It shows which code is installed.
+5. It shows the repository address, version, permissions and access level. For the "Full access" level a separate confirmation naming the repository address is needed.
+6. It installs the plugin through `PluginStore.install`. A new plugin is not turned on until the user confirms the permissions (as now).
 
-Обновление: в списке установленных плагинов кнопка «Обновить» повторяет установку по `source.ref` из нового `plugin.json`. Если версия не изменилась, приложение сообщает, что обновлений нет.
+Update: in the list of installed plugins the "Update" button repeats installation by `source.ref` from the new `plugin.json`. If the version did not change, the application says there are no updates.
 
-Удаление: как сейчас, через `PluginStore.remove`.
+Removal: as now, through `PluginStore.remove`.
 
-## Ограничения
+## Limits
 
-- Размер и число файлов: те же пределы, что для `.aivplugin` (200 МБ, 5000 файлов).
-- Ссылки в репозитории, которые ведут за пределы папки плагина, отклоняются.
-- Нативный код (Swift, C++ и т.п.) в этой версии не собирается. Такие плагины пока только для чистого Java, скриптов и данных.
+- Size and number of files: the same limits as for `.aivplugin` (200 MB, 5000 files).
+- Links in a repository that lead outside the plugin folder are rejected.
+- Native code (Swift, C++ and the like) is not built in this version. Such plugins are so far only for pure Java, scripts and data.
 
-## Как понять, что готово
+## How to know it is done
 
-- **SR-01.** `plugin.json` с блоком `source` принимается. Ошибка в любом поле называет поле и подсказывает, как исправить.
-- **SR-02.** Установка из архива по тегу: скачивается, читается `plugin.json`, показываются адрес и разрешения, после подтверждения плагин ставится.
-- **SR-03.** Установка через git: клонирование выполняется; если git нет, приложение говорит об этом и предлагает архив.
-- **SR-04.** `build: javac` компилирует `src/` в файл из `jar`. Ошибка компиляции показывает файл и строку.
-- **SR-05.** `build: none` не запускает компилятор.
-- **SR-06.** В `.source.json` записан найденный коммит. «Обновить» ставит версию из нового `ref`; если версия та же, сообщает, что обновлений нет.
-- **SR-07.** Вкладка каталога читает `catalog.json` из основного репозитория. Без сети показывается сохранённый список и сообщение, что список старый.
-- **SR-08.** Плагин с уровнем «Полный доступ» не ставится без отдельного подтверждения, в котором назван адрес репозитория.
-- **SR-09.** Плагин с `platforms`, не включающим текущую систему, не ставится, и приложение говорит почему.
-- **SR-10.** Скрипты сборки из репозитория не запускаются, компилятор работает с `-proc:none`. Проверяется тестом: в репозиторий добавлен `build.sh`, который создаёт файл-метку, и файла после установки быть не должно.
-- **SR-11.** Удаление установленного через репозиторий плагина работает так же, как для остальных.
-- **SR-12.** Тесты: разбор и проверка `source`, построение адреса архива, разбор `catalog.json`, сборка `none` и `javac` во временной папке.
-- **SR-13.** Ручная проверка на Mac, Windows и Linux: установка двух примеров (простой плагин и плагин с Java) из архива и через git, обновление и удаление. Примеры — из `examples/plugins/`, перенесённые в отдельные репозитории.
+- **SR-01.** `plugin.json` with a `source` block is accepted. An error in any field names the field and says how to fix it.
+- **SR-02.** Installation from an archive by tag: it downloads, reads `plugin.json`, shows the address and permissions, installs after confirmation.
+- **SR-03.** Installation through git: the clone runs; without git the application says so and offers the archive.
+- **SR-04.** `build: javac` compiles `src/` into the file of `jar`. A compile error shows file and line.
+- **SR-05.** `build: none` does not start the compiler.
+- **SR-06.** `.source.json` holds the found commit. "Update" installs the version of the new `ref`; if the version is the same, it says there are no updates.
+- **SR-07.** The catalogue tab reads `catalog.json` from the main repository. Without network it shows the saved list and a message that the list is old.
+- **SR-08.** A plugin with "Full access" is not installed without a separate confirmation naming the repository address.
+- **SR-09.** A plugin whose `platforms` does not include the current system is not installed, and the application says why.
+- **SR-10.** Build scripts from the repository are not run, the compiler works with `-proc:none`. Checked by a test: a `build.sh` that creates a mark file is added to the repository, and the file must not exist after installation.
+- **SR-11.** Removing a plugin installed from a repository works as for others.
+- **SR-12.** Tests: parsing and checking `source`, building the archive address, parsing `catalog.json`, `none` and `javac` builds in a temporary folder.
+- **SR-13.** A check by hand on Mac, Windows and Linux: installing two examples (a simple plugin and a plugin with Java) from an archive and through git, update and removal. The examples are from `examples/plugins/`, moved into separate repositories.
 
-## Что не делаем в этой версии
+## What we do not do in this version
 
-- Подписи плагинов и проверку подлинности автора.
-- Поиск по теме GitHub.
-- Сборку Scala и Kotlin через `build` (можно добавить позже тем же способом).
-- Наборы плагинов одной кнопкой (`bundle`).
-- Автоматическое обновление без подтверждения пользователя.
-- Перенос кода платных плагинов JetBrains.
+- Plugin signatures and verification of the author.
+- Search by GitHub topic.
+- Building Scala and Kotlin through `build` (can be added later the same way).
+- Sets of plugins by one button (`bundle`).
+- Automatic update without the user's confirmation.
+- Porting code of paid JetBrains plugins.
 
-## Открытые вопросы
+## Open questions
 
-1. Если `ref` не указан, брать ли ветку по умолчанию? Сейчас поле обязательно, чтобы установка была воспроизводимой.
-2. Нужен ли `platforms` в первой версии или достаточно `api`? Поле необязательное, и его можно убрать из первой версии, если оно не понадобится до первых чужих плагинов.
-3. Имя репозиториев плагинов: `aivrelon-plugin-<название>` — принимаем?
+1. If `ref` is not given, take the default branch? Now the field is required so that installation is reproducible.
+2. Is `platforms` needed in the first version or is `api` enough? The field is optional and can be removed from the first version if it is not needed before the first outside plugins.
+3. Names of plugin repositories: `aivrelon-plugin-<name>` — do we accept it?

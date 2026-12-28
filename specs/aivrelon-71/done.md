@@ -1,9 +1,9 @@
-# aivrelon-71: что сделано
+# aivrelon-71: what was done
 
-Замечание об отладке в браузере (раздел 12.6).
+Remark about debugging in a browser (section 12.6).
 
-**Run → Debug in Browser…**: открывает адрес (или открытый `.html`) в Chrome, Edge или Chromium с отдельным пустым
-профилем и останавливается на точках в JavaScript-файлах проекта; значения, шаги и вывод консоли — во вкладке Debug.
+**Run → Debug in Browser…**: opens an address (or an open `.html`) in Chrome, Edge or Chromium with a separate empty
+profile and stops at points in the project's JavaScript files; values, steps and console output are in the Debug tab.
 
-Проверено тестом на Mac с настоящим Chrome без окна (остановка и значение переменной). Не проверено: сайт с сервера
-разработки, пункт меню в окне. Source maps не читаются: TypeScript и собранный код к исходникам не привязываются.
+Checked by a test on a Mac with real headless Chrome (stop and a variable's value). Not checked: a site from a development
+server, the menu item in the window. Source maps are not read: TypeScript and built code are not tied to sources.

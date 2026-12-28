@@ -1,11 +1,11 @@
-# aivrelon-27: анализатор Hibernate и Spring, оформление кода
+# aivrelon-27: Hibernate and Spring analyzer, code formatting
 
-Ветка `aivrelon-27`, поверх `aivrelon-25`. Попросили 26.12.2026.
+Branch `aivrelon-27`, on top of `aivrelon-25`. Asked 26.12.2026.
 
-## Что нужно
+## What is needed
 
-- Комбинация клавиш приводит код к соглашениям: имена, отступы, переносы строк. Mac — Ctrl+Command+L, Windows — Ctrl+Alt+L.
-- Анализатор определяет, будет ли подгружена ленивая связь: `JOIN FETCH`, `@EntityGraph`, спецификации, графы через `EntityManager`,
-  репозитории `JpaRepository`, `CrudRepository`, `PagingAndSortingRepository`, запросы JPQL и native.
-- Проверить работу со Spring.
-- Импорт появляется при наборе имени и сразу убирается, когда имя стёрли.
+- A key combination brings code to the conventions: names, indents, line breaks. Mac: Ctrl+Command+L, Windows: Ctrl+Alt+L.
+- The analyzer determines whether a lazy link will be loaded: `JOIN FETCH`, `@EntityGraph`, specifications, graphs through `EntityManager`,
+  `JpaRepository`, `CrudRepository`, `PagingAndSortingRepository` repositories, JPQL and native queries.
+- Check work with Spring.
+- An import appears while the name is typed and is removed at once when the name is erased.

@@ -1,5 +1,5 @@
-# aivrelon-36: что сделано
+# aivrelon-36: what was done
 
-- **Git → Annotate Lines**: дата и автор каждой строки слева от номера, название коммита — в подсказке. Несохранённые и
-  незакоммиченные строки так и помечены. Повторный выбор убирает. Только Git.
-- Все тесты прошли, разбор ответа Git проверен на настоящем репозитории. Вид в самом окне проверен не был.
+- **Git → Annotate Lines**: date and author of every line to the left of the number, the commit title in a tooltip. Unsaved and
+  uncommitted lines are marked so. Choosing again removes it. Git only.
+- All tests passed, parsing Git's answer was checked on a real repository. The look in the window itself was not checked.

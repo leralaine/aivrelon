@@ -1,3 +1,3 @@
-# aivrelon-85: Сообщение о новой версии и загрузка
+# aivrelon-85: Message about a new version and download
 
-Ветка `aivrelon-85`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-85`. A feature from the [plan](../../docs/roadmap.md).

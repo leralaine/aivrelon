@@ -1,31 +1,31 @@
-# aivrelon-51: что сделано
+# aivrelon-51: what was done
 
-**Отладчик Python** (из очереди в [плане](../../docs/roadmap.md)).
+**Python debugger** (from the queue in the [plan](../../docs/roadmap.md)).
 
-## Что есть
+## What there is
 
-- Точки останова в `.py`, кнопка отладки и **Run → Debug**: шаги over, into, out, Continue, Pause, Stop.
-- Стек вызовов, локальные и глобальные переменные (словари, списки, объекты раскрываются), вычисление выражений в
-  выбранном вызове.
-- **Stop at errors**: остановка там, где строка проекта бросает ошибку, даже если её потом ловят.
-- Останавливается и в других потоках, поэтому точки в обработчиках FastAPI работают.
-- Файл внутри пакета запускается как модуль (`app.main`), импорты находятся. Приложение FastAPI без своего запуска
-  поднимается через uvicorn на `127.0.0.1:8000`.
-- Без новых программ и пакетов: отладчик — свой файл `resources/pydebug.py`, нужен только Python проекта (`.venv`, если есть).
+- Breakpoints in `.py`, the debug button and **Run → Debug**: steps over, into, out, Continue, Pause, Stop.
+- Call stack, local and global variables (dictionaries, lists, objects unfold), evaluating expressions in the
+  chosen call.
+- **Stop at errors**: stops where a project line raises an error, even if it is caught later.
+- It stops in other threads too, so breakpoints in FastAPI handlers work.
+- A file inside a package runs as a module (`app.main`), imports are found. A FastAPI application without its own start
+  is brought up through uvicorn on `127.0.0.1:8000`.
+- No new programs or packages: the debugger is our own file `resources/pydebug.py`, only the project's Python is needed (`.venv`, if any).
 
-## Чего нет
+## What is missing
 
-- Отладки дочерних процессов (`multiprocessing`, `uvicorn --reload`) и тестов pytest.
-- Условных точек останова.
-- Pause останавливает только на следующей строке проекта: пока сервер ждёт запросов, паузы не будет до первого запроса.
-- Пока один поток стоит, остальные продолжают работать.
-- «Stop at errors» останавливается и на ошибках, которые бросают намеренно, например `HTTPException` в FastAPI;
-  выключается галочкой.
+- Debugging child processes (`multiprocessing`, `uvicorn --reload`) and pytest tests.
+- Conditional breakpoints.
+- Pause stops only at the next project line: while a server waits for requests, there will be no pause until the first request.
+- While one thread stands, the others keep working.
+- "Stop at errors" also stops at errors raised deliberately, for example `HTTPException` in FastAPI;
+  turned off with a checkbox.
 
-## Как проверено
+## How it was checked
 
-- Тесты с настоящим Python: шаги, значения, выражения, ошибка в другом потоке, шаг через `await`, выбор способа запуска.
-- В окне на Mac с проектом FastAPI: остановка в обработчике по запросу, выражение, Continue, остановка на
+- Tests with real Python: steps, values, expressions, an error in another thread, a step over `await`, choosing how to start.
+- In the window on a Mac with a FastAPI project: a stop in a handler on a request, an expression, Continue, a stop on
   `HTTPException`, Step out, Stop.
-- **Не проверялись** в окне Step over и Step into, Pause; на Windows и Linux отладчик не запускался.
-- С отладчиком IntelliJ IDEA не сравнивалось.
+- **Not checked** in the window: Step over and Step into, Pause; on Windows and Linux the debugger was not run.
+- Not compared with the IntelliJ IDEA debugger.

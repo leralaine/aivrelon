@@ -1,7 +1,7 @@
-# aivrelon-38: что сделано
+# aivrelon-38: what was done
 
-- Читаются файлы `.editorconfig` (шаблоны, вложенные папки, `root = true`).
-- **Tab / Shift+Tab** делают отступ как в проекте, в том числе у нескольких выделенных строк.
-- При сохранении: переводы строк, пустая строка в конце, пробелы в концах строк. Без `.editorconfig` всё как раньше.
-- Все тесты прошли. В самом окне клавиши не нажимали. **Reformat Code** пока ставит свои 4 пробела и эти настройки не читает;
-  `charset` не читается.
+- `.editorconfig` files are read (patterns, nested folders, `root = true`).
+- **Tab / Shift+Tab** indent as the project does, including several selected lines.
+- On saving: line endings, the final empty line, spaces at line ends. Without `.editorconfig` all as before.
+- All tests passed. Keys were not pressed in the window itself. **Reformat Code** so far puts its own 4 spaces and does not read these settings;
+  `charset` is not read.

@@ -1,7 +1,7 @@
-# aivrelon-21: языки по направлениям и их инструменты
+# aivrelon-21: languages by field and their tools
 
-Ветка `aivrelon-21`. Попросили 25.12.2026.
+Branch `aivrelon-21`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-В настройке языки не одним списком, а по направлениям (Android, iOS, backend, frontend и другие), языки могут повторяться. Выбирая язык, человек может сразу получить набор инструментов для него. Недостающие программы отмечает, и aivrelon сам их скачивает одной кнопкой; ссылка «где взять» остаётся.
+In setup languages come not as one list but by fields (Android, iOS, backend, frontend and others), languages may repeat. Choosing a language, a person can at once get a set of tools for it. Missing programs are ticked, and aivrelon downloads them itself with one button; the "where to get it" link stays.

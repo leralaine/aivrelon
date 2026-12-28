@@ -1,3 +1,3 @@
-# aivrelon-87: Лицензия и правила для участников
+# aivrelon-87: Licence and rules for contributors
 
-Ветка `aivrelon-87`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-87`. A feature from the [plan](../../docs/roadmap.md).

@@ -1,13 +1,13 @@
-# aivrelon-23: меню файлов в дереве проекта
+# aivrelon-23: file menu in the project tree
 
-Попросили 25.12.2026.
+Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Создавать и менять файлы прямо в приложении, как в IntelliJ IDEA: правая кнопка мыши на файле или папке в дереве проекта.
+Create and change files right in the application, as in IntelliJ IDEA: the right mouse button on a file or folder in the project tree.
 
-## Как понять, что готово
+## How to know it is done
 
-- В меню есть New (файл, класс, папка, пакет), Cut, Copy, Paste, копирование пути (абсолютного и class path), Rename, Move, Duplicate, Delete.
-- Переименование и перенос класса Java, Kotlin и Scala обновляют пакет и импорты после подтверждения.
-- Меню работает и в демо-проекте: перед первым изменением он сохраняется в папку.
+- The menu has New (file, class, folder, package), Cut, Copy, Paste, copying the path (absolute and class path), Rename, Move, Duplicate, Delete.
+- Renaming and moving a Java, Kotlin and Scala class update the package and imports after confirmation.
+- The menu works in the demo project too: before the first change it is saved into a folder.

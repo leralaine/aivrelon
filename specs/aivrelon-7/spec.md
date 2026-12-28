@@ -1,32 +1,32 @@
 # aivrelon-7: .NET
 
-Статус: сделано, см. [done.md](done.md)
-Ветка: `aivrelon-7`
+Status: done, see [done.md](done.md)
+Branch: `aivrelon-7`
 
-## Зачем
+## Why
 
-Чтобы в aivrelon можно было начать работать с .NET: открыть проект, писать код, собрать, запустить и проверить.
+So that work with .NET can start in aivrelon: open a project, write code, build, run and test.
 
-## Требования
+## Requirements
 
-- **NR-01.** Новый язык C#: файлы `.cs`, раскраска, подсказки, структура файла, комментарии, свёрнутые `using`. Его можно выключить, как и остальные языки.
-- **NR-02.** Программа узнаёт проекты `.sln`, `.slnx` и `.csproj` и показывает их файлы. Папки `bin` и `obj` скрыты.
-- **NR-03.** Меню Build и панель сборки: восстановить пакеты, собрать, очистить, запустить, проверить тестами. Всё через `dotnet`.
-- **NR-04.** Запуск программы с Main и кнопкой Run, вывод виден в Services.
-- **NR-05.** Новый проект: консольная программа, веб-сервис, библиотека, тесты. Создаёт `dotnet new`.
-- **NR-06.** Ошибки сборки видны в Problems, нажатие открывает нужную строку.
-- **NR-07.** Пакеты NuGet: добавить и удалить.
-- **NR-08.** Если .NET SDK не установлен, программа говорит об этом и ведёт на страницу загрузки Microsoft. Сама ничего не ставит.
-- **NR-09.** Работает на Mac, Windows и Linux.
+- **NR-01.** A new language C#: `.cs` files, colouring, completion, file outline, comments, folded `using`. It can be turned off like the other languages.
+- **NR-02.** The program recognizes `.sln`, `.slnx` and `.csproj` projects and shows their files. The `bin` and `obj` folders are hidden.
+- **NR-03.** The Build menu and build panel: restore packages, build, clean, run, test. All through `dotnet`.
+- **NR-04.** Running a program with Main and the Run button, output visible in Services.
+- **NR-05.** New project: console program, web service, library, tests. `dotnet new` creates them.
+- **NR-06.** Build errors are visible in Problems, a press opens the right line.
+- **NR-07.** NuGet packages: add and remove.
+- **NR-08.** If the .NET SDK is not installed, the program says so and leads to Microsoft's download page. It installs nothing itself.
+- **NR-09.** Works on Mac, Windows and Linux.
 
-## Порядок работы
+## Order of work
 
-1. Язык C# и файлы проекта.
-2. Сборка, запуск, тесты и ошибки в Problems.
-3. Новый проект и пакеты.
+1. The C# language and project files.
+2. Build, run, tests and errors in Problems.
+3. New project and packages.
 
-## Чего пока не будет
+## What there will not be yet
 
-- F# и Visual Basic: только открыть и править как текст.
-- Настоящей отладки. Переименование по всему проекту появилось вместе с языковым сервером.
-- Рисования окон WPF и WinForms.
+- F# and Visual Basic: only open and edit as text.
+- Real debugging. Renaming across the project appeared together with the language server.
+- Drawing WPF and WinForms windows.

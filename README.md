@@ -62,4 +62,4 @@ aivrelon is an independent project. It is not affiliated with or endorsed by Ant
 
 ## Plugins and contributing
 
-[Make a plugin](docs/plugins/README.md) (in Russian for now) · [Examples](examples/plugins/README.md) · [How to contribute](CONTRIBUTING.md) · [Apache License 2.0](LICENSE). The libraries and the Java that come inside keep their own licenses.
+[Make a plugin](docs/plugins/README.md) · [Examples](examples/plugins/README.md) · [How to contribute](CONTRIBUTING.md) · [Apache License 2.0](LICENSE). The libraries and the Java that come inside keep their own licenses.

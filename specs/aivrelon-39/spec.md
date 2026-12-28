@@ -1,3 +1,3 @@
-# aivrelon-39: локальная история файла
+# aivrelon-39: local history of a file
 
-Ветка `aivrelon-39`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-39`. A feature from the [plan](../../docs/roadmap.md).

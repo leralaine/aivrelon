@@ -1,3 +1,3 @@
-# aivrelon-84: Три канала обновлений
+# aivrelon-84: Three update channels
 
-Ветка `aivrelon-84`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-84`. A feature from the [plan](../../docs/roadmap.md).

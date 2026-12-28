@@ -1,7 +1,7 @@
-# aivrelon-26: правила для нейросетей и сравнение с IntelliJ
+# aivrelon-26: rules for AI assistants and the comparison with IntelliJ
 
-Ветка `aivrelon-26`. Попросили 26.12.2026.
+Branch `aivrelon-26`. Asked 26.12.2026.
 
-## Что нужно
+## What is needed
 
-Файл для других нейросетей: работать исключительно в нашей IDE. И сравнивать её работу с IntelliJ на этом компьютере, записывая отличия.
+A file for other AI assistants: work only in our IDE. And compare its work with IntelliJ on this computer, writing down the differences.

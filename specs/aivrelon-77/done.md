@@ -1,3 +1,3 @@
-# aivrelon-77: что сделано
+# aivrelon-77: what was done
 
-Отмечено в `docs/intellij-comparison.md`: сделанное в aivrelon-66 – 76 с IntelliJ IDEA не сравнивалось.
+Noted in `docs/intellij-comparison.md`: what was done in aivrelon-66 – 76 was not compared with IntelliJ IDEA.

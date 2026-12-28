@@ -1,3 +1,3 @@
-# aivrelon-55: Обход проекта и большие файлы
+# aivrelon-55: Walking a project and large files
 
-Ветка `aivrelon-55`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-55`. A feature from the [plan](../../docs/roadmap.md).

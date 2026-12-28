@@ -1,3 +1,3 @@
-# aivrelon-78: Фильтры исключений и изменение значений для Java и Node.js
+# aivrelon-78: Exception filters and changing values for Java and Node.js
 
-Ветка `aivrelon-78`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-78`. A feature from the [plan](../../docs/roadmap.md).

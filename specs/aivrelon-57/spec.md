@@ -1,3 +1,3 @@
-# aivrelon-57: Свои вкладки у каждого проекта
+# aivrelon-57: Own tabs for each project
 
-Ветка `aivrelon-57`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-57`. A feature from the [plan](../../docs/roadmap.md).

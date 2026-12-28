@@ -1,3 +1,3 @@
-# aivrelon-69: Отладка Python: дочерние процессы, pytest, изменение значений
+# aivrelon-69: Python debugging: child processes, pytest, changing values
 
-Ветка `aivrelon-69`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-69`. A feature from the [plan](../../docs/roadmap.md).

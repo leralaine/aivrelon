@@ -1,10 +1,10 @@
-# aivrelon-70: что сделано
+# aivrelon-70: what was done
 
-Замечания о Scala из отчёта о проверке `1300c17` (раздел 12.5).
+Remarks about Scala from the review report of `1300c17` (section 12.5).
 
-- **Отладчик Scala**: точки останова, шаги, значения — тот же отладчик, что для Java и Kotlin. Проект без sbt собирается
-  Scala CLI; с `build.sbt` используется sbt.
-- **Run → Run Scala Worksheet**: окно с тем, что даёт каждая строка открытого файла.
+- **Scala debugger**: breakpoints, steps, values — the same debugger as for Java and Kotlin. A project without sbt is built by
+  Scala CLI; with `build.sbt` sbt is used.
+- **Run → Run Scala Worksheet**: a window with what every line of the open file gives.
 
-Проверено тестами на Mac: остановка на строке и значение переменной, worksheet. С проектом sbt не проверено (sbt на
-компьютере нет); пункт меню в окне не нажимали. Подсказки компилятора по типам для Scala не сделаны.
+Checked by tests on a Mac: stop at a line and a variable's value, worksheet. Not checked with an sbt project (there is no sbt on the
+computer); the menu item was not pressed in the window. Compiler type hints for Scala are not made.

@@ -1,4 +1,4 @@
-# aivrelon-104: комментарии и строки Python в проверке скобок
+# aivrelon-104: Python comments and strings in the bracket check
 
-Скобка или кавычка в комментарии после `#` или в строке в одинарных кавычках не должна давать ошибку.
-Сделано поверх aivrelon-103. Замечание из docs/code-review-2026-12-27.md, п. 5.
+A bracket or quote in a comment after `#` or in a string in single quotes must not give an error.
+Done on top of aivrelon-103. A remark from docs/code-review-2026-12-27.md, item 5.

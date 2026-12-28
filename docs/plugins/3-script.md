@@ -1,20 +1,20 @@
-# 3. Плагин со скриптом
+# 3. A plugin with a script
 
-Скрипт нужен, если плагин должен сам что-то считать, следить за файлом, менять текст или показывать панель. Подойдёт любой язык. Здесь — Python.
+A script is needed when the plugin has to calculate something itself, watch a file, change text or show a panel. Any language will do. Here it is Python.
 
-## Как это работает
+## How it works
 
-aivrelon запускает скрипт и присылает ему события, по одному в строке. Скрипт печатает действия, тоже по одному в строке. И то и другое — JSON.
+aivrelon starts the script and sends it events, one per line. The script prints actions, also one per line. Both are JSON.
 
 ```text
 aivrelon → {"event":"command","command":"count","file":"src/a.py","text":"...", ...}
-скрипт   → {"do":"message","text":"12 words"}
-скрипт   → {"do":"done"}
+script   → {"do":"message","text":"12 words"}
+script   → {"do":"done"}
 ```
 
-**Главное правило: после каждого события напечатайте `{"do":"done"}`.** Только тогда придёт следующее. Если ждать дольше 10 секунд, скрипт остановится.
+**The main rule: after every event print `{"do":"done"}`.** Only then does the next one come. If you wait longer than 10 seconds, the script is stopped.
 
-## Счётчик слов
+## Word counter
 
 `plugin.json`:
 
@@ -56,32 +56,32 @@ for line in sys.stdin:
     send(do="done")
 ```
 
-Установите папку. Слева появится кнопка панели, а число будет меняться, пока вы печатаете.
+Install the folder. A panel button appears on the left, and the number changes while you type.
 
-## Что важно знать
+## What is important to know
 
-- **Разрешения.** Текст файла приходит, только если в `permissions` есть `files.read`. Чтобы менять текст, нужен `files.write`, спрашивать ИИ — `ai`, запускать программы — `run`.
-- **События.** О командах и панели скрипт узнаёт всегда. Об открытии, изменении, сохранении файла и о выделении — если перечислить их в `events`.
-- **Панель.** Присылайте её целиком каждый раз. То, что человек печатает в поле, не пропадёт.
-- **Правка файла.** Вместе с новым текстом верните `version` из события: `send(do="edit", text=new, version=event["version"])`. Если за это время напечатали что-то ещё, правка пропустится.
-- **Ответы.** Добавьте к действию `id`, и результат придёт событием `answer` с тем же `id`. Так приходит ответ ИИ.
-- **Вопросы к ИИ.** Только после действия человека, по одному и не больше пяти подряд.
-- **Ошибки.** Всё, что скрипт печатает не в JSON, попадает во вкладку **Logs**. После второго сбоя за 10 минут плагин выключается, причина видна в **Settings → Plugins**.
+- **Permissions.** The text of a file arrives only if `permissions` has `files.read`. To change text you need `files.write`, to ask AI `ai`, to run programs `run`.
+- **Events.** The script always learns about commands and the panel. About opening, changing and saving a file and about the selection only if you list them in `events`.
+- **Panel.** Send it whole every time. What a person types into a field is not lost.
+- **Editing a file.** Return the `version` from the event together with the new text: `send(do="edit", text=new, version=event["version"])`. If something else was typed meanwhile, the edit is skipped.
+- **Answers.** Add an `id` to an action, and the result comes as an `answer` event with the same `id`. This is how the AI's answer arrives.
+- **Questions to AI.** Only after an action of a person, one at a time and no more than five in a row.
+- **Errors.** Everything the script prints that is not JSON goes to the **Logs** tab. After the second failure within 10 minutes the plugin is turned off; the reason is shown in **Settings → Plugins**.
 
-## Проверка
+## Checking
 
-Проверка запускает скрипт на пробном файле и по разу нажимает все его кнопки. Программы и ИИ она не запускает.
+The check runs the script on a trial file and presses each of its buttons once. It does not run programs or AI.
 
 ```bash
 /Applications/aivrelon.app/Contents/MacOS/aivrelon --check-plugin ~/my-plugin
 ```
 
-На Windows укажите папку, которую выбрали при установке aivrelon. Результат появится в файле `check.txt`:
+On Windows give the folder you chose when installing aivrelon. The result appears in `check.txt`:
 
 ```powershell
-Start-Process -Wait "C:\путь\к\aivrelon\aivrelon.exe" -ArgumentList "--check-plugin", ".", "check.txt"; Get-Content check.txt
+Start-Process -Wait "C:\path\to\aivrelon\aivrelon.exe" -ArgumentList "--check-plugin", ".", "check.txt"; Get-Content check.txt
 ```
 
-Если всё в порядке, последняя строка — `OK`.
+If all is well, the last line is `OK`.
 
-Дальше посмотрите примеры [todo-list](../../examples/plugins/todo-list/main.py) на Python и [tidy-text](../../examples/plugins/tidy-text/main.js) на JavaScript. Все события и действия — в [справочнике](reference.md).
+Next, look at the examples [todo-list](../../examples/plugins/todo-list/main.py) in Python and [tidy-text](../../examples/plugins/tidy-text/main.js) in JavaScript. All events and actions are in the [reference](reference.md).

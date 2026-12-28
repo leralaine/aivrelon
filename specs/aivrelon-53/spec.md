@@ -1,3 +1,3 @@
-# aivrelon-53: кнопки и служба доступности
+# aivrelon-53: buttons and the accessibility service
 
-Ветка `aivrelon-53`. Проверка замечания из отчёта о проверке.
+Branch `aivrelon-53`. Checking a remark from the review report.

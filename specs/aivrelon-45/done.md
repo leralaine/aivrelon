@@ -1,6 +1,6 @@
-# aivrelon-45: что сделано
+# aivrelon-45: what was done
 
-- **Git → Resolve Conflicts…** (или правой кнопкой по файлу с конфликтом): твоё, результат и чужое в трёх колонках; «Take
-  yours / theirs / both», «All left», свой текст в середине. **Apply and mark resolved** записывает файл и добавляет его в Git;
-  прежний текст остаётся в локальной истории.
-- Разбор пометок конфликта проверен тестами, все тесты прошли, приложение собралось. Само окно не открывали.
+- **Git → Resolve Conflicts…** (or the right button on a file with a conflict): yours, the result and theirs in three columns; "Take
+  yours / theirs / both", "All left", your own text in the middle. **Apply and mark resolved** writes the file and adds it to Git;
+  the former text stays in local history.
+- Parsing of conflict marks was checked by tests, all tests passed, the application was built. The window itself was not opened.

@@ -1,3 +1,3 @@
-# aivrelon-67: Предупреждения, пропущенные тесты и .gitignore
+# aivrelon-67: Warnings, skipped tests and .gitignore
 
-Ветка `aivrelon-67`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-67`. A feature from the [plan](../../docs/roadmap.md).

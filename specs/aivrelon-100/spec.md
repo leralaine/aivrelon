@@ -1,3 +1,3 @@
-# aivrelon-100: Claude без режима плана
+# aivrelon-100: Claude without plan mode
 
-Ветка `aivrelon-100`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-100`. A feature from the [plan](../../docs/roadmap.md).

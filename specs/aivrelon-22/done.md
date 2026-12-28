@@ -1,8 +1,8 @@
-# aivrelon-22: что сделано
+# aivrelon-22: what was done
 
-- Кнопка Voice есть на Windows и Linux. Java записывает микрофон, whisper.cpp на этом же компьютере пишет слова. Звук никуда не отправляется и удаляется после распознавания.
-- При первом нажатии aivrelon показывает, что скачает, сколько это весит и откуда, и ждёт «да». Модель `large-v3-turbo` (574 МБ, huggingface.co); на Windows ещё whisper.cpp (9 МБ, github.com). Файлы проверяются по контрольной сумме. На Arch программа ставится командой `sudo pacman -S --needed whisper-cpp` в терминале.
-- Mac остаётся на распознавании Apple.
+- The Voice button exists on Windows and Linux. Java records the microphone, whisper.cpp on the same computer writes the words. Sound is not sent anywhere and is removed after recognition.
+- At the first press aivrelon shows what it will download, how much it weighs and from where, and waits for "yes". The `large-v3-turbo` model (574 MB, huggingface.co); on Windows also whisper.cpp (9 MB, github.com). Files are verified by checksum. On Arch the program is installed by `sudo pacman -S --needed whisper-cpp` in a terminal.
+- Mac stays on Apple's recognition.
 
-Отличие от Mac: текст появляется целиком после «Stop recording», а не по мере речи. Без быстрой видеокарты это может занимать заметное время.
-Проверено: на Mac тот же код с записями речи на русском, английском и смешанной; на серверах Windows и Linux — синтетическим голосом (см. проверку Voice). Запись с настоящего микрофона и кнопка на экране Windows и Linux не проверялись.
+Difference from Mac: the text appears all at once after "Stop recording", not during speech. Without a fast graphics card this may take noticeable time.
+Checked: on a Mac the same code with speech recordings in Russian, English and mixed; on Windows and Linux servers with a synthetic voice (see the Voice check). Recording from a real microphone and the button on a Windows and Linux screen were not checked.

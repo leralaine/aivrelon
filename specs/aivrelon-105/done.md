@@ -1,2 +1,2 @@
-Распознаются известные виды ключей, адрес с паролем, Bearer, пары `password=…` и значение после `--token`.
-Переменные вида `$TOKEN` не считаются секретом. Это догадка по виду, а не гарантия. Проверено тестами, окно не открывали.
+Known kinds of keys, an address with a password, Bearer, `password=…` pairs and the value after `--token` are recognized.
+Variables like `$TOKEN` do not count as a secret. It is a guess by appearance, not a guarantee. Checked by tests, the window was not opened.

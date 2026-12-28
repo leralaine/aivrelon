@@ -1,28 +1,28 @@
-# aivrelon-2: меню в верхней строке macOS
+# aivrelon-2: menu in the macOS top bar
 
-Статус: сделано 25.12.2026
-Ветка: `aivrelon-2`
+Status: done 25.12.2026
+Branch: `aivrelon-2`
 
-## Зачем
+## Why
 
-На Mac привыкли искать команды в строке меню вверху экрана. У aivrelon там было пусто, и часть возможностей приходилось искать по значкам и правой кнопке.
+On a Mac people look for commands in the menu bar at the top of the screen. aivrelon had nothing there, and some features had to be found by icons and the right button.
 
-## Требования
+## Requirements
 
-- **MR-01.** На Mac в строке меню вверху экрана есть File, Edit, View, Navigate, Code, Refactor, Build, Run, Tools, Git, Window и Help. Внутри окна отдельной полосы меню нет.
-- **MR-02.** Каждый пункт что-то делает. Если сейчас нельзя, внизу окна написано почему.
-- **MR-03.** Рядом с пунктами видны клавиши, привычные для Mac: ⌘N, ⌘O, ⌘S, ⌘W, ⌘F, ⌘, и другие. Одно нажатие выполняет команду один раз.
-- **MR-04.** Undo, Copy, Paste и другие команды Edit работают там, где стоит курсор: в редакторе, в запросе к ИИ, в поиске и в окнах настроек.
-- **MR-05.** Недавние проекты и команды плагинов появляются в меню сами.
-- **MR-06.** Клавиши меню заняты: плагин не может их забрать. Команды примеров продолжают работать.
-- **MR-07.** Пока открыт вопрос или другое окно, меню не меняет проект за его спиной.
-- **MR-08.** На Windows ничего не меняется.
+- **MR-01.** On a Mac the menu bar at the top of the screen has File, Edit, View, Navigate, Code, Refactor, Build, Run, Tools, Git, Window and Help. There is no separate menu strip inside the window.
+- **MR-02.** Every item does something. If it cannot right now, the bottom of the window says why.
+- **MR-03.** Beside the items the keys usual on a Mac are visible: ⌘N, ⌘O, ⌘S, ⌘W, ⌘F, ⌘, and others. One press runs the command once.
+- **MR-04.** Undo, Copy, Paste and the other Edit commands work where the cursor is: in the editor, in the request to AI, in search and in settings windows.
+- **MR-05.** Recent projects and plugin commands appear in the menu by themselves.
+- **MR-06.** Menu keys are occupied: a plugin cannot take them. The commands of the examples keep working.
+- **MR-07.** While a question or another window is open, the menu does not change the project behind its back.
+- **MR-08.** Nothing changes on Windows.
 
-## Новые действия
+## New actions
 
-Их не было, а в меню без них не обойтись: новый файл, сохранить всё, закрыть вкладку, поиск и замена в файле, переход к строке, следующая вкладка и следующая проблема, комментарий строк, переименование слова в файле, размер текста с клавиатуры, список клавиш и окно About.
+They did not exist, and a menu cannot do without them: new file, save all, close tab, find and replace in a file, go to line, next tab and next problem, commenting lines, renaming a word in a file, text size from the keyboard, list of keys and the About window.
 
-## Чего не будет
+## What there will not be
 
-- Переименования сразу во всём проекте: для этого нужен разбор кода, а не поиск слов.
-- Меню внутри окна на Windows.
+- Renaming across the whole project at once: it needs reading the code, not searching for words.
+- A menu inside the window on Windows.

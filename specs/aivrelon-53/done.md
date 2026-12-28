@@ -1,5 +1,5 @@
-# aivrelon-53: что сделано
+# aivrelon-53: what was done
 
-Проверено замечание из отчёта о проверке: кнопки видны службе доступности macOS выключенными. Подтвердилось; так же ведёт
-себя пробное окно на чистом JavaFX 25.0.1. Код не менялся, подробности записаны в [ide-gaps.md](../../docs/ide-gaps.md).
-С VoiceOver не проверялось.
+A remark from the review report was checked: buttons appear disabled to the macOS accessibility service. It was confirmed; a
+trial window on pure JavaFX 25.0.1 behaves the same. The code did not change, details are written in [ide-gaps.md](../../docs/ide-gaps.md).
+Not checked with VoiceOver.

@@ -1,8 +1,8 @@
-# aivrelon-39: что сделано
+# aivrelon-39: what was done
 
-- Перед каждым сохранением прежний текст файла складывается в `~/.aivrelon/history` (вне проекта, доступ только у
-  владельца; до 50 версий файла, 30 дней).
-- **File → Local History…**: версии по времени, чем они отличаются от нынешнего текста, **Restore This Version** (в редактор,
-  отменяется Undo).
-- Все тесты прошли, приложение собралось. Само окно не открывали. Удалённые и переименованные файлы так не вернуть.
-- Учтите: копии делаются и для файлов с паролями (например `.env`).
+- Before every save the previous text of a file is put into `~/.aivrelon/history` (outside the project, access only for the
+  owner; up to 50 versions of a file, 30 days).
+- **File → Local History…**: versions by time, how they differ from the current text, **Restore This Version** (into the editor,
+  undone with Undo).
+- All tests passed, the application was built. The window itself was not opened. Deleted and renamed files cannot be returned this way.
+- Note: copies are made for files with passwords too (for example `.env`).

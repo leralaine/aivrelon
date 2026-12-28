@@ -1,4 +1,4 @@
-# aivrelon-33: что сделано
+# aivrelon-33: what was done
 
-- В `docs/intellij-comparison.md` — 22 отличия с предложениями, известные неполадки и порядок работ.
-- Отсутствие функций в aivrelon проверено поиском по коду. IntelliJ в этот раз не открывали.
+- `docs/intellij-comparison.md` has 22 differences with proposals, known problems and the order of work.
+- The absence of features in aivrelon was checked by searching the code. IntelliJ was not opened this time.

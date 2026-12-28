@@ -1,26 +1,26 @@
-# Плагины aivrelon — спецификация
+# aivrelon plugins — specification
 
-Статус: утверждена 25.12.2026
-Ветка: `aivrelon-1`
-Принцип: легко начать, есть куда расти. Первый плагин получается за пару минут без кода, а опытный автор может перестроить почти всю программу.
+Status: approved 25.12.2026
+Branch: `aivrelon-1`
+Principle: easy to learn, hard to master. A first plugin takes a couple of minutes without code, and an experienced author can rebuild almost the whole program.
 
-## 1. Зачем
+## 1. Why
 
-Сейчас изменить aivrelon можно только в её исходном коде. Плагины дают это любому пользователю: самому или с помощью ИИ, без пересборки программы.
+Today aivrelon can be changed only in its source code. Plugins give this to any user: alone or with the help of AI, without rebuilding the program.
 
-## 2. Три уровня
+## 2. Three levels
 
-Все уровни используют одну папку и один файл `plugin.json`. Чтобы перейти на следующий уровень, плагин не надо переписывать: к нему добавляется файл.
+All levels use one folder and one file, `plugin.json`. To move to the next level a plugin need not be rewritten: a file is added to it.
 
-| Уровень | Что пишет автор | Что можно сделать |
+| Level | What the author writes | What can be done |
 |---|---|---|
-| 1. Простой | Только `plugin.json`, без кода | Кнопки и команды, готовые запросы к ИИ, шаблоны кода, темы, горячие клавиши |
-| 2. Умный | Скрипт на любом языке | Реагировать на события, менять текст, показывать свои панели, спрашивать ИИ |
-| 3. Полный | Код на Scala, Java или Kotlin | Менять любую часть окна, добавлять языки, редакторы и инструменты |
+| 1. Simple | Only `plugin.json`, no code | Buttons and commands, ready requests to AI, code snippets, themes, hot keys |
+| 2. Smart | A script in any language | React to events, change text, show own panels, ask AI |
+| 3. Full | Code in Scala, Java or Kotlin | Change any part of the window, add languages, editors and tools |
 
-### Пример уровня 1
+### Level 1 example
 
-Весь плагин целиком. Он добавляет кнопку, которая просит ИИ объяснить выделенный код:
+The whole plugin. It adds a button that asks AI to explain the selected code:
 
 ```json
 {
@@ -40,125 +40,125 @@
 }
 ```
 
-## 3. Сценарии
+## 3. Scenarios
 
-- **PS-01. Установить.** Пользователь открывает Settings → Plugins, нажимает Install и выбирает файл `.aivplugin` или папку. Программа показывает, что плагин сможет делать, и спрашивает согласие.
-- **PS-02. Управлять.** В том же списке плагин можно выключить, включить, обновить и удалить. Изменения действуют сразу, без перезапуска.
-- **PS-03. Создать с ИИ.** Пользователь описывает идею обычными словами. ИИ пишет плагин, программа проверяет его, показывает результат и предлагает установить.
-- **PS-04. Создать самому.** Автор выбирает готовый пример, меняет его и сразу видит результат в aivrelon.
-- **PS-05. Поделиться.** Плагин собирается в один файл `.aivplugin`, который можно отправить другому человеку.
-- **PS-06. Исправить.** Если плагин сломался, aivrelon продолжает работать, выключает его и показывает понятную ошибку. Кнопка Fix with AI передаёт ошибку ИИ.
+- **PS-01. Install.** The user opens Settings → Plugins, presses Install and chooses an `.aivplugin` file or a folder. The program shows what the plugin will be able to do and asks for consent.
+- **PS-02. Manage.** In the same list a plugin can be turned off, turned on, updated and removed. Changes work at once, without a restart.
+- **PS-03. Create with AI.** The user describes an idea in ordinary words. The AI writes the plugin, the program checks it, shows the result and offers to install it.
+- **PS-04. Create yourself.** The author takes a ready example, changes it and sees the result in aivrelon at once.
+- **PS-05. Share.** A plugin is packed into one `.aivplugin` file that can be sent to another person.
+- **PS-06. Fix.** If a plugin broke, aivrelon keeps working, turns it off and shows an understandable error. The Fix with AI button hands the error to AI.
 
-## 4. Требования
+## 4. Requirements
 
-### PR-01. Папка плагина
-- Место: `~/.aivrelon/plugins/<id>/`.
-- `plugin.json` обязателен. Остальное по желанию: `main` (скрипт, уровень 2), `jar` и `class` (уровень 3), `icon`, `README.md`.
-- `id`: строчные латинские буквы, цифры и дефис, до 64 знаков. Он уникален.
-- Неизвестное поле или ошибка в `plugin.json` даёт сообщение с названием поля и подсказкой. Плагин при этом не запускается.
-- `.aivplugin` — это zip этой папки. Файлы с путями за пределы папки отклоняются. Ссылки в папке отклоняются, а в архиве становятся обычными файлами. Предел: 5000 файлов и 200 МБ.
+### PR-01. Plugin folder
+- Place: `~/.aivrelon/plugins/<id>/`.
+- `plugin.json` is required. The rest is optional: `main` (script, level 2), `jar` and `class` (level 3), `icon`, `README.md`.
+- `id`: lowercase Latin letters, digits and hyphen, up to 64 characters. It is unique.
+- An unknown field or an error in `plugin.json` gives a message with the field name and a hint. The plugin is not started then.
+- `.aivplugin` is a zip of this folder. Files with paths outside the folder are rejected. Links in a folder are rejected, and in an archive become ordinary files. Limit: 5000 files and 200 MB.
 
-### PR-02. Уровень 1: без кода
-- `commands`: ровно одно действие из `ask` (запрос к ИИ), `insert` (вставить текст) или `run` (запустить программу).
-- `run` задаётся списком аргументов, без командной строки оболочки.
-- Подстановки: `${selection}`, `${file}`, `${fileName}`, `${language}`, `${project}`, `${input:Вопрос}`.
-- Программа из `run` получает полные пути. Запрос к ИИ и вставленный текст получают путь внутри проекта, чтобы не раскрывать папки компьютера.
-- Если чего-то не хватает (нет выделения, файл не сохранён, ИИ выключен), команда не запускается и говорит, что сделать.
-- `shortcut` содержит Shortcut, Ctrl или Alt. Занятые клавиши остаются за aivrelon или первым плагином, а страница Plugins об этом сообщает.
-- `snippets`: шаблоны кода для выбранных языков.
-- `themes`: тот же проверяемый формат, что у темы от ИИ (FR-10), с проверкой контраста.
-- Где показать команду: меню редактора, верхняя панель, боковая панель, панель ИИ, поиск команд.
+### PR-02. Level 1: no code
+- `commands`: exactly one action of `ask` (a request to AI), `insert` (insert text) or `run` (run a program).
+- `run` is given as a list of arguments, without a shell command line.
+- Placeholders: `${selection}`, `${file}`, `${fileName}`, `${language}`, `${project}`, `${input:Question}`.
+- A program of `run` receives full paths. A request to AI and inserted text receive the path inside the project, so as not to reveal the computer's folders.
+- If something is missing (no selection, the file is not saved, AI is off), the command does not start and says what to do.
+- `shortcut` contains Shortcut, Ctrl or Alt. Occupied keys stay with aivrelon or the first plugin, and the Plugins page reports it.
+- `snippets`: code templates for chosen languages.
+- `themes`: the same checked format as a theme from AI (FR-10), with a contrast check.
+- Where to show a command: editor menu, top bar, side bar, AI panel, command search.
 
-### PR-03. Уровень 2: скрипт
-- aivrelon запускает скрипт отдельным процессом и обменивается с ним строками JSON через stdin и stdout.
-- События: открыт, изменён или сохранён файл; изменилось выделение; вызвана команда; нажата кнопка в панели плагина.
-- Действия: показать сообщение или панель, прочитать и изменить текст, открыть файл, спросить ИИ, запустить программу.
-- Панель описывается данными: текст, кнопка, поле, список, таблица, переключатель, ползунок. Она сама принимает стиль и тему программы.
-- Правка текста отменяется через Undo.
-- После каждого события скрипт печатает `{"do":"done"}` и только потом получает следующее. Вместе с событием приходит состояние редактора, поэтому простому скрипту не нужно ничего запрашивать.
-- События об открытии, изменении, сохранении и выделении приходят, только если перечислены в `events`. Текст файла приходит только с разрешением `files.read`.
-- Программа для `.py`, `.js`, `.rb` и `.sh` находится сама, для остального её задаёт `runtime`.
-- Правка всего файла содержит `version` из события. Если текст с тех пор изменился, правка пропускается.
-- Спросить ИИ скрипт может только после действия пользователя, не больше пяти раз и по одному запросу. Панель выходит вперёд тоже только в ответ пользователю.
-- На ответ даётся 10 секунд. Зависший или упавший скрипт останавливается и не мешает редактору.
+### PR-03. Level 2: script
+- aivrelon starts the script as a separate process and exchanges JSON lines with it through stdin and stdout.
+- Events: a file opened, changed or saved; the selection changed; a command called; a button pressed in the plugin's panel.
+- Actions: show a message or a panel, read and change text, open a file, ask AI, run a program.
+- A panel is described by data: text, button, field, list, table, switch, slider. It takes the program's style and theme by itself.
+- A text edit is undone with Undo.
+- After every event the script prints `{"do":"done"}` and only then gets the next. The editor state comes with the event, so a simple script need not request anything.
+- Events about opening, changing, saving and selection come only if listed in `events`. The text of a file comes only with the `files.read` permission.
+- The program for `.py`, `.js`, `.rb` and `.sh` is found by itself, for others `runtime` sets it.
+- An edit of the whole file carries the `version` from the event. If the text changed since, the edit is skipped.
+- A script may ask AI only after an action of the user, no more than five times and one request at a time. A panel also comes forward only in answer to the user.
+- 10 seconds are given for an answer. A hung or crashed script is stopped and does not disturb the editor.
 
-### PR-04. Уровень 3: полный доступ
-- Плагин реализует `aivrelon.plugin.Plugin` с методами `start(context)` и `stop()`.
-- `context` даёт всё, что есть на уровне 2, и прямой доступ к окну JavaFX: панели, редактор, меню, стили.
-- Всё, что плагин добавил через `context`, убирается при выключении.
-- Исходники на Java из папки `src` aivrelon собирает сама при установке. Код плагина до согласия не запускается. Плагин на Scala или Kotlin приносит готовый jar.
-- Плагин, который не смог запуститься, выключается сразу, остальные — после второй ошибки за 10 минут.
-- Каждый плагин загружается отдельно, поэтому их библиотеки не конфликтуют.
+### PR-04. Level 3: full access
+- The plugin implements `aivrelon.plugin.Plugin` with the methods `start(context)` and `stop()`.
+- `context` gives everything level 2 has, and direct access to the JavaFX window: panels, editor, menus, styles.
+- Everything a plugin added through `context` is removed when it is turned off.
+- aivrelon builds Java sources from the `src` folder itself on installation. Plugin code is not run before consent. A plugin in Scala or Kotlin brings a ready jar.
+- A plugin that failed to start is turned off at once, others after the second error within 10 minutes.
+- Every plugin is loaded separately, so their libraries do not conflict.
 
-### PR-05. Разрешения
-- Плагин перечисляет, что ему нужно: `files.read`, `files.write`, `run`, `ai`, `full`. Без разрешения действие отклоняется.
-- Разрешения `ai` и `run` для команд уровня 1 и `full` для уровня 3 выводятся сами: писать их не нужно, но при установке они показываются.
-- Согласие спрашивается при установке и снова, если обновление просит больше.
-- `ai` подчиняется настройкам AI Access: плагин не видит того, что пользователь закрыл для ИИ.
-- **Честная граница.** Разрешения ограничивают действия через aivrelon. Скрипт уровня 2 остаётся обычной программой на компьютере, а код уровня 3 работает внутри aivrelon. Перед установкой плагина уровня 2 или 3 программа прямо предупреждает: ставьте, только если доверяете автору.
+### PR-05. Permissions
+- A plugin lists what it needs: `files.read`, `files.write`, `run`, `ai`, `full`. Without a permission the action is rejected.
+- The permissions `ai` and `run` for level 1 commands and `full` for level 3 are derived by themselves: they need not be written, but are shown on installation.
+- Consent is asked on installation and again if an update asks for more.
+- `ai` obeys the AI Access settings: a plugin does not see what the user closed to AI.
+- **An honest boundary.** Permissions limit actions through aivrelon. A level 2 script remains an ordinary program on the computer, and level 3 code works inside aivrelon. Before installing a level 2 or 3 plugin the program warns plainly: install only if you trust the author.
 
-### PR-06. Надёжность
-- Ошибка плагина не закрывает aivrelon и не теряет изменения в файлах.
-- После сбоя скрипт запускается снова, а после второго сбоя за 10 минут плагин выключается. Причина видна на странице Plugins.
-- Если aivrelon не смогла запуститься с плагинами, в следующий раз она открывается без плагинов уровня 3 и сообщает об этом. Скрипты работают отдельно и помешать запуску не могут. Неудачным считается запуск, который оборвался в первые 10 секунд.
-- В профиле Notepad плагины уровней 2 и 3 не запускаются.
+### PR-06. Reliability
+- A plugin error does not close aivrelon and does not lose changes in files.
+- After a failure a script is started again, and after the second failure within 10 minutes the plugin is turned off. The reason is shown on the Plugins page.
+- If aivrelon could not start with plugins, next time it opens without level 3 plugins and says so. Scripts work separately and cannot prevent the start. A start that broke within the first 10 seconds counts as failed.
+- In the Notepad profile level 2 and 3 plugins are not started.
 
-### PR-07. Версии
-- `api: 1` — номер правил, по которым написан плагин. Новые поля добавляются без смены номера.
-- Плагин с неизвестным номером не запускается и объясняет почему.
+### PR-07. Versions
+- `api: 1` is the number of the rules a plugin was written for. New fields are added without changing the number.
+- A plugin with an unknown number is not started and explains why.
 
-## 5. Plugin Studio: программа для создания плагинов
+## 5. Plugin Studio: a program for making plugins
 
-Отдельный приватный репозиторий `aivrelon-plugin-studio`. Обычная программа с окном и установщиком, терминал не нужен.
+A separate private repository, `aivrelon-plugin-studio`. An ordinary program with a window and an installer; no terminal is needed.
 
-- **SR-01. Начать.** Три пути: описать идею для ИИ, взять готовый пример, начать с пустого плагина.
-- **SR-02. ИИ.** Используются те же ChatGPT, Kimi и Claude, что в aivrelon. ИИ получает правила из PR-08, пишет файлы в папку плагина и не трогает ничего вне её. Перед записью видно, что изменится.
-- **SR-03. Проверка.** Кнопка Check находит ошибки в `plugin.json`, лишние разрешения и сбой запуска. Ошибку можно одной кнопкой отдать ИИ.
-- **SR-04. Попробовать.** Кнопка Try открывает плагин в aivrelon. После сохранения файла он обновляется сам. Studio кладёт в `~/.aivrelon/try` записку с путём плагина, а aivrelon сама проверяет его, в первый раз спрашивает согласие и спрашивает снова, если плагин просит больше.
-- **SR-05. Упаковать.** Кнопка Pack создаёт `.aivplugin`.
-- **SR-06. Примеры.** Не меньше двух на каждый уровень, все проверяются тестами.
+- **SR-01. Start.** Three ways: describe an idea to AI, take a ready example, start from an empty plugin.
+- **SR-02. AI.** The same Codex, Kimi and Claude as in aivrelon. The AI receives the rules of PR-08, writes files into the plugin folder and touches nothing outside it. What will change is visible before writing.
+- **SR-03. Check.** The Check button finds errors in `plugin.json`, extra permissions and a failed start. An error can be given to AI with one button.
+- **SR-04. Try.** The Try button opens the plugin in aivrelon. After a file is saved it updates by itself. Studio puts a note with the plugin path into `~/.aivrelon/try`, and aivrelon checks it itself, asks consent the first time and asks again if the plugin asks for more.
+- **SR-05. Pack.** The Pack button creates `.aivplugin`.
+- **SR-06. Examples.** At least two for each level, all checked by tests.
 
-### PR-08. Правила для ИИ и человека
-Каждый новый плагин получает:
-- `AGENTS.md` — правила, которые сами читают Codex и Kimi: формат, уровни, разрешения, запреты, как проверить себя;
-- `CLAUDE.md` — ссылка на `AGENTS.md`, чтобы те же правила подхватил Claude;
-- `plugin.schema.json` — точный формат, по которому редактор и ИИ подсказывают поля.
+### PR-08. Rules for AI and for a person
+Every new plugin receives:
+- `AGENTS.md` — rules that Codex and Kimi read themselves: format, levels, permissions, prohibitions, how to check yourself;
+- `CLAUDE.md` — a link to `AGENTS.md`, so that Claude picks up the same rules;
+- `plugin.schema.json` — the exact format, from which the editor and AI suggest fields.
 
-Правила требуют: брать самый простой уровень, который решает задачу; просить только нужные разрешения; не хранить пароли и ключи; проверить плагин перед сдачей.
+The rules require: take the simplest level that solves the task; ask only for needed permissions; store no passwords or keys; check the plugin before handing it over.
 
-Инструкция для людей разбита так же, как уровни: «Первый плагин за 5 минут», «Плагин со скриптом», «Полный доступ», «Справочник». Правила, справочник, схема и проверка берутся из одного описания (`PluginFormat.scala`), поэтому не расходятся.
+The instructions for people are split like the levels: "Your first plugin in 5 minutes", "A plugin with a script", "Full access", "Reference". The rules, reference, schema and check come from one description (`PluginFormat.scala`), so they do not diverge.
 
-Проверить плагин без окна: `aivrelon --check-plugin <папка> [файл отчёта]`.
+Check a plugin without a window: `aivrelon --check-plugin <folder> [report file]`.
 
-## 6. Как поймём, что готово
+## 6. How we will know it is done
 
-1. Пример из раздела 2 устанавливается и работает без единой строки кода.
-2. Человек без опыта делает рабочую кнопку по инструкции за 5 минут.
-3. По описанию из одного предложения ИИ создаёт плагин, который проходит Check.
-4. Скрипт с бесконечным циклом и плагин с ошибкой не останавливают редактор.
-5. Действие без разрешения отклоняется на каждом уровне, где его проверяет aivrelon.
-6. Плагин уровня 3 добавляет свою панель, а после выключения она исчезает.
-7. Всё это проходит автоматически на Mac и Windows.
+1. The example of section 2 installs and works without a single line of code.
+2. A person without experience makes a working button by the instructions in 5 minutes.
+3. From a one-sentence description AI creates a plugin that passes Check.
+4. A script with an endless loop and a plugin with an error do not stop the editor.
+5. An action without permission is rejected at every level where aivrelon checks it.
+6. A level 3 plugin adds its panel, and after turning off it disappears.
+7. All of this passes automatically on Mac and Windows.
 
-## 7. Порядок работы
+## 7. Order of work
 
-1. Формат, проверка, установка и страница Plugins. **Готово.**
-2. Уровень 1 и два примера. **Готово.**
-3. Уровень 2 с панелями и двумя примерами. **Готово.**
-4. Правила для ИИ, схема и инструкция. **Готово.**
-5. Plugin Studio в отдельном репозитории. **Готово.**
-6. Уровень 3 и два примера. **Готово.**
+1. Format, check, installation and the Plugins page. **Done.**
+2. Level 1 and two examples. **Done.**
+3. Level 2 with panels and two examples. **Done.**
+4. Rules for AI, schema and instructions. **Done.**
+5. Plugin Studio in a separate repository. **Done.**
+6. Level 3 and two examples. **Done.**
 
-После каждого шага приложение запускается и тесты проходят.
+After every step the application starts and the tests pass.
 
-## 8. Чего пока не будет
+## 8. What there will not be yet
 
-- Общего магазина плагинов: ими делятся файлами.
-- Автоматического обновления из интернета.
-- Изоляции скриптов средствами системы (см. PR-05).
+- A common plugin store: plugins are shared as files.
+- Automatic updates from the internet.
+- Isolation of scripts by system means (see PR-05).
 
-## 9. Подтверждённые решения
+## 9. Confirmed decisions
 
-1. **Plugin Studio — отдельная программа с окном.** С ней не нужен терминал.
-2. **Уровень 3 делаем последним.** Простые плагины появятся раньше, а полный доступ будет опираться на проверенную основу.
-3. **Плагины уровней 2 и 3 ставятся после предупреждения, а не запрещаются.** Без этого максимальная настройка невозможна.
+1. **Plugin Studio is a separate program with a window.** No terminal is needed with it.
+2. **Level 3 is done last.** Simple plugins appear earlier, and full access stands on a checked base.
+3. **Level 2 and 3 plugins are installed after a warning, not forbidden.** Without this, maximum customization is impossible.

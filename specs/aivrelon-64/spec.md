@@ -1,3 +1,3 @@
-# aivrelon-64: Замечания о скорости и порядке в коде
+# aivrelon-64: Remarks on speed and order in the code
 
-Ветка `aivrelon-64`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-64`. A feature from the [plan](../../docs/roadmap.md).

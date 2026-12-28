@@ -1,7 +1,7 @@
-# aivrelon-17: список Java-программ в разделе JVM
+# aivrelon-17: list of Java programs in the JVM section
 
-Ветка `aivrelon-17`. Попросили 25.12.2026.
+Branch `aivrelon-17`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Не вводить PID вручную: выбрать запущенную программу из списка и посмотреть, что внутри.
+Not typing a PID by hand: choose a running program from a list and see what is inside.

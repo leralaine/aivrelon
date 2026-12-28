@@ -1,12 +1,12 @@
-# aivrelon-32: ошибки Python до запуска и исправления
+# aivrelon-32: Python errors before running, and fixes
 
-Ветка `aivrelon-32`, от `aivrelon-31`. Попросили 26.12.2026: скачать FastAPI и проверку Python разрешили.
+Branch `aivrelon-32`, from `aivrelon-31`. Asked 26.12.2026: downloading FastAPI and the Python check was allowed.
 
-## Что нужно
+## What is needed
 
-- Ошибки Python видны при наборе и до запуска, с исправлениями.
-- Проверяющие программы ставятся одной кнопкой.
+- Python errors are visible while typing and before running, with fixes.
+- The checking programs are installed with one button.
 
-## Как поймём, что готово
+## How we will know it is done
 
-- На копии приложения с ошибками они находятся, на исправном приложении ложных нет.
+- On a copy of the application with mistakes they are found, on the healthy application there are no false ones.

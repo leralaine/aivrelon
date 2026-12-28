@@ -1,7 +1,7 @@
-# aivrelon-42: что сделано
+# aivrelon-42: what was done
 
-- **Run → Run Tests** и вкладка Tests работают для Maven, Gradle и pytest: дерево по файлам, упавшие сверху, сообщение и
-  переход к строке, «Run this file».
-- Берётся обёртка проекта (`mvnw`, `gradlew`) или установленная программа; у Python — из `.venv` проекта.
-- Проверено на `examples/fastapi-shop`: все 4 теста со строками. Отчёты Maven и Gradle проверены на образце отчёта: самих
-  Maven и Gradle здесь не запускали. Все тесты прошли. В окне не нажимали.
+- **Run → Run Tests** and the Tests tab work for Maven, Gradle and pytest: a tree by files, failed ones on top, a message and
+  jump to the line, "Run this file".
+- The project's wrapper (`mvnw`, `gradlew`) or the installed program is used; for Python, from the project's `.venv`.
+- Checked on `examples/fastapi-shop`: all 4 tests with lines. Maven and Gradle reports were checked on a sample report: Maven and
+  Gradle themselves were not run here. All tests passed. Not pressed in the window.

@@ -1,3 +1,3 @@
-# aivrelon-62: Плагин уязвимостей
+# aivrelon-62: Vulnerability plugin
 
-Ветка `aivrelon-62`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-62`. A feature from the [plan](../../docs/roadmap.md).

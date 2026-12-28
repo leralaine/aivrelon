@@ -1,3 +1,3 @@
-# aivrelon-90: что сделано
+# aivrelon-90: what was done
 
-Plugin Studio тоже открыт по просьбе владельца, с тем же правилом на main. AGENTS.md это отражает.
+Plugin Studio is public too, at the owner's request, with the same rule on main. AGENTS.md reflects it.

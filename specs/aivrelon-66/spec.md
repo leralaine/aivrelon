@@ -1,3 +1,3 @@
-# aivrelon-66: Подчёркивание на кнопках
+# aivrelon-66: The underscore on buttons
 
-Ветка `aivrelon-66`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-66`. A feature from the [plan](../../docs/roadmap.md).

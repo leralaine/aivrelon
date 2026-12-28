@@ -1,3 +1,3 @@
-# aivrelon-76: Проверки на Windows и список оставшегося
+# aivrelon-76: Checks on Windows and the list of what remains
 
-Ветка `aivrelon-76`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-76`. A feature from the [plan](../../docs/roadmap.md).

@@ -1,135 +1,135 @@
-# aivrelon-1: что сделано
+# aivrelon-1: what was done
 
-## Шаг 1. Формат, проверка, установка и страница Plugins — 25.12.2026
+## Step 1. Format, check, installation and the Plugins page — 25.12.2026
 
-**Что можно делать**
-- Установить плагин в Settings → Plugins: файлом `.aivplugin`, папкой или перетащив их в окно.
-- Увидеть перед установкой, что плагин сможет делать, и отказаться.
-- Включить, выключить, обновить (установив новую версию) и удалить плагин без перезапуска.
-- Получить понятные ошибки в `plugin.json`: название поля и подсказку вроде `Did you mean "name"?`.
+**What can be done**
+- Install a plugin in Settings → Plugins: from an `.aivplugin` file, a folder, or by dragging them into the window.
+- See before installing what the plugin will be able to do, and refuse.
+- Turn on, turn off, update (by installing a new version) and remove a plugin without a restart.
+- Get understandable errors in `plugin.json`: the field name and a hint like `Did you mean "name"?`.
 
-**Чего на этом шаге не было.** Команды, шаблоны и темы заработали на шаге 2. Скрипты появятся на шаге 3, полный доступ на шаге 6.
+**What this step did not have.** Commands, snippets and themes started working at step 2. Scripts come at step 3, full access at step 6.
 
-**Где код**
-- `PluginManifest.scala` — формат `plugin.json` и его проверка.
-- `PluginStore.scala` — установка, согласие, включение и удаление.
-- `PluginPage.scala` — страница и окна согласия.
+**Where the code is**
+- `PluginManifest.scala` — the `plugin.json` format and its check.
+- `PluginStore.scala` — installation, consent, enabling and removal.
+- `PluginPage.scala` — the page and the consent windows.
 
-**Как проверено**
-- `PluginTest.scala`: 15 тестов, в том числе опасные и повреждённые архивы, ссылки, прерванное обновление и плагин, который стал просить больше.
-- Весь путь пройден в окне программы на Mac: установка, отказ, ошибка, выключение, удаление.
-- На Windows (сервер GitHub) прошли все тесты, программа установилась и запустилась. Страницу Plugins там вручную не открывали.
+**How it was checked**
+- `PluginTest.scala`: 15 tests, including dangerous and damaged archives, links, an interrupted update and a plugin that started asking for more.
+- The whole path was walked in the program window on a Mac: installation, refusal, error, turning off, removal.
+- On Windows (a GitHub server) all tests passed, the program installed and started. The Plugins page was not opened by hand there.
 
-## Шаг 2. Уровень 1 и два примера — 25.12.2026
+## Step 2. Level 1 and two examples — 25.12.2026
 
-**Что можно делать**
-- Запускать команды плагинов из меню редактора, верхней и боковой панели, панели ИИ, поиска и клавишами.
-- Команда спрашивает ИИ, вставляет текст или запускает программу. Вопросы `${input:…}` появляются в одном окне.
-- Вставлять шаблоны кода плагина через Ctrl+Space и выбирать его темы в Appearance.
-- Выключенный или удалённый плагин сразу убирает за собой кнопки, клавиши и тему.
-- Поставить два примера из `examples/plugins`.
+**What can be done**
+- Run plugin commands from the editor menu, the top and side bars, the AI panel, search and by keys.
+- A command asks AI, inserts text or runs a program. `${input:…}` questions appear in one window.
+- Insert a plugin's code snippets with Ctrl+Space and choose its themes in Appearance.
+- A turned-off or removed plugin takes its buttons, keys and theme away at once.
+- Install the two examples from `examples/plugins`.
 
-**Чего пока нет.** Своих панелей и реакции на события: это скрипты, шаг 3.
+**What is not there yet.** Own panels and reaction to events: those are scripts, step 3.
 
-**Известное ограничение.** На Windows `run` запускает программы `.exe`. Команды вида `npm.cmd` напрямую не запускаются.
+**Known limitation.** On Windows `run` starts `.exe` programs. Commands like `npm.cmd` are not started directly.
 
-**Где код**
-- `PluginCommands.scala` — подстановки, проверки перед запуском, клавиши и список того, что добавили плагины.
-- `ForgeIde.scala` — кнопки, меню, поиск и темы в окне.
+**Where the code is**
+- `PluginCommands.scala` — placeholders, checks before a run, keys and the list of what plugins added.
+- `ForgeIde.scala` — buttons, menus, search and themes in the window.
 
-**Как проверено**
-- `PluginCommandTest.scala`: 9 тестов, в том числе оба примера.
-- Оба примера пройдены в окне программы на Mac: запрос к ИИ, вставка с вопросом, отмена, история файла, поиск, тема, выключение. Вместо настоящего ИИ отвечала тестовая заглушка.
-- Запуск с уже установленным плагином, 7 кнопок в самом маленьком окне, занятые клавиши.
-- Шаблон кода вставлен через список подсказок в окне программы.
-- На Windows (сервер GitHub) прошли все тесты, программа установилась и запустилась. Кнопки плагинов там вручную не нажимали.
+**How it was checked**
+- `PluginCommandTest.scala`: 9 tests, including both examples.
+- Both examples were walked through in the program window on a Mac: a request to AI, insertion with a question, cancel, file history, search, theme, turning off. A test stub answered instead of a real AI.
+- A start with an already installed plugin, 7 buttons in the smallest window, occupied keys.
+- A code snippet was inserted through the completion list in the program window.
+- On Windows (a GitHub server) all tests passed, the program installed and started. Plugin buttons were not pressed by hand there.
 
-## Шаг 3. Уровень 2 с панелями и двумя примерами — 25.12.2026
+## Step 3. Level 2 with panels and two examples — 25.12.2026
 
-**Что можно делать**
-- Ставить плагины со скриптом на Python, JavaScript, Ruby, shell или другом языке.
-- Скрипт узнаёт об открытии, изменении и сохранении файла, о выделении, своих командах и кнопках.
-- Скрипт может показать сообщение и панель, прочитать и изменить текст, открыть файл, спросить ИИ, запустить программу.
-- Панель состоит из текста, кнопок, полей, списков, таблиц, переключателей и ползунков и сама принимает тему программы.
-- Поставить примеры `todo-list` и `tidy-text`.
+**What can be done**
+- Install plugins with a script in Python, JavaScript, Ruby, shell or another language.
+- The script learns about opening, changing and saving a file, about the selection, its commands and buttons.
+- The script can show a message and a panel, read and change text, open a file, ask AI, run a program.
+- A panel consists of text, buttons, fields, lists, tables, switches and sliders and takes the program's theme by itself.
+- Install the `todo-list` and `tidy-text` examples.
 
-**Защита**
-- Действие без разрешения отклоняется и объясняет, что добавить в `plugin.json`.
-- Зависший, упавший или слишком болтливый скрипт останавливается. После второго сбоя плагин выключается, причина видна на странице Plugins.
-- Правка не затирает то, что напечатано после события, и отменяется через Undo.
-- В профиле Notepad скрипты не работают. При закрытии программы они завершаются.
+**Protection**
+- An action without permission is rejected and explains what to add to `plugin.json`.
+- A hung, crashed or too talkative script is stopped. After the second failure the plugin is turned off; the reason is shown on the Plugins page.
+- An edit does not overwrite what was typed after the event, and is undone with Undo.
+- Scripts do not work in the Notepad profile. They end when the program is closed.
 
-**Чего пока нет.** Инструкции и правил для ИИ (шаг 4), кнопки Fix with AI (вместе с Plugin Studio, шаг 5), запуска без плагинов после неудачного старта (шаг 6, там плагин впервые может помешать запуску).
+**What is not there yet.** Instructions and rules for AI (step 4), the Fix with AI button (together with Plugin Studio, step 5), starting without plugins after a failed start (step 6, where a plugin can first prevent the start).
 
-**Где код**
-- `PluginScript.scala` — процесс скрипта: события по одному, время на ответ, остановка.
-- `PluginScripts.scala` — разрешения и действия, запуск и выключение.
-- `PluginPanel.scala` — панель из данных.
+**Where the code is**
+- `PluginScript.scala` — the script process: events one at a time, time to answer, stopping.
+- `PluginScripts.scala` — permissions and actions, starting and stopping.
+- `PluginPanel.scala` — a panel from data.
 
-**Как проверено**
-- `PluginScriptTest.scala`: 16 тестов с настоящими скриптами, в том числе оба примера.
-- Оба примера пройдены в окне программы на Mac: панель, переход к строке, обновление при наборе, правка и Undo, вопрос ИИ (отвечала тестовая заглушка), Notepad, сбой, выключение, закрытие.
-- На Windows (сервер GitHub) программа установилась и запустилась, все 16 тестов скриптов выполнились и прошли. Панели там вручную не открывали.
-- 14 тестов на Windows пропускаются. К плагинам относится один: отказ от ссылок в папке плагина (шаг 1).
+**How it was checked**
+- `PluginScriptTest.scala`: 16 tests with real scripts, including both examples.
+- Both examples were walked through in the program window on a Mac: panel, jump to a line, update while typing, edit and Undo, a question to AI (a test stub answered), Notepad, failure, turning off, closing.
+- On Windows (a GitHub server) the program installed and started, all 16 script tests ran and passed. Panels were not opened by hand there.
+- 14 tests are skipped on Windows. One of them concerns plugins: refusal of links in a plugin folder (step 1).
 
-## Шаг 4. Правила для ИИ, схема и инструкция — 25.12.2026
+## Step 4. Rules for AI, schema and instructions — 25.12.2026
 
-**Что можно делать**
-- Сделать первый плагин по инструкции `docs/plugins`, не программируя.
-- Скопировать заготовку `plugin-kit`, открыть её в Claude Code, Codex или Kimi и описать идею словами. Правила ИИ найдёт сам.
-- Получать подсказки полей `plugin.json` в редакторах, которые понимают JSON Schema.
-- Проверить плагин одной командой `--check-plugin`: она запускает скрипт на пробном файле и по разу нажимает всё, что он показал. Программы и ИИ не запускаются.
+**What can be done**
+- Make a first plugin by the `docs/plugins` instructions without programming.
+- Copy the `plugin-kit` starter, open it in Claude Code, Codex or Kimi and describe an idea in words. The AI finds the rules itself.
+- Get hints of `plugin.json` fields in editors that understand JSON Schema.
+- Check a plugin with one command, `--check-plugin`: it runs the script on a trial file and presses everything it showed once. Programs and AI are not run.
 
-**Чего пока нет.** Заготовка лежит в репозитории, а не в самой программе. Кнопка «создать плагин» появится в Plugin Studio (шаг 5). Глава о полном доступе — план до шага 6.
+**What is not there yet.** The starter is in the repository, not in the program itself. A "create a plugin" button will appear in Plugin Studio (step 5). The chapter on full access is a plan until step 6.
 
-**Где код**
-- `PluginFormat.scala` — единственное описание формата. Из него сделаны схема, таблицы для ИИ и справочник.
-- `PluginCheck.scala` — проверка плагина без окна.
-- После изменения формата файлы обновляет запуск тестов с `AIVRELON_WRITE_DOCS=1`.
+**Where the code is**
+- `PluginFormat.scala` — the only description of the format. The schema, the tables for AI and the reference are made from it.
+- `PluginCheck.scala` — checking a plugin without a window.
+- After a change of the format the files are updated by running the tests with `AIVRELON_WRITE_DOCS=1`.
 
-**Как проверено**
-- `PluginDocsTest.scala`: 7 тестов. Схема и программа одинаково судят о каждом поле; каждый пример кода из инструкции и правил работает.
-- `--check-plugin` проверена в отдельно собранной программе на Mac.
-- Настоящему ИИ сделать плагин по этим правилам ещё не поручали.
-- На Windows (сервер GitHub) прошли все 7 тестов этого шага, а `--check-plugin` в установленной программе подтвердила заготовку и оба примера со скриптами. Теперь это проверяется при каждой сборке для Windows.
+**How it was checked**
+- `PluginDocsTest.scala`: 7 tests. The schema and the program judge every field the same way; every code example of the instructions and rules works.
+- `--check-plugin` was checked in a separately built program on a Mac.
+- A real AI has not yet been asked to make a plugin by these rules.
+- On Windows (a GitHub server) all 7 tests of this step passed, and `--check-plugin` in the installed program confirmed the starter and both script examples. This is now checked at every Windows build.
 
-## Шаг 5. Plugin Studio — 25.12.2026
+## Step 5. Plugin Studio — 25.12.2026
 
-Программа лежит в отдельном приватном репозитории `aivrelon-plugin-studio`, там же её список сделанного.
+The program lives in a separate private repository, `aivrelon-plugin-studio`, which also holds its list of what was done.
 
-**Что изменилось в aivrelon**
-- `PluginTry.scala`: aivrelon раз в секунду смотрит, не просит ли Studio попробовать плагин. Записки старше десяти минут не учитываются.
-- Первый раз и при новых разрешениях спрашивается согласие. Остальные обновления ставятся сами, скрипт перезапускается.
-- При запуске aivrelon записывает, где она установлена, чтобы Studio могла её открыть.
+**What changed in aivrelon**
+- `PluginTry.scala`: once a second aivrelon looks whether Studio asks to try a plugin. Notes older than ten minutes are not counted.
+- The first time and on new permissions consent is asked. Other updates install themselves, the script is restarted.
+- At start aivrelon writes down where it is installed so that Studio can open it.
 
-**Как проверено**
-- 2 новых теста в `PluginTest.scala`.
-- В окне aivrelon на Mac: вопрос, один вопрос при двух записках, тихое обновление, вопрос о новых разрешениях, отказ, плагин с ошибкой.
-- Настоящий ChatGPT сделал по одной фразе плагин, который прошёл проверку.
-- На Windows (сервер GitHub) проверки aivrelon и Plugin Studio прошли. Передачу плагина из Studio в aivrelon там вручную не пробовали.
+**How it was checked**
+- 2 new tests in `PluginTest.scala`.
+- In the aivrelon window on a Mac: the question, one question for two notes, a silent update, the question about new permissions, refusal, a plugin with an error.
+- A real ChatGPT made from one sentence a plugin that passed the check.
+- On Windows (a GitHub server) the checks of aivrelon and Plugin Studio passed. Handing a plugin from Studio to aivrelon was not tried by hand there.
 
-## Шаг 6. Уровень 3 и два примера — 25.12.2026
+## Step 6. Level 3 and two examples — 25.12.2026
 
-**Что можно делать**
-- Ставить плагины, которые работают внутри aivrelon: свои панели, кнопки, стили, раскраска новых языков, прямой доступ к окну.
-- Писать их на Java, не устанавливая ничего: aivrelon собирает плагин сама.
-- Поставить примеры `markdown-view` и `focus-mode`.
+**What can be done**
+- Install plugins that work inside aivrelon: own panels, buttons, styles, colouring of new languages, direct access to the window.
+- Write them in Java without installing anything: aivrelon builds the plugin itself.
+- Install the `markdown-view` and `focus-mode` examples.
 
-**Защита**
-- Всё, что плагин добавил через `context`, исчезает при выключении.
-- Ошибка плагина не закрывает aivrelon, причина видна на странице Plugins.
-- После неудачного запуска плагины уровня 3 ждут решения пользователя.
-- В профиле Notepad они не работают.
+**Protection**
+- Everything a plugin added through `context` disappears when it is turned off.
+- A plugin error does not close aivrelon; the reason is shown on the Plugins page.
+- After a failed start level 3 plugins wait for the user's decision.
+- They do not work in the Notepad profile.
 
-**Чего нет.** Зависший плагин уровня 3 останавливает всё окно: он работает внутри программы. Помогает закрыть её принудительно, следующий запуск будет осторожным.
+**What is missing.** A hung level 3 plugin stops the whole window: it works inside the program. Force-closing helps, the next start will be careful.
 
-**Где код**
-- `aivrelon/plugin/Plugin.scala` — то, что видит автор плагина.
-- `PluginBuild.scala` — сборка и загрузка, `PluginModules.scala` — запуск, ошибки, осторожный старт.
+**Where the code is**
+- `aivrelon/plugin/Plugin.scala` — what a plugin author sees.
+- `PluginBuild.scala` — building and loading, `PluginModules.scala` — starting, errors, careful start.
 
-**Как проверено**
-- `PluginModuleTest.scala`: 9 тестов, примеры кода из инструкции и правил собираются в `PluginDocsTest.scala`.
-- В окне на Mac: установка, панель при наборе, раскраска, режим Focus, выключение посреди него, две ошибки подряд, Notepad, осторожный запуск.
-- Сборка примеров проверена в отдельно собранной программе.
-- На Windows (сервер GitHub) прошли все тесты этого шага, оба примера собрались в установленной программе.
-- Один раз установленная программа на Windows не открыла окно за 20 секунд. Причина не найдена: после этого 16 запусков подряд прошли за 2–5 секунд. Теперь каждая сборка для Windows запускает программу 15 раз и при зависании показывает, где она остановилась.
+**How it was checked**
+- `PluginModuleTest.scala`: 9 tests; the code examples of the instructions and rules are built in `PluginDocsTest.scala`.
+- In the window on a Mac: installation, the panel while typing, colouring, Focus mode, turning off in the middle of it, two errors in a row, Notepad, careful start.
+- Building the examples was checked in a separately built program.
+- On Windows (a GitHub server) all tests of this step passed, both examples were built in the installed program.
+- Once the installed program on Windows did not open a window within 20 seconds. The reason was not found: after that 16 starts in a row took 2–5 seconds. Now every Windows build starts the program 15 times and on a hang shows where it stopped.

@@ -1,24 +1,24 @@
-# aivrelon-10: любой ИИ в Plugin Studio
+# aivrelon-10: any AI in Plugin Studio
 
-Статус: план
-Ветка: `aivrelon-10`. Делаем сразу после `aivrelon-6`.
+Status: plan
+Branch: `aivrelon-10`. Done right after `aivrelon-6`.
 
-## Зачем
+## Why
 
-Спрашивать в Plugin Studio можно должно быть кого угодно: Kimi, Claude, ChatGPT или другой ИИ. Сейчас в списке видны только те из трёх программ, которые нашлись на компьютере. Если нашлась одна, кажется, что другие не поддерживаются. Свой ИИ добавить нельзя.
+In Plugin Studio it must be possible to ask anyone: Kimi, Claude, Codex or another AI. Now the list shows only those of the three programs that were found on the computer. If one was found, it seems the others are not supported. Your own AI cannot be added.
 
-## Требования
+## Requirements
 
-- **AR-01.** В списке всегда видны ChatGPT, Kimi и Claude. Если программы нет, рядом написано, что её надо установить, и как это сделать.
-- **AR-02.** Если вход в программу истёк, Studio говорит об этом простыми словами и называет команду для входа.
-- **AR-03.** Можно добавить свой ИИ: имя, адрес сервера и модель. Подходит любой сервер с обычным протоколом OpenAI: на этом компьютере (Ollama, LM Studio, llama.cpp) или в интернете.
-- **AR-04.** Для сервера в интернете нужен ключ. Человек вводит его сам, ключ хранится в защищённом хранилище системы, а не в файле настроек. Он уходит только на этот адрес и только по https.
-- **AR-05.** Список моделей загружается с сервера, вписать модель руками тоже можно. Есть кнопка проверки.
-- **AR-06.** Выбранный ИИ отвечает везде: создать плагин, вопрос, правка, Fix with AI, перенос плагина JetBrains.
-- **AR-07.** Сменить ИИ можно посреди работы, разговор и файлы остаются.
-- **AR-08.** Перед отправкой видно, кому уходит текст. Для сервера в интернете назван его адрес.
-- **AR-09.** ИИ по-прежнему не получает инструментов: файлы пишет Studio и только после согласия.
+- **AR-01.** Codex, Kimi and Claude are always visible in the list. If a program is absent, beside it is written that it has to be installed, and how.
+- **AR-02.** If the sign-in to a program has expired, Studio says so in simple words and names the sign-in command.
+- **AR-03.** Your own AI can be added: name, server address and model. Any server with the usual OpenAI protocol will do: on this computer (Ollama, LM Studio, llama.cpp) or on the internet.
+- **AR-04.** A server on the internet needs a key. The person types it, the key is kept in the system's protected store, not in a settings file. It goes only to this address and only over https.
+- **AR-05.** The list of models is loaded from the server; a model can also be typed by hand. There is a test button.
+- **AR-06.** The chosen AI answers everywhere: creating a plugin, a question, an edit, Fix with AI, porting a JetBrains plugin.
+- **AR-07.** The AI can be changed in the middle of work, the conversation and files remain.
+- **AR-08.** Before sending it is visible to whom the text goes. For a server on the internet its address is named.
+- **AR-09.** AI still receives no tools: Studio writes the files and only after consent.
 
-## Проверка
+## Check
 
-Тесты с поддельным сервером: ответ, список моделей, неверный ключ, обрыв, отмена. Проход в окне. Настоящие ответы — Kimi и ChatGPT; Claude — после того как владелица снова войдёт в программу `claude`.
+Tests with a fake server: answer, list of models, wrong key, broken connection, cancel. A walk in the window. Real answers: Kimi and Codex; Claude after the owner signs in to the `claude` program again.

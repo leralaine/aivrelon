@@ -1,11 +1,11 @@
-# aivrelon-119: что сделано
+# aivrelon-119: what was done
 
-- `src/forge/Specs.scala`: читает фичи, требования и критерии; находит номера, использованные дважды или пропущенные, и критерии не под своим требованием. Примеры в блоках кода не читаются.
-- Открытый `requirements.md` фичи показывает эти ошибки в Problems как предупреждения: они не мешают запуску.
-- `Specs.read` пока вызывается только из тестов: панель со списком фич — задача 2.
+- `src/forge/Specs.scala`: reads features, requirements and criteria; finds numbers used twice or skipped, and criteria not under their requirement. Examples in code blocks are not read.
+- An open `requirements.md` of a feature shows these errors in Problems as warnings: they do not prevent running.
+- `Specs.read` is so far called only from tests: the panel with the list of features is task 2.
 
-Проверено: новые тесты (6) проходят; в окне на пробном проекте обе ошибки видны с номерами строк. В полном прогоне один раз упал `PluginPanelViewTest` (кто держит клавиатуру; во время прогона за компьютером работали), отдельно он проходит.
+Checked: the new tests (6) pass; in the window on a trial project both errors are visible with line numbers. In a full run `PluginPanelViewTest` failed once (who holds the keyboard; the computer was being used during the run), alone it passes.
 
-С IntelliJ IDEA не сравнивали: такого режима в ней не искали.
+Not compared with IntelliJ IDEA: such a mode was not looked for in it.
 
-Код и документы писались в самой aivrelon.
+Code and documents were written in aivrelon itself.

@@ -1,12 +1,12 @@
-# 4. Полный доступ
+# 4. Full access
 
-Такой плагин работает внутри aivrelon и может менять любую часть окна: добавлять панели, инструменты и свой редактор, раскрашивать новые языки, менять стили. Пишется на Java, а при желании на Scala или Kotlin.
+Such a plugin works inside aivrelon and can change any part of the window: add panels, tools and its own editor, colour new languages, change styles. It is written in Java, or in Scala or Kotlin if you like.
 
-**Сначала подумайте о [скрипте](3-script.md).** Скрипт проще, а его сбой не мешает программе. Полный доступ нужен, когда не хватает готовых элементов панели или надо изменить само окно.
+**Think of a [script](3-script.md) first.** A script is simpler, and its failure does not disturb the program. Full access is needed when the ready panel elements are not enough or the window itself has to change.
 
-## Первый плагин
+## First plugin
 
-Папка плагина:
+The plugin folder:
 
 ```text
 my-plugin/
@@ -63,47 +63,47 @@ public class Hello implements Plugin {
 }
 ```
 
-Установите папку: **Settings → Plugins → Install folder…**. Файл `plugin.jar` делать не нужно: aivrelon сама соберёт его из папки `src`. Отдельно ставить Java тоже не нужно.
+Install the folder: **Settings → Plugins → Install folder…**. You do not need to make `plugin.jar`: aivrelon builds it from the `src` folder. You do not need to install Java separately either.
 
-Плагин на Scala или Kotlin соберите сами и положите готовый jar в папку. Для сборки нужен `aivrelon.jar` из программы: на Mac он лежит в `aivrelon.app/Contents/app`, на Windows — в папке `app` рядом с `aivrelon.exe`.
+A plugin in Scala or Kotlin you build yourself and put the ready jar into the folder. Building needs `aivrelon.jar` from the program: on a Mac it is in `aivrelon.app/Contents/app`, on Windows in the `app` folder beside `aivrelon.exe`.
 
-## Что умеет `context`
+## What `context` can do
 
-| Метод | Что делает |
+| Method | What it does |
 |---|---|
-| `addPanel(id, title, node)` | Панель слева со своей кнопкой |
-| `showPanel(id)` | Открывает панель |
-| `showInEditor(node)` | Закрывает редактор вашим содержимым |
-| `addToolbarItem(node)`, `addStatusItem(node)` | Элемент сверху или в строке состояния |
-| `addMenuItem(item)` | Пункт меню редактора |
-| `addStyle(css)` | Стили JavaFX CSS. Цвета темы: `-forge-text`, `-forge-accent` и другие |
-| `addSyntax(extension, rules)` | Раскраска файлов с этим расширением. Ключ — регулярное выражение, значение — `keyword`, `string`, `comment`, `number`, `type-name` или `call`. Файлы с новым расширением появятся в списке, когда проект откроют снова |
-| `onCommand(id, action)` | Команда из `plugin.json`, у которой нет `ask`, `insert` и `run` |
-| `onEvent(name, action)` | События `opened`, `changed`, `saved`, `selection` |
-| `onStop(action)` | Выполнить при выключении |
-| `current()` | Открытый файл, его текст, выделение и папка проекта |
-| `files()`, `read(file)`, `open(file, line)` | Файлы проекта |
-| `replaceText(text)`, `replaceSelection(text)` | Правка открытого файла, её можно отменить |
-| `saveAll()` | Сохраняет изменённые файлы, спросив человека; `false` — он отказался |
-| `filesChanged()` | Плагин сам записал файлы: открытые перечитываются с диска |
-| `run(command)` | Запустить программу |
-| `ask(text)` | Спросить ИИ. Настройки AI Access действуют и здесь |
-| `message(text)`, `log(text)` | Строка внизу окна и запись во вкладке Logs |
-| `folder()` | Папка установленного плагина. При обновлении она заменяется |
-| `stage()`, `root()`, `editor()` | Само окно, его содержимое и редактор |
+| `addPanel(id, title, node)` | A panel on the left with its own button |
+| `showPanel(id)` | Opens a panel |
+| `showInEditor(node)` | Covers the editor with your content |
+| `addToolbarItem(node)`, `addStatusItem(node)` | An element at the top or in the status bar |
+| `addMenuItem(item)` | An item of the editor menu |
+| `addStyle(css)` | JavaFX CSS styles. Theme colours: `-forge-text`, `-forge-accent` and others |
+| `addSyntax(extension, rules)` | Colouring of files with this extension. The key is a regular expression, the value `keyword`, `string`, `comment`, `number`, `type-name` or `call`. Files with a new extension appear in the list when the project is opened again |
+| `onCommand(id, action)` | A command from `plugin.json` that has no `ask`, `insert` or `run` |
+| `onEvent(name, action)` | The events `opened`, `changed`, `saved`, `selection` |
+| `onStop(action)` | Run when the plugin is turned off |
+| `current()` | The open file, its text, the selection and the project folder |
+| `files()`, `read(file)`, `open(file, line)` | Project files |
+| `replaceText(text)`, `replaceSelection(text)` | An edit of the open file, can be undone |
+| `saveAll()` | Saves changed files after asking the person; `false` means they refused |
+| `filesChanged()` | The plugin wrote files itself: open ones are read from disk again |
+| `run(command)` | Run a program |
+| `ask(text)` | Ask AI. The AI Access settings apply here too |
+| `message(text)`, `log(text)` | A line at the bottom of the window and an entry in the Logs tab |
+| `folder()` | The folder of the installed plugin. It is replaced on update |
+| `stage()`, `root()`, `editor()` | The window itself, its content and the editor |
 
-Методы, которые что-то добавляют, возвращают `Runnable`: вызовите его, чтобы убрать добавленное раньше.
+Methods that add something return a `Runnable`: call it to remove what was added earlier.
 
-## Что важно знать
+## What is important to know
 
-- **Выключение.** Всё, что добавлено через `context`, aivrelon уберёт сама. То, что вы изменили напрямую через `root()`, `stage()` или `editor()`, верните в методе `stop()`.
-- **Окно не ждёт.** `start`, события и кнопки работают в потоке окна. Долгую работу запускайте в отдельном потоке, а окно меняйте через `Platform.runLater`.
-- **Ошибки.** Плагин, который не смог запуститься, выключается сразу, остальные — после второй ошибки за 10 минут. Причина видна в **Settings → Plugins**.
-- **Если aivrelon не запустилась.** Если программа закрылась в первые 10 секунд после старта плагинов, в следующий раз она откроется без них и предложит решить, что с ними делать.
-- **Библиотеки.** Каждый плагин загружается отдельно, поэтому разные версии одной библиотеки не мешают друг другу. Чужие библиотеки надо положить внутрь готового jar.
-- **Названия частей окна** (`.ai-panel`, `.bottom-tabs` и другие) могут поменяться в новых версиях aivrelon. Проверяйте, что часть нашлась.
+- **Turning off.** Everything added through `context` aivrelon removes itself. What you changed directly through `root()`, `stage()` or `editor()`, restore in the `stop()` method.
+- **The window does not wait.** `start`, events and buttons run on the window thread. Run long work on a separate thread and change the window through `Platform.runLater`.
+- **Errors.** A plugin that failed to start is turned off at once, others after the second error within 10 minutes. The reason is shown in **Settings → Plugins**.
+- **If aivrelon did not start.** If the program closed within the first 10 seconds after plugins started, next time it opens without them and asks what to do with them.
+- **Libraries.** Every plugin is loaded separately, so different versions of one library do not disturb each other. Other libraries have to be put inside the ready jar.
+- **Names of window parts** (`.ai-panel`, `.bottom-tabs` and others) may change in new versions of aivrelon. Check that the part was found.
 
-## Примеры
+## Examples
 
-- [markdown-view](../../examples/plugins/markdown-view/src/example/MarkdownView.java) — панель, которая рисует Markdown, и раскраска файлов `.md`.
-- [focus-mode](../../examples/plugins/focus-mode/src/example/FocusMode.java) — прячет всё, кроме кода, и возвращает обратно.
+- [markdown-view](../../examples/plugins/markdown-view/src/example/MarkdownView.java) — a panel that draws Markdown, and colouring of `.md` files.
+- [focus-mode](../../examples/plugins/focus-mode/src/example/FocusMode.java) — hides everything but the code and brings it back.

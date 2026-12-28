@@ -1,3 +1,3 @@
-# aivrelon-51: отладчик Python
+# aivrelon-51: Python debugger
 
-Ветка `aivrelon-51`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-51`. A feature from the [plan](../../docs/roadmap.md).

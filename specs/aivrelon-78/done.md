@@ -1,11 +1,11 @@
-# aivrelon-78: что сделано
+# aivrelon-78: what was done
 
-Замечание PY-01 для Java и Node.js: фильтр исключений и изменение значений.
+Remark PY-01 for Java and Node.js: exception filter and changing values.
 
-- Поле «except:» в панели Debug теперь действует и на Java (и Kotlin, Scala), и на Node.js: ошибки названных видов не
-  останавливают программу. Для Java учитываются и виды-предки.
-- В Java значение меняется строкой вида `counts[1] = 9` или `user.age = 30`: локальные переменные, поля, элементы массива;
-  справа — число, true/false, null, строка в кавычках или другое значение программы. Элементы списков (ArrayList) так не меняются.
-- В Node.js присваивание работает как обычное выражение.
+- The "except:" field in the Debug panel now works for Java (and Kotlin, Scala) and Node.js too: errors of the named kinds do not
+  stop the program. For Java ancestor kinds are taken into account too.
+- In Java a value is changed by a line like `counts[1] = 9` or `user.age = 30`: local variables, fields, array elements;
+  on the right a number, true/false, null, a quoted string or another value of the program. Elements of lists (ArrayList) cannot be changed so.
+- In Node.js assignment works as an ordinary expression.
 
-Проверено тестами с настоящими программами; в окне не пробовали.
+Checked by tests with real programs; not tried in the window.

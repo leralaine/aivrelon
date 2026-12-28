@@ -1,3 +1,3 @@
-# aivrelon-101: Колонка курсора для плагинов
+# aivrelon-101: Cursor column for plugins
 
-Ветка `aivrelon-101`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-101`. A feature from the [plan](../../docs/roadmap.md).

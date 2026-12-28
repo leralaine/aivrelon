@@ -1,3 +1,3 @@
-# aivrelon-58: Условные точки останова
+# aivrelon-58: Conditional breakpoints
 
-Ветка `aivrelon-58`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-58`. A feature from the [plan](../../docs/roadmap.md).

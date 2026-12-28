@@ -1,3 +1,3 @@
-# aivrelon-45: окно разрешения конфликтов Git
+# aivrelon-45: a window for resolving Git conflicts
 
-Ветка `aivrelon-45`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-45`. A feature from the [plan](../../docs/roadmap.md).

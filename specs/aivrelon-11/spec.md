@@ -1,10 +1,10 @@
-# aivrelon-11: все файлы проекта и значки
+# aivrelon-11: all project files and icons
 
-Ветка `aivrelon-11`. Попросили 25.12.2026.
+Branch `aivrelon-11`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-- Дерево проекта всегда показывает все файлы, какие есть в папке: скрытые, настройки, картинки, архивы, `node_modules`, результаты сборки.
-- У каждого расширения свой красивый значок.
-- Пресеты и выключенные языки больше не прячут файлы.
-- Поиск по коду и подсказки не должны замедлиться из-за тысяч чужих файлов.
+- The project tree always shows all files the folder has: hidden, settings, pictures, archives, `node_modules`, build results.
+- Every extension has its own nice icon.
+- Presets and turned-off languages no longer hide files.
+- Code search and completion must not slow down because of thousands of other files.

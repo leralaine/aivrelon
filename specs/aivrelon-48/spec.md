@@ -1,3 +1,3 @@
-# aivrelon-48: понимание кода Java и Kotlin
+# aivrelon-48: understanding Java and Kotlin code
 
-Ветка `aivrelon-48`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-48`. A feature from the [plan](../../docs/roadmap.md).

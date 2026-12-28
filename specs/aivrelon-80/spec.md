@@ -1,3 +1,3 @@
-# aivrelon-80: Изменение сигнатуры метода Java
+# aivrelon-80: Changing the signature of a Java method
 
-Ветка `aivrelon-80`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-80`. A feature from the [plan](../../docs/roadmap.md).

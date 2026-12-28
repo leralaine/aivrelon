@@ -1,3 +1,3 @@
-# aivrelon-40: HTTP-запросы из файлов .http
+# aivrelon-40: HTTP requests from .http files
 
-Ветка `aivrelon-40`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-40`. A feature from the [plan](../../docs/roadmap.md).

@@ -1,7 +1,7 @@
-# aivrelon-118: что сделано
+# aivrelon-118: what was done
 
-Написаны план семи направлений (`spec.md`) и спецификация первого из них, Spec Mode (`spec-mode/`). Кода нет.
+The plan of seven directions (`spec.md`) and the specification of the first of them, Spec Mode (`spec-mode/`), were written. There is no code.
 
-Список «что уже есть» составлен по названиям и объявлениям в `src/forge` и по документам; сами функции заново не проверялись.
+The "what already exists" list was made from names and declarations in `src/forge` and from documents; the functions themselves were not checked again.
 
-С IntelliJ IDEA не сравнивали: это только документы. Писалось в самой aivrelon.
+Not compared with IntelliJ IDEA: these are only documents. Written in aivrelon itself.

@@ -1,3 +1,3 @@
-# aivrelon-74: Начало разделения ForgeIde
+# aivrelon-74: The beginning of splitting ForgeIde
 
-Ветка `aivrelon-74`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-74`. A feature from the [plan](../../docs/roadmap.md).

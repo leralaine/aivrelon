@@ -1,8 +1,8 @@
-# aivrelon-66: что сделано
+# aivrelon-66: what was done
 
-Подчёркивание в названиях на кнопках и в меню проекта больше не пропадает (`Count_items` показывалось как `Countitems`).
+The underscore in names on buttons and in the project menu no longer disappears (`Count_items` was shown as `Countitems`).
 
-Там же проверены в окне новинки aivrelon-65 на пробном проекте: Problems показывает вызов на `null`, неиспользуемые импорт,
-метод и две переменные и сравнение строк; Outline показывает методы; окно Inspections открывается из меню Code.
-Не проверено в окне: вкладки Editor и Appearance в Configure и поиск из верхнего поля (в фоне они не нажимаются), Rename,
-действия при сохранении.
+The new things of aivrelon-65 were also checked there in the window on a trial project: Problems shows the call on `null`, unused import,
+method and two variables and the string comparison; Outline shows methods; the Inspections window opens from the Code menu.
+Not checked in the window: the Editor and Appearance tabs in Configure and search from the top field (they do not press in the background), Rename,
+the on-save actions.

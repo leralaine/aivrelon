@@ -1,29 +1,29 @@
-# aivrelon-6: импорты на лету, порог для звёздочки и свёрнутые импорты
+# aivrelon-6: imports on the fly, a star threshold and folded imports
 
-Статус: план
-Ветка: `aivrelon-6`. Делаем после `aivrelon-4`, до Linux.
+Status: plan
+Branch: `aivrelon-6`. Done after `aivrelon-4`, before Linux.
 
-## Зачем
+## Why
 
-Нужные импорты должны появляться сами, пока человек печатает. А `import java.util.*` не должен появляться после трёх классов: из-за звёздочки не видно, что на самом деле используется. В других IDE это приходится каждый раз менять в настройках.
+Needed imports should appear by themselves while a person types. And `import java.util.*` should not appear after three classes: a star hides what is really used. In other IDEs this has to be changed in settings every time.
 
-## Требования
+## Requirements
 
-- **IR-01.** В настройках есть число: со скольких импортов из одного пакета ставить звёздочку. По умолчанию **100**.
-- **IR-02.** Пока импортов меньше, каждый класс стоит отдельной строкой. Organize Imports не сворачивает их в звёздочку.
-- **IR-03.** Для статических импортов Java — отдельное число, по умолчанию тоже 100.
-- **IR-04.** Звёздочку, которую человек написал сам, программа не трогает. Развернуть её в отдельные строки можно отдельной командой, если ясно, какие классы используются.
-- **IR-05.** Импорт добавляется на лету, когда имя дописано и подходит только один класс. Если подходят несколько, программа предлагает выбор и ничего не вставляет сама.
-- **IR-06.** Автоимпорт можно выключить. Правка отменяется через Undo.
-- **IR-07.** Правило звёздочки действует для Java и Kotlin.
+- **IR-01.** Settings have a number: from how many imports of one package to write a star. Default **100**.
+- **IR-02.** While there are fewer imports, every class stands on its own line. Organize Imports does not fold them into a star.
+- **IR-03.** For Java static imports there is a separate number, also 100 by default.
+- **IR-04.** The program does not touch a star a person wrote. A separate command can unfold it into separate lines if it is clear which classes are used.
+- **IR-05.** An import is added on the fly when the name is written and only one class fits. If several fit, the program offers a choice and inserts nothing itself.
+- **IR-06.** Auto import can be turned off. The edit is undone with Undo.
+- **IR-07.** The star rule works for Java and Kotlin.
 
-## Свёрнутые импорты
+## Folded imports
 
-- **IR-08.** Когда открываешь файл, импорты и инклюды вверху свёрнуты в одну строку: `import …`. По нажатию они раскрываются.
-- **IR-09.** Работает для `import` в Java, Kotlin, Python, Swift и Go, для `use` в Rust, для `#include` в C++ и для `using` в C#, когда он появится.
-- **IR-10.** Раскрытые импорты остаются раскрытыми, пока файл открыт. Если курсор, поиск или ошибка попадает внутрь, они раскрываются сами.
-- **IR-11.** Сворачивание не меняет файл. В настройках его можно выключить.
+- **IR-08.** When a file is opened, the imports and includes at the top are folded into one line: `import …`. A press opens them.
+- **IR-09.** It works for `import` in Java, Kotlin, Python, Swift and Go, for `use` in Rust, for `#include` in C++ and for `using` in C# when it appears.
+- **IR-10.** Opened imports stay open while the file is open. If the cursor, search or an error gets inside, they open by themselves.
+- **IR-11.** Folding does not change the file. It can be turned off in settings.
 
-## Откуда программа узнаёт классы
+## Where the program learns classes
 
-Из стандартной библиотеки Java, из файлов открытого проекта и из импортов, которые в проекте уже встречались. Классы библиотек Maven и Gradle — отдельный шаг: для них надо читать jar-файлы проекта.
+From the Java standard library, from the files of the open project and from imports already seen in the project. Classes of Maven and Gradle libraries are a separate step: they need reading the project's jar files.

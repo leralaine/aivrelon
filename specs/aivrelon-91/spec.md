@@ -1,3 +1,3 @@
-# aivrelon-91: Исправления перед 1.4.0
+# aivrelon-91: Fixes before 1.4.0
 
-Ветка `aivrelon-91`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-91`. A feature from the [plan](../../docs/roadmap.md).

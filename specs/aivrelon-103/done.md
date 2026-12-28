@@ -1,8 +1,8 @@
-# aivrelon-103: готово
+# aivrelon-103: done
 
-Ветка `aivrelon-103`.
+Branch `aivrelon-103`.
 
-- `DiagnosticsEngine.blank` получил флаг `comments`; `hasSlashComments(language)` говорит, для каких языков он включается. `ForgeIde` передаёт его при разборе файла.
-- Тест в `test/src/forge/EditingFixTest.scala`: кавычки и скобки в комментариях не дают ошибок, настоящая незакрытая скобка после комментария по-прежнему отмечается.
-- Полный набор тестов: `scala-cli test .` — 81 тестовый класс, все проходят.
-- Не проверено в окне IDE: подсветка и список проблем в живом редакторе.
+- `DiagnosticsEngine.blank` got a `comments` flag; `hasSlashComments(language)` says for which languages it is turned on. `ForgeIde` passes it when parsing a file.
+- A test in `test/src/forge/EditingFixTest.scala`: quotes and brackets in comments give no errors, a real unclosed bracket after a comment is still marked.
+- The full test set: `scala-cli test .` — 81 test classes, all pass.
+- Not checked in the IDE window: highlighting and the problem list in a live editor.

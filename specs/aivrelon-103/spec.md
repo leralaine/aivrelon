@@ -1,7 +1,7 @@
-# aivrelon-103: Ложные ошибки Scala
+# aivrelon-103: False Scala errors
 
-Ветка `aivrelon-103`. Строка в журнале: [docs/ide-gaps.md](../../docs/ide-gaps.md), «Ложные ошибки в Scala».
+Branch `aivrelon-103`. The line in the log: [docs/ide-gaps.md](../../docs/ide-gaps.md), "False errors in Scala".
 
-Проблема: кавычки и скобки внутри комментариев (`// ...`, `/* ... */`) разбирались как код. Отсюда `Unclosed string` и `Unclosed bracket`, хотя код собирается.
+Problem: quotes and brackets inside comments (`// ...`, `/* ... */`) were read as code. Hence `Unclosed string` and `Unclosed bracket`, although the code builds.
 
-Что делаем: в языках с комментариями `//` и `/* */` (Swift, C++, Java, Kotlin, Scala, Go, Rust, C#, JavaScript, TypeScript) комментарии прячутся, как строки. Python и остальные не меняются.
+What we do: in languages with `//` and `/* */` comments (Swift, C++, Java, Kotlin, Scala, Go, Rust, C#, JavaScript, TypeScript) comments are hidden like strings. Python and others do not change.

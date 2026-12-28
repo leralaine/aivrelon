@@ -1,18 +1,18 @@
-# aivrelon-10: что сделано
+# aivrelon-10: what was done
 
-**Список ИИ.** ChatGPT, Kimi и Claude видны всегда. У программы, которой нет, стоит `not installed`; если её выбрать, Studio напишет, как её установить. Сменить ИИ можно в любой момент, разговор и файлы остаются.
+**List of AIs.** Codex, Kimi and Claude are always visible. A program that is absent is marked `not installed`; if chosen, Studio says how to install it. The AI can be changed at any moment, the conversation and files remain.
 
-**Свой ИИ.** Кнопка **+** рядом со списком. Нужны имя, адрес и модель; известные серверы (Ollama, LM Studio, llama.cpp, OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, OpenRouter) выбираются из списка. **Load models** загружает модели, **Test** задаёт короткий вопрос.
+**Your own AI.** The **+** button beside the list. A name, address and model are needed; known servers (Ollama, LM Studio, llama.cpp, OpenAI, Anthropic, Google Gemini, DeepSeek, Mistral, OpenRouter) are chosen from a list. **Load models** loads the models, **Test** asks a short question.
 
-**Ключ.** Хранится в связке ключей Mac, в защищённом хранилище Windows или Linux, а в настройках его нет. Если хранилища нет, ключ живёт до закрытия Studio, и об этом сказано. Ключ уходит только на указанный адрес; в интернет — только по https, перенаправления выключены.
+**Key.** Stored in the Mac keychain, in the protected store of Windows or Linux, and not in the settings. If there is no store, the key lives until Studio is closed, and that is said. The key goes only to the given address; to the internet only over https, redirects are off.
 
-**Кто отвечает.** Выбранный ИИ работает везде: создать плагин, правка, вопрос, Fix with AI, перенос плагина JetBrains. Под полем запроса написано, кому уходит текст, для сервера в интернете — его адрес.
+**Who answers.** The chosen AI works everywhere: creating a plugin, an edit, a question, Fix with AI, porting a JetBrains plugin. Under the request field it says to whom the text goes, for a server on the internet its address.
 
-**Ошибки** объясняются словами: нужен ключ, ключ не подошёл, нет такой модели, кончились запросы, нет соединения.
+**Errors** are explained in words: a key is needed, the key did not fit, no such model, requests ran out, no connection.
 
-## Как проверено
+## How it was checked
 
-- `AiTest`: поддельный сервер, неверный ключ, перенаправление, остановка, адреса, настройки. Настоящая связка ключей Mac проверена записью и удалением пробного ключа.
-- Проход в окне: добавить свой ИИ, загрузить модели, проверить, создать им плагин, переключиться на Claude.
-- Настоящие Kimi и ChatGPT отвечали в Studio при проверке aivrelon-4; их запуск не менялся.
-- Не проверены настоящие ответы Claude (вход в программу `claude` истёк) и серверов в интернете: для них нужен чей-то ключ.
+- `AiTest`: a fake server, a wrong key, a redirect, a stop, addresses, settings. The real Mac keychain was checked by writing and removing a trial key.
+- A walk in the window: add your own AI, load models, test, create a plugin with it, switch to Claude.
+- Real Kimi and ChatGPT answered in Studio during the check of aivrelon-4; how they are started did not change.
+- Real answers of Claude (the sign-in to the `claude` program had expired) and of servers on the internet were not checked: the latter need someone's key.

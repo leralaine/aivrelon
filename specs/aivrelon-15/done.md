@@ -1,8 +1,8 @@
-# aivrelon-15: что сделано
+# aivrelon-15: what was done
 
-- Если открытый файл сам программа, Run запускает его. Иначе ищет программу во всём проекте, тесты не считаются.
-- Если программ несколько, спрашивает один раз и запоминает. Выбрать другую: Run → Run Another Program….
-- Java, Kotlin, Scala и C++ из нескольких файлов без системы сборки компилируются вместе. Java с `pom.xml` запускается через Maven.
-- Веб-проект без одного main запускается скриптом `dev` или `start` из `package.json`.
+- If the open file is a program itself, Run starts it. Otherwise it looks for a program in the whole project; tests do not count.
+- If there are several programs, it asks once and remembers. Choose another: Run → Run Another Program….
+- Java, Kotlin, Scala and C++ of several files without a build system are compiled together. Java with `pom.xml` runs through Maven.
+- A web project without one main runs with the `dev` or `start` script from `package.json`.
 
-Проверено на Java (два файла, открыт не тот). Kotlin, Scala, C++ и Maven вживую не запускались.
+Checked on Java (two files, the wrong one open). Kotlin, Scala, C++ and Maven were not run live.

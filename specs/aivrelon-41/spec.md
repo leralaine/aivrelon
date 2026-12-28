@@ -1,3 +1,3 @@
-# aivrelon-41: подсказки в настройках Spring
+# aivrelon-41: suggestions in Spring settings
 
-Ветка `aivrelon-41`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-41`. A feature from the [plan](../../docs/roadmap.md).

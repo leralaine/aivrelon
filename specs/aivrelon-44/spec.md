@@ -1,3 +1,3 @@
-# aivrelon-44: несколько курсоров
+# aivrelon-44: several cursors
 
-Ветка `aivrelon-44`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-44`. A feature from the [plan](../../docs/roadmap.md).

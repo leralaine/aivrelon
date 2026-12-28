@@ -1,12 +1,12 @@
-# aivrelon-55: что сделано
+# aivrelon-55: what was done
 
-Замечания A-02 и A-09 из отчёта о проверке `1300c17`.
+Remarks A-02 and A-09 from the review report of `1300c17`.
 
-- Обход проекта не заходит в кэши в скрытых папках (`.venv`, `.tools`, `.gradle`, `.scala-build` и другие).
-- Предел поднят с 5 000 до 20 000 файлов; о неполном списке пишется в строке состояния.
-- Открываются файлы до 8 МиБ. Больше миллиона знаков — обычный текст без раскраски, проверок и подсказок.
-- Поиск и анализатор по-прежнему читают файлы до 1 МиБ.
+- Walking a project does not go into caches in hidden folders (`.venv`, `.tools`, `.gradle`, `.scala-build` and others).
+- The limit is raised from 5,000 to 20,000 files; an incomplete list is reported in the status bar.
+- Files up to 8 MiB open. More than a million characters is plain text without colouring, checks and suggestions.
+- Search and the analyzer still read files up to 1 MiB.
 
-Не сделано: `.gitignore` и свои исключения, фоновый инкрементальный индекс.
+Not done: `.gitignore` and own exclusions, a background incremental index.
 
-Проверено тестом на Mac. Большой файл в окне не открывали, скорость на 20 000 файлов не мерили.
+Checked by a test on a Mac. A large file was not opened in the window, speed on 20,000 files was not measured.

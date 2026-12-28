@@ -1,3 +1,3 @@
-# aivrelon-70: Отладчик Scala и worksheet
+# aivrelon-70: Scala debugger and worksheet
 
-Ветка `aivrelon-70`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-70`. A feature from the [plan](../../docs/roadmap.md).

@@ -1,10 +1,10 @@
-# aivrelon-11: что сделано
+# aivrelon-11: what was done
 
-- Дерево без фильтра читает папку с диска, по одной папке при раскрытии, поэтому большие `node_modules` не замедляют открытие проекта.
-- Любой текстовый файл открывается щелчком; двоичный не открывается, в строке состояния написано почему. Ссылки не открываются.
-- Поиск файлов по имени находит и скрытые файлы и настройки (кроме `.git` и папок сборки).
-- Значки (`FileIcons.scala`): цветная плитка с буквами или рисунком; для незнакомого расширения — свой цвет и первые буквы.
-- Раскрытые папки остаются раскрытыми, дерево обновляется при возвращении в окно.
-- Кнопка «hidden files» убрана.
+- The tree without a filter reads a folder from disk, one folder at a time when opened, so a large `node_modules` does not slow down opening a project.
+- Any text file opens by a click; a binary one does not, the status bar says why. Links are not opened.
+- Search of files by name finds hidden files and settings too (except `.git` and build folders).
+- Icons (`FileIcons.scala`): a coloured tile with letters or a picture; for an unknown extension its own colour and first letters.
+- Opened folders stay open, the tree refreshes on return to the window.
+- The "hidden files" button is removed.
 
-Проверено тестом `FileTreeTest` и снимком окна на Mac. На Windows и Linux значки глазами не проверялись.
+Checked by the `FileTreeTest` test and a window snapshot on a Mac. On Windows and Linux the icons were not checked by eye.

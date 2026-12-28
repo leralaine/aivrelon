@@ -1,3 +1,3 @@
-# aivrelon-93: Сборки выпуска на GitHub
+# aivrelon-93: Release builds on GitHub
 
-Ветка `aivrelon-93`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-93`. A feature from the [plan](../../docs/roadmap.md).

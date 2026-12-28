@@ -1,3 +1,3 @@
-# aivrelon-49: настоящий терминал
+# aivrelon-49: a real terminal
 
-Ветка `aivrelon-49`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-49`. A feature from the [plan](../../docs/roadmap.md).

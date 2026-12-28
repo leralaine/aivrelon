@@ -1,35 +1,35 @@
-# aivrelon-6: что сделано
+# aivrelon-6: what was done
 
-## Импорты на лету (25.12.2026)
+## Imports on the fly (25.12.2026)
 
-**Сами, пока печатаешь.** Имя дописано, подходит один класс — строка импорта появляется через треть секунды. Курсор остаётся на месте. Работает для Java и Kotlin, а для Go, Python и C++ — с частями их стандартных библиотек.
+**By themselves, while you type.** A name is written and one class fits — the import line appears in a third of a second. The cursor stays in place. It works for Java and Kotlin, and for Go, Python and C++ with parts of their standard libraries.
 
-**Когда подходят несколько.** Программа ничего не вставляет сама, а показывает список рядом с курсором. Мышь или Alt+Enter (на Mac Option+Return), потом Enter. Esc — больше не спрашивать про это имя в этом файле.
+**When several fit.** The program inserts nothing itself but shows a list beside the cursor. Mouse or Alt+Enter (on a Mac Option+Return), then Enter. Esc means do not ask about this name in this file again.
 
-**Отмена.** Undo убирает импорт отдельно от набранного текста, и сам он больше не возвращается.
+**Undo.** Undo removes the import separately from the typed text, and it does not come back by itself.
 
-**Откуда классы.** Из Java 25, из файлов открытого проекта и из импортов, которые в проекте уже есть. Если в проекте везде `java.sql.Date`, программа не спрашивает про `java.util.Date`. Редкие пакеты вроде `java.awt` не мешают: `List` — это `java.util.List`.
+**Where classes come from.** From Java 25, from the files of the open project and from imports already present in the project. If the project uses `java.sql.Date` everywhere, the program does not ask about `java.util.Date`. Rare packages like `java.awt` do not get in the way: `List` is `java.util.List`.
 
-**Звёздочка.** Порог в настройках, вкладка Editor: 100 для классов и 100 для статических импортов. Написанная руками звёздочка остаётся. Команда Expand Star Imports разворачивает её, если пакет известен.
+**Star.** The threshold is in settings, the Editor tab: 100 for classes and 100 for static imports. A star written by hand stays. The Expand Star Imports command unfolds it if the package is known.
 
-**Полный список** (Complete Code) предлагает классы и сразу добавляет их импорт.
+**Full list** (Complete Code) offers classes and adds their import at once.
 
-## Свёрнутые импорты
+## Folded imports
 
-Импорты вверху файла свёрнуты в кнопку `import …`. Она открывается нажатием, а ещё сама — когда внутрь попадает курсор, поиск, переход к строке или ошибка. Открытое остаётся открытым, пока открыт файл. Свернуть или открыть — ⌘. (Ctrl+.). Текст файла не меняется.
+The imports at the top of a file are folded into an `import …` button. It opens on a press, and also by itself when the cursor, search, a jump to a line or an error gets inside. What is opened stays open while the file is open. Fold or open with ⌘. (Ctrl+.). The text of the file does not change.
 
-## Исправлено по дороге
+## Fixed on the way
 
-- Organize Imports ставил импорты на чужие места и ломал импорты из нескольких строк.
-- Auto Import добавлял импорт в Java без точки с запятой.
-- Remove Unused Imports в Go мог удалить нужную библиотеку, если её имя не совпадает с путём.
+- Organize Imports put imports in wrong places and broke imports of several lines.
+- Auto Import added an import in Java without a semicolon.
+- Remove Unused Imports in Go could delete a needed library if its name does not match the path.
 
-## Чего пока нет
+## What is not there yet
 
-Классов из библиотек Maven и Gradle, пока они ни разу не встретились в импортах проекта.
+Classes from Maven and Gradle libraries until they have appeared at least once in the project's imports.
 
-## Как проверено
+## How it was checked
 
-- 13 тестов `ImportsTest`, остальные наборы тоже прошли.
-- Проход в окне: печать, отмена, выбор из двух классов, поиск внутри свёрнутого, переход между файлами, настройки.
-- `resources/classes/java.txt` делает `java tools/JavaClasses.java`; повторять при смене версии Java.
+- 13 `ImportsTest` tests, the other suites passed too.
+- A walk in the window: typing, undo, choosing between two classes, search inside the folded block, switching between files, settings.
+- `resources/classes/java.txt` is made by `java tools/JavaClasses.java`; repeat on a change of Java version.

@@ -1,7 +1,7 @@
-# aivrelon-22: голос на Windows и Linux
+# aivrelon-22: voice on Windows and Linux
 
-Ветка `aivrelon-22`. Попросили 25.12.2026.
+Branch `aivrelon-22`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Голосовой ввод на Windows и Linux: программа слушает микрофон и хорошо распознаёт русскую и английскую речь, в том числе английские слова внутри русской фразы.
+Voice input on Windows and Linux: the program listens to the microphone and recognizes Russian and English speech well, including English words inside a Russian phrase.

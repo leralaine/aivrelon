@@ -1,4 +1,4 @@
-# aivrelon-61: что сделано
+# aivrelon-61: what was done
 
-Записано, что осталось после отчёта о проверке `1300c17`, и просьба о плагине уязвимостей: [roadmap.md](../../docs/roadmap.md).
-Код не менялся.
+What remained after the review report of `1300c17` and the request for a vulnerability plugin were written down: [roadmap.md](../../docs/roadmap.md).
+The code did not change.

@@ -1,10 +1,10 @@
-# aivrelon-117: что сделано
+# aivrelon-117: what was done
 
-- Наименьшая высота структуры — не больше 90, наибольшая — 220; список прокручивается.
-- У дерева файлов есть наименьшая высота, поэтому в низком окне оно не сжимается до двух строк.
+- The smallest height of the outline is no more than 90, the largest 220; the list scrolls.
+- The file tree has a smallest height, so in a low window it does not shrink to two lines.
 
-Проверено: все тесты проходят; новый `AppOutlineTest` без правки падает (структура высотой 2186), с правкой проходит. В окне на большом файле наложения нет.
+Checked: all tests pass; the new `AppOutlineTest` fails without the fix (outline 2186 high), passes with it. In the window on a large file there is no overlap.
 
-С IntelliJ IDEA не сравнивали: это исправление нашей панели.
+Not compared with IntelliJ IDEA: this is a fix of our panel.
 
-Код и документы писались в самой aivrelon.
+Code and documents were written in aivrelon itself.

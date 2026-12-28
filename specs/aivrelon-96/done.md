@@ -1,3 +1,3 @@
-# aivrelon-96: что сделано
+# aivrelon-96: what was done
 
-README: ссылки на Windows и Linux ведут на выпуски этого репозитория.
+README: the links to Windows and Linux lead to this repository's releases.

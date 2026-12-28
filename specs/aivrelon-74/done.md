@@ -1,9 +1,9 @@
-# aivrelon-74: что сделано
+# aivrelon-74: what was done
 
-Замечание A-01: разделить `ForgeIde.scala` — начало.
+Remark A-01: split `ForgeIde.scala` — the beginning.
 
-Из него вынесены в свои файлы панели Database и Docker (aivrelon-68), окно Find in Files (`FindWindow.scala`) и вкладка JVM
-(`JvmPanel.scala`). Каждая часть получает от окна только то, что перечислено в её `Ide`.
+The Database and Docker panels (aivrelon-68), the Find in Files window (`FindWindow.scala`) and the JVM tab
+(`JvmPanel.scala`) were moved out of it into their own files. Each part receives from the window only what is listed in its `Ide`.
 
-`ForgeIde.scala` всё ещё около 4 900 строк: редактор, запуск, настройки и ИИ остаются в нём. Окно Find in Files и вкладку
-JVM после переноса руками не открывали.
+`ForgeIde.scala` is still about 4,900 lines: editor, running, settings and AI remain in it. The Find in Files window and the JVM
+tab were not opened by hand after the move.

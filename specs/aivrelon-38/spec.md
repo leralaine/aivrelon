@@ -1,3 +1,3 @@
-# aivrelon-38: отступы из .editorconfig
+# aivrelon-38: indents from .editorconfig
 
-Ветка `aivrelon-38`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-38`. A feature from the [plan](../../docs/roadmap.md).

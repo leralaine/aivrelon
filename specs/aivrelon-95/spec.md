@@ -1,3 +1,3 @@
-# aivrelon-95: Длинный ответ Claude и сборка на Linux одной командой
+# aivrelon-95: A long Claude answer and building on Linux with one command
 
-Ветка `aivrelon-95`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-95`. A feature from the [plan](../../docs/roadmap.md).

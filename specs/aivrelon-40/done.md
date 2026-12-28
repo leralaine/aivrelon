@@ -1,8 +1,8 @@
-# aivrelon-40: что сделано
+# aivrelon-40: what was done
 
-- Файлы `.http` / `.rest` как в IntelliJ IDEA: `###` между запросами, `@имя = значение` и `{{имя}}`, заголовки, тело.
-- **Run → Send HTTP Request** (Ctrl/⌘+Enter) или обычная кнопка запуска на таком файле: ответ в отдельном окне (код,
-  время, заголовки, тело; JSON — с отступами, до 1 МиБ). Перенаправления не выполняются, ждём 30 секунд.
-- Пример: `examples/fastapi-shop/requests.http`.
-- Все тесты прошли, отправка проверена на пробном сервере внутри теста. В самом окне не нажимали. Без `< file` и скриптов
-  проверки ответа.
+- `.http` / `.rest` files as in IntelliJ IDEA: `###` between requests, `@name = value` and `{{name}}`, headers, body.
+- **Run → Send HTTP Request** (Ctrl/⌘+Enter) or the ordinary run button on such a file: the answer in a separate window (code,
+  time, headers, body; JSON indented, up to 1 MiB). Redirects are not followed, we wait 30 seconds.
+- Example: `examples/fastapi-shop/requests.http`.
+- All tests passed, sending was checked on a trial server inside a test. Not pressed in the window itself. No `< file` and no response
+  check scripts.

@@ -1,49 +1,49 @@
-# 5. Перенос плагина JetBrains
+# 5. Porting a JetBrains plugin
 
-Плагины для IntelliJ IDEA, PyCharm и других IDE JetBrains не запускаются в aivrelon как есть. Но многое из них можно перенести.
+Plugins for IntelliJ IDEA, PyCharm and other JetBrains IDEs do not run in aivrelon as they are. But much of them can be ported.
 
-| Что в плагине | Как переносится |
+| What is in the plugin | How it is ported |
 |---|---|
-| Темы и цвета кода | Само |
-| Шаблоны кода (Live Templates) | Само |
-| Внешние инструменты (External Tools) | Само |
-| Команды, которые работают с текстом | С помощью ИИ, нужен исходный код |
-| Простые панели и значки в нижней строке | С помощью ИИ, нужен исходный код |
-| Проверки кода, быстрые исправления, рефакторинг, поддержка языков | Не переносится: им нужен внутренний разбор кода IntelliJ |
+| Themes and code colours | By itself |
+| Code templates (Live Templates) | By itself |
+| External Tools | By itself |
+| Commands that work with text | With the help of AI, source code needed |
+| Simple panels and icons in the bottom bar | With the help of AI, source code needed |
+| Code checks, quick fixes, refactoring, language support | Not ported: they need the internal code model of IntelliJ |
 
-## Темы, шаблоны и инструменты
+## Themes, templates and tools
 
-1. Скачайте файл плагина (`.zip` или `.jar`) на его странице в JetBrains Marketplace.
-2. В aivrelon откройте **Settings → Plugins → Install file…** и выберите файл.
-3. Посмотрите отчёт: что перенесётся и что нет. Для тем там же видны образцы.
-4. Нажмите **Install**.
+1. Download the plugin file (`.zip` or `.jar`) from its page in JetBrains Marketplace.
+2. In aivrelon open **Settings → Plugins → Install file…** and choose the file.
+3. Look at the report: what is ported and what is not. Themes are shown with samples there.
+4. Press **Install**.
 
-Подойдут и отдельные файлы: `.icls`, `.theme.json`, `.xml` с шаблонами. Свои шаблоны и инструменты можно взять в папке настроек IntelliJ IDEA: `templates` и `tools`.
+Single files also work: `.icls`, `.theme.json`, `.xml` with templates. Your own templates and tools are in the IntelliJ IDEA settings folder: `templates` and `tools`.
 
-## Команды и панели
+## Commands and panels
 
-Нужен исходный код плагина. Обычно на странице плагина есть ссылка **Source Code**.
+The source code of the plugin is needed. Usually the plugin page has a **Source Code** link.
 
-1. Скачайте исходный код и распакуйте его в папку.
-2. В **Plugin Studio** нажмите **New plugin**, затем в карточке **Port a JetBrains plugin** — **Choose its source code…**.
-3. Посмотрите отчёт и список файлов, которые получит ИИ. До нажатия кнопки ничего никуда не уходит.
-4. Если нужна только часть плагина, напишите об этом в поле.
-5. Нажмите **Port with …**. Небольшой плагин занимает несколько минут.
-6. Посмотрите ответ и файлы, нажмите **Save and check**.
-7. Проверьте плагин кнопкой **Try in aivrelon** на ненужном файле. Проверка находит ошибки, но не знает, так ли плагин работал в IntelliJ.
+1. Download the source code and unpack it into a folder.
+2. In **Plugin Studio** press **New plugin**, then on the **Port a JetBrains plugin** card — **Choose its source code…**.
+3. Look at the report and the list of files the AI will get. Nothing is sent anywhere before you press the button.
+4. If only part of the plugin is needed, write that in the field.
+5. Press **Port with …**. A small plugin takes a few minutes.
+6. Look at the answer and the files, press **Save and check**.
+7. Try the plugin with **Try in aivrelon** on a file you do not need. The check finds errors but does not know whether the plugin worked this way in IntelliJ.
 
-Кнопка **Without AI** берёт только то, что переносится само.
+The **Without AI** button takes only what is ported by itself.
 
-ИИ называет, что он не перенёс. Если в плагине не осталось ничего полезного, он честно скажет об этом, и Studio ничего не создаст.
+The AI names what it did not port. If nothing useful is left of the plugin, it says so honestly and Studio creates nothing.
 
-## Чьи это права
+## Whose rights these are
 
-Перенести плагин для себя и раздавать его другим — разные вещи.
+Porting a plugin for yourself and handing it to others are different things.
 
-- Studio показывает лицензию плагина и напоминает о ней перед **Pack…**.
-- Если лицензии нет, спросите автора, прежде чем делиться.
-- Код платных плагинов Studio не переносит.
+- Studio shows the licence of the plugin and reminds you of it before **Pack…**.
+- If there is no licence, ask the author before sharing.
+- Studio does not port the code of paid plugins.
 
-## Без Plugin Studio
+## Without Plugin Studio
 
-Скопируйте папку [plugin-kit](../../plugin-kit), положите рядом исходный код плагина и попросите Claude Code, Codex или Kimi перенести его. Правила переноса лежат в `PORTING.md`.
+Copy the [plugin-kit](../../plugin-kit) folder, put the plugin's source code beside it and ask Claude Code, Codex or Kimi to port it. The porting rules are in `PORTING.md`.

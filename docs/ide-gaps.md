@@ -1,96 +1,100 @@
-# Чего не хватает в aivrelon для разработки в ней самой
+# What aivrelon lacks for developing itself
 
-Сюда пишется всё, из-за чего пришлось выйти из aivrelon или повозиться в ней. Чинить это будем отдельными задачами.
-Запись: что делали, что случилось, чем обошлись. Пишется только то, что видели сами.
-После починки строку не удаляем: в «Статус» пишем ветку.
+Everything that made us leave aivrelon or struggle inside it is written here. It gets fixed by separate tasks.
+An entry says: what was being done, what happened, how it was worked around. Only what was seen is written.
+A fixed row is not removed: the branch goes into "Status".
 
-## Пришлось уйти из aivrelon
+## Had to leave aivrelon
 
-| Что | Что случилось | Чем обошлись | Статус |
+| What | What happened | Workaround | Status |
 | --- | --- | --- | --- |
-| Команды в Terminal | Это не настоящий терминал: на `git status` отвечает `command not supported`. Работают только `help`, `ls`, `pwd`, `java -version`, `run` и несколько других | Команды запускались вне IDE | aivrelon-49: настоящий терминал (Mac и Linux) |
-| Тесты и сборка самой aivrelon | Build и Run Tests знают Maven, Gradle, CMake, Cargo, Python и .NET, но не Scala CLI | `scala-cli test .` и `./build.sh` вне IDE | aivrelon-91: Scala CLI на вкладке Build |
+| Commands in Terminal | Not a real terminal: `git status` answers `command not supported`. Only `help`, `ls`, `pwd`, `java -version`, `run` and a few others work | Commands were run outside the IDE | aivrelon-49: a real terminal (Mac and Linux) |
+| Tests and build of aivrelon itself | Build and Run Tests know Maven, Gradle, CMake, Cargo, Python and .NET, but not Scala CLI | `scala-cli test .` and `./build.sh` outside the IDE | aivrelon-91: Scala CLI on the Build tab |
 
-## Мешает, но обойти внутри можно
+## Gets in the way but can be worked around inside
 
-| Что | Что случилось | Статус |
+| What | What happened | Status |
 | --- | --- | --- |
-| Номера строк | При прокрутке вбок текст наезжает на номера строк | aivrelon-34 |
-| Commit & push | Коммит создался, а отправка не прошла: `Push did not finish. Branch changed. Refresh before pushing.`. То же у кнопки Push. Причина: ветка, начатая от `origin/main`, следит за `main`, и aivrelon берёт это имя (`GitPanel.remoteBranch`). Обход: `git branch --unset-upstream` вне IDE | aivrelon-34 |
-| Go to Line | Ни `Cmd+L`, ни `Ctrl+G` не открыли окно (проверено при управлении программой со стороны; причина не выяснена) | не повторилось 27.12.2026 (открыто из меню) |
-| Подсказки | Список выскакивает на пустом месте, когда ничего не начато (`@main`, `case class` ...), и не всегда закрывается по `Esc` | aivrelon-91: нет списка при новом имени, Esc его не возвращает |
-| Подсказки и стрелки | После ввода скобки `Cmd+Right` и стрелки несколько раз не двигали курсор, правка попала не туда. Похоже, клавиши забирает список подсказок | aivrelon-91: стрелки с Cmd и Option закрывают список |
-| Конец файла | `Cmd+Down` не перенёс курсор в конец | aivrelon-91 |
-| Щелчок за концом строки | Курсор встал в начало следующей строки | не повторилось 27.12.2026 |
-| Find | Старый запрос не выделен, новый текст дописывается к нему. Найденная строка остаётся у самого нижнего края | aivrelon-91 |
-| New File | Путь отсчитывается от выбранной в дереве папки, в окне этого не видно: файл `src/forge/...` создался внутри `examples/plugins/` | aivrelon-91: папка названа в окне |
-| Ложные ошибки в Scala | На строках внутри `"""..."""` показывает `Unclosed string` и лишние скобки, хотя код собирается | aivrelon-91 |
-| Быстрый набор | В длинном тексте трижды пропала по одной букве. Неизвестно, виновата aivrelon или программа, которая набирала | проверить |
+| Line numbers | Scrolling sideways, the text runs over the line numbers | aivrelon-34 |
+| Commit & push | The commit was made but sending failed: `Push did not finish. Branch changed. Refresh before pushing.`. The same for the Push button. Cause: a branch started from `origin/main` tracks `main`, and aivrelon takes that name (`GitPanel.remoteBranch`). Workaround: `git branch --unset-upstream` outside the IDE | aivrelon-34 |
+| Go to Line | Neither `Cmd+L` nor `Ctrl+G` opened the window (checked while the program was driven from outside; the reason was not found) | did not happen again on 27.12.2026 (opened from the menu) |
+| Completion | The list pops up on an empty spot when nothing has been started (`@main`, `case class` ...) and does not always close on `Esc` | aivrelon-91: no list at a new name, Esc does not bring it back |
+| Completion and arrows | After typing a bracket, `Cmd+Right` and the arrows several times did not move the cursor and an edit landed in the wrong place. It seems the completion list takes the keys | aivrelon-91: arrows with Cmd and Option close the list |
+| End of file | `Cmd+Down` did not move the cursor to the end | aivrelon-91 |
+| Click past the end of a line | The cursor went to the start of the next line | did not happen again on 27.12.2026 |
+| Find | The old query is not selected, new text is appended to it. A found line stays at the very bottom edge | aivrelon-91 |
+| New File | The path is counted from the folder selected in the tree, which the window does not show: `src/forge/...` was created inside `examples/plugins/` | aivrelon-91: the folder is named in the window |
+| False errors in Scala | On lines inside `"""..."""` it shows `Unclosed string` and extra brackets although the code builds | aivrelon-91 |
+| Fast typing | In a long text one letter was lost three times. Unknown whether aivrelon or the typing program is at fault | to check |
 
-## aivrelon-29 (26.12.2026): работа вне aivrelon
+## aivrelon-29 (26.12.2026): work outside aivrelon
 
-Код, тесты и документы этой задачи писались вне aivrelon. Человек в это время играл на этом компьютере, а писать в aivrelon
-можно было только заняв экран: в фоне она отзывается не на всё. Щелчок по файлу в дереве проходит, вкладка Problems не открывается (числится
-недоступной), Ctrl+Cmd+L не срабатывает; у окна на другом рабочем столе список элементов доступности бывает пуст. В системном
-меню macOS только «aivrelon», поэтому и через него команду не вызвать. **Починить:** вынести команды IDE в системное меню и
-не отключать элементы окна, когда оно не впереди.
+The code, tests and documents of this task were written outside aivrelon. The person was playing on this computer, and writing in aivrelon
+was possible only by taking over the screen: in the background it does not respond to everything. A click on a file in the tree goes through, the Problems tab does not open (it is reported
+as unavailable), Ctrl+Cmd+L does not fire; for a window on another desktop the list of accessibility elements is sometimes empty. The macOS
+system menu has only "aivrelon", so commands cannot be called through it either. **To fix:** put the IDE commands into the system menu and
+do not disable window elements when the window is not in front.
 
 ## aivrelon-31 (26.12.2026): Python
 
-Ошибки Python не видны до запуска, исправлений нет ([таблица](../specs/aivrelon-31/done.md)). Приложение писалось вне
-aivrelon по той же причине, что и в aivrelon-29: писать в ней можно только заняв экран.
+Python errors are not visible before a run and there are no fixes ([table](../specs/aivrelon-31/done.md)). The application was written outside
+aivrelon for the same reason as in aivrelon-29: writing in it is possible only by taking over the screen.
 
-## aivrelon-34 – 82 (26.12.2026): работа вне aivrelon
+## aivrelon-34 – 82 (26.12.2026): work outside aivrelon
 
-Причина та же, что в aivrelon-29: писать в aivrelon можно только заняв экран.
+The same reason as in aivrelon-29: writing in aivrelon is possible only by taking over the screen.
 
-## aivrelon-48: работа вне aivrelon
+## aivrelon-75: work outside aivrelon
 
-Код писался вне aivrelon: писать в ней можно только заняв экран. При проверке в фоне окно переименования не принимало
-ввод, а список Refactor не выбирался щелчком — пришлось брать управление экраном.
+The code was written outside aivrelon: writing in it is possible only by taking over the screen. While checking in the background, the rename window did not accept
+input and the Refactor list could not be chosen by a click — screen control had to be taken.
 
-## Проверка новых команд в окне (26.12.2026, aivrelon-47)
+## Checking new commands in the window (26.12.2026, aivrelon-47)
 
-Замечено и пока не исправлено:
+Noticed and not fixed at the time:
 
-- Enter не повторяет отступ строки: новая строка начинается с края. **Исправлено в aivrelon-91.**
-- Cmd+→ и Cmd+← на Mac переходят по словам, а не в конец и начало строки. **Исправлено в aivrelon-91**: по словам — Option.
-- Первый запуск отладчика после сборки один раз занял около минуты; повторные — несколько секунд. Причина не найдена.
-- Эти команды в IntelliJ IDEA не повторялись: отличия для них не записаны.
+- Enter does not repeat the indent of the line: a new line starts at the edge. **Fixed in aivrelon-91.**
+- Cmd+→ and Cmd+← on a Mac move by words, not to the end and start of the line. **Fixed in aivrelon-91**: by words is Option.
+- The first start of the debugger after a build once took about a minute; later ones a few seconds. The reason was not found.
+- These commands were not repeated in IntelliJ IDEA: differences for them are not recorded.
 
-## aivrelon-49: замечено в окне
+## aivrelon-49: noticed in the window
 
-- В маленьком окне (как при первом запуске) низ программы не помещается: не видна нижняя полоса и обрезается последняя
-  строка терминала. В развёрнутом окне всё видно. **Исправлено в aivrelon-52:** консоль не растёт больше, чем есть места.
+- In a small window (as at the first start) the bottom of the program does not fit: the bottom bar is not visible and the last
+  line of the terminal is cut off. In a maximized window everything is visible. **Fixed in aivrelon-52:** the console no longer grows past the space there is.
 
-## aivrelon-50: тесты Maven без `mvn`
+## aivrelon-50: Maven tests without `mvn`
 
-- На этом Mac `mvn` не установлен. Импорт Kotlin берёт Maven из IntelliJ, а запуск тестов — нет: без `mvnw` в проекте
-  вкладка Tests пишет «mvn was not found». **Исправлено в aivrelon-91:** берётся Maven из IntelliJ IDEA.
+- `mvn` is not installed on this Mac. Kotlin import takes Maven from IntelliJ, but running tests does not: without `mvnw` in the project
+  the Tests tab says "mvn was not found". **Fixed in aivrelon-91:** Maven is taken from IntelliJ IDEA.
 
-## Доступность на Mac: кнопки числятся выключенными (27.12.2026, проверка после aivrelon-52)
+## Accessibility on Mac: buttons reported as disabled (27.12.2026, check after aivrelon-52)
 
-Служба доступности macOS получает от aivrelon `enabled = false` почти для всех кнопок, флажков и вкладок, хотя они
-работают. Нажатие через службу доступности проходит (проверено на «Toggle console»). Пробное окно из одной кнопки на чистом
-JavaFX 25.0.1 ведёт себя так же, значит это JavaFX, а не код aivrelon. Программы экранного доступа и автоматизации могут
-считать такие кнопки недоступными; с VoiceOver не проверялось. **Починить:** в нашем коде простого способа не найдено;
-проверить на более новой JavaFX или сообщить об ошибке в OpenJFX.
+The macOS accessibility service receives `enabled = false` from aivrelon for almost all buttons, checkboxes and tabs although they
+work. A press through the accessibility service goes through (checked on "Toggle console"). A trial window with one button on plain
+JavaFX 25.0.1 behaves the same, so this is JavaFX, not aivrelon code. Screen access and automation programs may treat
+such buttons as unavailable; not checked with VoiceOver. **To fix:** no simple way was found in our code;
+check a newer JavaFX or report the bug to OpenJFX.
 
-## aivrelon-107…109 (27.12.2026): замечания ревью — работа вне aivrelon
+## aivrelon-107…109 (27.12.2026): review remarks — work outside aivrelon
 
-Правки, сборка и тесты шли из терминала (причина та же, что в aivrelon-29). Сравнение с IntelliJ IDEA не делали.
+Edits, build and tests were done from a terminal (the same reason as in aivrelon-29). No comparison with IntelliJ IDEA.
 
-## aivrelon-115 (27.12.2026): тесты и ревью — работа вне aivrelon
+## aivrelon-115 (27.12.2026): tests and review — work outside aivrelon
 
-Правки, сборка и тесты шли из терминала (причина та же, что в aivrelon-29). Сравнение с IntelliJ IDEA не делали.
+Edits, build and tests were done from a terminal (the same reason as in aivrelon-29). No comparison with IntelliJ IDEA.
 
-## `aivrelon-116` (27.12.2026): правка aivrelon в самой aivrelon
+## `aivrelon-116` (27.12.2026): editing aivrelon inside aivrelon
 
-Код и документы писались в aivrelon, собранной из этой же ветки. Что мешало:
+Code and documents were written in aivrelon built from the same branch. What got in the way:
 
-- Панель структуры рисуется поверх дерева проекта и результатов поиска файлов; клики по результату попадают в структуру. Исправлено в `aivrelon-117`.
-- «Go to Line» (⌘L) открыть не удалось: при ⌘L клавиатуру забирал Spotlight.
-- «Find» выделяет найденное, но не всегда прокручивает к нему.
-- «Replace» принимает только одну строку.
+- The outline panel is drawn over the project tree and the file search results; clicks on a result land in the outline. Fixed in `aivrelon-117`.
+- "Go to Line" (⌘L) could not be opened: on ⌘L Spotlight took the keyboard.
+- "Find" selects what it found but does not always scroll to it.
+- "Replace" accepts only one line.
 
-Вне aivrelon: сборка и тесты самой aivrelon, чтение `git diff`, создание пробных проектов.
+Outside aivrelon: build and tests of aivrelon itself, reading `git diff`, creating trial projects.
+
+## `aivrelon-122` (28.12.2026): translating the documentation — files written outside aivrelon
+
+About 250 documents had to be rewritten in English. aivrelon has no way to replace the content of many files at once (Replace works on one line, and every file would have to be opened and pasted by hand), so the translated files were written by a script from outside. Commit and push were done in aivrelon. **To fix:** a way to apply a set of changed files at once.

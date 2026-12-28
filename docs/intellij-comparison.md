@@ -1,154 +1,154 @@
-# aivrelon и IntelliJ IDEA: отличия
+# aivrelon and IntelliJ IDEA: differences
 
-Как вести: новые записи добавляй в таблицу; когда отличие устранено, не удаляй строку, а напиши в «Статус», в какой ветке.
+How to keep it: add new entries to the table; when a difference is removed, do not delete the row, write the branch into "Status".
 
-## Проверка 26.12.2026
+## Check of 26.12.2026
 
-aivrelon из ветки `aivrelon-25` (коммит c65e55e), IntelliJ IDEA 2025.1.3, macOS.
-Пробный проект: два файла Java без системы сборки, в `Main.java` нарочно сделаны ошибки (неверный тип, вызов несуществующего метода, `null`, незакрытый файл, `==` у строк, лишняя переменная, имя `Count_items`, ленивая коллекция Hibernate).
+aivrelon from branch `aivrelon-25` (commit c65e55e), IntelliJ IDEA 2025.1.3, macOS.
+Trial project: two Java files without a build system, with deliberate errors in `Main.java` (wrong type, call of a missing method, `null`, unclosed file, `==` on strings, extra variable, the name `Count_items`, a lazy Hibernate collection).
 
-**Оговорка про эту проверку.** IntelliJ не распознала классы JDK («Cannot resolve symbol 'String'»), хотя JDK к проекту подключена. Причину не выясняли (похоже на кэш), поэтому её ошибки про `java.*` здесь не считаются, а запуск и проверки, зависящие от JDK, не сравнивались.
+**A caveat about this check.** IntelliJ did not recognize the JDK classes ("Cannot resolve symbol 'String'") although a JDK is attached to the project. The reason was not investigated (it looks like a cache), so its errors about `java.*` are not counted here, and running and checks that depend on the JDK were not compared.
 
-| Что | IntelliJ IDEA | aivrelon | Статус |
+| What | IntelliJ IDEA | aivrelon | Status |
 | --- | --- | --- | --- |
-| Неверный тип (`int wrong = "text"`) | Подчёркнут сразу в редакторе и есть в Problems | В редакторе ничего; виден только после запуска, в выводе Services | открыто |
-| Вызов несуществующего метода (`lenght()`) | Красный в редакторе | То же: только после запуска | открыто |
-| Неиспользуемые переменные | Серые в редакторе | Не отмечены | открыто |
-| Счётчик ошибок в редакторе и метки справа у полосы прокрутки | Есть | Нет: счётчик только в списке Problems и в строке состояния | открыто |
-| Подсказка «no usages» над классом | Есть | Нет | открыто |
-| Имя метода `Count_items` | Отдельного замечания в списке ошибок не видно (предупреждения не досмотрены) | Замечание об именовании с переименованием по Alt+Enter | у aivrelon лучше или так же |
-| Ленивая коллекция Hibernate без `@Transactional` | Не проверено | Code → Analyze Code находит | не проверено в IntelliJ |
-| Незакрытый `BufferedReader`, `==` у строк | Не проверено | Code → Analyze Code находит | не проверено в IntelliJ |
-| Возможный `null` (`name.length()`) | Не проверено (мешала JDK) | Не находит | открыто в aivrelon |
-| Значки запуска рядом с `main` | Не проверено (мешала JDK) | Значков у строк нет, запуск кнопкой сверху | не проверено в IntelliJ |
+| Wrong type (`int wrong = "text"`) | Underlined at once in the editor and listed in Problems | Nothing in the editor; visible only after a run, in the Services output | open |
+| Call of a missing method (`lenght()`) | Red in the editor | The same: only after a run | open |
+| Unused variables | Grey in the editor | Not marked | open |
+| Error counter in the editor and marks by the scroll bar | Present | Absent: the counter is only in the Problems list and the status bar | open |
+| "no usages" hint above a class | Present | Absent | open |
+| Method name `Count_items` | No separate remark seen in the error list (warnings not looked through) | A naming remark with rename on Alt+Enter | aivrelon is better or the same |
+| Lazy Hibernate collection without `@Transactional` | Not checked | Code → Analyze Code finds it | not checked in IntelliJ |
+| Unclosed `BufferedReader`, `==` on strings | Not checked | Code → Analyze Code finds them | not checked in IntelliJ |
+| Possible `null` (`name.length()`) | Not checked (the JDK got in the way) | Not found | open in aivrelon |
+| Run icons beside `main` | Not checked (the JDK got in the way) | No icons at lines, run with the button on top | not checked in IntelliJ |
 
-## Ветка `aivrelon-27` (26.12.2026)
+## Branch `aivrelon-27` (26.12.2026)
 
-Проверено только в aivrelon, на копии `examples/spring-hibernate`: ленивые связи Hibernate видны в Problems без запуска,
-Ctrl+Command+L оформляет файл и переименовывает `Count_all` в `countAll`. **В IntelliJ то же самое не повторяли**:
-ей нужны доверие к новой папке и загрузка Maven-проекта.
+Checked only in aivrelon, on a copy of `examples/spring-hibernate`: lazy Hibernate links show in Problems without a run,
+Ctrl+Command+L formats the file and renames `Count_all` to `countAll`. **The same was not repeated in IntelliJ**:
+it needs trust for a new folder and loading of a Maven project.
 
-### Ещё не сравнивали
+### Not compared yet
 
-Подсказки при наборе, переходы и поиск, переименование и перенос кода, отладчик, тесты, Git, Maven и Gradle, Kotlin, Scala, Python, JavaScript, скорость и память.
+Completion while typing, navigation and search, renaming and moving code, debugger, tests, Git, Maven and Gradle, Kotlin, Scala, Python, JavaScript, speed and memory.
 
-## Полный список отличий и предложения (aivrelon-33, 26.12.2026)
+## Full list of differences and proposals (aivrelon-33, 26.12.2026)
 
-**Откуда это.** Про aivrelon — из кода ветки `main` после `aivrelon-32` и прежних проверок. Про IntelliJ IDEA 2025.1.3 — по
-тому, как она обычно работает: **в этот раз на этом компьютере её не открывали**. Часть возможностей IntelliJ есть только в
-платной редакции или с плагином (Spring, базы данных, Python), какая стоит здесь — не проверяли.
+**Where this comes from.** About aivrelon — from the code of `main` after `aivrelon-32` and earlier checks. About IntelliJ IDEA 2025.1.3 — from
+how it usually works: **it was not opened on this computer this time**. Some IntelliJ features exist only in the
+paid edition or with a plugin (Spring, databases, Python); which one is installed here was not checked.
 
-**Состояние на aivrelon-52.** В таблицах ниже первые колонки — как было на aivrelon-33, колонка «Сейчас» — что есть в коде теперь. «Сделано» не значит «как в IntelliJ»: бок о бок эти возможности не сравнивались.
+**State as of aivrelon-52.** In the tables below the first columns are as at aivrelon-33, the "Now" column is what the code has now. "Done" does not mean "as in IntelliJ": these features were not compared side by side.
 
-**Обновление (aivrelon-51).** Добавлен отладчик Python; подробности — в [done.md](../specs/aivrelon-51/done.md). Отладчик самой IntelliJ **не запускался**, поведение не сравнивалось.
+**Update (aivrelon-51).** A Python debugger was added; details in [done.md](../specs/aivrelon-51/done.md). IntelliJ's own debugger was **not run**, behaviour was not compared.
 
-**Обновление (aivrelon-50).** Пункт 20 сделан для Java, Kotlin и Python; подробности — в [done.md](../specs/aivrelon-50/done.md). Покрытие в самой IntelliJ **не запускалось**, числа и отметки не сравнивались.
+**Update (aivrelon-50).** Item 20 is done for Java, Kotlin and Python; details in [done.md](../specs/aivrelon-50/done.md). Coverage in IntelliJ itself was **not run**, numbers and marks were not compared.
 
-**Обновление (aivrelon-49).** Пункт 7 сделан для Mac и Linux; подробности — в [done.md](../specs/aivrelon-49/done.md). Терминал самой IntelliJ при этом **не проверялся**, поведение двух терминалов не сравнивалось.
+**Update (aivrelon-49).** Item 7 is done for Mac and Linux; details in [done.md](../specs/aivrelon-49/done.md). IntelliJ's own terminal was **not checked**, the two terminals were not compared.
 
-**Обновление (aivrelon-48).** Пункты 1–3, 8, 12 и 13 сделаны частично или полностью; что отличается от IntelliJ и что не
-проверено — в [done.md](../specs/aivrelon-48/done.md).
+**Update (aivrelon-48).** Items 1–3, 8, 12 and 13 are done partly or fully; how they differ from IntelliJ and what was not
+checked is in [done.md](../specs/aivrelon-48/done.md).
 
-### Главное: чего не хватает каждый день
+### Main: what is missed every day
 
-| # | Было в aivrelon | В IntelliJ | Что сделать | Объём | Сейчас |
+| # | Was in aivrelon | In IntelliJ | What to do | Size | Now |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Java и Kotlin: ошибки компиляции видны только после запуска | Подчёркивает сразу | Подключить языковой сервер Java и Kotlin, как сделано для TypeScript, C# и Python | большой | сделано, с языковым сервером (aivrelon-48) |
-| 2 | Java и Kotlin: нет перехода к определению и поиска использований, переименование — по совпадению слов | Есть, по смыслу кода | Даёт тот же сервер из п. 1 | вместе с п. 1 | сделано, с языковым сервером (aivrelon-48) |
-| 3 | Java и Kotlin: подсказки из слов, заготовок и имён классов; методы объекта не подсказывает | Знает методы и типы | Даёт тот же сервер из п. 1 | вместе с п. 1 | сделано, с языковым сервером (aivrelon-48) |
-| 4 | Нет отладчика для Java, Kotlin и Python (есть только для Node.js) | Точки останова, переменные, шаги | Отладчик Java и Kotlin, затем Python | большой | сделано (aivrelon-46, 51) |
-| 5 | Нет поиска по тексту во всём проекте (⌘K ищет файлы и команды) | Find in Files, замена, Search Everywhere | Добавить поиск и замену по проекту | средний | сделано |
-| 6 | Тесты деревом — только Node.js и .NET; в Java, Kotlin и Python это текст в выводе | Дерево тестов, запуск одного теста, переход к упавшей строке | Разбирать отчёты JUnit и pytest | средний | сделано |
-| 7 | Terminal не настоящий: `git status` не работает | Настоящий терминал | Встроить настоящий терминал | средний | сделано на Mac и Linux, на Windows нет |
+| 1 | Java and Kotlin: compile errors visible only after a run | Underlines at once | Connect a Java and Kotlin language server, as done for TypeScript, C# and Python | large | done, with a language server (aivrelon-48) |
+| 2 | Java and Kotlin: no go to definition or find usages, rename by matching words | Present, by the meaning of code | The server of item 1 gives it | with item 1 | done, with a language server (aivrelon-48) |
+| 3 | Java and Kotlin: completion from words, snippets and class names; no object methods | Knows methods and types | The server of item 1 gives it | with item 1 | done, with a language server (aivrelon-48) |
+| 4 | No debugger for Java, Kotlin and Python (only Node.js) | Breakpoints, variables, steps | Java and Kotlin debugger, then Python | large | done (aivrelon-46, 51) |
+| 5 | No text search over the whole project (⌘K searches files and commands) | Find in Files, replace, Search Everywhere | Add search and replace over the project | medium | done |
+| 6 | Test tree only for Node.js and .NET; Java, Kotlin and Python are text in the output | Test tree, running one test, jump to the failed line | Read JUnit and pytest reports | medium | done |
+| 7 | Terminal is not real: `git status` does not work | A real terminal | Embed a real terminal | medium | done on Mac and Linux, not on Windows |
 
-### Удобство правки кода
+### Convenience of editing code
 
-| # | Чего не было в aivrelon | Что сделать | Объём | Сейчас |
+| # | What aivrelon lacked | What to do | Size | Now |
 | --- | --- | --- | --- | --- |
-| 8 | Extract Method / Variable, Inline, Change Signature | Приходят с языковым сервером, нужны пункты в меню Refactor | средний | частично: нет Change Signature и Extract для Kotlin |
-| 9 | Несколько курсоров | Добавить | средний | сделано |
-| 10 | Два файла рядом (разделённый редактор) | Добавить | средний | сделано |
-| 11 | Недавние файлы (⌘E), закладки | Добавить | небольшой | сделано |
-| 12 | Подсказки имён параметров и типов внутри строки | Даёт языковой сервер | небольшой после п. 1 | сделано, с языковым сервером (aivrelon-48) |
-| 13 | Иерархия классов и вызовов | Даёт языковой сервер | средний после п. 1 | сделано, с языковым сервером (aivrelon-48) |
-| 14 | `.editorconfig` | Читать отступы и переводы строк проекта | небольшой | сделано |
+| 8 | Extract Method / Variable, Inline, Change Signature | They come with a language server, the Refactor menu needs items | medium | partly: no Change Signature and Extract for Kotlin |
+| 9 | Several cursors | Add | medium | done |
+| 10 | Two files side by side (split editor) | Add | medium | done |
+| 11 | Recent files (⌘E), bookmarks | Add | small | done |
+| 12 | Inline hints of parameter names and types | The language server gives them | small after item 1 | done, with a language server (aivrelon-48) |
+| 13 | Class and call hierarchy | The language server gives them | medium after item 1 | done, with a language server (aivrelon-48) |
+| 14 | `.editorconfig` | Read the project's indents and line ends | small | done |
 
-### Git, Spring, инструменты
+### Git, Spring, tools
 
-| # | Чего не было в aivrelon | Что сделать | Объём | Сейчас |
+| # | What aivrelon lacked | What to do | Size | Now |
 | --- | --- | --- | --- | --- |
-| 15 | Кто и когда менял строку (blame) | Добавить на полях редактора | небольшой | сделано |
-| 16 | Окно разрешения конфликтов из трёх колонок | Добавить | средний | сделано |
-| 17 | Локальная история файла без Git | Хранить прошлые версии при сохранении | средний | сделано |
-| 18 | Подсказки в `application.properties` / `yml` | Список настроек Spring из библиотек проекта | средний | сделано |
-| 19 | HTTP-клиент для проверки своего сервера | Файлы `.http` с кнопкой «отправить» | средний | сделано |
-| 20 | Покрытие тестами | JaCoCo и coverage.py | средний | сделано (aivrelon-50) |
-| 21 | Условные точки останова | Вместе с отладчиком | небольшой после п. 4 | нет |
-| 22 | Замена кода в работающей программе | Вместе с отладчиком Java | средний после п. 4 | нет |
+| 15 | Who changed a line and when (blame) | Add it in the editor margin | small | done |
+| 16 | A three-column conflict resolution window | Add | medium | done |
+| 17 | Local file history without Git | Keep past versions on save | medium | done |
+| 18 | Hints in `application.properties` / `yml` | A list of Spring settings from the project's libraries | medium | done |
+| 19 | An HTTP client to check your own server | `.http` files with a send button | medium | done |
+| 20 | Test coverage | JaCoCo and coverage.py | medium | done (aivrelon-50) |
+| 21 | Conditional breakpoints | Together with the debugger | small after item 4 | no |
+| 22 | Replacing code in a running program | Together with the Java debugger | medium after item 4 | no |
 
-### Неполадки, которые уже видели
+### Faults already seen
 
-Из прежних проверок; на aivrelon-52 повторно не проверялись.
+From earlier checks; not checked again at aivrelon-52.
 
-Список с подробностями — в [ide-gaps.md](ide-gaps.md): не проходит Push ветки, начатой от `origin/main`; не открылся Go to
-Line по клавишам; текст наезжает на номера строк; ложные ошибки в строках Scala `"""`; список подсказок выскакивает не к
-месту; New File создаёт файл не там, где ждёшь; в фоне aivrelon почти не управляется; тесты Scala CLI запустить нельзя.
+The detailed list is in [ide-gaps.md](ide-gaps.md): Push of a branch started from `origin/main` fails; Go to
+Line did not open by keys; text runs over line numbers; false errors in Scala `"""` strings; the completion list pops up in
+the wrong place; New File creates a file where you do not expect; aivrelon can hardly be driven in the background; Scala CLI tests cannot be run.
 
-### Что в aivrelon есть, чем стоит дорожить
+### What aivrelon has that is worth keeping
 
-- Предупреждения о ленивых связях Hibernate и бесполезных аннотациях Spring до запуска (Java и Kotlin), в том числе перед
-  самым запуском. Что из этого ловит IntelliJ, здесь не проверяли.
-- ИИ внутри с настраиваемыми разрешениями и локальными моделями, правки по замечаниям из pull request.
-- Простой первый запуск и наборы настроек под вид работы.
-- Свои плагины, в том числе с помощью ИИ.
+- Warnings about lazy Hibernate links and useless Spring annotations before a run (Java and Kotlin), including right
+  before the run itself. What IntelliJ catches of this was not checked here.
+- AI inside with adjustable permissions and local models, fixes from pull request remarks.
+- A simple first start and setting presets for a kind of work.
+- Your own plugins, also with the help of AI.
 
-### Предлагаемый порядок
+### Proposed order
 
-1. Мелкое и заметное: неполадки Push и Go to Line, недавние файлы, blame (пп. 11, 15).
-2. Поиск по проекту и настоящий терминал (пп. 5, 7).
-3. Языковой сервер Java и Kotlin (пп. 1–3, затем 8, 12, 13) — самое большое отличие.
-4. Отладчик и дерево тестов (пп. 4, 6).
+1. Small and noticeable: Push and Go to Line faults, recent files, blame (items 11, 15).
+2. Project search and a real terminal (items 5, 7).
+3. A Java and Kotlin language server (items 1–3, then 8, 12, 13) — the largest difference.
+4. Debugger and test tree (items 4, 6).
 
-Перед п. 3 нужно решение: сервер придётся скачивать (сотни мегабайт), как проверки Python.
+Item 3 needs a decision first: the server has to be downloaded (hundreds of megabytes), like the Python checks.
 
-## Плагин уязвимостей (aivrelon-62)
+## Vulnerability plugin (aivrelon-62)
 
-С IntelliJ IDEA не сравнивался: проверку зависимостей в ней здесь не открывали.
+Not compared with IntelliJ IDEA: its dependency check was not opened here.
 
-## Отчёт «один Java-проект» (27.12.2026) и что сделано в aivrelon-65
+## The "one Java project" report (27.12.2026) and what aivrelon-65 did
 
-Сравнение делалось по IntelliJ IDEA Ultimate 2025.1.3. По нему добавлены: предупреждения о вызове на `null` и о
-неиспользуемых импорте, переменной и методе (свой разбор Java; за чужими библиотеками и ветвлениями он не следит),
-поиск классов и методов из верхнего поля, методы в Outline, общий счётчик ошибок и предупреждений, сведения в окне Rename,
-действия при сохранении, правила `.editorconfig` открытого файла, отдельные цвета кода, профиль проверок проекта.
-После изменений с IntelliJ заново не сравнивалось.
+The comparison was made against IntelliJ IDEA Ultimate 2025.1.3. From it were added: warnings about a call on `null` and about
+an unused import, variable and method (our own reading of Java; it does not follow other libraries and branches),
+search of classes and methods from the top field, methods in Outline, a common counter of errors and warnings, details in the Rename window,
+actions on save, `.editorconfig` rules of the open file, separate code colours, a profile of project checks.
+Not compared with IntelliJ again after the changes.
 
-## `aivrelon-66` – `aivrelon-81` (27.12.2026): с IntelliJ не сравнивалось
+## `aivrelon-66` – `aivrelon-81` (27.12.2026): not compared with IntelliJ
 
-Настоящие панели Database и Docker, отладка дочерних процессов и pytest в Python, отладка Scala и worksheet, отладка
-страницы в браузере, поиск по структуре кода, Safe Delete, Change Signature, поиск повторов, source maps, слежение за плагинами проверены тестами и частично в окне
-aivrelon. В IntelliJ IDEA эти действия не повторялись, отличия неизвестны.
+Real Database and Docker panels, debugging of child processes and pytest in Python, Scala debugging and worksheet, debugging of a
+page in a browser, structural code search, Safe Delete, Change Signature, duplicate search, source maps and plugin watching were checked by tests and partly in the
+aivrelon window. These actions were not repeated in IntelliJ IDEA, the differences are unknown.
 
-## `aivrelon-116` (27.12.2026): подсказки, настройки, стиль кода, плагины, сборка, Git
+## `aivrelon-116` (27.12.2026): completion, settings, code style, plugins, build, Git
 
-IntelliJ IDEA 2025.1.3, пробный проект из одного Java-файла. В IntelliJ настройки только читались и окно закрыто кнопкой Cancel. Подсказки в IntelliJ не вызывались: печатать в ней отсюда нельзя.
+IntelliJ IDEA 2025.1.3, a trial project of one Java file. In IntelliJ the settings were only read and the window closed with Cancel. Completion was not called in IntelliJ: it cannot be typed into from here.
 
-Подсказки в aivrelon на Maven-проекте с Guava, набрано `Li`:
+Completion in aivrelon on a Maven project with Guava, typed `Li`:
 
-- до правки: только классы JDK и самого проекта; `java.awt.List` скрыт, классов библиотек нет;
-- после: `java.util.List`, `java.awt.List`, `com.google.common.collect.Lists` и другие.
-- Остаётся: `Line` стоит выше `List`; в Java-файле первой предлагается заготовка `listOf`.
+- before the change: only JDK and project classes; `java.awt.List` hidden, no library classes;
+- after: `java.util.List`, `java.awt.List`, `com.google.common.collect.Lists` and others.
+- Remains: `Line` stands above `List`; in a Java file the `listOf` snippet is offered first.
 
-Что есть в настройках IntelliJ и чего в aivrelon нет или меньше (по открытым страницам):
+What IntelliJ settings have that aivrelon lacks or has less of (from the pages opened):
 
-- Code Completion: учёт регистра, сортировка по алфавиту, документация во всплывающем окне, скобки, исключение классов из подсказок.
-- Auto Import: оптимизация импортов на лету (в aivrelon — при сохранении), свой список исключений.
-- Code Style / Java: вкладки отступов, пробелов, переносов и скобок, пустых строк, JavaDoc, порядка объявлений; схемы стиля.
-- Compiler: шаблоны ресурсов, сборка при изменениях, параллельные модули, память и параметры процесса сборки.
-- Plugins: в IntelliJ общий магазин JetBrains, в aivrelon свой список плагинов; содержимое каталогов не сравнивалось.
-- Version Control / Commit: проверки перед коммитом (переформатировать, импорты, TODO, анализ), проверки сообщения коммита, changelists, shelf.
-- Git: staging area как режим, предупреждения о CRLF, больших и неудобных именах файлов, защищённые ветки, подпись GPG.
+- Code Completion: case sensitivity, alphabetical sorting, documentation popup, brackets, excluding classes from completion.
+- Auto Import: optimizing imports on the fly (aivrelon does it on save), own exclusion list.
+- Code Style / Java: tabs for indents, spaces, wrapping and braces, blank lines, JavaDoc, order of declarations; style schemes.
+- Compiler: resource patterns, build on changes, parallel modules, memory and parameters of the build process.
+- Plugins: IntelliJ has the common JetBrains marketplace, aivrelon has its own plugin list; the contents of the catalogues were not compared.
+- Version Control / Commit: checks before commit (reformat, imports, TODO, analysis), commit message checks, changelists, shelf.
+- Git: staging area as a mode, warnings about CRLF, large and awkward file names, protected branches, GPG signing.
 
-Сделано сейчас: классы библиотек и все пакеты имени в подсказках, Git → Amend Last Commit, вопрос перед коммитом без ветки. Остальное из списка не делали — что брать дальше, решает человек.
+Done now: library classes and all packages of a name in completion, Git → Amend Last Commit, a question before committing without a branch. The rest of the list was not done — the person decides what to take next.
 
-Классы библиотек берутся из `pom.xml`, `build.gradle(.kts)`, `libs.versions.toml` и папок `lib`, `libs` — только из jar, уже лежащих в кешах Maven, Gradle и Coursier. Версии из BOM не читаются (берётся самая новая из кеша). Список обновляется при открытии папки.
+Library classes are taken from `pom.xml`, `build.gradle(.kts)`, `libs.versions.toml` and the `lib`, `libs` folders — only from jars already in the Maven, Gradle and Coursier caches. Versions from a BOM are not read (the newest in the cache is taken). The list is refreshed when a folder is opened.

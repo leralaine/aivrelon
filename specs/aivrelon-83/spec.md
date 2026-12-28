@@ -1,3 +1,3 @@
-# aivrelon-83: Один репозиторий для Mac, Windows и Linux
+# aivrelon-83: One repository for Mac, Windows and Linux
 
-Ветка `aivrelon-83`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-83`. A feature from the [plan](../../docs/roadmap.md).

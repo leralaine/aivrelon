@@ -1,7 +1,7 @@
-# aivrelon-16: автодополнение прощает опечатки
+# aivrelon-16: completion forgives typos
 
-Ветка `aivrelon-16`. Попросили 25.12.2026.
+Branch `aivrelon-16`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Если набрано с опечаткой, подсказки всё равно понимают, что имелось в виду, как в программах JetBrains.
+If something is typed with a mistake, completion still understands what was meant, as in JetBrains programs.

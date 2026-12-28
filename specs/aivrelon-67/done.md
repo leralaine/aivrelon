@@ -1,10 +1,10 @@
-# aivrelon-67: что сделано
+# aivrelon-67: what was done
 
-Замечания T-01, Q-01 и A-02 из отчёта о проверке `1300c17`.
+Remarks T-01, Q-01 and A-02 from the review report of `1300c17`.
 
-- Предупреждений компилятора не осталось (намеренные перехваты и предварительные API отмечены в коде).
-- `build.sh` после тестов пишет, сколько их пропущено и каких: зелёный прогон не значит, что проверено всё.
-- Поиск и анализатор не читают то, что названо в `.gitignore` (в дереве такие файлы видны).
-- Классы и методы для поиска разбираются заново только в изменившихся файлах, и во всех файлах проекта, а не в первых 3000.
+- No compiler warnings remain (deliberate catches and preview APIs are marked in the code).
+- `build.sh` after the tests writes how many of them were skipped and which: a green run does not mean everything was checked.
+- Search and the analyzer do not read what is named in `.gitignore` (such files are visible in the tree).
+- Classes and methods for search are parsed again only in changed files, and in all project files, not the first 3000.
 
-`.gitignore` из настроек пользователя (`core.excludesfile`) и `.git/info/exclude` не читаются. Проверено тестами на Mac.
+`.gitignore` from user settings (`core.excludesfile`) and `.git/info/exclude` are not read. Checked by tests on a Mac.

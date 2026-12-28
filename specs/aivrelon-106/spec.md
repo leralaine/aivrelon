@@ -1,3 +1,3 @@
-# aivrelon-106: права сборки голосового ввода
+# aivrelon-106: permissions of the voice input build
 
-CodeQL (предупреждения 1 и 2): в `.github/workflows/voice.yml` не указаны права `GITHUB_TOKEN`. Сборке нужно только чтение.
+CodeQL (alerts 1 and 2): `.github/workflows/voice.yml` does not state the permissions of `GITHUB_TOKEN`. The build needs only reading.

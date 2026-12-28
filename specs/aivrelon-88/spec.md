@@ -1,3 +1,3 @@
-# aivrelon-88: Открытый репозиторий
+# aivrelon-88: Public repository
 
-Ветка `aivrelon-88`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-88`. A feature from the [plan](../../docs/roadmap.md).

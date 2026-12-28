@@ -1,11 +1,11 @@
-# aivrelon-59: что сделано
+# aivrelon-59: what was done
 
-Из списка «чего не хватает в Git» отчёта о проверке `1300c17`.
+From the list "what is missing in Git" of the review report of `1300c17`.
 
-В меню Git появились: **Pull with Rebase**, **Cherry-Pick…** (id коммита или ветка — берётся её последний коммит),
-**Stash Changes** (вместе с новыми файлами) и **Unstash Latest Changes**.
+The Git menu got: **Pull with Rebase**, **Cherry-Pick…** (a commit id or a branch — its last commit is taken),
+**Stash Changes** (together with new files) and **Unstash Latest Changes**.
 
-Если при rebase или cherry-pick возникает конфликт, операция отменяется целиком: ничего не меняется. Разрешать такие
-конфликты в aivrelon пока нельзя. Не сделаны: список нескольких stash, shelf, обычный rebase веток.
+If a conflict arises in a rebase or cherry-pick, the operation is cancelled whole: nothing changes. Such
+conflicts cannot be resolved in aivrelon yet. Not done: a list of several stashes, shelf, ordinary branch rebase.
 
-Проверено тестом; пункты меню в окне не нажимали.
+Checked by a test; the menu items were not pressed in the window.

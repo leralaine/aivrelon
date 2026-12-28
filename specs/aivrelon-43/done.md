@@ -1,6 +1,6 @@
-# aivrelon-43: что сделано
+# aivrelon-43: what was done
 
-- **View → Split Editor** (Ctrl/⌘+\): второй файл рядом. Щелчок по нему переносит туда редактор со всеми подсказками, а
-  прежний файл остаётся на другой стороне. Вкладку можно выбрать любую; один файл можно видеть в двух местах.
-- Пишут всегда в той стороне, где редактор: вторая только показывает (с подсветкой и номерами строк).
-- Все тесты прошли. Саму работу в окне **не проверяли**: щелчки и клавиши в фоне не проходят.
+- **View → Split Editor** (Ctrl/⌘+\): a second file side by side. A click on it moves the editor there with all hints, and
+  the former file stays on the other side. Any tab can be chosen; one file can be seen in two places.
+- Typing is always on the side where the editor is: the second only shows (with highlighting and line numbers).
+- All tests passed. The work in the window itself was **not checked**: clicks and keys do not get through in the background.

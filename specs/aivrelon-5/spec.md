@@ -1,85 +1,85 @@
-# aivrelon-5: Linux, прежде всего Arch
+# aivrelon-5: Linux, first of all Arch
 
-Статус: утверждена 25.12.2026
-Ветка: `aivrelon-5`. Делаем последней, после 4, 6, 7, 8 и 9
+Status: approved 25.12.2026
+Branch: `aivrelon-5`. Done last, after 4, 6, 7, 8 and 9
 
-## 1. Цель
+## 1. Goal
 
-aivrelon и Plugin Studio ставятся на Arch и системы на его основе (Manjaro, EndeavourOS, CachyOS) как обычный пакет и работают как на Mac и Windows. Остальные Linux получают архив, который запускается без установки.
+aivrelon and Plugin Studio install on Arch and systems based on it (Manjaro, EndeavourOS, CachyOS) as an ordinary package and work as on Mac and Windows. Other Linux systems get an archive that runs without installation.
 
-## 2. Что уже готово
+## 2. What is already there
 
-Программа написана на Scala и JavaFX, поэтому почти весь код общий. В нём нашлось около тридцати мест, которые зависят от системы, и большинство уже умеет «не Mac и не Windows»: обычная рамка окна, клавиши с Ctrl, открытие папок через `xdg-open`, права файлов.
+The program is written in Scala and JavaFX, so almost all code is common. About thirty places that depend on the system were found in it, and most already handle "not Mac and not Windows": the ordinary window frame, keys with Ctrl, opening folders through `xdg-open`, file permissions.
 
-В прошлой версии `portable.py` собирал архив для Linux. На Linux его ни разу не запускали, поэтому считаем его заготовкой.
+In the previous version `portable.py` built an archive for Linux. It was never run on Linux, so we treat it as a draft.
 
-## 3. Что надо сделать
+## 3. What has to be done
 
-| Место | Сейчас на Linux | Что делаем |
+| Place | Now on Linux | What we do |
 |---|---|---|
-| Сборка | Есть только для Mac и Windows | `build-linux.sh`, JavaFX для Linux |
-| Шрифт кода | Menlo есть только на Mac, буквы станут разной ширины | Кладём в программу открытый моноширинный шрифт |
-| Тема System | Всегда светлая | Спрашиваем у рабочего стола: общий для Linux портал, затем GNOME |
-| Поиск Codex, Kimi, Claude, Git | Папки Mac | Добавляем обычные места Linux: `~/.local/bin`, npm, cargo |
-| Значок | В окне меняется, в меню приложений нет | Файл `.desktop` и значок в пакете; выбранный значок кладём в папку пользователя |
-| Plugin Studio | Ищет aivrelon в папках Mac и Windows | Добавляем `/opt/aivrelon` и `/usr/bin` |
-| Вход в GitHub | Нужен помощник Git | Подсказка, как включить `libsecret` |
-| Кнопка Voice | Скрыта: работает на средствах macOS | Оставляем скрытой, см. раздел 8 |
-| Downloads в настройках | Скрыта | Оставляем скрытой: на Arch программы ставит pacman |
-| Меню вверху экрана | Только Mac | Как на Windows: без него |
+| Build | Only for Mac and Windows | `build-linux.sh`, JavaFX for Linux |
+| Code font | Menlo exists only on Mac, letters would be of different widths | Put an open monospaced font into the program |
+| System theme | Always light | Ask the desktop: the common Linux portal, then GNOME |
+| Search for Codex, Kimi, Claude, Git | Mac folders | Add the usual Linux places: `~/.local/bin`, npm, cargo |
+| Icon | Changes in the window, not in the application menu | A `.desktop` file and icon in the package; the chosen icon goes into the user's folder |
+| Plugin Studio | Looks for aivrelon in Mac and Windows folders | Add `/opt/aivrelon` and `/usr/bin` |
+| GitHub sign-in | A Git helper is needed | A hint how to turn on `libsecret` |
+| Voice button | Hidden: works on macOS means | Keep hidden, see section 8 |
+| Downloads in settings | Hidden | Keep hidden: on Arch pacman installs programs |
+| Menu at the top of the screen | Mac only | As on Windows: without it |
 
 ## 4. Wayland
 
-Почти все новые системы на Arch работают на Wayland, а JavaFX пока умеет только X11. Программа пойдёт через XWayland, который обычно уже установлен. Готовой поддержки Wayland в JavaFX по состоянию на декабрь 2026 я не нашла, есть только ранний пробный вариант.
+Almost all new Arch-based systems work on Wayland, and JavaFX so far knows only X11. The program will go through XWayland, which is usually already installed. As of December 2026 I did not find ready Wayland support in JavaFX, only an early trial variant.
 
-Что из этого следует:
-- при дробном масштабе экрана (125%, 150%) текст может быть размытым;
-- в оконных менеджерах с плиткой (Hyprland, Sway, i3) окна бывают уже 1100 точек, поэтому наименьшую ширину надо уменьшить;
-- эти случаи проверяем отдельно.
+What follows from this:
+- with fractional screen scale (125%, 150%) text may be blurry;
+- in tiling window managers (Hyprland, Sway, i3) windows may be narrower than 1100 points, so the smallest width has to be reduced;
+- these cases are checked separately.
 
-## 5. Требования
+## 5. Requirements
 
-- **LR-01. Пакет для Arch.** Файл `aivrelon-<версия>-x86_64.pkg.tar.zst`: ставится через `pacman -U` или двойным щелчком там, где есть Pamac. Удаляется без следов, настройки пользователя остаются.
-- **LR-02. Внутри** своя Java. Системная не нужна и не мешает. Программа лежит в `/opt/aivrelon`, команда — `aivrelon`.
-- **LR-03. Меню приложений:** значок, название, файлы `.aivplugin` открываются в aivrelon.
-- **LR-04. Остальные системы:** архив `tar.gz`, который запускается без установки.
-- **LR-05. Всё, что работает на Windows, работает и здесь:** проекты, Git, запуск, ИИ, плагины трёх уровней, темы, Darkness.
-- **LR-06. Plugin Studio** выходит так же, пакетом и архивом.
-- **LR-07. Проверка при каждой сборке:** тесты, установка пакета в чистом Arch, 15 запусков, проверка плагинов.
+- **LR-01. Package for Arch.** A file `aivrelon-<version>-x86_64.pkg.tar.zst`: installed with `pacman -U` or by double click where Pamac exists. Removed without traces, user settings remain.
+- **LR-02. Inside** its own Java. The system one is not needed and does not interfere. The program lies in `/opt/aivrelon`, the command is `aivrelon`.
+- **LR-03. Application menu:** icon, name, `.aivplugin` files open in aivrelon.
+- **LR-04. Other systems:** a `tar.gz` archive that runs without installation.
+- **LR-05. Everything that works on Windows works here too:** projects, Git, run, AI, plugins of three levels, themes, Darkness.
+- **LR-06. Plugin Studio** comes out the same way, as a package and an archive.
+- **LR-07. Check at every build:** tests, installing the package on a clean Arch, 15 starts, plugin check.
 
-## 6. Порядок работы
+## 6. Order of work
 
-1. Сборка и первый запуск на Linux.
-2. Отличия системы: шрифт, тема, поиск программ, узкое окно.
-3. Пакет для Arch и архив для остальных.
-4. Автоматическая проверка на серверах GitHub в чистом Arch.
-5. Проверка глазами: KDE и GNOME на Wayland, один плиточный менеджер.
-6. Plugin Studio для Linux.
-7. Инструкция и выпуск.
+1. Build and first start on Linux.
+2. System differences: font, theme, program search, narrow window.
+3. Package for Arch and archive for others.
+4. Automatic check on GitHub servers on a clean Arch.
+5. Check by eye: KDE and GNOME on Wayland, one tiling manager.
+6. Plugin Studio for Linux.
+7. Instructions and release.
 
-## 7. Как поймём, что готово
+## 7. How we will know it is done
 
-1. На чистом Arch пакет ставится одной командой, окно открывается из меню приложений.
-2. Проект открывается, правится, сохраняется и отправляется в Git.
-3. ИИ отвечает, если его программа установлена.
-4. Все шесть примеров плагинов работают.
-5. Удаление пакета не оставляет файлов в системе.
+1. On a clean Arch the package installs with one command, the window opens from the application menu.
+2. A project opens, is edited, saved and pushed with Git.
+3. AI answers if its program is installed.
+4. All six plugin examples work.
+5. Removing the package leaves no files in the system.
 
-## 8. Чего пока не будет
+## 8. What there will not be yet
 
-- **Голосового ввода.** На Mac он работает на средствах Apple. На Linux нужна отдельная программа распознавания; это своя фича.
-- **AUR.** Там всё открыто, а репозитории должны оставаться приватными. Пакет раздаётся файлом. Если решите открыть исходный код, добавить AUR будет легко.
-- **Flatpak и Snap**, а также процессоров ARM.
+- **Voice input.** On a Mac it works on Apple's means. On Linux a separate recognition program is needed; that is its own feature.
+- **AUR.** Everything is open there, and the repositories must stay private. The package is handed out as a file. If you decide to open the source code, adding AUR will be easy.
+- **Flatpak and Snap**, and ARM processors.
 
-## 9. Риски
+## 9. Risks
 
-- **XWayland** — главный. Размытый текст при дробном масштабе исправить с нашей стороны нельзя, только подсказать настройку.
-- **Обновления Arch.** Система меняется каждый день, поэтому своя Java внутри и проверка на свежем Arch обязательны.
-- **Проверка на настоящем компьютере.** Серверы GitHub не покажут, как всё выглядит на экране. Понадобится виртуальная машина; UTM на этом Mac есть, но Arch для обычных процессоров в ней будет медленным.
+- **XWayland** is the main one. Blurry text at fractional scale cannot be fixed on our side, we can only hint at a setting.
+- **Arch updates.** The system changes every day, so own Java inside and a check on a fresh Arch are mandatory.
+- **Check on a real computer.** GitHub servers will not show how it looks on a screen. A virtual machine is needed; this Mac has UTM, but Arch for ordinary processors will be slow in it.
 
-## 10. Решения
+## 10. Decisions
 
-1. **Репозитории отдельные.** Для Linux будет свой приватный `aivrelon-linux`, а `aivrelon-mac` и `aivrelon-windows` остаются как есть.
-2. **Проверяем на виртуальной машине** на этом Mac. Компьютера с Arch под рукой нет.
+1. **Separate repositories.** Linux gets its own private `aivrelon-linux`, and `aivrelon-mac` and `aivrelon-windows` stay as they are.
+2. **We check on a virtual machine** on this Mac. There is no computer with Arch at hand.
 
-Источники: [правила пакетов Java в Arch](https://wiki.archlinux.org/title/Java_package_guidelines), [сборка пакетов](https://wiki.archlinux.org/title/Creating_packages), [jpackage](https://docs.oracle.com/en/java/javase/25/jpackage/packaging-overview.html), [JavaFX и Wayland](https://bugs.openjdk.org/browse/JDK-8326710), [обсуждение Wayland в 2026](http://www.mail-archive.com/openjfx-dev@openjdk.org/msg29207.html).
+Sources: [Java package rules on Arch](https://wiki.archlinux.org/title/Java_package_guidelines), [creating packages](https://wiki.archlinux.org/title/Creating_packages), [jpackage](https://docs.oracle.com/en/java/javase/25/jpackage/packaging-overview.html), [JavaFX and Wayland](https://bugs.openjdk.org/browse/JDK-8326710), [Wayland discussion in 2026](http://www.mail-archive.com/openjfx-dev@openjdk.org/msg29207.html).

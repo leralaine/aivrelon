@@ -1,3 +1,3 @@
-# aivrelon-43: два файла рядом
+# aivrelon-43: two files side by side
 
-Ветка `aivrelon-43`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-43`. A feature from the [plan](../../docs/roadmap.md).

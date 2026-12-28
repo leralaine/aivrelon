@@ -1,7 +1,7 @@
-# aivrelon-14: сочетания клавиш VS Code и IntelliJ IDEA
+# aivrelon-14: VS Code and IntelliJ IDEA keyboard shortcuts
 
-Ветка `aivrelon-14`. Попросили 25.12.2026.
+Branch `aivrelon-14`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-В настройках можно выбрать привычные сочетания клавиш: как в VS Code или как в IntelliJ IDEA.
+In settings the familiar keyboard combinations can be chosen: as in VS Code or as in IntelliJ IDEA.

@@ -1,16 +1,16 @@
-# aivrelon-3: что сделано
+# aivrelon-3: what was done
 
-## Ползунок Darkness — 25.12.2026
+## Darkness slider — 25.12.2026
 
-- Settings → Appearance → **Darkness**: от 0 (самая светлая) до 100 (самая тёмная). Кнопка **Original** возвращает исходный вид.
-- Исходные отметки: Graphite 60, Forest 61, Rose 65, Ocean 68, Light 9. У тем от ИИ и плагинов отметка считается по их цветам. Contrast не меняется.
-- Каждая тема помнит своё значение.
-- Ниже 30 тема становится светлой, ниже 10 светлеет и редактор.
-- На Mac: View → Lighter Theme и Darker Theme, по 10%.
+- Settings → Appearance → **Darkness**: from 0 (the lightest) to 100 (the darkest). The **Original** button returns the original look.
+- Original marks: Graphite 60, Forest 61, Rose 65, Ocean 68, Light 9. For themes from AI and plugins the mark is counted from their colours. Contrast does not change.
+- Every theme remembers its own value.
+- Below 30 a theme becomes light, below 10 the editor lightens too.
+- On a Mac: View → Lighter Theme and Darker Theme, by 10%.
 
-**Где код:** `Shade.scala` — цвета, `ForgeIde.scala` — ползунок и хранение.
+**Where the code is:** `Shade.scala` — colours, `ForgeIde.scala` — the slider and storage.
 
-**Как проверено**
-- `ShadeTest.scala`: 14 тестов. Контраст посчитан для десяти тем на каждом из 101 значения, при разных Liquid Glass, Theme strength и акцентах.
-- На снимках окна просмотрены фиолетовая тема на 0, 20, 35, 60, 80 и 100 и зелёная на 20 и 90.
-- На Windows (сервер GitHub) прошли все тесты, программа установилась и 15 раз подряд открыла окно. Ползунок там рукой не двигали.
+**How it was checked**
+- `ShadeTest.scala`: 14 tests. Contrast is calculated for ten themes at each of 101 values, with different Liquid Glass, Theme strength and accents.
+- On window snapshots the violet theme was looked through at 0, 20, 35, 60, 80 and 100 and the green one at 20 and 90.
+- On Windows (a GitHub server) all tests passed, the program installed and opened a window 15 times in a row. The slider was not moved by hand there.

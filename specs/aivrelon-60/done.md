@@ -1,10 +1,10 @@
-# aivrelon-60: что сделано
+# aivrelon-60: what was done
 
-Замечания UX-03 и UX-04 из отчёта о проверке `1300c17`.
+Remarks UX-03 and UX-04 from the review report of `1300c17`.
 
-- **Window → Editor Focus** (⌘⇧F12): остаются код, полоса значков и строка состояния; ещё раз — панели возвращаются.
-  Значок на полосе тоже возвращает боковую панель.
-- В **Configure → Modules** над языками есть поле поиска: по названию и по тому, что умеет aivrelon («java», «debug»).
+- **Window → Editor Focus** (⌘⇧F12): code, the icon strip and status bar remain; again and the panels return.
+  An icon on the strip returns the side panel too.
+- **Configure → Modules** has a search field above the languages: by name and by what aivrelon can do ("java", "debug").
 
-Editor Focus проверен в окне на Mac в обе стороны. Поиск по языкам виден в окне, но набор в нём **не проверен**: в фоновом
-режиме управления текст в это поле не вводится. Компактный вид карточек и новые цвета подписей не делались.
+Editor Focus was checked in the window on a Mac both ways. The language search is visible in the window, but typing in it was **not checked**: in background
+control mode text does not get into that field. A compact view of cards and new label colours were not made.

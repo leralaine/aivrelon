@@ -1,8 +1,8 @@
-# aivrelon-107: замечания ревью 27.12.2026 — ошибки, ожидания, повторы, хеш обновления
+# aivrelon-107: review remarks of 27.12.2026 — errors, waits, repeats, update hash
 
-П. 2, 3, 6, 7, 9 и мелкие из docs/code-review-2026-12-27.md.
+Items 2, 3, 6, 7, 9 and the small ones from docs/code-review-2026-12-27.md.
 
-- Обновление без контрольной суммы не скачивается.
-- Проглоченные ошибки записываются в журнал окна; один способ получить текст ошибки (`Problems`).
-- Тема при запуске читается параллельно с построением окна; ожидания через события или `Waiting`.
-- Убраны повторяющиеся заготовки `sout`/`println`.
+- An update without a checksum is not downloaded.
+- Swallowed errors are written into the window's log; one way to get the text of an error (`Problems`).
+- The theme at start is read in parallel with building the window; waits through events or `Waiting`.
+- Repeating `sout`/`println` starters are removed.

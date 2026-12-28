@@ -1,14 +1,14 @@
-# aivrelon-29: Kotlin читается настоящим компилятором
+# aivrelon-29: Kotlin is read by a real compiler
 
-Ветка `aivrelon-29`, от `main`. Попросили 26.12.2026: скачать библиотеки Kotlin разрешили.
+Branch `aivrelon-29`, from `main`. Asked 26.12.2026: downloading Kotlin libraries was allowed.
 
-## Что нужно
+## What is needed
 
-- Проверка ленивых связей Hibernate для Kotlin — такая же, как для Java, а не поиск по тексту.
-- **Reformat Code** расставляет в Kotlin отступы, переносы и порядок импортов.
+- A check of Hibernate lazy links for Kotlin the same as for Java, not a text search.
+- **Reformat Code** sets indents, line breaks and import order in Kotlin.
 
-## Как поймём, что готово
+## How we will know it is done
 
-- На примере, переписанном из Java, анализатор предупреждает в тех же методах и ни в каких других.
-- Код с ошибкой оформление не трогает.
-- Работает в собранном приложении, а не только в тестах.
+- On an example rewritten from Java the analyzer warns in the same methods and in no others.
+- Formatting does not touch code with an error.
+- It works in the built application, not only in tests.

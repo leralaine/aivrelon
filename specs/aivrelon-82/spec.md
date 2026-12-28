@@ -1,3 +1,3 @@
-# aivrelon-82: Список оставшегося
+# aivrelon-82: List of what remains
 
-Ветка `aivrelon-82`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-82`. A feature from the [plan](../../docs/roadmap.md).

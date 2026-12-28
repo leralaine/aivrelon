@@ -1,10 +1,10 @@
-# aivrelon-13: что сделано
+# aivrelon-13: what was done
 
-- Список открывается сам с двух букв в любом языке программирования, даже без установленного языкового сервера. Внутри строк и комментариев он молчит.
-- Имя находится по началу (без учёта регистра), по первым буквам частей (`CV` — `ContentView`) и по куску из середины.
-- Классы Java, Kotlin и C#: сначала свои из проекта; импорт добавляется сам.
-- Имена, уже встречающиеся в открытом файле.
-- Сокращения: `sout`, `soutv`, `souf`, `serr`, `psvm`, `main`, `psfs`, `fori`, `iter`, `ifn`, `inn`, `trycatch` в Java; похожие в Kotlin, Scala, Python и Go.
-- Исправлено: заготовка без полей вставлялась вместе со служебной меткой `$END$`.
+- The list opens by itself from two letters in any programming language, even without an installed language server. Inside strings and comments it is silent.
+- A name is found by its beginning (ignoring case), by the first letters of its parts (`CV` — `ContentView`) and by a piece from the middle.
+- Java, Kotlin and C# classes: first your own from the project; the import is added by itself.
+- Names already present in the open file.
+- Shortcuts: `sout`, `soutv`, `souf`, `serr`, `psvm`, `main`, `psfs`, `fori`, `iter`, `ifn`, `inn`, `trycatch` in Java; similar ones in Kotlin, Scala, Python and Go.
+- Fixed: a starter without fields was inserted together with the service mark `$END$`.
 
-Подсказки после точки (методы объекта) по-прежнему требуют языкового сервера, для Java и Kotlin без него их нет.
+Completion after a dot (object methods) still needs a language server; for Java and Kotlin there is none without it.

@@ -1,5 +1,5 @@
-# aivrelon-34: что сделано
+# aivrelon-34: what was done
 
-- Push ветки, начатой от `origin/main`, отправляет её под своим именем (раньше: «Branch changed»).
-- Номера строк непрозрачные: текст при прокрутке вбок уходит под них.
-- Все тесты прошли. Кнопку Push и прокрутку в окне не проверяли. Go to Line по клавишам не воспроизвели — остаётся открытым.
+- Push of a branch started from `origin/main` sends it under its own name (before: "Branch changed").
+- Line numbers are opaque: text scrolled sideways goes under them.
+- All tests passed. The Push button and scrolling in the window were not checked. Go to Line by keys was not reproduced — stays open.

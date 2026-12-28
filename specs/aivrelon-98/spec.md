@@ -1,3 +1,3 @@
-# aivrelon-98: Что возвращает действие run в плагинах
+# aivrelon-98: What the run action returns in plugins
 
-Ветка `aivrelon-98`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-98`. A feature from the [plan](../../docs/roadmap.md).

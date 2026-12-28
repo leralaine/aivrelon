@@ -1,6 +1,6 @@
-# aivrelon-81: что сделано
+# aivrelon-81: what was done
 
-Замечание 12.7, часть вторая: поиск повторов.
+Remark 12.7, part two: duplicate search.
 
-Code → Find Duplicates… показывает куски от 6 строк, которые стоят в нескольких местах проекта; нажатие открывает место.
-Пробелы по краям, пустые строки, комментарии и импорты не учитываются; переименованные переменные делают строки разными.
+Code → Find Duplicates… shows pieces of 6 lines or more that stand in several places of the project; a press opens the place.
+Spaces at the edges, blank lines, comments and imports are ignored; renamed variables make lines different.

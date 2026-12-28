@@ -1,4 +1,4 @@
-# aivrelon-99: что сделано
+# aivrelon-99: what was done
 
-Правила для авторов плагинов: двоичный файл проекта (база, картинку) скрипт может читать сам, только на чтение.
-Без этого Claude отказывался делать просмотр баз SQLite в Plugin Studio.
+Rules for plugin authors: a binary file of the project (a database, a picture) a script may read itself, read only.
+Without this Claude refused to make a viewer of SQLite databases in Plugin Studio.

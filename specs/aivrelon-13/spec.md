@@ -1,7 +1,7 @@
-# aivrelon-13: подсказки при наборе, как в IntelliJ IDEA
+# aivrelon-13: completion while typing, as in IntelliJ IDEA
 
-Ветка `aivrelon-13`. Попросили 25.12.2026.
+Branch `aivrelon-13`. Asked 25.12.2026.
 
-## Что нужно
+## What is needed
 
-Список выпадает сам во время набора. `sout` раскрывается в `System.out.println`. Класс находится по началу или части названия: по `co` предлагается `ContentView`.
+The list drops down by itself while typing. `sout` unfolds into `System.out.println`. A class is found by the beginning or a part of its name: `co` offers `ContentView`.

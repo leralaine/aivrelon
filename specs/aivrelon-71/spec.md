@@ -1,3 +1,3 @@
-# aivrelon-71: Отладка страницы в браузере
+# aivrelon-71: Debugging a page in a browser
 
-Ветка `aivrelon-71`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-71`. A feature from the [plan](../../docs/roadmap.md).

@@ -1,7 +1,7 @@
-# aivrelon-16: что сделано
+# aivrelon-16: what was done
 
-- Прощается одна неверная, пропущенная, лишняя или переставленная буква, в длинном слове две.
-- Догадки показываются, только когда как набрано ничего не подходит.
-- Догадку из трёх букв Enter не выбирает (остаётся новой строкой); выбрать — Tab или стрелки.
+- One wrong, missing, extra or swapped letter is forgiven, two in a long word.
+- Guesses are shown only when nothing fits as typed.
+- A guess for three letters is not chosen by Enter (it stays a new line); choose with Tab or the arrows.
 
-Подсказки языковых серверов после точки опечатки прощают настолько, насколько умеет сам сервер.
+Completion of language servers after a dot forgives typos as far as the server itself can.

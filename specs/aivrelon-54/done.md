@@ -1,12 +1,12 @@
-# aivrelon-54: что сделано
+# aivrelon-54: what was done
 
-Замечания A-04r, A-05r, PY-03, PY-04 и Q-01 из отчёта о проверке `1300c17`.
+Remarks A-04r, A-05r, PY-03, PY-04 and Q-01 from the review report of `1300c17`.
 
-- Строка без конца больше не растёт в памяти: вывод программ, отладчиков Java, Node.js и Python и служб запуска
-  читается с ограничением длины.
-- Заголовки сообщений языкового сервера ограничены все вместе, а не по одному.
-- Сообщения отладчика Python ограничены с обеих сторон.
-- FastAPI: понимаются `app: FastAPI = FastAPI(` и `fastapi.FastAPI(`; `__main__` в комментарии не считается.
-- Тесты, которым нужны внешние программы, теперь явно помечаются пропущенными с причиной.
+- A line without an end no longer grows in memory: output of programs, of the Java, Node.js and Python debuggers and of run services
+  is read with a length limit.
+- Headers of language server messages are limited all together, not one by one.
+- Messages of the Python debugger are limited on both sides.
+- FastAPI: `app: FastAPI = FastAPI(` and `fastapi.FastAPI(` are understood; `__main__` in a comment does not count.
+- Tests that need external programs are now explicitly marked skipped with a reason.
 
-Проверено тестами на Mac. В окне не смотрели; на Windows и Linux только компиляция.
+Checked by tests on a Mac. Not looked at in the window; on Windows and Linux only compilation.

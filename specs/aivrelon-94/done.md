@@ -1,10 +1,10 @@
-# aivrelon-94: что сделано
+# aivrelon-94: what was done
 
-Для Plugin Studio: долгий запрос к ИИ виден по ходу и ограничивается не общим временем, а молчанием.
+For Plugin Studio: a long request to AI is visible as it goes and is limited not by total time but by silence.
 
-- `CliRunner.prompt` может отдавать вывод программы по мере появления (`watch`) и останавливать её после долгого молчания
-  (`silence`). У Claude для этого берётся потоковый вывод.
-- Чат в самой IDE работает как раньше.
+- `CliRunner.prompt` can hand out a program's output as it appears (`watch`) and stop it after a long silence
+  (`silence`). For Claude the streaming output is used for this.
+- The chat in the IDE itself works as before.
 
-Проверено тестом: говорящая программа не останавливается, молчащая останавливается. С настоящим ответом Claude потоковый
-вывод не проверен: его вход просрочен.
+Checked by a test: a talking program is not stopped, a silent one is. The streaming output was not checked with a real answer
+of Claude: its sign-in had expired.

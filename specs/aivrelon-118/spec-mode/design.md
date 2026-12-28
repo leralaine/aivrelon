@@ -1,28 +1,28 @@
-# Spec Mode: устройство
+# Spec Mode: design
 
-## Части
+## Parts
 
-| Часть | Что делает | На что опирается |
+| Part | What it does | What it rests on |
 | --- | --- | --- |
-| `Specs` | читает папки `specs/`, разбирает номера, находит ошибки | обычный разбор Markdown |
-| `SpecLinks` | ищет метки `AC-N.M` в тестах, читает ссылки из `tasks.md` | обход проекта с `.gitignore` |
-| `SpecState` | результаты запусков и отпечатки критериев | дерево тестов (`ProjectTests`) |
-| `SpecPanel` | боковая панель: фичи, критерии, покрытие, переходы | боковые панели окна |
+| `Specs` | reads `specs/` folders, parses numbers, finds errors | ordinary Markdown parsing |
+| `SpecLinks` | looks for `AC-N.M` marks in tests, reads links from `tasks.md` | walking the project with `.gitignore` |
+| `SpecState` | run results and fingerprints of criteria | the test tree (`ProjectTests`) |
+| `SpecPanel` | side panel: features, criteria, coverage, jumps | side panels of the window |
 
-`Specs`, `SpecLinks` и `SpecState` не знают о JavaFX и проверяются обычными тестами.
+`Specs`, `SpecLinks` and `SpecState` know nothing about JavaFX and are checked by ordinary tests.
 
-## Состояние
+## State
 
-Всё, что можно вычислить из файлов, не хранится. Хранятся только отпечаток текста критерия и результат его тестов на момент проверки — в `.aivrelon/specs.json` внутри проекта. Файл можно удалить: фичи просто станут непроверенными.
+Everything that can be computed from files is not stored. Only the fingerprint of a criterion's text and the result of its tests at the time of checking are stored, in `.aivrelon/specs.json` inside the project. The file can be deleted: features will just become unchecked.
 
-## Решения
+## Decisions
 
-- Markdown, а не своя база: спецификации видны в Git и в любой другой программе.
-- Связь по метке, а не по анализу кода: одинаково для всех языков и без угадывания.
-- ИИ только предлагает: основа работает без него.
+- Markdown, not an own database: specifications are visible in Git and in any other program.
+- Link by a mark, not by code analysis: the same for all languages and without guessing.
+- AI only proposes: the foundation works without it.
 
-## Риски
+## Risks
 
-- Метка есть, а тест ничего не проверяет: покрытие это не увидит (AC-4.4).
-- Имена тестов в отчётах разных языков устроены по-разному: разбор надо проверить на Java, Kotlin, Python и Scala.
-- `.aivrelon/specs.json` при слиянии веток может конфликтовать: записи по одной на строку.
+- There is a mark but the test checks nothing: coverage will not see it (AC-4.4).
+- Test names in reports of different languages are arranged differently: parsing has to be checked on Java, Kotlin, Python and Scala.
+- `.aivrelon/specs.json` may conflict when branches are merged: one record per line.

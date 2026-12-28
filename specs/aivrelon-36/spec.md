@@ -1,3 +1,3 @@
-# aivrelon-36: кто и когда менял строку
+# aivrelon-36: who changed a line and when
 
-Ветка `aivrelon-36`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-36`. A feature from the [plan](../../docs/roadmap.md).

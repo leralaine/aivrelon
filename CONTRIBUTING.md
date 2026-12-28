@@ -1,13 +1,9 @@
-# Как предложить изменение · Contributing
-
-Замечания и идеи — в **Issues**. Исправления — **pull request** в `main`; влить его можно только после одобрения
-владельца репозитория.
-
-- Сделайте fork, создайте ветку, внесите одно изменение за раз.
-- Названия коммитов — на английском.
-- Перед отправкой соберите и проверьте: `./build.sh` (Mac, Linux) или `build.cmd` (Windows).
-- Отправляя изменение, вы отдаёте его под лицензией [Apache 2.0](LICENSE), как и весь проект.
+# Contributing
 
 Remarks and ideas go to **Issues**, fixes to a **pull request** against `main`. Nothing is merged without the approval of
-the owner. Fork, make one change per branch, write commit titles in English and run the build before you send it. What
-you contribute is licensed under [Apache 2.0](LICENSE), like the rest of the project.
+the owner of the repository.
+
+- Fork, create a branch, make one change at a time.
+- Write commit titles in English.
+- Build and check before you send it: `./build.sh` (Mac, Linux) or `build.cmd` (Windows).
+- What you contribute is licensed under [Apache 2.0](LICENSE), like the rest of the project.

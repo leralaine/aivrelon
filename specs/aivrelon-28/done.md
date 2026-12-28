@@ -1,17 +1,17 @@
-# Что сделано
+# What was done
 
-- `AGENTS.md`: вся разработка в aivrelon; убрано неверное «команды сборки в Terminal».
-- `docs/ide-gaps.md`: чего не хватает и что мешает.
-- Анализатор читает `application*.properties` и `.yml` (`src/forge/OpenInView.scala`). Если `open-in-view` не выключен
-  и в проекте есть контроллер, в веб-запросе база считается открытой, а у остальных предупреждений есть приписка.
+- `AGENTS.md`: all development in aivrelon; the wrong "build commands in Terminal" is removed.
+- `docs/ide-gaps.md`: what is missing and what gets in the way.
+- The analyzer reads `application*.properties` and `.yml` (`src/forge/OpenInView.scala`). If `open-in-view` is not off
+  and the project has a controller, the database counts as open in a web request, and warnings of the others get a note.
 
-## Как проверено
+## How it was checked
 
-- Все тесты и сборка на Mac прошли.
-- В собранной aivrelon на копии примера без строки `open-in-view`: приписка есть, контроллер не в списке.
+- All tests and the build on a Mac passed.
+- In the built aivrelon on a copy of the example without the `open-in-view` line: the note is there, the controller is not in the list.
 
-## Не сделано
+## Not done
 
-- Kotlin по-прежнему проверяется по тексту и не получает отступов: нужны библиотеки Kotlin, их надо скачать.
-- С IntelliJ не сравнивалось.
-- Windows и Linux не обновлены: туда перенести после вливания.
+- Kotlin is still checked by text and gets no indents: Kotlin libraries are needed, they have to be downloaded.
+- Not compared with IntelliJ.
+- Windows and Linux are not updated: carry over there after merging.

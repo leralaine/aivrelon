@@ -1,5 +1,5 @@
-# aivrelon-105: секреты в командах для ИИ
+# aivrelon-105: secrets in commands for AI
 
-При добавлении своей команды (AI Access → Available commands) окно подтверждения предупреждает, если среди аргументов
-есть похожее на пароль или ключ. Добавить всё равно можно: решает человек. Значение в предупреждении не повторяется.
-Замечание из docs/code-review-2026-12-27.md, п. 4.
+When you add your own command (AI Access → Available commands), the confirmation window warns if among the arguments
+there is something like a password or key. It can still be added: the person decides. The value is not repeated in the warning.
+A remark from docs/code-review-2026-12-27.md, item 4.

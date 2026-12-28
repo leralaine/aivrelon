@@ -1,58 +1,58 @@
-# aivrelon-8: что сделано
+# aivrelon-8: what was done
 
-## Языки (25.12.2026)
+## Languages (25.12.2026)
 
-JavaScript, TypeScript, JSX, TSX, HTML, CSS, SCSS и JSON: раскраска, структура файла, комментарии, закрывающий тег ставится сам. Свернуть можно любой блок: знак ⌄ у номера строки или ⇧⌘. (Ctrl+Shift+.).
+JavaScript, TypeScript, JSX, TSX, HTML, CSS, SCSS and JSON: colouring, file outline, comments, the closing tag is put by itself. Any block can be folded: the ⌄ sign by the line number or ⇧⌘. (Ctrl+Shift+.).
 
-## Точные подсказки
+## Exact hints
 
-Подсказки, ошибки, автоимпорт, переход к определению (F12), все места использования (⇧F12), описание (F1) и переименование по всему проекту даёт сам TypeScript. Он работает и для JavaScript.
+Completion, errors, auto import, go to definition (F12), all usages (⇧F12), description (F1) and renaming across the project come from TypeScript itself. It works for JavaScript too.
 
-- Если TypeScript есть в проекте, берётся он. Программа один раз спрашивает разрешения: это код проекта, а не aivrelon.
-- Если в проекте его нет, подходит установленный на компьютере.
-- Общая часть (`LanguageServer`) пригодится и для .NET.
+- If the project has TypeScript, that one is used. The program asks permission once: this is the project's code, not aivrelon's.
+- If the project has none, the one installed on the computer will do.
+- The common part (`LanguageServer`) will also serve .NET.
 
-## Панель Node.js
+## Node.js panel
 
-Появляется слева, когда в папке есть `package.json`.
+It appears on the left when the folder has `package.json`.
 
-- Видно, что внутри: React, Angular, Next.js, Vite, Express, NestJS, и чем ставятся пакеты: npm, pnpm, yarn или bun.
-- Команды из `scripts` запускаются нажатием. Адрес `localhost` появляется кнопкой в Services.
-- Пакеты: поставить, добавить, обновить, удалить. Команда видна до запуска.
-- Нет Node.js — программа говорит об этом и ведёт на его сайт. Сама ничего не ставит.
+- It shows what is inside: React, Angular, Next.js, Vite, Express, NestJS, and what installs packages: npm, pnpm, yarn or bun.
+- Commands from `scripts` run on a press. A `localhost` address appears as a button in Services.
+- Packages: install, add, update, remove. The command is visible before the run.
+- No Node.js: the program says so and leads to its site. It installs nothing itself.
 
-## Новый проект
+## New project
 
-File → New Project: React, React на JavaScript, Next.js, Angular, NestJS, Node.js с Express, TypeScript. Создают официальные программы этих библиотек, а Express и TypeScript — маленький готовый набор файлов.
+File → New Project: React, React in JavaScript, Next.js, Angular, NestJS, Node.js with Express, TypeScript. The official programs of these libraries create them, and Express and TypeScript a small ready set of files.
 
-## React и Angular
+## React and Angular
 
-- Шаблоны для React, Angular, NestJS, Express и тестов видны, только если библиотека есть в проекте.
-- React: New component в панели; переход от тега к компоненту — F12.
-- Angular и NestJS: Add to Angular и Add to NestJS создают части через их программы. ⇧⌘R ходит между классом, страницей, стилями и тестами. F12 на теге в HTML открывает его класс.
+- Templates for React, Angular, NestJS, Express and tests are visible only if the library is in the project.
+- React: New component in the panel; jumping from a tag to the component is F12.
+- Angular and NestJS: Add to Angular and Add to NestJS create parts through their programs. ⇧⌘R moves between class, page, styles and tests. F12 on a tag in HTML opens its class.
 
-## Проверка и тесты
+## Checking and tests
 
-- Check project запускает TypeScript и ESLint проекта, всё попадает в Problems. Для открытого файла ESLint работает сам.
-- Вкладка Tests: Vitest, Jest, тесты Angular и встроенные в Node.js. Все, один файл или повтор. Двойное нажатие открывает упавший тест на нужной строке. Клавиша ⌥⌘T.
+- Check project runs the project's TypeScript and ESLint, everything goes to Problems. For the open file ESLint works by itself.
+- The Tests tab: Vitest, Jest, Angular tests and those built into Node.js. All, one file or again. A double click opens the failed test at the right line. Key ⌥⌘T.
 
-## Отладка Node.js
+## Debugging Node.js
 
-Нажатие на номер строки ставит точку остановки. Дальше — кнопка с жуком или жук рядом с командой `node …` в панели. Есть шаги (F8, F7, ⇧F8), вызовы, переменные, значение любого выражения и остановка на ошибке.
+A press on a line number sets a breakpoint. Then the bug button or the bug beside a `node …` command in the panel. There are steps (F8, F7, ⇧F8), calls, variables, the value of any expression and stopping on an error.
 
-## Исправлено по дороге
+## Fixed on the way
 
-- Раскрытие папок в дереве само открывало лишний файл.
-- Новый проект открывался на файле настроек; теперь сначала исходный код.
+- Opening folders in the tree opened an extra file by itself.
+- A new project opened on a settings file; now the source code comes first.
 
-## Чего пока нет
+## What is not there yet
 
-- Отладки страниц в браузере и серверов, которые запускает Vite, Next.js или Angular: только то, что Node.js запускает сам.
-- Запуска одного теста из списка: можно запустить файл целиком.
-- Vue и Svelte.
+- Debugging pages in a browser and servers started by Vite, Next.js or Angular: only what Node.js runs itself.
+- Running one test from the list: a whole file can be run.
+- Vue and Svelte.
 
-## Как проверено
+## How it was checked
 
-- Наборы `WebCodeTest`, `CodeServerTest`, `NodeToolsTest`, `NodeDebugTest` и все прежние.
-- Подсказки — с TypeScript 5.9 и 7.1. Панель, проверка, сервер Vite, тесты и отладка — в окне, на копии настоящего проекта на React.
-- Создание проектов с настоящими пакетами проверяет GitHub на Windows. На Mac пакеты из интернета для проверки не ставились.
+- The `WebCodeTest`, `CodeServerTest`, `NodeToolsTest`, `NodeDebugTest` suites and all earlier ones.
+- Completion with TypeScript 5.9 and 7.1. Panel, check, Vite server, tests and debugging in the window, on a copy of a real React project.
+- Creating projects with real packages is checked by GitHub on Windows. On the Mac no packages were installed from the internet for the check.

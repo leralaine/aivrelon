@@ -1,7 +1,7 @@
-# aivrelon-86: что сделано
+# aivrelon-86: what was done
 
-Репозиторий переименован из `aivrelon-mac` в `aivrelon`: в нём все три системы.
+The repository was renamed from `aivrelon-mac` to `aivrelon`: it holds all three systems.
 
-- Адреса выпусков и каталога плагинов в программе обновлены. Старые ссылки GitHub перенаправляет, пока под старым именем
-  не создан другой репозиторий.
-- README: установка и сборка для Mac, Windows и Linux, различия между системами. Убраны случайно накопившиеся строки.
+- The addresses of releases and of the plugin catalogue in the program were updated. GitHub redirects old links as long as no
+  other repository is created under the old name.
+- README: installation and building for Mac, Windows and Linux, differences between the systems. Accidentally accumulated lines were removed.

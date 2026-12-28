@@ -1,3 +1,3 @@
-# aivrelon-52: исправления по отчёту о проверке
+# aivrelon-52: fixes from the review report
 
-Ветка `aivrelon-52`. Фича из [плана](../../docs/roadmap.md).
+Branch `aivrelon-52`. A feature from the [plan](../../docs/roadmap.md).

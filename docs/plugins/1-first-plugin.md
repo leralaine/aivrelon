@@ -1,14 +1,14 @@
-# 1. Первый плагин за 5 минут
+# 1. Your first plugin in 5 minutes
 
-Сделаем кнопку, которая просит ИИ объяснить выделенный код. Программировать не нужно.
+We will make a button that asks AI to explain the selected code. No programming needed.
 
-## Шаг 1. Скопируйте заготовку
+## Step 1. Copy the starter
 
-Скопируйте папку `plugin-kit` в удобное место и назовите её, например, `my-plugin`. В ней уже лежит рабочий плагин.
+Copy the `plugin-kit` folder to a convenient place and name it, for example, `my-plugin`. It already holds a working plugin.
 
-## Шаг 2. Откройте её в aivrelon
+## Step 2. Open it in aivrelon
 
-Нажмите ⌘O (Ctrl+O на Windows) и выберите папку. Слева откройте файл `plugin.json`:
+Press ⌘O (Ctrl+O on Windows) and choose the folder. Open `plugin.json` on the left:
 
 ```json
 {
@@ -29,46 +29,46 @@
 }
 ```
 
-Поменяйте то, что в кавычках справа:
+Change what is in quotes on the right:
 
-- `name` — название плагина;
-- `title` — надпись на кнопке;
-- `ask` — что спросить у ИИ. Вместо `${selection}` встанет выделенный код. `\n` — это новая строка.
+- `name` — the name of the plugin;
+- `title` — the label on the button;
+- `ask` — what to ask the AI. The selected code takes the place of `${selection}`. `\n` is a new line.
 
-Можно писать по-русски: `"ask": "Объясни этот код простыми словами:\n${selection}"`.
+You can write in your own language: the AI gets the text as you typed it.
 
-Сохраните файл: ⌘S (Ctrl+S).
+Save the file: ⌘S (Ctrl+S).
 
-## Шаг 3. Установите
+## Step 3. Install
 
-Откройте **Settings → Plugins**, нажмите **Install folder…** и выберите свою папку. Программа покажет, что плагин сможет делать. Нажмите **Install**.
+Open **Settings → Plugins**, press **Install folder…** and choose your folder. The program shows what the plugin will be able to do. Press **Install**.
 
-Если в файле ошибка, программа назовёт место и подскажет, как исправить. Чаще всего это забытая кавычка или запятая.
+If there is a mistake in the file, the program names the place and says how to fix it. Most often it is a forgotten quote or comma.
 
-## Шаг 4. Попробуйте
+## Step 4. Try it
 
-Откройте любой файл с кодом, выделите несколько строк и нажмите правой кнопкой. Внизу меню будет ваша команда. Она же появится над полем ввода в панели ИИ.
+Open any file with code, select a few lines and right-click. Your command is at the bottom of the menu. It also appears above the input field in the AI panel.
 
-Захотели что-то поменять — исправьте файл и установите папку ещё раз.
+To change something, edit the file and install the folder again.
 
-## Что ещё можно без кода
+## What else works without code
 
-**Вставить текст.** Вместо `ask` напишите `insert`. Программа может сначала задать вопрос:
+**Insert text.** Write `insert` instead of `ask`. The program can ask a question first:
 
 ```json
 { "id": "note", "title": "Add a note", "insert": "// TODO: ${input:What should be done?}\n" }
 ```
 
-**Запустить программу.** Вместо `ask` напишите `run`: программу и каждый её аргумент отдельно.
+**Run a program.** Write `run` instead of `ask`: the program and each of its arguments separately.
 
 ```json
 { "id": "log", "title": "File history", "run": ["git", "log", "--oneline", "--", "${file}"] }
 ```
 
-**Назначить клавиши.** Добавьте в команду `"shortcut": "Shortcut+Shift+E"`.
+**Assign keys.** Add `"shortcut": "Shortcut+Shift+E"` to the command.
 
-**Добавить кнопку наверх или сбоку.** Допишите в `show` слова `toolbar` или `sidebar`.
+**Add a button at the top or the side.** Add `toolbar` or `sidebar` to `show`.
 
-**Сделать шаблон кода или тему.** Посмотрите пример [everyday-kit](../../examples/plugins/everyday-kit/plugin.json).
+**Make a code template or a theme.** Look at the [everyday-kit](../../examples/plugins/everyday-kit/plugin.json) example.
 
-Все поля описаны в [справочнике](reference.md).
+All fields are described in the [reference](reference.md).

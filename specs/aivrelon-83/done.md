@@ -1,13 +1,13 @@
-# aivrelon-83: что сделано
+# aivrelon-83: what was done
 
-Репозитории Mac, Windows и Linux объединены в этот (закрытый, бывший только для Mac).
+The Mac, Windows and Linux repositories were joined into this one (private, formerly only for Mac).
 
-- Код был одинаковым. Различия сведены так: JavaFX в `project.scala` указана без системы и сама берёт нужную; шрифт
-  кода для Windows и Linux подставляет программа (`Stylesheet.scala`); `build.sh`, `setup.sh`, `run.sh` выбирают
-  сценарий своей системы.
-- История обоих репозиториев перенесена (без их меток версий).
-- Проверки на GitHub: отдельный файл для каждой системы; все три публикуют в один выпуск.
-- Старые репозитории не изменялись и не удалялись, но больше не обновляются.
+- The code was the same. The differences were brought together so: JavaFX in `project.scala` is given without a system and takes the needed one itself; the code
+  font for Windows and Linux is substituted by the program (`Stylesheet.scala`); `build.sh`, `setup.sh`, `run.sh` choose
+  the script of their system.
+- The history of both repositories was carried over (without their version tags).
+- GitHub checks: a separate file for each system; all three publish into one release.
+- The old repositories were not changed or removed, but are no longer updated.
 
-Проверено: сборка с тестами на Mac и запуск; компиляция с тестами «как для Windows». Выбор JavaFX на Linux проверен
-только по описанию библиотеки. На настоящих Windows и Linux не запускали: проверки GitHub остановлены из-за оплаты.
+Checked: the build with tests on a Mac and a start; compilation with tests "as for Windows". The choice of JavaFX on Linux was checked
+only by the library's description. Not run on real Windows and Linux: GitHub checks are stopped because of payment.

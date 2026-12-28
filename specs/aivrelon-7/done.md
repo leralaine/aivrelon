@@ -1,35 +1,35 @@
-# aivrelon-7: что сделано
+# aivrelon-7: what was done
 
 ## C# (25.12.2026)
 
-- Файлы `.cs`: раскраска, структура файла, комментарии, свёрнутые `using`, готовые куски кода. Язык выключается, как остальные. Страницы `.razor` и `.cshtml` раскрашены как HTML.
-- `using` добавляется сам, пока печатаешь: для классов проекта и самых частых классов .NET. То, что .NET подключает сам, второй раз не пишется.
-- Невидимый знак, с которого Windows-программы начинают файл, сохраняется на месте.
+- `.cs` files: colouring, file outline, comments, folded `using`, ready pieces of code. The language is turned off like the others. `.razor` and `.cshtml` pages are coloured as HTML.
+- `using` is added by itself while you type: for the project's classes and the most frequent .NET classes. What .NET includes itself is not written a second time.
+- The invisible mark with which Windows programs start a file is kept in place.
 
-## Панель .NET
+## .NET panel
 
-Появляется слева, когда в папке есть `.sln`, `.slnx` или `.csproj`. Папки `bin` и `obj` скрыты.
+It appears on the left when the folder has `.sln`, `.slnx` or `.csproj`. The `bin` and `obj` folders are hidden.
 
-- Собрать, запустить, запускать заново после каждой правки, проверить тестами, восстановить пакеты, очистить, подготовить к выпуску.
-- Ошибки сборки видны в Problems, нажатие открывает строку. Меню Build работает с .NET тоже.
-- Тесты xUnit, NUnit и MSTest — во вкладке Tests: все или один файл, упавший открывается на нужной строке.
-- Пакеты NuGet: добавить, обновить, удалить. Команда видна до запуска. Можно подключить другой проект.
-- Нет .NET SDK — программа говорит об этом и ведёт на страницу Microsoft. Сама ничего не ставит.
+- Build, run, run again after every edit, test, restore packages, clean, publish.
+- Build errors are shown in Problems, a press opens the line. The Build menu works with .NET too.
+- xUnit, NUnit and MSTest tests are in the Tests tab: all or one file, a failed one opens at the right line.
+- NuGet packages: add, update, remove. The command is visible before the run. Another project can be referenced.
+- No .NET SDK: the program says so and leads to Microsoft's page. It installs nothing itself.
 
-## Новый проект
+## New project
 
-File → New Project: консольная программа, веб-сервис, сайт, Blazor, библиотека с тестами. Создаёт `dotnet new`.
+File → New Project: console program, web service, site, Blazor, library with tests. `dotnet new` creates them.
 
-## Точные подсказки
+## Exact hints
 
-Ошибки во время печати, переход к определению и переименование по всему проекту даёт языковой сервер C# от Microsoft. Если его нет, панель предлагает поставить и показывает команду. Он загружает проект, поэтому сначала программа спрашивает разрешения.
+Errors while typing, go to definition and renaming across the project come from Microsoft's C# language server. If it is absent, the panel offers to install it and shows the command. It loads the project, so the program asks permission first.
 
-## Чего пока нет
+## What is not there yet
 
-- Отладки .NET: точки остановки работают только в Node.js.
-- F# и Visual Basic открываются как текст. Окна WPF и WinForms не рисуются.
+- Debugging of .NET: breakpoints work only in Node.js.
+- F# and Visual Basic open as text. WPF and WinForms windows are not drawn.
 
-## Как проверено
+## How it was checked
 
-- Набор `DotnetTest` и все прежние, проход в окне без установленного .NET.
-- Настоящие проекты, сборку, тесты, пакеты и языковой сервер проверяет GitHub на Windows. На этом Mac .NET не установлен, и для проверки он не ставился.
+- The `DotnetTest` suite and all earlier ones, a walk in the window without .NET installed.
+- Real projects, build, tests, packages and the language server are checked by GitHub on Windows. .NET is not installed on this Mac, and was not installed for the check.
