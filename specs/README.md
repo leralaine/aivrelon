@@ -123,5 +123,6 @@
 | [aivrelon-117](aivrelon-117/spec.md) | Панель структуры не накрывает дерево файлов | Влито |
 | [aivrelon-118](aivrelon-118/spec.md) | План больших функций и спецификация Spec Mode | Готово, не влито |
 | [aivrelon-119](aivrelon-119/spec.md) | Spec Mode: чтение спецификаций и проверка номеров | Готово, не влито |
+| [aivrelon-120](aivrelon-120/spec.md) | Console sign-in for Claude, the name Codex, an independence note | Done, not merged |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

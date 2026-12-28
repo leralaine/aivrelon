@@ -9,6 +9,7 @@ class AiSetupTest extends munit.FunSuite:
       assert(AiSetup.install(kind, system).nonEmpty)
     assert(AiSetup.install(CliKind.Claude, Windows).contains("install.ps1"))
     assertEquals(AiSetup.signIn(CliKind.Claude, "/a b/claude", Mac), "'/a b/claude' auth login")
+    assertEquals(AiSetup.signInByUse("/a b/claude", Mac), "'/a b/claude' auth login --console")
     assertEquals(AiSetup.signIn(CliKind.ChatGPT, "C:\\n\\codex.cmd", Windows), "call \"C:\\n\\codex.cmd\" login")
     assert(AiSetup.asksToSignIn("Error: Not logged in. Please run /login") && !AiSetup.asksToSignIn("Disk is full"))
   }

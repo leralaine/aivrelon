@@ -141,7 +141,7 @@ private[forge] trait IdeSetup:
         SetupEntry("AI assistant", "A panel on the right where you can ask", check(state.aiEnabled), words = "chat claude chatgpt kimi"),
         SetupEntry("Who answers", "The program of the AI must be on this computer", () => { val box = ComboBox[String](choices); box.disableProperty().bind(sendButton.disableProperty()); box.setValue(state.provider.get()); box.valueProperty().bindBidirectional(state.provider); box }, words = "claude chatgpt kimi local provider"),
         permission("The AI may see your code", "The open file goes along with your question", state.aiCodeAccess),
-        SetupEntry("Install and sign in", "Claude, ChatGPT or Kimi", action("AI Setup…")(openConstructor("AI Setup")), words = "claude chatgpt codex kimi login"),
+        SetupEntry("Install and sign in", "Claude, Codex or Kimi", action("AI Setup…")(openConstructor("AI Setup")), words = "claude chatgpt codex kimi login"),
         SetupEntry("What the AI may do", "Commands and changes that need your yes", action("Permissions…")(access.settings(otherWindow.orNull)), words = "access"),
         permission("The AI may see the terminal", "The last lines of it", state.aiTerminalAccess, rare = true),
         permission("The AI may see the debugger", "Its state and messages", state.aiDebugAccess, rare = true),

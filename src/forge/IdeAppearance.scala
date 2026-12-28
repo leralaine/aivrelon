@@ -159,7 +159,7 @@ private[forge] trait IdeAppearance:
     state.aiDatabaseAccess.set(preferences.getBoolean("ai.database", true))
     state.aiTerminalAccess.set(preferences.getBoolean("ai.terminal", true))
     state.aiDebugAccess.set(preferences.getBoolean("ai.debug", true))
-    state.provider.set(if preferences.getBoolean("codexAdapter", false) then preferences.get("provider", "ChatGPT") else "ChatGPT")
+    state.provider.set(if preferences.getBoolean("codexAdapter", false) then preferences.get("provider", "Codex") else "Codex")
     state.performance.set(preferences.get("performance", PerformanceMode.Balanced.title))
     state.theme.set(preferences.get("theme", "System"))
     customTheme = ThemeContract.parse(preferences.get("customTheme", "")).toOption

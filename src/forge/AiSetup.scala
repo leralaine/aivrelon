@@ -61,3 +61,6 @@ object AiSetup:
     Try(terminal(command, here, PlatformTools.program, Path.of(java.lang.System.getProperty("java.io.tmpdir")), done)).toEither.left.map(_.getMessage).flatten.flatMap { (_, start) =>
       Try(ProcessBuilder(start*).start()).toEither.left.map(_.getMessage).map(_ => ())
     }
+
+  /** Sign-in of Claude that is billed by use through an API key of the Console, not by a subscription. */
+  def signInByUse(executable: String, system: System = here): String = signIn(CliKind.Claude, executable, system) + " --console"

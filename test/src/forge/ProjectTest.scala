@@ -64,7 +64,7 @@ final class ProjectTest extends FunSuite:
   test("Only local endpoints and unique built-in names are allowed") {
     for value <- List("https://example.com/v1","http://localhost@example.com/v1","http://localhost:1234/v1?x=1") do
       intercept[IllegalArgumentException](LocalAI.url(value,"models"))
-    intercept[IllegalArgumentException](LocalAI.qwen.copy(name="ChatGPT").validate())
+    intercept[IllegalArgumentException](LocalAI.qwen.copy(name="Codex").validate())
     assertEquals(LocalAI.url("http://localhost:11434/v1/","models").getPath,"/v1/models")
   }
 

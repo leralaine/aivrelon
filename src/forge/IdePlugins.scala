@@ -396,7 +396,7 @@ private[forge] trait IdePlugins:
     val integrations = VBox(8,
       moduleRow("Database", "Demo tables · SQL console · AI context", linkedCheck(state.databaseEnabled, ""), "#68d5db"),
       moduleRow("Docker", "Containers · logs · lifecycle controls", linkedCheck(state.dockerEnabled, ""), "#72a7ff"),
-      moduleRow("AI Assistant", "ChatGPT via Codex · Kimi · Claude · voice", linkedCheck(state.aiEnabled, ""), "#c6f45d")
+      moduleRow("AI Assistant", "Codex · Kimi · Claude · voice", linkedCheck(state.aiEnabled, ""), "#c6f45d")
     )
     page(
       sectionHeader("Languages", "Enable only what you need"), filter, languages, sectionHeader("Integrations", "Every module is independent"), integrations)

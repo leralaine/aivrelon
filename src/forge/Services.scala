@@ -12,7 +12,7 @@ import scala.jdk.CollectionConverters.*
 import scala.util.*
 
 enum CliKind(val displayName: String, val executableName: String):
-  case ChatGPT extends CliKind("ChatGPT", "codex")
+  case ChatGPT extends CliKind("Codex", "codex")
   case Kimi extends CliKind("Kimi", "kimi")
   case Claude extends CliKind("Claude", "claude")
 

@@ -209,7 +209,7 @@ private[forge] trait IdeAssistant:
       if localModels.exists(_.name == profiles.getValue) then
         if ui.confirm("Remove this profile?",profiles.getValue,"Remove",dialog,danger = true) then
           val remaining = localModels.toVector.filterNot(_.name == profiles.getValue)
-          persist(remaining,if profiles.getValue == state.provider.get() then "ChatGPT" else state.provider.get())
+          persist(remaining,if profiles.getValue == state.provider.get() then "Codex" else state.provider.get())
     )
     val buttons = HBox(8,remove,spacerHBox(),button("Cancel","",() => dialog.close()),save)
     val row = HBox(8,base,load)
@@ -223,7 +223,7 @@ private[forge] trait IdeAssistant:
     dialog.show()
 
   private[forge] def createAiPanel(): VBox =
-    if !choices.contains(state.provider.get()) then state.provider.set("ChatGPT")
+    if !choices.contains(state.provider.get()) then state.provider.set("Codex")
     providerCombo.setItems(choices)
     providerCombo.setValue(state.provider.get())
     providerCombo.valueProperty().bindBidirectional(state.provider)
@@ -482,11 +482,12 @@ private[forge] trait IdeAssistant:
         state.provider.set(kind.displayName)
         setStatus(kind.displayName + " answers now"))
       val again = button("Check again", "", () => look())
+      val byUse = Option.when(kind == CliKind.Claude)(button("Sign in with Console (pay per use)", "", () => CliLocator.locate(kind).fold(look())(found => inTerminal(AiSetup.signInByUse(found)))))
       look()
-      VBox(4, label(kind.displayName, "section-title"), state_, FlowPane(6, 6, install, signIn, file, use, again))
+      VBox(4, label(kind.displayName, "section-title"), state_, FlowPane(6, 6, (Vector(install, signIn) ++ byUse ++ Vector(file, use, again))*))
     rows.getChildren.setAll(CliKind.values.toSeq.map(card)*)
     page(
-      sectionHeader("Set up an AI", "Install a program, sign in, and it answers in the assistant"),
+      sectionHeader("Set up an AI", "Install a program, sign in, and it answers in the assistant. aivrelon is not affiliated with Anthropic, OpenAI or Moonshot AI."),
       rows,
       sectionHeader("A model on this computer", "Ollama, LM Studio and other local servers"),
       button("Add a local server…", "", () => localSettings(settingsStage))
