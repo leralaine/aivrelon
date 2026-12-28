@@ -133,7 +133,9 @@ private[forge] trait IdeAppearance:
       shaded = (name, made)
       state.darkness.set(preferences.getInt(darknessKey, Shade.original(made)).max(0).min(100))
     val palette = Shade(made, state.darkness.get())
-    val accent = custom.map(_.accent).getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(),"#9b8afb"))
+    // A theme with a colour of its own keeps it until another accent is chosen.
+    val accent = custom.map(_.accent).getOrElse(made.accent.filter(_ => state.accent.get() == "Violet")
+      .getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(),"#9b8afb")))
     val glass = if state.mode == PerformanceMode.Notepad then 0.0 else state.glass.get() / 100.0
     val colours = CodeColours.of(preferences.get("codeColours", ""), palette.light)
     val tokens = Theme.Tokens(palette.copy(syntax = palette.syntax ++ colours),accent,glass,state.strength.get() / 100.0)
@@ -141,7 +143,8 @@ private[forge] trait IdeAppearance:
     refreshIcon(tokens, palette.light)
     val style = tokens.style(state.fontSize.get())
     ui.roots.foreach { target =>
-      target.getStyleClass.removeIf(c => c.startsWith("theme-") || c.startsWith("performance-"))
+      target.getStyleClass.removeIf(c => c.startsWith("theme-") || c.startsWith("performance-") || c == "prism")
+      if palette.prism then target.getStyleClass.add("prism")
       target.getStyleClass.addAll(if palette.light then "theme-light" else "theme-dark",
         "performance-" + state.mode.title.toLowerCase.replace(" ", "-"))
       target.setStyle(style)

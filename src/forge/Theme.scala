@@ -5,10 +5,21 @@ import javafx.scene.paint.Color
 /** Source colours of a theme. Everything the stylesheet uses is derived from these in one place. */
 case class Palette(light: Boolean, stops: Vector[String], glowTop: String, glowBottom: String,
                    solid: String, text: String, soft: String, muted: String, code: String, flat: Boolean = false,
-                   syntax: Map[String, String] = Map.empty)
+                   syntax: Map[String, String] = Map.empty, prism: Boolean = false, accent: Option[String] = None)
 
 object Theme:
+  /** Prism: calm opaque panels for reading, glass only on the bars around them. */
+  private def prismPalette(light: Boolean, shell: String, glow: String, panel: String, text: String, soft: String,
+      muted: String, code: String, accent: String, syntax: Map[String, String]) =
+    Palette(light, Vector.fill(4)(shell), glow, shell, panel, text, soft, muted, code, syntax = syntax, prism = true, accent = Some(accent))
+
   val palettes: Map[String,Palette] = Map(
+    "Prism" -> prismPalette(false, "#181523", "#8a5fc4", "#211d30", "#eae5f5", "#d3cce2", "#a19aaf", "#171520", "#b6a0fa",
+      Map("keyword" -> "#b6a0fa", "string" -> "#73d39a", "type" -> "#8fc7fb", "call" -> "#8fc7fb",
+        "number" -> "#efbe79", "comment" -> "#a19aaf")),
+    "Prism Light" -> prismPalette(true, "#e9e5f1", "#b7a4ee", "#f0edf5", "#2b2538", "#474056", "#6c637a", "#f9f8fb", "#6850bb",
+      Map("keyword" -> "#6850bb", "string" -> "#1e7049", "type" -> "#286ca6", "call" -> "#286ca6",
+        "number" -> "#8f590f", "comment" -> "#726980")),
     "Light" -> Palette(true,Vector("#d6d5ff","#99a7e6","#aab5ef","#d9d6ff"),"#fdcde9","#6c75c1",
       "#e6e8ff","#161d42","#242d55","#38436c","#2a3456"),
     "Graphite" -> Palette(false,Vector("#8368aa","#434977","#282e54","#435fa7"),"#8ea4ff","#ffbad7",
@@ -73,7 +84,9 @@ object Theme:
     private val average = raw.tail.foldLeft(raw.head)((a,b) => a.interpolate(b,.5))
     val solid = tint(p.solid)
     val stops = raw.map(c => average.interpolate(c,mix(.12,1,glass)))
-    val panel = alpha(solid,if p.flat then 1 else mix(.94,.24,glass))
+    val panel = alpha(solid,if p.flat then 1 else if p.prism then mix(1,.94,glass) else mix(.94,.24,glass))
+    /** The violet of the Prism glass and lines. */
+    private val prismLine = Color.web(if p.light then "#6850bb" else "#b6a0fa")
     val text = Color.web(p.text)
     val soft = Color.web(p.soft)
     val muted = Color.web(p.muted)
@@ -96,11 +109,13 @@ object Theme:
       val border = if p.flat then .42 else mix(.16,.22,glass)
       val values = Vector(
         "bg" -> average, "panel" -> panel, "panel-solid" -> solid,
-        "raised" -> alpha(if p.light then Color.WHITE else ink,if p.light then mix(.55,.34,glass) else mix(.05,.13,glass)),
+        "raised" -> (if p.prism then alpha(prismLine,if p.light then mix(.06,.10,glass) else mix(.08,.13,glass))
+          else alpha(if p.light then Color.WHITE else ink,if p.light then mix(.55,.34,glass) else mix(.05,.13,glass))),
         "control" -> alpha(if p.light then Color.WHITE else ink,if p.light then .42 else if p.flat then .12 else .10),
         "control-hover" -> alpha(if p.light then tint("#5f72dc") else ink,if p.light then .18 else .20),
-        "selection" -> alpha(accent,if p.light then .34 else .32),
-        "border" -> alpha(ink,border), "border-strong" -> alpha(ink,border + .16),
+        "selection" -> alpha(accent,if p.prism then (if p.light then .20 else .24) else if p.light then .34 else .32),
+        "border" -> (if p.prism then alpha(prismLine,.26) else alpha(ink,border)),
+        "border-strong" -> (if p.prism then alpha(prismLine,.48) else alpha(ink,border + .16)),
         "highlight" -> alpha(Color.WHITE,if p.flat then 0 else glass * (if p.light then .75 else .34)),
         "shadow" -> alpha(if p.light then tint("#2a3270") else Color.BLACK,if p.flat then 0 else glass * (if p.light then .26 else .42)),
         "popup-shadow" -> Color.color(0,0,0,.30),

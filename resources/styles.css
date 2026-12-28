@@ -315,3 +315,34 @@
 .code-area .paragraph-box .coverage.covered { -fx-background-color: -forge-success; }
 .code-area .paragraph-box .coverage.partial { -fx-background-color: -forge-warning; }
 .code-area .paragraph-box .coverage.missed { -fx-background-color: -forge-danger; }
+
+/* Prism: the parts of the window are separate calm panels with a small gap; glass only on the bars.
+   Spacing in steps of 4px, panels rounded by 11px, small buttons by 8px. */
+.prism .topbar { -fx-background-color: -forge-raised; }
+.prism .workspace-navigation { -fx-padding: 5px 0 5px 5px; -fx-spacing: 1px; }
+.prism .nav-rail {
+    -fx-min-width: 48px; -fx-pref-width: 48px; -fx-padding: 8px 0; -fx-spacing: 8px;
+    -fx-background-color: -forge-raised; -fx-background-radius: 11px; -fx-border-color: -forge-border; -fx-border-radius: 11px;
+}
+.prism .nav-button { -fx-min-width: 34px; -fx-pref-width: 34px; -fx-min-height: 34px; -fx-pref-height: 34px; }
+.prism .nav-button.selected { -fx-background-color: -forge-selection; -fx-border-color: -forge-border; }
+.prism .nav-button.selected .line-icon { -fx-stroke: -forge-accent-text; }
+.prism .nav-button.selected .plugin-mark { -fx-text-fill: -forge-accent-text; }
+.prism .side-content, .prism .ai-panel {
+    -fx-background-radius: 11px; -fx-border-color: -forge-border; -fx-border-radius: 11px; -fx-effect: null;
+}
+.prism .side-content { -fx-background-insets: 0 0 0 4px; -fx-border-insets: 0 0 0 4px; }
+.prism .ai-panel { -fx-background-insets: 5px 5px 5px 0; -fx-border-insets: 5px 5px 5px 0; }
+.prism .editor-workspace {
+    -fx-background-color: -forge-code-bg; -fx-background-radius: 11px;
+    -fx-border-color: -forge-border; -fx-border-radius: 11px; -fx-background-insets: 5px 4px; -fx-border-insets: 5px 4px;
+}
+.prism .editor-workspace { -fx-padding: 6px 5px; }
+.prism .editor-shell { -fx-background-color: -forge-code-bg; }
+.prism .bottom-tabs {
+    -fx-background-insets: 0 5px 4px 5px; -fx-border-insets: 0 5px 4px 5px; -fx-padding: 0 6px 5px 6px;
+    -fx-background-radius: 11px; -fx-border-color: -forge-border; -fx-border-radius: 11px;
+}
+.prism .button, .prism .menu-button, .prism .combo-box, .prism .text-field { -fx-background-radius: 8px; -fx-border-radius: 8px; }
+.prism .nav-button { -fx-background-radius: 9px; -fx-border-radius: 9px; }
+.prism .editor-tabs .tab:selected { -fx-background-color: -forge-selection; -fx-border-color: transparent transparent -forge-accent transparent; -fx-border-width: 0 0 2px 0; -fx-background-radius: 7px 7px 0 0; }

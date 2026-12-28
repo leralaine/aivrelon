@@ -112,7 +112,7 @@ private[forge] trait IdeMenus:
         item("AI Assistant", "Shortcut+3")(if !state.aiEnabled.get() || state.mode == PerformanceMode.Notepad then showAi() else toggleAi()),
         item("Console", "Shortcut+4")(bottomTabs.setVisible(!bottomTabs.isVisible)),
         Sub("Console Tab", consoleTabs.map(tab => console(tab.getText))), Line,
-        Sub("Theme", (Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast").map(name => name -> name) ++ active.themes.map(t => t.title -> t.key))
+        Sub("Theme", (Vector("aivrelon", "System", "Prism", "Prism Light", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast").map(name => name -> name) ++ active.themes.map(t => t.title -> t.key))
           .map((title, key) => item(title)(state.theme.set(key)))),
         item("Lighter Theme")(changeDarkness(-10)),
         item("Darker Theme")(changeDarkness(10)),

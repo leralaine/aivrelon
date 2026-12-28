@@ -7,7 +7,7 @@ class AppIconTest extends munit.FunSuite:
     val image = AppIcon.draw(128, look)
     (for x <- 0 until 128; y <- 0 until 128; c = image.getRGB(x, y) if (c >>> 24) == 255 yield c).groupBy(identity)
       .collect { case (color, points) if points.size > 40 => color }.toSet
-  private def tokens(name: String) = Theme.Tokens(Theme.palettes(name), "#9b8afb", .75, 1)
+  private def tokens(name: String) = Theme.Tokens(Theme.palettes(name), Theme.palettes(name).accent.getOrElse("#9b8afb"), .75, 1)
 
   test("A flat icon has only three plain colours and depth adds shading"):
     assertEquals(colors(AppIcon.violet).size, 3)

@@ -163,7 +163,7 @@ private[forge] trait IdeSettings:
       sectionHeader("New versions", "From the releases of aivrelon on GitHub"), updates.pane())
 
   private[forge] def themeChoice(): ComboBox[String] =
-    val builtIn = Vector("aivrelon", "System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")
+    val builtIn = Vector("aivrelon", "System", "Prism", "Prism Light", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")
     val themes = ComboBox[String]()
     themes.setConverter(new javafx.util.StringConverter[String]:
       override def toString(key: String): String = active.themes.find(_.key == key).fold(key)(_.title)

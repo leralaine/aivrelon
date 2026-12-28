@@ -75,7 +75,7 @@ class AppEditingTest extends AppSuite:
     assertEquals(on(ide.state.fontSize.get), "13")
     menu("Lighter Theme")
     menu("Darker Theme")
-    for theme <- Vector("System", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "aivrelon") do
+    for theme <- Vector("System", "Prism", "Prism Light", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "aivrelon") do
       menu(theme)
       assertEquals(on(ide.state.theme.get), theme)
     for mode <- PerformanceMode.values do
