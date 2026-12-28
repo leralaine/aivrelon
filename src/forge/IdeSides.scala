@@ -187,15 +187,15 @@ private[forge] trait IdeSides:
       outlineToggle.setText(if outline.isVisible then "⌄   Outline" else "›   Outline")
     )
     // A class can have many methods; they must not push the tree away.
-    val outlineScroll = ScrollPane(outline)
+    val outlineScroll = new ScrollPane(outline) { override protected def computeMinHeight(width: Double): Double = math.min(prefHeight(width), 90) }
     outlineScroll.setFitToWidth(true)
     outlineScroll.setMaxHeight(220)
-    outlineScroll.setMinHeight(Region.USE_PREF_SIZE)
+    // The least height stops at the limit too: a minimum above the maximum wins, and the list covered the tree.
     outlineScroll.getStyleClass.add("outline-scroll")
     outlineScroll.visibleProperty.bind(outline.visibleProperty)
     outlineScroll.managedProperty.bind(outline.managedProperty)
     val box = VBox(header, commandResults, fileTree, outlineToggle, outlineScroll)
-    VBox.setVgrow(fileTree, Priority.ALWAYS)
+    VBox.setVgrow(fileTree, Priority.ALWAYS); fileTree.setMinHeight(120)
     VBox.setVgrow(box, Priority.ALWAYS)
     box
 
