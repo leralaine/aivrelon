@@ -3,9 +3,11 @@ package forge
 import com.google.gson.{JsonObject, JsonParser}
 import java.net.URI
 import java.net.http.{HttpClient, HttpRequest, HttpResponse}
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.channels.{FileChannel, OverlappingFileLockException}
+import java.nio.file.{Files, Path, StandardCopyOption, StandardOpenOption}
 import java.security.MessageDigest
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicLong
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
@@ -35,42 +37,118 @@ final class UpdateSource(token: String, api: String = UpdateSource.api):
     if answer.statusCode != 200 then explain(answer.statusCode)
     answer.body
 
-  /** Fetches into `folder` without touching a file that is there. Nothing incomplete or changed is left behind. */
-  def download(file: ReleaseFile, folder: Path, progress: Double => Unit): Path =
+  /** Fetches into `folder` without touching a file that is there. The speed of one connection to the file server may be
+    * a hundred times less than of the next one, so a slow or broken connection is dropped for another, which goes on
+    * from where this one stopped. What has arrived is kept for the next time too; a changed file is not.
+    *
+    * A connection that brings less than `slow` bytes a second over `patience` is slow. The last one of `attempts` is
+    * kept however slow it is, as long as something comes.
+    */
+  def download(file: ReleaseFile, folder: Path, progress: Double => Unit, patience: Duration = Duration.ofSeconds(20),
+      slow: Long = 100_000, attempts: Int = 15): Path =
     require(file.sha256.nonEmpty, "GitHub gave no checksum for this file. Download it from the releases page.")
-    val first = client.send(request(file.address, "application/octet-stream"), HttpResponse.BodyHandlers.ofInputStream())
-    val answer = if first.statusCode / 100 != 3 then first else
-      first.body.close()
-      val target = URI.create(first.headers.firstValue("location").orElseThrow())
-      require(target.getScheme == "https" || api.startsWith("http://") && target.getScheme == "http", "GitHub sent the file to an unsafe address")
-      client.send(HttpRequest.newBuilder(target).timeout(Duration.ofMinutes(10)).header("User-Agent", "aivrelon").build(), HttpResponse.BodyHandlers.ofInputStream())
-    scala.util.Using.resource(answer.body) { body =>
-      if answer.statusCode != 200 then explain(answer.statusCode)
-      Files.createDirectories(folder)
-      val part = Files.createTempFile(folder, "aivrelon-", ".part")
-      try
-        val digest = MessageDigest.getInstance("SHA-256")
-        var done = 0L
-        scala.util.Using.resource(Files.newOutputStream(part)) { out =>
-          val buffer = new Array[Byte](65536)
-          Iterator.continually(body.read(buffer)).takeWhile(_ >= 0).foreach { count =>
-            done += count
-            require(done <= file.size, "The file is longer than the release says")
-            out.write(buffer, 0, count)
-            digest.update(buffer, 0, count)
-            progress(done.toDouble / file.size)
-          }
-        }
-        require(done == file.size, "The download stopped early")
-        require(file.sha256.exists(_.equalsIgnoreCase(digest.digest().map(byte => f"${byte & 0xff}%02x").mkString)), "The file is not the published one")
-        Files.move(part, UpdateSource.free(folder, file.name), StandardCopyOption.ATOMIC_MOVE)
-      finally
-        Files.deleteIfExists(part)
-        ()
+    // An address outside the releases is refused before anything is made.
+    request(file.address, "application/octet-stream")
+    Files.createDirectories(folder)
+    val part = folder.resolve(UpdateSource.partName(file))
+    scala.util.Using.resource(FileChannel.open(part, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.READ)) { out =>
+      val mine = try Option(out.tryLock()) catch case _: OverlappingFileLockException => None
+      require(mine.nonEmpty, "Another window of aivrelon is downloading this file")
+      if out.size > file.size then out.truncate(0)
+      var address = Option.empty[URI]
+      var attempt = 0
+      while out.size < file.size do
+        attempt += 1
+        try address = Some(fetch(file, address, out, progress, patience, if attempt < attempts then slow * patience.toMillis / 1000 else 1))
+        catch case problem: java.io.IOException =>
+          address = None
+          if attempt >= attempts then throw problem
+        require(attempt < attempts || out.size == file.size, "The download stopped early. It goes on from there next time.")
     }
+    val digest = MessageDigest.getInstance("SHA-256")
+    scala.util.Using.resource(Files.newInputStream(part)) { in =>
+      val buffer = new Array[Byte](65536)
+      Iterator.continually(in.read(buffer)).takeWhile(_ >= 0).foreach(count => digest.update(buffer, 0, count))
+    }
+    if !file.sha256.exists(_.equalsIgnoreCase(UpdateSource.hex(digest.digest()))) then
+      Files.delete(part)
+      throw IllegalArgumentException("The file is not the published one")
+    Files.move(part, UpdateSource.free(folder, file.name), StandardCopyOption.ATOMIC_MOVE)
+
+  /** One connection: adds to `out` until the file is complete, the connection ends or it is slower than `least` bytes in
+    * `patience`. Returns the address of the file server, to ask it again without asking GitHub.
+    */
+  private def fetch(file: ReleaseFile, known: Option[URI], out: FileChannel, progress: Double => Unit, patience: Duration, least: Long): URI =
+    // A client of its own makes a connection of its own.
+    val server = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).followRedirects(HttpClient.Redirect.NEVER)
+      .connectTimeout(Duration.ofSeconds(15)).build()
+    def ranged(builder: HttpRequest.Builder) =
+      if out.size > 0 then builder.header("Range", s"bytes=${out.size}-")
+      builder.build()
+    def get(target: URI) = server.send(ranged(HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(60)).header("User-Agent", "aivrelon")),
+      HttpResponse.BodyHandlers.ofInputStream())
+    val (target, answer) = known match
+      case Some(target) => target -> get(target)
+      case None =>
+        val first = client.send(request(file.address, "application/octet-stream"), HttpResponse.BodyHandlers.ofInputStream())
+        if first.statusCode / 100 != 3 then URI.create(file.address) -> first
+        else
+          first.body.close()
+          val target = URI.create(first.headers.firstValue("location").orElseThrow())
+          require(target.getScheme == "https" || api.startsWith("http://") && target.getScheme == "http", "GitHub sent the file to an unsafe address")
+          target -> get(target)
+    scala.util.Using.resource(answer.body) { body =>
+      val status = answer.statusCode
+      // The address of the file server is good for a while only.
+      if known.nonEmpty && status != 200 && status != 206 then throw java.io.IOException("The file server answered " + status)
+      if status != 200 && status != 206 then explain(status)
+      // A server that does not go on from the middle starts again.
+      if status == 200 then out.truncate(0)
+      val received = AtomicLong(out.size)
+      val watch = Thread.ofVirtual().start(() =>
+        try
+          var before = received.get
+          var slow = false
+          while !slow do
+            Thread.sleep(patience)
+            val now = received.get
+            slow = now - before < least
+            before = now
+          body.close()
+        catch case _: InterruptedException => ())
+      try
+        val buffer = new Array[Byte](65536)
+        Iterator.continually(body.read(buffer)).takeWhile(_ >= 0).foreach { count =>
+          if out.size + count > file.size then
+            out.truncate(0)
+            throw IllegalArgumentException("The file is longer than the release says")
+          val piece = java.nio.ByteBuffer.wrap(buffer, 0, count)
+          while piece.hasRemaining do out.write(piece, out.size)
+          received.set(out.size)
+          progress(out.size.toDouble / file.size)
+        }
+      finally watch.interrupt()
+    }
+    target
 
 object UpdateSource:
   val api = "https://api.github.com/repos/leralaine/aivrelon"
+
+  private def hex(bytes: Array[Byte]) = bytes.map(byte => f"${byte & 0xff}%02x").mkString
+
+  /** Where an unfinished download of this very file waits. */
+  def partName(file: ReleaseFile): String = "aivrelon-" + file.sha256.getOrElse("").filter(_.isLetterOrDigit).take(16) + ".part"
+
+  /** The file of `folder` that has arrived already, whole and unchanged. */
+  def ready(file: ReleaseFile, folder: Path): Option[Path] =
+    Some(folder.resolve(file.name)).filter(found => Files.isRegularFile(found) && Files.size(found) == file.size).filter { found =>
+      val digest = MessageDigest.getInstance("SHA-256")
+      scala.util.Using.resource(Files.newInputStream(found)) { in =>
+        val buffer = new Array[Byte](65536)
+        Iterator.continually(in.read(buffer)).takeWhile(_ >= 0).foreach(count => digest.update(buffer, 0, count))
+      }
+      file.sha256.exists(_.equalsIgnoreCase(hex(digest.digest())))
+    }
 
   private def free(folder: Path, name: String): Path =
     val dot = name.indexOf('.', name.lastIndexOf('-').max(0))

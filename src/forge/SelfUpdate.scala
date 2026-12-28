@@ -51,8 +51,9 @@ object SelfUpdate:
       .redirectOutput(image.resolveSibling("install.log").toFile)
       .start()
 
-  /** Where the downloaded image waits. Emptied before each download, so old versions do not pile up. */
+  /** Where the downloaded image waits. Cleared before each download, so old versions do not pile up. */
   def folder(home: Path): Path = home.resolve("Library/Caches/aivrelon/updates")
 
-  def empty(folder: Path): Unit = if Files.isDirectory(folder) then
-    scala.util.Using.resource(Files.list(folder))(_.forEach(file => { Try(Files.delete(file)); () }))
+  /** Removes everything but what `keep` names. */
+  def clear(folder: Path, keep: Set[String]): Unit = if Files.isDirectory(folder) then
+    scala.util.Using.resource(Files.list(folder))(_.forEach(file => { if !keep(file.getFileName.toString) then Try(Files.delete(file)); () }))

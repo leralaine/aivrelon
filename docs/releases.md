@@ -23,7 +23,8 @@ The user chooses a channel in **Configure → Updates**. The channel of a releas
   Source control is used if there is one.
 - If the chosen channel has a newer release with a file for this system, a message appears in the status bar with
   **Download** and **Not now** buttons. Nothing is closed.
-- The size and checksum of a downloaded file are verified.
+- A slow or broken connection is changed for another one, which goes on from the same place; what has arrived is kept
+  for the next time. The size and checksum of the whole file are verified.
 - On a Mac the program installs it itself: the file waits in `~/Library/Caches/aivrelon/updates`, and after the last
   window of this copy is closed it takes the place of the program. **Restart now** does this at once. Settings are kept.
   On the rolling channel the download also starts by itself.

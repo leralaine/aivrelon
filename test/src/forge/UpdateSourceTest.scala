@@ -48,6 +48,49 @@ class UpdateSourceTest extends munit.FunSuite:
       // Without a checksum nothing is fetched.
       intercept[IllegalArgumentException](source.download(file.copy(sha256 = None), folder, _ => ()))
       intercept[IllegalArgumentException](source.download(file.copy(address = "http://example.invalid/x"), folder, _ => ()))
-      assertEquals(Files.list(folder).count(), 2L)
+      // Two whole files, and what arrived of the one that stopped early.
+      assertEquals(Files.list(folder).count(), 3L)
+      assertEquals(UpdateSource.ready(file, folder).map(_.getFileName.toString), Some("aivrelon-mac.dmg"))
+      assertEquals(UpdateSource.ready(file.copy(sha256 = Some("00")), folder), None)
+    finally server.stop(0)
+  }
+
+  test("a slow or broken connection is changed for one that goes on from the same place") {
+    val whole = Array.tabulate(300_000)(i => (i % 251).toByte)
+    val sha = java.security.MessageDigest.getInstance("SHA-256").digest(whole).map(byte => f"${byte & 0xff}%02x").mkString
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor())
+    var ranges = Vector.empty[Option[String]]
+    server.createContext("/api", exchange =>
+      exchange.getResponseHeaders.add("Location", s"http://127.0.0.1:${server.getAddress.getPort}/store")
+      exchange.sendResponseHeaders(302, -1)
+      exchange.close())
+    server.createContext("/store", exchange =>
+      val range = Option(exchange.getRequestHeaders.getFirst("Range"))
+      val turn = synchronized { ranges :+= range; ranges.size }
+      val from = range.map(_.stripPrefix("bytes=").stripSuffix("-").toInt).getOrElse(0)
+      exchange.sendResponseHeaders(if range.isEmpty then 200 else 206, whole.length - from)
+      val out = exchange.getResponseBody
+      try
+        if turn == 1 then
+          // Gives a part and then nothing.
+          out.write(whole, from, 100_000)
+          out.flush()
+          Thread.sleep(3000)
+        else if turn == 2 then
+          // Ends in the middle.
+          out.write(whole, from, 100_000)
+        else out.write(whole, from, whole.length - from)
+        exchange.close()
+      catch case _: java.io.IOException => ())
+    server.start()
+    try
+      val base = s"http://127.0.0.1:${server.getAddress.getPort}/api"
+      val folder = Files.createTempDirectory("aivrelon-update")
+      val file = ReleaseFile("aivrelon-mac.dmg", base + "/assets/1", whole.length, Some(sha))
+      val got = UpdateSource("", base).download(file, folder, _ => (), java.time.Duration.ofMillis(500), 100_000)
+      assert(java.util.Arrays.equals(Files.readAllBytes(got), whole))
+      assertEquals(ranges, Vector(None, Some("bytes=100000-"), Some("bytes=200000-")))
+      assertEquals(Files.list(folder).count(), 1L)
     finally server.stop(0)
   }

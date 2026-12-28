@@ -43,6 +43,8 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
   private val retry = PauseTransition(Duration.minutes(20))
   retry.setOnFinished(_ => if automatic then check(asked = false))
 
+  private def again20(): Unit = retry.playFromStart()
+
   private def forget(): Unit =
     installer.foreach(_.destroy())
     installer = None
@@ -85,12 +87,14 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
       InBackground {
         val token = VersionControl.savedLogin("github.com").map(_._2).getOrElse("")
         var shown = 0
-        if app.nonEmpty then SelfUpdate.empty(folder)
-        UpdateSource(token).download(update.file, folder, part =>
+        // Another window may have brought it, or a part of it may be here from the last time.
+        val here = app.flatMap(_ => UpdateSource.ready(update.file, folder))
+        if app.nonEmpty then SelfUpdate.clear(folder, Set(UpdateSource.partName(update.file)) ++ here.map(_.getFileName.toString))
+        here.getOrElse(UpdateSource(token).download(update.file, folder, part =>
           val percent = (part * 100).toInt
           if percent != shown then
             shown = percent
-            Platform.runLater(() => words.set(s"Downloading… $percent%")))
+            Platform.runLater(() => words.set(s"Downloading… $percent%"))))
       } { result =>
         busy.set(false)
         result match
@@ -103,7 +107,10 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
                 installer = Some(SelfUpdate.waitAndInstall(program, path, again))
                 words.set(s"aivrelon ${number(update)} is ready. It is installed when you quit.")
               case None => words.set(s"Downloaded ${path.getFileName} to Downloads. Install it when you like.")
-          case Failure(problem) => words.set("Not downloaded. " + InBackground.message(problem))
+          case Failure(problem) =>
+            words.set("Not downloaded. " + InBackground.message(problem))
+            // The next look would find the same release and leave it at that.
+            if app.nonEmpty && automatic then again20()
       }
   }
 
