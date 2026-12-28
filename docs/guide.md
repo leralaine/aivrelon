@@ -316,3 +316,17 @@ of the project.
 
 Name a criterion of `specs/<feature>/requirements.md` in a line of code or of a test: `spec: <feature>/AC-1.2`. Tools,
 Feature Passport shows each criterion with its code, its tests and what the last run proved, and runs those tests.
+
+## Architecture rules
+
+A file `architecture.rules` in the project says which parts may use which:
+
+```
+layer web = shop.web
+layer data = shop.data
+web must not use data
+no cycles
+allow shop.web.Report -> shop.data.Dao : reads only, until the service exists
+```
+
+Analyze Code shows violations. On a server `aivrelon --cli <folder> architecture` ends with 3 when there are any.

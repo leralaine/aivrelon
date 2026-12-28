@@ -1,0 +1,50 @@
+package forge
+
+class FirewallTest extends munit.FunSuite:
+  private val rules = """# the shop
+layer web = shop.web
+layer service = shop.service
+layer data = shop.data
+web must not use data
+web must not use java.sql
+no cycles
+"""
+  private val dao = "shop/data/Dao.java" -> "package shop.data;\npublic class Dao {}\n"
+
+  private def found(text: String, files: (String, String)*) = Firewall.check(Firewall.parse(text), files.toVector)
+
+  test("a forbidden import or full name is told with its place and rule, comments and strings are not") {
+    val bad = "shop/web/Page.java" -> "package shop.web;\nimport shop.data.Dao;\nclass Page {\n  java.sql.Connection c;\n}\n"
+    val said = found(rules, bad, dao)
+    assertEquals(said.map(one => (one.file, one.line)), Vector(Some("shop/web/Page.java") -> 2, Some("shop/web/Page.java") -> 4))
+    assert(said.head.message.startsWith("web must not use data: shop.data.Dao (architecture.rules line 5)"), said.head.message)
+    val fine = "shop/web/Page.java" -> "package shop.web;\n// import shop.data.Dao;\n/* shop.data.Dao */\nclass Page { String s = \"shop.data.Dao\"; String t = \"\"\"\n  shop.data.Dao\"\"\"; }\n"
+    assertEquals(found(rules, fine, dao), Vector.empty)
+    assertEquals(found(rules, "shop/web/All.kt" -> "package shop.web\nimport shop.data.*\n", dao).size, 1)
+  }
+
+  test("an exception needs a reason, and wrong rules are told") {
+    val bad = "shop/web/Page.java" -> "package shop.web;\nimport shop.data.Dao;\nclass Page {}\n"
+    assertEquals(found(rules + "allow shop.web.Page -> shop.data.Dao : until the service exists\n", bad, dao), Vector.empty)
+    assertEquals(found(rules + "allow shop.web.Page -> shop.data.Dao\n", bad, dao).size, 2)
+    assertEquals(found("layer web = shop.web\nweb must not use nothing\nplease be nice\n").map(_.line).sorted, Vector(2, 3))
+  }
+
+  test("layers that use each other are reported once") {
+    val service = "shop/service/S.java" -> "package shop.service;\nimport shop.data.Dao;\nclass S {}\n"
+    val back = "shop/data/Dao.java" -> "package shop.data;\nimport shop.service.S;\nclass Dao {}\n"
+    val said = found(rules, service, back)
+    assertEquals(said.size, 1)
+    assert(said.head.message.contains("data, service"), said.head.message)
+    assertEquals(found(rules, service, dao), Vector.empty)
+  }
+
+  test("the command line ends with an error when a rule is broken") {
+    val folder = java.nio.file.Files.createTempDirectory("aivrelon-firewall").toRealPath()
+    java.nio.file.Files.writeString(folder.resolve("architecture.rules"), "layer a = a\nlayer b = b\na must not use b\n")
+    java.nio.file.Files.createDirectories(folder.resolve("a"))
+    java.nio.file.Files.writeString(folder.resolve("a/A.java"), "package a;\nimport b.B;\nclass A {}\n")
+    val out = java.io.ByteArrayOutputStream()
+    assertEquals(Cli.main(Vector(folder.toString, "architecture"), java.io.PrintStream(out)), 3)
+    assert(out.toString.contains("a/A.java:2:8: a must not use b: b.B"), out.toString)
+  }

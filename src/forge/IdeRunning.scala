@@ -90,7 +90,8 @@ private[forge] trait IdeRunning:
     */
   private[forge] def analyze(done: Vector[Diagnostic] => Unit): Unit =
     val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
-    analyzerProblems = Analyzer.find(files.filter(file => wanted(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)).map(file => Analyzer.Source(file.name, file.language, textOf(file))))
+    analyzerProblems = Analyzer.find(files.filter(file => wanted(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)).map(file => Analyzer.Source(file.name, file.language, textOf(file)))) ++
+      project.toVector.flatMap(open => Firewall.of(open.root, files, textOf))
     showProblems()
     val python = project.filter(_ => state.languageEnabled(Language.Python) && files.exists(_.language == Language.Python) && PythonHelp.installed)
     python match

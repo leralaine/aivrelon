@@ -23,6 +23,7 @@ object Mcp:
     Tool("search", None, "Lines that have a text", Vector(("text", "string", true))),
     Tool("symbols", None, "Classes and methods of Java and Kotlin", Vector(("name", "string", false))),
     Tool("problems", None, "What the analyzer and the specification checks find", Vector.empty),
+    Tool("architecture", None, "Violations of the architecture rules of the project", Vector.empty),
     Tool("git_status", None, "Branch and changed files", Vector.empty),
     Tool("git_diff", None, "Change of one file", Vector(("file", "string", true))),
     Tool("passport", None, "Criteria of features: what is linked to them and what is proved", Vector(("feature", "string", false))),
@@ -108,6 +109,7 @@ final class Mcp(root: Path, allowed: Set[String]) extends AutoCloseable:
       case "search" => command("search", required("text"))
       case "symbols" => command(("symbols" +: word("name").toVector)*)
       case "problems" => command("problems")
+      case "architecture" => command("architecture")
       case "git_status" => command("status")
       case "git_diff" => command("diff", required("file"))
       case "proposals" => command("proposals")

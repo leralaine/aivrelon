@@ -135,5 +135,6 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-129](aivrelon-129/spec.md) | Changes of several files as one, tests by what changed, task queue | Done, not merged |
 | [aivrelon-130](aivrelon-130/spec.md) | MCP server with permissions | Done, not merged |
 | [aivrelon-131](aivrelon-131/spec.md) | Spec Workbench and Feature Passport | Done, not merged |
+| [aivrelon-132](aivrelon-132/spec.md) | Architecture Firewall for Java and Kotlin | Done, not merged |
 
 Queue: 4 → 6 → 10 → 8 and 7 → 9 → 5. The order of JavaScript and .NET between themselves does not matter. Linux is done last.

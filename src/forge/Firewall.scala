@@ -1,0 +1,143 @@
+package forge
+
+import java.nio.file.{Files, LinkOption, Path}
+import scala.util.Try
+
+/** Rules about which parts of a program may use which, from `architecture.rules` of the project. Only what the code
+  * writes is judged: imports and full names of Java and Kotlin, without comments and strings.
+  *
+  * {{{
+  * layer web = shop.web
+  * layer data = shop.data
+  * web must not use data
+  * web must not use java.sql
+  * no cycles
+  * allow shop.web.Report -> shop.data.Dao : reads only, until the service exists
+  * }}}
+  */
+object Firewall:
+  val file = "architecture.rules"
+
+  case class Forbidden(from: String, to: String, line: Int)
+  case class Allowed(from: String, to: String, reason: String, line: Int)
+  case class Rules(layers: Vector[(String, Vector[String])], forbidden: Vector[Forbidden], cycles: Option[Int],
+      allowed: Vector[Allowed], problems: Vector[Diagnostic])
+  /** A file uses a name of another part. */
+  case class Use(file: String, line: Int, column: Int, from: String, to: String)
+
+  private val layer = """layer\s+([\w-]+)\s*=\s*(.+)""".r
+  private val mustNot = """([\w-]+)\s+must\s+not\s+use\s+([\w.-]+)""".r
+  private val allow = """allow\s+([\w.]+)\s*->\s*([\w.]+)\s*(?::\s*(.*))?""".r
+
+  private def problem(line: Int, message: String, suggestion: String, in: String = file) =
+    Diagnostic(line, 1, message, suggestion, None, "architecture", warning = false, file = Some(in))
+
+  def parse(text: String): Rules =
+    var rules = Rules(Vector.empty, Vector.empty, None, Vector.empty, Vector.empty)
+    def wrong(line: Int, message: String) = rules = rules.copy(problems = rules.problems :+ problem(line, message, "Correct the rule"))
+    text.linesIterator.zipWithIndex.foreach { (row, index) =>
+      val line = index + 1
+      row.takeWhile(_ != '#').trim match
+        case "" => ()
+        case layer(name, packages) => rules = rules.copy(layers = rules.layers :+ (name -> packages.split(",").map(_.trim.stripSuffix(".*")).filter(_.nonEmpty).toVector))
+        case mustNot(from, to) => rules = rules.copy(forbidden = rules.forbidden :+ Forbidden(from, to, line))
+        case "no cycles" => rules = rules.copy(cycles = Some(line))
+        case allow(from, to, reason) if reason != null && reason.trim.nonEmpty => rules = rules.copy(allowed = rules.allowed :+ Allowed(from, to, reason.trim, line))
+        case allow(_, _, _) => wrong(line, "An exception needs its reason after a colon")
+        case other => wrong(line, "Not a rule: " + other)
+    }
+    val names = rules.layers.map(_._1).toSet
+    rules.forbidden.foreach { rule =>
+      if !names(rule.from) then wrong(rule.line, s"There is no layer ${rule.from}")
+      if !names(rule.to) && !rule.to.contains('.') then wrong(rule.line, s"There is no layer ${rule.to}")
+    }
+    rules
+
+  /** The code with comments and the insides of strings blanked, lines and columns kept. */
+  def bare(code: String): String =
+    val out = code.toCharArray
+    var at = 0
+    def blank(end: Int): Unit =
+      (at until end.min(out.length)).foreach(i => if out(i) != '\n' then out(i) = ' ')
+      at = end
+    def after(mark: String, from: Int) = code.indexOf(mark, from) match
+      case -1 => code.length
+      case found => found + mark.length
+    def quoted(quote: Char): Int =
+      var i = at + 1
+      while i < code.length && code(i) != quote && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
+      i + 1
+    while at < code.length do
+      if code.startsWith("//", at) then blank(code.indexOf('\n', at) match { case -1 => code.length; case found => found })
+      else if code.startsWith("/*", at) then blank(after("*/", at + 2))
+      else if code.startsWith("\"\"\"", at) then blank(after("\"\"\"", at + 3))
+      else if code(at) == '"' || code(at) == '\'' then blank(quoted(code(at)))
+      else at += 1
+    String(out)
+
+  private val packaged = """(?m)^\s*package\s+([\w.]+)""".r
+  private val imported = """^\s*import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
+  private val full = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Z]\w*""".r
+
+  private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")
+
+  /** `files` are names and texts of the Java and Kotlin files. */
+  def check(rules: Rules, files: Vector[(String, String)]): Vector[Diagnostic] =
+    if rules.layers.isEmpty then rules.problems
+    else
+      def layerOf(name: String) = rules.layers.flatMap((layer, prefixes) => prefixes.filter(within(name, _)).map(layer -> _)).maxByOption(_._2.length).map(_._1)
+      var uses = Vector.empty[Use]
+      var broken = Vector.empty[Diagnostic]
+      files.foreach { (name, text) =>
+        val code = bare(text)
+        val own = packaged.findFirstMatchIn(code).map(_.group(1)).getOrElse("")
+        val kind = own + (if own.isEmpty then "" else ".") + name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.')
+        layerOf(kind).foreach { from =>
+          code.linesIterator.zipWithIndex.foreach { (row, index) =>
+            if !row.trim.startsWith("package ") then
+              val named = imported.findFirstMatchIn(row) match
+                case Some(found) => Vector(found.start(1) -> found.group(1))
+                case None => full.findAllMatchIn(row).map(found => found.start -> found.matched).toVector
+              named.foreach { (column, target) =>
+                def report(message: String, rule: Int) =
+                  if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then
+                    broken :+= Diagnostic(index + 1, column + 1, s"$message: $target (${Firewall.file} line $rule)",
+                      "Go through an allowed part, or write an exception with its reason", None, "architecture", warning = false, file = Some(name))
+                val to = layerOf(target)
+                rules.forbidden.filter(_.from == from).filter(rule => to.contains(rule.to) || rule.to.contains('.') && within(target, rule.to))
+                  .foreach(rule => report(s"$from must not use ${rule.to}", rule.line))
+                to.filter(_ != from).foreach(other =>
+                  if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then uses :+= Use(name, index + 1, column + 1, from, other))
+              }
+          }
+        }
+      }
+      rules.problems ++ broken ++ rules.cycles.toVector.flatMap(cycles(_, uses))
+
+  /** One report for each group of layers that use each other. */
+  private def cycles(rule: Int, uses: Vector[Use]): Vector[Diagnostic] =
+    val next = uses.groupMap(_.from)(_.to).view.mapValues(_.toSet).toMap
+    def reach(from: String) =
+      var seen = Set.empty[String]
+      var open = next.getOrElse(from, Set.empty[String]).toVector
+      while open.nonEmpty do
+        val one = open.head
+        open = open.tail
+        if !seen(one) then
+          seen += one
+          open ++= next.getOrElse(one, Set.empty[String])
+      seen
+    val reached = next.keys.map(name => name -> reach(name)).toMap
+    val groups = reached.toVector.filter((name, seen) => seen(name)).map((name, seen) => seen.filter(other => reached.get(other).exists(_(name))) + name).distinct
+    groups.map { group =>
+      val first = uses.filter(use => group(use.from) && group(use.to)).minBy(use => (use.file, use.line, use.column))
+      Diagnostic(first.line, first.column, s"Layers use each other in a circle: ${group.toVector.sorted.mkString(", ")} (${Firewall.file} line $rule)",
+        "Take one of the directions away", None, "architecture", warning = false, file = Some(first.file))
+    }.sortBy(_.message)
+
+  /** The rules of the project against its files; nothing when it has none. `text` gives the code of a file. */
+  def of(root: Path, files: Vector[SourceFile], text: SourceFile => String): Vector[Diagnostic] =
+    val rules = root.resolve(file)
+    if !Files.isRegularFile(rules, LinkOption.NOFOLLOW_LINKS) then Vector.empty
+    else Try(Files.readString(rules)).toOption.toVector.flatMap(written => check(parse(written),
+      files.filter(one => one.language == Language.Java || one.language == Language.Kotlin).flatMap(one => Try(one.name -> text(one)).toOption)))

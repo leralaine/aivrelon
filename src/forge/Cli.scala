@@ -14,6 +14,7 @@ object Cli:
     |  search <text>   lines that have the text, in either case of letters
     |  symbols [name]  classes and methods of Java and Kotlin
     |  problems        what the analyzer and the specification checks find
+    |  architecture    violations of architecture.rules; ends with 3 when there are any
     |  status          branch and changed files
     |  diff <file>     change of one file
     |  propose <file>  save changes of several files, from JSON, for a person to accept in the window
@@ -115,11 +116,11 @@ object Cli:
         val read = texts.toVector
         val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
         val found = Analyzer.find(read.collect { case (file, text) if wanted(file.language) || OpenInView.isSettings(file.name) => Analyzer.Source(file.name, file.language, text) }) ++
-          read.flatMap((file, text) => Specs.problems(file.name, text))
-        Some(found.sortBy(one => (one.file.getOrElse(""), one.line, one.column)).map { one =>
-          val file = one.file.getOrElse("")
-          Row(s"$file:${one.line}:${one.column}: ${one.message}", Vector("file" -> file, "line" -> one.line, "column" -> one.column, "message" -> one.message, "warning" -> one.warning))
-        })
+          read.flatMap((file, text) => Specs.problems(file.name, text)) ++ Firewall.of(project.root, project.files, project.peek)
+        Some(problemRows(found, fail = false))
+      case ("architecture", Vector()) =>
+        require(java.nio.file.Files.isRegularFile(project.root.resolve(Firewall.file)), "This project has no " + Firewall.file)
+        Some(problemRows(Firewall.of(project.root, project.files, project.peek), fail = true))
       case ("status", Vector()) =>
         val state = repository(project.root).snapshot()
         Some(Row("branch " + state.branch, Vector("branch" -> state.branch)) +: state.changes.filterNot(change => hidden(change.path)).map(change =>
@@ -151,6 +152,14 @@ object Cli:
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(tests(project, options.contains("--changed")))
       case _ => None
+
+  /** With `fail` a row makes the command end with an error, for builds on a server. */
+  private def problemRows(found: Vector[Diagnostic], fail: Boolean): Vector[Row] =
+    found.sortBy(one => (one.file.getOrElse(""), one.line, one.column)).map { one =>
+      val file = one.file.getOrElse("")
+      Row(s"$file:${one.line}:${one.column}: ${one.message}", Vector("file" -> file, "line" -> one.line, "column" -> one.column,
+        "message" -> one.message, "warning" -> one.warning, "failed" -> (fail && !one.warning)))
+    }
 
   private def passportRow(feature: Passport.Feature, item: Passport.Item): Row =
     Row(s"${feature.name} ${item.criterion.id}  ${item.state.title}: ${item.why}  ${item.criterion.text}",
