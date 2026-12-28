@@ -296,6 +296,9 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     shown = None
     project.foreach { open =>
       val files = open.files.filter(item => hasClasses(item.language))
+      // The libraries are read on the side: a big class path takes longer than the sources.
+      CompletableFuture.supplyAsync(() => LibraryClasses.of(open.root))
+        .thenAccept(names => Platform.runLater(() => if ticket == reading then found = found.updated("/libraries", ClassIndex.Found(names, Set.empty))))
       CompletableFuture.supplyAsync(() => files.flatMap(item => Try(item.name -> ClassIndex.scan(item.language, open.peek(item))).toOption).toMap +
         // Every C# file sees these without a line of its own. The name only has to be one that no file has.
         ("/.cs" -> ClassIndex.Found(Set.empty, CSharpNames.everywhere(open.files.filter(item => item.name.endsWith(".csproj") || item.name.endsWith(".props")).flatMap(item => Try(open.peek(item)).toOption)))))
@@ -622,7 +625,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     if !hasClasses(language) || prefix.length < 2 || !prefix.head.isLetter || prefix.contains('.') then Vector.empty
     else
       val known = index(language)
-      val own = found.valuesIterator.flatMap(_.classes).map(path => path.substring(path.lastIndexOf('.') + 1)).toSet
+      val own = found.iterator.filterNot(_._1 == "/libraries").flatMap(_._2.classes).map(path => path.substring(path.lastIndexOf('.') + 1)).toSet
       known.matching(prefix, 40, own).map((name, path) => Completion(name, name, path.stripSuffix("." + name), path = Some(path)))
   def bring(path: String): Unit =
     val text = area.getText

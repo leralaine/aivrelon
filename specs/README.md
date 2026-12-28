@@ -119,5 +119,6 @@
 | [aivrelon-113](aivrelon-113/spec.md) | Python 3.15 | Влито |
 | [aivrelon-114](aivrelon-114/spec.md) | Замечания из отчёта 1300c17 | Влито |
 | [aivrelon-115](aivrelon-115/spec.md) | Тесты на весь код и замечания ревью ChatGPT и Kimi | Влито |
+| [aivrelon-116](aivrelon-116/spec.md) | Подсказки из библиотек, Amend и вопрос перед коммитом без ветки | Готово, не влито | 
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.

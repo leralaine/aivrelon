@@ -29,6 +29,19 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
   def current: Option[RepoState] = state
   def remote: Option[RemoteRepo] = remoteRepo
 
+  /** The last commit takes the changes in, and the message if one is written. */
+  def amendNow(): Unit = withRepository(state.foreach { s =>
+    if !s.hasHead then bridge.status("There is no commit to amend")
+    else if s.merging || s.conflicts.nonEmpty then bridge.status("Finish the merge first")
+    else if (s.branch.nonEmpty || ui.confirm("Commit on a detached HEAD?","No branch will hold this commit. Make a new branch to keep it.","Commit")) && bridge.settleEdits() then
+      val pushed = s.upstream.nonEmpty && s.ahead == 0
+      if !pushed || ui.confirm("Amend a pushed commit?","The server already has this commit. After amending, a normal push is refused.","Amend",danger = true) then
+        val text = message.getText.trim
+        operate("Amend") { vc =>
+          if !s.changes.exists(_.staged) then vc.stageAll()
+          vc.amend(text)
+        }(using Next(() => message.clear()))
+  })
   // For the menu at the top of the screen
   private def withRepository(work: => Unit): Unit = if state.isEmpty then bridge.status("Open a folder with a Git repository first") else work
   def writeCommit(): Unit =
@@ -251,7 +264,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       message.requestFocus()
     else if s.conflicts.nonEmpty then ui.error("Resolve conflicts first","Fix the marked files, save them and choose Mark as resolved:\n" + s.conflicts.map(_.path).mkString("\n"))
     else if s.changes.isEmpty && !s.merging then bridge.status("Nothing to commit")
-    else if bridge.settleEdits() then
+    else if (s.branch.nonEmpty || ui.confirm("Commit on a detached HEAD?","No branch will hold this commit. Make a new branch to keep it.","Commit")) && bridge.settleEdits() then
       val all = !s.changes.exists(_.staged) && !s.merging
       val pushTo = Option.when(andPush)(s.remote).flatten
       operate("Commit") { vc =>

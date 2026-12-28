@@ -203,7 +203,7 @@ private[forge] trait IdeMenus:
         item("Local AI…")(localSettings(root.getScene.getWindow)),
         item("Check AI Programs") { showAi(); checkCliVersions() }),
       "Git" -> Vector(
-        item("Commit…")(vcs.writeCommit()),
+        item("Commit…")(vcs.writeCommit()), item("Amend Last Commit")(vcs.amendNow()),
         item("Resolve Conflicts…")(vcs.resolveNow()), Line,
         item("Pull")(vcs.pullNow()),
         item("Pull with Rebase")(vcs.pullRebaseNow()),

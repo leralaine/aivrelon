@@ -269,6 +269,12 @@ final class VersionControl(val root: Path,val kind: Vcs):
     invoke("commit","-m",message.trim)
     ()
 
+  /** Puts what is staged into the last commit. An empty message keeps its words. */
+  def amend(message: String): Unit =
+    require(git,"Amend works with Git")
+    if message.trim.isEmpty then invoke("commit","--amend","--no-edit") else invoke("commit","--amend","-m",message.trim)
+    ()
+
   def create(name: String): Unit =
     if git then
       invoke("check-ref-format","--branch",checked(name))

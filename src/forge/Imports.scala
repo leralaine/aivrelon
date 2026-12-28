@@ -257,7 +257,7 @@ final class ClassIndex(found: Map[String, Vector[String]], seen: Set[String] = S
     val all = found.keysIterator.flatMap(name => CompletionEngine.rank(name, typed).map(name -> _)).toVector
     val sure = all.filter(_._2 < CompletionEngine.guess)
     (if sure.isEmpty then all else sure)
-      .sortBy((name, fit) => (!own(name), fit, name.length, name)).take(limit).flatMap((name, _) => likely(find(name), Vector.empty).map(name -> _))
+      .sortBy((name, fit) => (!own(name), fit, name.length, name)).take(limit).flatMap { (name, _) => val paths = find(name); val first = likely(paths, Vector.empty); (first ++ paths.diff(first)).map(name -> _) }
   def builtIn(language: Language, name: String): Boolean =
     find(name).exists(_ == "java.lang." + name) || language == Language.Kotlin && ClassIndex.kotlin(name)
   /** `List` means java.util.List, unless the project works with java.awt. */
