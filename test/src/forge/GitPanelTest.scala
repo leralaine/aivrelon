@@ -50,6 +50,8 @@ class GitPanelTest extends UiSuite:
     git(repo, "config", "user.name", "Test")
     git(repo, "config", "user.email", "test@example.invalid")
     git(repo, "config", "commit.gpgsign", "false")
+    // Git for Windows rewrites line ends on checkout by default; the tests compare the text of the files.
+    git(repo, "config", "core.autocrlf", "false")
 
   override def afterAll(): Unit =
     prefs.parent.removeNode()

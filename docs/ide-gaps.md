@@ -102,3 +102,12 @@ About 250 documents had to be rewritten in English. aivrelon has no way to repla
 ## `aivrelon-123` (28.12.2026): pictures of the window
 
 aivrelon cannot save a picture of its own window. The pictures for the front pages were drawn by a temporary test that starts the program invisibly, run from a terminal.
+
+## `aivrelon-124` (28.12.2026): the whole task outside aivrelon
+
+While the task was running, the person asked to finish it without the IDE and without controlling the computer: the screen was in use. The rule of [AGENTS.md](../AGENTS.md) about working in aivrelon was lifted for this task. The fix, the documents, the commit and the push were done from a terminal. No comparison with IntelliJ IDEA.
+
+Noticed on the way:
+
+- `build-mac.sh` asks `/usr/libexec/java_home -v 25` for Java. Without Java 25 installed it answers with Java 24 and no error, and the build stops later with `UnsupportedClassVersionError`. Workaround: `JAVA_HOME` set to `.tools/jdk25` of the main checkout.
+- In a git worktree, fetch and push fail with `Host key verification failed`: `core.sshCommand` looks for `github_known_hosts` in the git directory of the worktree. Workaround: the file was copied there from the main `.git`.
