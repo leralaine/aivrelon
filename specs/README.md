@@ -133,5 +133,6 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-127](aivrelon-127/spec.md) | Prism theme, first stage | Merged |
 | [aivrelon-128](aivrelon-128/spec.md) | The proposed features, then the redesign: plan and read-only command line | Stage 1 done, not merged |
 | [aivrelon-129](aivrelon-129/spec.md) | Changes of several files as one, tests by what changed, task queue | Done, not merged |
+| [aivrelon-130](aivrelon-130/spec.md) | MCP server with permissions | Done, not merged |
 
 Queue: 4 → 6 → 10 → 8 and 7 → 9 → 5. The order of JavaScript and .NET between themselves does not matter. Linux is done last.

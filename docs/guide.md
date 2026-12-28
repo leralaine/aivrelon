@@ -304,3 +304,10 @@ The specification and acceptance criteria are in [SPEC.md](../SPEC.md).
 `search <text>`, `symbols [name]`, `problems`, `status`, `diff <file>`. On a Mac the program is
 `/Applications/aivrelon.app/Contents/MacOS/aivrelon`. Hidden and ignored files are not shown. A repository that names
 programs of its own is refused. On Windows the installed program has no console to print to.
+
+## MCP server
+
+`aivrelon --mcp <folder>` gives an agent the project over the Model Context Protocol (standard input and output; nothing
+listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
+rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
+of the project.
