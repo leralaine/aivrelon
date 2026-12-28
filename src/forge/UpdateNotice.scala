@@ -11,10 +11,11 @@ import java.nio.file.{Path, Paths}
 import java.util.prefs.Preferences
 import scala.util.{Failure, Success}
 
-/** Looks for a newer release of the chosen channel and says so quietly in the status bar. Nothing is closed, blocked or
-  * installed: the file is downloaded when the person presses the button.
+/** Looks for a newer release of the chosen channel and says so quietly in the status bar. Nothing is closed or blocked.
+  * A program that can replace itself (`app`, on a Mac) installs the downloaded file after it is closed, and on the
+  * rolling channel downloads it by itself. Elsewhere a person downloads and installs.
   */
-final class UpdateNotice(preferences: Preferences, current: Option[String]):
+final class UpdateNotice(preferences: Preferences, current: Option[String], app: Option[Path], quit: () => Unit):
   private val found = SimpleObjectProperty[Option[Update]](None)
   private val file = SimpleObjectProperty[Option[Path]](None)
   private val words = SimpleStringProperty("")
@@ -33,7 +34,14 @@ final class UpdateNotice(preferences: Preferences, current: Option[String]):
     again.setCycleCount(javafx.animation.Animation.INDEFINITE)
     again.play()
 
+  /** The script that waits for the program to close. */
+  private var installer = Option.empty[Process]
+  private def updates = SelfUpdate.folder(Paths.get(System.getProperty("user.home")))
+  private def again = updates.resolve("restart")
+
   private def forget(): Unit =
+    installer.foreach(_.destroy())
+    installer = None
     found.set(None)
     file.set(None)
 
@@ -56,7 +64,9 @@ final class UpdateNotice(preferences: Preferences, current: Option[String]):
             if update.map(_.release) != found.get.map(_.release) then
               forget()
               found.set(update)
-            words.set(update.fold("You have the newest version of this channel.")(one => s"aivrelon ${number(one)} is available."))
+            if file.get.isEmpty then
+              words.set(update.fold("You have the newest version of this channel.")(one => s"aivrelon ${number(one)} is available."))
+              if app.nonEmpty && wanted == UpdateChannel.Rolling && automatic then download()
           case Failure(problem) => if asked then words.set(InBackground.message(problem))
       }
   }
@@ -67,10 +77,12 @@ final class UpdateNotice(preferences: Preferences, current: Option[String]):
     if !busy.get then
       busy.set(true)
       words.set("Downloading…")
+      val folder = app.fold(Paths.get(System.getProperty("user.home"), "Downloads"))(_ => updates)
       InBackground {
         val token = VersionControl.savedLogin("github.com").map(_._2).getOrElse("")
         var shown = 0
-        UpdateSource(token).download(update.file, Paths.get(System.getProperty("user.home"), "Downloads"), part =>
+        if app.nonEmpty then SelfUpdate.empty(folder)
+        UpdateSource(token).download(update.file, folder, part =>
           val percent = (part * 100).toInt
           if percent != shown then
             shown = percent
@@ -78,17 +90,28 @@ final class UpdateNotice(preferences: Preferences, current: Option[String]):
       } { result =>
         busy.set(false)
         result match
+          // The channel was changed while downloading.
+          case Success(_) if !found.get.contains(update) => check(asked = false)
           case Success(path) =>
             file.set(Some(path))
-            words.set(s"Downloaded ${path.getFileName} to Downloads. Install it when you like.")
+            app match
+              case Some(program) =>
+                installer = Some(SelfUpdate.waitAndInstall(program, path, again))
+                words.set(s"aivrelon ${number(update)} is ready. It is installed when you quit.")
+              case None => words.set(s"Downloaded ${path.getFileName} to Downloads. Install it when you like.")
           case Failure(problem) => words.set("Not downloaded. " + InBackground.message(problem))
       }
   }
 
-  /** Download, or once that is done, show where the file is. */
+  private def restart(): Unit =
+    java.nio.file.Files.writeString(again, "")
+    quit()
+
+  /** Download, or once that is done, restart into the new version or show where the file is. */
   private def action(): Button =
-    val button = Ui.button("Download")(file.get.fold(download())(TreeFiles.reveal))
-    button.textProperty.bind(javafx.beans.binding.Bindings.createStringBinding(() => if file.get.isEmpty then "Download" else "Show file", file))
+    val button = Ui.button("Download")(file.get.fold(download())(path => if app.nonEmpty then restart() else TreeFiles.reveal(path)))
+    val done = if app.nonEmpty then "Restart now" else "Show file"
+    button.textProperty.bind(javafx.beans.binding.Bindings.createStringBinding(() => if file.get.isEmpty then "Download" else done, file))
     button.disableProperty.bind(busy)
     button
 

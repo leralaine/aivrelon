@@ -11,7 +11,10 @@ The user chooses a channel in **Configure → Updates**. The channel of a releas
 - Numbers `X.Y.Z` are not repeated between channels: the release with the larger number is newer.
 - The program gets the number without the suffix.
 - Rolling is published on GitHub as a pre-release, LTS does not become "latest": the `releases/latest` links lead to the ordinary one.
-- A release is made by a tag and only with the permission of the repository owner. Merging into `main` alone releases nothing.
+- LTS and ordinary releases are made by a tag and only with the permission of the repository owner.
+- Rolling releases are made by themselves: every change of `main` that passes the Linux check gets the next patch number
+  and is published (`.github/workflows/rolling.yml`). Permission to merge into `main` is therefore permission to publish
+  a rolling release. Only the last ten rolling releases are kept, so the list does not hide the ordinary ones.
 
 ## How the program learns about a new version
 
@@ -20,5 +23,9 @@ The user chooses a channel in **Configure → Updates**. The channel of a releas
   Source control is used if there is one.
 - If the chosen channel has a newer release with a file for this system, a message appears in the status bar with
   **Download** and **Not now** buttons. Nothing is closed.
-- The file is downloaded into Downloads, its size and checksum are verified. A person installs it.
+- The size and checksum of a downloaded file are verified.
+- On a Mac the program installs it itself: the file waits in `~/Library/Caches/aivrelon/updates`, and after the last
+  window of this copy is closed it takes the place of the program. **Restart now** does this at once. Settings are kept.
+  On the rolling channel the download also starts by itself.
+- On Windows and Linux the file is downloaded into Downloads, and a person installs it.
 - A build on your own computer gets the number of the last `v*` tag.

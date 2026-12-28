@@ -102,3 +102,7 @@ About 250 documents had to be rewritten in English. aivrelon has no way to repla
 ## `aivrelon-123` (28.12.2026): pictures of the window
 
 aivrelon cannot save a picture of its own window. The pictures for the front pages were drawn by a temporary test that starts the program invisibly, run from a terminal.
+
+## `aivrelon-125` (28.12.2026): written without the IDE
+
+The owner was using the computer and asked not to use it or the IDE on the screen. The code of rolling releases and self-update was written, committed and pushed with ordinary tools in the background.
