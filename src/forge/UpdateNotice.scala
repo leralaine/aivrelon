@@ -39,6 +39,10 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
   private def updates = SelfUpdate.folder(Paths.get(System.getProperty("user.home")))
   private def again = updates.resolve("restart")
 
+  /** GitHub refuses for a while after many questions from one address: better ask again than wait for hours. */
+  private val retry = PauseTransition(Duration.minutes(20))
+  retry.setOnFinished(_ => if automatic then check(asked = false))
+
   private def forget(): Unit =
     installer.foreach(_.destroy())
     installer = None
@@ -67,7 +71,7 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
             if file.get.isEmpty then
               words.set(update.fold("You have the newest version of this channel.")(one => s"aivrelon ${number(one)} is available."))
               if app.nonEmpty && wanted == UpdateChannel.Rolling && automatic then download()
-          case Failure(problem) => if asked then words.set(InBackground.message(problem))
+          case Failure(problem) => if asked then words.set(InBackground.message(problem)) else retry.playFromStart()
       }
   }
 

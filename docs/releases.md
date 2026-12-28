@@ -19,7 +19,7 @@ The user chooses a channel in **Configure → Updates**. The channel of a releas
 ## How the program learns about a new version
 
 - Twenty seconds after start and then every six hours (the "Look for new versions by itself" checkbox), and also on the
-  **Check now** button. The list of releases is taken from this repository; the GitHub sign-in from
+  **Check now** button. A look that did not succeed by itself is repeated after twenty minutes. The list of releases is taken from this repository; the GitHub sign-in from
   Source control is used if there is one.
 - If the chosen channel has a newer release with a file for this system, a message appears in the status bar with
   **Download** and **Not now** buttons. Nothing is closed.
