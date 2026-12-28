@@ -125,7 +125,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-119](aivrelon-119/spec.md) | Spec Mode: reading specifications and checking numbers | Merged |
 | [aivrelon-120](aivrelon-120/spec.md) | Console sign-in for Claude, the name Codex, an independence note | Merged |
 | [aivrelon-121](aivrelon-121/spec.md) | English front page, Russian page, guide | Merged |
-| [aivrelon-122](aivrelon-122/spec.md) | Documentation and plans in English | Done, not merged |
-| [aivrelon-123](aivrelon-123/spec.md) | Screenshots on the front pages | Done, not merged |
+| [aivrelon-122](aivrelon-122/spec.md) | Documentation and plans in English | Merged |
+| [aivrelon-123](aivrelon-123/spec.md) | Screenshots on the front pages | Merged |
 
 Queue: 4 → 6 → 10 → 8 and 7 → 9 → 5. The order of JavaScript and .NET between themselves does not matter. Linux is done last.
