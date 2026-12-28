@@ -42,6 +42,14 @@ private[forge] trait IdeViews:
       val unsaved = () => project.fold(Set.empty[String])(_.modified.map(_.name).toSet)
       ui.window("Proposed Changes", ProposalWindow.content(open.root, unsaved, () => reloadProject()), 760, 620).show()
 
+  /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
+  private[forge] def showPassport(): Unit = project match
+    case None => setStatus("Open a project first")
+    case Some(open) =>
+      def show(file: String, line: Int): Unit =
+        if !bridge.openAt(open.root.resolve(file), Some(line)) then setStatus("The file is not open to the editor: " + file)
+      ui.window("Feature Passport", PassportWindow.content(() => Project.scan(open.root), show, setStatus), 860, 640).show()
+
   private[forge] def goToLine(): Unit = ui.prompt("Go to line", s"1–${codeArea.getParagraphs.size()}", "Go").foreach { text =>
     text.toIntOption match
       case Some(line) => showLine(line)

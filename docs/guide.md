@@ -311,3 +311,8 @@ programs of its own is refused. On Windows the installed program has no console 
 listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
 rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
 of the project.
+
+## Feature Passport
+
+Name a criterion of `specs/<feature>/requirements.md` in a line of code or of a test: `spec: <feature>/AC-1.2`. Tools,
+Feature Passport shows each criterion with its code, its tests and what the last run proved, and runs those tests.

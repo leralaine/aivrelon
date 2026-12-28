@@ -19,6 +19,9 @@ object Cli:
     |  propose <file>  save changes of several files, from JSON, for a person to accept in the window
     |  proposals       proposals that wait
     |  show <id>       what a proposal would change
+    |  passport [feature]   criteria of features, what is linked to them and what is proved
+    |  report <feature>     the passport of a feature as Markdown
+    |  verify <feature> --allow-run   run the tests that name its criteria and write down the result
     |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need""".stripMargin
 
   /** Lines of one answer at most, so that a huge project does not flood whoever asks. */
@@ -133,10 +136,27 @@ object Cli:
       case ("show", Vector(id)) =>
         val found = ChangeSets.find(project.root, id).fold(problem => throw IllegalArgumentException(problem), identity)
         Some(ChangeSets.diff(project.root, found).linesIterator.toVector.map(line => Row(line, Vector("line" -> line))))
+      case ("passport", _) if rest.size <= 1 =>
+        val found = Passport.read(project).filter(feature => rest.headOption.forall(_ == feature.name))
+        require(rest.isEmpty || found.nonEmpty, "No feature " + rest.mkString)
+        Some(found.flatMap(feature => feature.items.map(item => passportRow(feature, item))))
+      case ("report", Vector(name)) =>
+        val feature = Passport.read(project).find(_.name == name).getOrElse(throw IllegalArgumentException("No feature " + name))
+        Some(Passport.markdown(feature).linesIterator.toVector.map(line => Row(line, Vector("line" -> line))))
+      case ("verify", name +: options) =>
+        require(options == Vector("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
+        val feature = Passport.verify(project, name).fold(problem => throw IllegalArgumentException(problem), identity)
+        Some(feature.items.map(item => passportRow(feature, item)))
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(tests(project, options.contains("--changed")))
       case _ => None
+
+  private def passportRow(feature: Passport.Feature, item: Passport.Item): Row =
+    Row(s"${feature.name} ${item.criterion.id}  ${item.state.title}: ${item.why}  ${item.criterion.text}",
+      Vector("feature" -> feature.name, "criterion" -> item.criterion.id, "state" -> item.state.toString, "why" -> item.why,
+        "text" -> item.criterion.text, "failed" -> (item.state == Passport.State.Failed),
+        "code" -> item.code.map(link => s"${link.file}:${link.line}").mkString(" "), "tests" -> item.tests.map(link => s"${link.file}:${link.line}").mkString(" ")))
 
   private def hidden(path: String): Boolean = path.split('/').exists(_.startsWith("."))
 

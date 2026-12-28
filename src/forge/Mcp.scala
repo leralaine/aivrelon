@@ -25,6 +25,7 @@ object Mcp:
     Tool("problems", None, "What the analyzer and the specification checks find", Vector.empty),
     Tool("git_status", None, "Branch and changed files", Vector.empty),
     Tool("git_diff", None, "Change of one file", Vector(("file", "string", true))),
+    Tool("passport", None, "Criteria of features: what is linked to them and what is proved", Vector(("feature", "string", false))),
     Tool("proposals", None, "Proposed changes that wait for the person", Vector.empty),
     Tool("propose_changes", Some("propose"), "Proposes new texts of several files (content null deletes). Nothing changes until a person accepts it in the window of aivrelon.",
       Vector(("title", "string", true), ("changes", "array", true))),
@@ -110,6 +111,7 @@ final class Mcp(root: Path, allowed: Set[String]) extends AutoCloseable:
       case "git_status" => command("status")
       case "git_diff" => command("diff", required("file"))
       case "proposals" => command("proposals")
+      case "passport" => command(("passport" +: word("feature").toVector)*)
       case "propose_changes" => Cli.propose(root, arguments).map(_.text).mkString("\n")
       case "run_tests" =>
         val changed = Option(arguments.get("changed_only")).exists(_.getAsBoolean)

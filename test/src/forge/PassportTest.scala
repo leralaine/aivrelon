@@ -1,0 +1,47 @@
+package forge
+
+import java.nio.file.{Files, Path}
+
+class PassportTest extends munit.FunSuite:
+  private def project(): Path =
+    val folder = Files.createTempDirectory("aivrelon-passport").toRealPath()
+    def write(name: String, text: String) =
+      val file = folder.resolve(name)
+      Files.createDirectories(file.getParent)
+      Files.writeString(file, text)
+    write("specs/pay/requirements.md", "## R-1 Pay\n- AC-1.1 Money is taken once\n- AC-1.2 A refusal is said\n- AC-1.3 No test yet\n")
+    write("src/main/java/Pay.java", "// spec: pay/AC-1.1\nclass Pay {}\n")
+    write("src/test/java/PayTest.java", "// spec: pay/AC-1.1\n// spec: pay/AC-1.2\nclass PayTest {}\n")
+    folder
+
+  private def states(root: Path) = Passport.read(Project.scan(root)).head.items.map(_.state)
+
+  test("a criterion is verified by its tests until its text or a linked file changes") {
+    import Passport.State.*
+    val root = project()
+    assertEquals(states(root), Vector(NotRun, NotRun, NoTest))
+    def result(state: TestState) = TestResult(Some(root.resolve("src/test/java/PayTest.java")), "pays", state, 1, "", None)
+    val passed = Passport.verify(Project.scan(root), "pay", tests = files => {
+      assertEquals(files, Vector("src/test/java/PayTest.java"))
+      Right(Vector(result(TestState.Passed)))
+    })
+    assertEquals(passed.map(_.items.map(_.state)), Right(Vector(Verified, Verified, NoTest)))
+    Files.writeString(root.resolve("src/main/java/Pay.java"), "// spec: pay/AC-1.1\nclass Pay { int x; }\n")
+    assertEquals(states(root), Vector(Stale, Verified, NoTest))
+    val spec = root.resolve("specs/pay/requirements.md")
+    Files.writeString(spec, Files.readString(spec).replace("A refusal is said", "A refusal is shown"))
+    assertEquals(states(root), Vector(Stale, Stale, NoTest))
+    Passport.verify(Project.scan(root), "pay", tests = _ => Right(Vector(result(TestState.Failed))))
+    assertEquals(states(root), Vector(Failed, Failed, NoTest))
+    Passport.verify(Project.scan(root), "pay", tests = _ => Right(Vector(result(TestState.Skipped))))
+    assertEquals(states(root), Vector(NotRun, NotRun, NoTest))
+  }
+
+  test("tests that did not run prove nothing, and the report says what is open") {
+    val root = project()
+    assertEquals(Passport.verify(Project.scan(root), "pay", tests = _ => Left("broken build")), Left("broken build"))
+    assert(!Files.exists(root.resolve("specs/pay/verification.json")))
+    val report = Passport.markdown(Passport.read(Project.scan(root)).head)
+    assert(report.contains("3 criteria: 2 not run, 1 no test."), report)
+    assert(report.contains("`src/main/java/Pay.java:1`"), report)
+  }

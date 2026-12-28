@@ -24,7 +24,7 @@ object AffectedTests:
 
   def choose(changed: Vector[String], files: Vector[String], text: String => String): Choice =
     val build = changed.find(name => builds(name.substring(name.lastIndexOf('/') + 1).toLowerCase))
-    val other = changed.find(name => !sources(TreeFiles.extension(name)) && !name.endsWith(".md"))
+    val other = changed.find(name => !sources(TreeFiles.extension(name)) && !name.endsWith(".md") && !name.startsWith("specs/"))
     if build.nonEmpty then Choice(None, s"${build.get} changed, and it can change versions of dependencies")
     else if other.nonEmpty then Choice(None, s"${other.get} changed, and no test can be chosen by it")
     else
