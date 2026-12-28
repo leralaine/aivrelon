@@ -6,7 +6,7 @@ package forge
 enum UpdateChannel(val id: String, val title: String, val hint: String):
   case Lts extends UpdateChannel("lts", "LTS", "Long-term support: rare releases that are kept working for a long time.")
   case Stable extends UpdateChannel("stable", "Stable", "Every finished release, the LTS ones too.")
-  case Rolling extends UpdateChannel("rolling", "Rolling release", "The newest builds as soon as they are published. Something may be broken.")
+  case Rolling extends UpdateChannel("rolling", "Rolling release", "Every change, as soon as it is published. On a Mac it is installed when you quit. Something may be broken.")
   def takes(released: UpdateChannel): Boolean = released.ordinal <= ordinal
 
 object UpdateChannel:

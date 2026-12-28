@@ -66,8 +66,11 @@ chmod +x "$RUNTIME_BIN/java" "$RUNTIME_BIN/jcmd" "$RUNTIME_BIN/jfr"
 
 codesign --force --deep --sign - "$ROOT/$STAGE/aivrelon.app"
 codesign --verify --deep --strict "$ROOT/$STAGE/aivrelon.app"
-if [[ -d "$APPS/aivrelon.app" ]]; then
-  mv "$APPS/aivrelon.app" "$APPS/aivrelon-backup-$(date +%Y%m%d-%H%M%S).app"
+# Old builds are not kept: they are large and pile up. One that is running is moved aside instead of removed.
+if ps -axo command= | awk -v start="$ROOT/$APPS/" 'index($0, start) == 1 { found = 1 } END { exit !found }'; then
+  if [[ -d "$APPS/aivrelon.app" ]]; then mv "$APPS/aivrelon.app" "$APPS/aivrelon-backup-$(date +%Y%m%d-%H%M%S).app"; fi
+else
+  rm -rf "$APPS/aivrelon.app" "$APPS"/aivrelon-backup-*.app(N)
 fi
 mv "$STAGE/aivrelon.app" "$APPS/aivrelon.app"
 rmdir "$STAGE"

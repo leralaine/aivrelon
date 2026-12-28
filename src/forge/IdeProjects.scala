@@ -690,7 +690,10 @@ private[forge] trait IdeProjects:
   private[forge] val logsOutput = TextArea()
   private[forge] val metricsLabel = Label()
   private[forge] val statusLabel = Label()
-  private[forge] lazy val updates: UpdateNotice = UpdateNotice(preferences, Option(System.getProperty("jpackage.app-version")))
+  private[forge] lazy val updates: UpdateNotice = UpdateNotice(preferences, Option(System.getProperty("jpackage.app-version")),
+    SelfUpdate.bundle(Option(System.getProperty("jpackage.app-path")), PlatformTools.mac),
+    () => Option(root.getScene).map(_.getWindow).foreach(window =>
+      window.fireEvent(javafx.stage.WindowEvent(window, javafx.stage.WindowEvent.WINDOW_CLOSE_REQUEST))))
   private[forge] val buildToolCombo = ComboBox[BuildTool]()
   private[forge] val buildTaskCombo = ComboBox[BuildTask]()
   private[forge] val pythonFrameworkCombo = ComboBox[PythonFramework]()

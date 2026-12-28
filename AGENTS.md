@@ -33,6 +33,7 @@ Repeat every action you check in aivrelon (opening a project, completion, errors
 - Commit titles are in English and start with the branch name.
 - Every task has a folder `specs/aivrelon-<number>/` (`spec.md`, `done.md`) and a row in `specs/README.md`.
 - Specifications, documents and plans are written in English. The one page in Russian is `README.ru.md`.
+- Every change of `main` is published as a rolling release by itself ([docs/releases.md](docs/releases.md)), so merging is publishing: say so when you ask for permission to merge.
 - Merge into `main` and publish a release only with the person's permission.
 - `aivrelon` and `aivrelon-plugin-studio` are public (Apache License 2.0): put no passwords, keys, personal data or other people's files into them. Changes of others come through pull requests and are merged only with the owner's approval.
 - The other repositories are private: do not make them public. Invite nobody to any of them.

@@ -1,0 +1,34 @@
+name: Rolling release
+# Every change of main that passed the Linux check reaches those who chose the rolling channel.
+on:
+  workflow_run:
+    workflows: [Linux]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: write
+concurrency: { group: rolling, cancel-in-progress: false }
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", fetch-depth: 0 }
+      - name: Tag the next number and build the installers
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if git tag --points-at HEAD | grep -q '^v'; then echo "Already released"; exit 0; fi
+          last=$(git tag -l 'v*' | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+)(-lts|-rolling)?$/\1/p' | sort -V | tail -1)
+          IFS=. read -r major minor patch <<< "$last"
+          tag="v$major.$minor.$((patch + 1))-rolling"
+          git tag "$tag"
+          git push origin "$tag"
+          # A tag pushed by a workflow starts nothing by itself.
+          for workflow in installer-mac.yml installer-windows.yml linux.yml; do gh workflow run "$workflow" --ref "$tag"; done
+      - name: Keep the last ten rolling releases
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName | select(endswith("-rolling"))' \
+            | sort -rV | tail -n +11 | while read -r old; do gh release delete "$old" --yes; done

@@ -111,3 +111,7 @@ Noticed on the way:
 
 - `build-mac.sh` asks `/usr/libexec/java_home -v 25` for Java. Without Java 25 installed it answers with Java 24 and no error, and the build stops later with `UnsupportedClassVersionError`. Workaround: `JAVA_HOME` set to `.tools/jdk25` of the main checkout.
 - In a git worktree, fetch and push fail with `Host key verification failed`: `core.sshCommand` looks for `github_known_hosts` in the git directory of the worktree. Workaround: the file was copied there from the main `.git`.
+
+## `aivrelon-125` (28.12.2026): written without the IDE
+
+The owner was using the computer and asked not to use it or the IDE on the screen. The code of rolling releases and self-update was written, committed and pushed with ordinary tools in the background.

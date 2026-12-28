@@ -127,6 +127,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-121](aivrelon-121/spec.md) | English front page, Russian page, guide | Merged |
 | [aivrelon-122](aivrelon-122/spec.md) | Documentation and plans in English | Merged |
 | [aivrelon-123](aivrelon-123/spec.md) | Screenshots on the front pages | Merged |
-| [aivrelon-124](aivrelon-124/spec.md) | The Git panel test on Windows | On its branch |
+| [aivrelon-124](aivrelon-124/spec.md) | The Git panel test on Windows | Merged |
+| [aivrelon-125](aivrelon-125/spec.md) | Rolling releases by themselves and self-update on a Mac | Merged |
 
 Queue: 4 → 6 → 10 → 8 and 7 → 9 → 5. The order of JavaScript and .NET between themselves does not matter. Linux is done last.
