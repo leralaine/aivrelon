@@ -121,9 +121,9 @@
 | [aivrelon-115](aivrelon-115/spec.md) | Тесты на весь код и замечания ревью ChatGPT и Kimi | Влито |
 | [aivrelon-116](aivrelon-116/spec.md) | Подсказки из библиотек, Amend и вопрос перед коммитом без ветки | Влито | 
 | [aivrelon-117](aivrelon-117/spec.md) | Панель структуры не накрывает дерево файлов | Влито |
-| [aivrelon-118](aivrelon-118/spec.md) | План больших функций и спецификация Spec Mode | Готово, не влито |
-| [aivrelon-119](aivrelon-119/spec.md) | Spec Mode: чтение спецификаций и проверка номеров | Готово, не влито |
-| [aivrelon-120](aivrelon-120/spec.md) | Console sign-in for Claude, the name Codex, an independence note | Done, not merged |
-| [aivrelon-121](aivrelon-121/spec.md) | English front page, Russian page, guide | Done, not merged |
+| [aivrelon-118](aivrelon-118/spec.md) | План больших функций и спецификация Spec Mode | Влито |
+| [aivrelon-119](aivrelon-119/spec.md) | Spec Mode: чтение спецификаций и проверка номеров | Влито |
+| [aivrelon-120](aivrelon-120/spec.md) | Console sign-in for Claude, the name Codex, an independence note | Done, merged |
+| [aivrelon-121](aivrelon-121/spec.md) | English front page, Russian page, guide | Done, merged |
 
 Очередь: 4 → 6 → 10 → 8 и 7 → 9 → 5. Порядок JavaScript и .NET между собой неважен. Linux делаем последним.
