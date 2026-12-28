@@ -130,6 +130,6 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-124](aivrelon-124/spec.md) | The Git panel test on Windows | Merged |
 | [aivrelon-125](aivrelon-125/spec.md) | Rolling releases by themselves and self-update on a Mac | Merged |
 | [aivrelon-126](aivrelon-126/spec.md) | Look for updates again soon after a failure | Merged |
-| [aivrelon-127](aivrelon-127/spec.md) | Prism theme, first stage | Done, not merged |
+| [aivrelon-127](aivrelon-127/spec.md) | Prism theme, first stage | Merged |
 
 Queue: 4 → 6 → 10 → 8 and 7 → 9 → 5. The order of JavaScript and .NET between themselves does not matter. Linux is done last.
