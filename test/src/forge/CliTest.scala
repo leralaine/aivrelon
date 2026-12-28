@@ -1,0 +1,59 @@
+package forge
+
+import java.io.{ByteArrayOutputStream, PrintStream}
+import java.nio.file.{Files, Path}
+
+class CliTest extends munit.FunSuite:
+  private def project(): Path =
+    val folder = Files.createTempDirectory("aivrelon-cli").toRealPath()
+    def write(name: String, text: String) =
+      val file = folder.resolve(name)
+      Files.createDirectories(file.getParent)
+      Files.writeString(file, text)
+    write("src/shop/Shop.java", "package shop;\n\npublic class Shop {\n    int total() {\n        return 1;\n    }\n}\n")
+    write("specs/pay/requirements.md", "## R-1 Pay\n- AC-1.2 Later number\n")
+    write(".env", "KEY=total-secret\n")
+    write("notes.txt", "Total of the day\n")
+    write(".gitignore", "local.txt\n")
+    write("local.txt", "total\n")
+    folder
+
+  private def ask(folder: Path, words: String*): (Int, String, String) =
+    val out = ByteArrayOutputStream()
+    val errors = ByteArrayOutputStream()
+    val code = Cli.main(folder.toString +: words.toVector, PrintStream(out, true, "UTF-8"), PrintStream(errors, true, "UTF-8"))
+    (code, out.toString("UTF-8"), errors.toString("UTF-8"))
+
+  test("files, search, symbols and problems are answered without the window, hidden and ignored files stay out") {
+    val folder = project()
+    val (code, files, _) = ask(folder, "files")
+    assertEquals(code, 0)
+    assert(files.contains("src/shop/Shop.java"), files)
+    assert(!files.contains(".env") && !files.contains("local.txt"), files)
+    val found = ask(folder, "search", "total")._2
+    assert(found.contains("notes.txt:1:1") && found.contains("Shop.java:4:"), found)
+    assert(!found.contains("secret") && !found.contains("local.txt"), found)
+    assert(ask(folder, "symbols", "tot")._2.contains("src/shop/Shop.java:4: Shop.total()"), ask(folder, "symbols", "tot")._2)
+    val problems = ask(folder, "problems")._2
+    assert(problems.contains("specs/pay/requirements.md:2:1: AC-1.1 is missing"), problems)
+    val json = com.google.gson.JsonParser.parseString(ask(folder, "search", "total", "--json")._2).getAsJsonObject
+    assertEquals(json.get("truncated").getAsBoolean, false)
+    assert(json.getAsJsonArray("results").size >= 2)
+  }
+
+  test("Git is read, and a mistake in the question is said") {
+    val folder = project()
+    def git(words: String*) = assertEquals(ProcessBuilder(("git" +: words)*).directory(folder.toFile).inheritIO().start().waitFor(), 0)
+    git("init", "-q", "-b", "main")
+    val status = ask(folder, "status")._2
+    assert(status.startsWith("branch main") && status.contains("notes.txt"), status)
+    assert(!status.contains(".env"), status)
+    assert(ask(folder, "diff", "notes.txt")._2.contains("Total of the day"))
+    assertEquals(ask(folder, "diff", ".env")._1, 1)
+    git("config", "core.fsmonitor", "./run-me")
+    val (code, _, errors) = ask(folder, "status")
+    assertEquals(code, 1)
+    assert(errors.contains("programs of its own"), errors)
+    assertEquals(ask(folder, "erase")._1, 2)
+    assertEquals(ask(folder.resolve("nowhere"), "files")._1, 1)
+  }

@@ -297,3 +297,10 @@ The debugger of the demo workspace is a demonstration, and so is the AI Debug Ag
 Codex uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input needs access to the microphone.
 
 The specification and acceptance criteria are in [SPEC.md](../SPEC.md).
+
+## Command line without the window
+
+`aivrelon --cli <folder> <command> [--json]` answers from what is on the disk and changes nothing: `files`,
+`search <text>`, `symbols [name]`, `problems`, `status`, `diff <file>`. On a Mac the program is
+`/Applications/aivrelon.app/Contents/MacOS/aivrelon`. Hidden and ignored files are not shown. A repository that names
+programs of its own is refused. On Windows the installed program has no console to print to.

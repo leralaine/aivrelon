@@ -24,17 +24,34 @@ services, plugins, settings and themes, permissions of the assistant.
 
 ## Order
 
-1. Theme and main editor (done, aivrelon-127).
-2. Welcome screen; focus mode and compact mode.
-3. The other screens of existing functions, with their side inspectors: assistant and its permissions, settings, Git,
-   tests, debugger, database and services, plugins.
-4. Inventory of what a headless engine can reuse, then a read-only command line.
-5. Changes as one transaction, a task queue, the task monitor, then MCP.
-6. Spec Workbench and Feature Passport.
-7. Architecture Firewall.
-8. Flight Recorder.
-9. Agent Center and Battle.
-10. Live Backend Map.
-11. Workflow Builder.
+Asked on 28.12.2026: first everything that was proposed, then the full redesign. The features follow the order of the
+roadmap proposal; each has its own specification.
 
-The brief puts the screens of stage 3 early and the roadmap puts the engine before the new features; this order keeps both.
+0. Theme and main editor (done before the request, aivrelon-127).
+1. Inventory, then a read-only command line without the window (aivrelon-128, this task).
+2. Changes of several files as one transaction, tests and a task queue.
+3. MCP server with permissions.
+4. Spec Workbench and Feature Passport.
+5. Architecture Firewall.
+6. Flight Recorder and isolated working copies.
+7. Agent Center and Battle.
+8. Live Backend Map.
+9. Workflow Builder.
+10. The redesign of every screen, with the new features in it, and the welcome and focus modes.
+
+## Inventory (stage 1)
+
+| Part | Today | Without the window |
+| --- | --- | --- |
+| Project files, search, outline | `Projects`, `FindInFiles`, `Outline` | yes, no JavaFX in them |
+| Symbols of Java and Kotlin | `SymbolIndex`, `JavaCode` | yes |
+| Problems | `Analyzer`, `Specs` | yes; unsaved text of the editor is not known there |
+| Git and Mercurial | `VersionControl` | yes; a repository that names programs of its own must be refused |
+| Tests, build, run | parts in `Ide*` traits and `ProjectTests` | partly; needs work in stage 2 |
+| Editor buffers, approval of changes | inside the window | no; stage 2 |
+| Assistant and its permissions | `IdeAssistant`, `AiAccess` | partly; stage 3 |
+
+## Command line (stage 1)
+
+`aivrelon --cli <folder> <command> [--json]`, commands `files`, `search <text>`, `symbols [name]`, `problems`, `status`,
+`diff <file>`. It only reads. Hidden files and files that `.gitignore` leaves out are not listed, searched or compared.
