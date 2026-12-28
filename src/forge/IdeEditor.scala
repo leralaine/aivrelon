@@ -347,7 +347,7 @@ private[forge] trait IdeEditor:
         // Plain words in a page may hold any bracket or quote.
         if kind == Language.Html then Vector.empty
         else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
-        else DiagnosticsEngine.analyze(text, kind) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name)).thenAccept(found => Platform.runLater(() =>
+        else DiagnosticsEngine.analyze(text, kind) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name) ++ Specs.problems(name, text)).thenAccept(found => Platform.runLater(() =>
         if ticket == generation then
           plainProblems = found
           showProblems()
