@@ -15,12 +15,16 @@ object Cli:
     |  symbols [name]  classes and methods of Java and Kotlin
     |  problems        what the analyzer and the specification checks find
     |  status          branch and changed files
-    |  diff <file>     change of one file""".stripMargin
+    |  diff <file>     change of one file
+    |  propose <file>  save changes of several files, from JSON, for a person to accept in the window
+    |  proposals       proposals that wait
+    |  show <id>       what a proposal would change
+    |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need""".stripMargin
 
   /** Lines of one answer at most, so that a huge project does not flood whoever asks. */
   val most = 2000
 
-  private case class Row(text: String, fields: Vector[(String, Any)])
+  private[forge] case class Row(text: String, fields: Vector[(String, Any)])
 
   def main(args: Vector[String], out: PrintStream = System.out, errors: PrintStream = System.err): Int =
     val json = args.contains("--json")
@@ -30,7 +34,9 @@ object Cli:
           problem => { errors.println(Problems.text(problem)); 1 },
           {
             case None => errors.println(usage); 2
-            case Some(rows) => print(rows, json, out, errors); 0
+            case Some(rows) =>
+              print(rows, json, out, errors)
+              if rows.exists(_.fields.contains("failed" -> true)) then 3 else 0
           })
       case _ => errors.println(usage); 2
 
@@ -54,6 +60,37 @@ object Cli:
     else
       shown.foreach(row => out.println(row.text))
       if rows.size > most then errors.println(s"Only the first $most of ${rows.size} are shown.")
+
+  /** Changes as JSON: `{"title": "...", "changes": [{"file": "a/B.java", "content": "..."}]}`, `content` null deletes. */
+  private[forge] def propose(root: Path, request: com.google.gson.JsonObject): Vector[Row] =
+    import scala.jdk.CollectionConverters.*
+    val wanted = request.getAsJsonArray("changes").asScala.toVector.map(_.getAsJsonObject).map { one =>
+      require(one.has("content"), "Each change needs \"content\": the new text, or null to delete")
+      one.get("file").getAsString -> Option(one.get("content")).filterNot(_.isJsonNull).map(_.getAsString)
+    }
+    val title = Option(request.get("title")).map(_.getAsString).getOrElse("Proposed changes")
+    ChangeSets.propose(root, title, wanted).fold(problem => throw IllegalArgumentException(problem),
+      made => Vector(Row(s"Proposal ${made.id} waits in the window: Tools, Proposed Changes", Vector("id" -> made.id))))
+
+  /** Runs tests; with `changed` only those the changes of the repository need. */
+  private[forge] def tests(project: Project, changed: Boolean, job: Option[Jobs.Job] = None): Vector[Row] =
+    val choice =
+      if !changed then AffectedTests.Choice(None, "All tests")
+      else
+        val state = repository(project.root).snapshot()
+        val names = state.changes.map(_.path).filterNot(hidden)
+        val texts = project.files.map(file => file.name -> file).toMap
+        AffectedTests.choose(names, project.files.map(_.name), name => project.peek(texts(name)))
+    val said = Row(choice.why + choice.files.fold("")(found => ": " + found.mkString(", ")), Vector("chosen" -> choice.why))
+    if choice.files.exists(_.isEmpty) then Vector(said)
+    else
+      AffectedTests.run(project.root, choice.files, job).fold(problem => throw IllegalArgumentException(problem), (results, run) =>
+        val rows = results.map(result => Row(s"${result.state}  ${result.name}" + (if result.state == TestState.Failed then "\n" + result.message.take(2000) else ""),
+          Vector("test" -> result.name, "state" -> result.state.toString, "failed" -> (result.state == TestState.Failed))))
+        // A run that ran nothing, or a build that broke, must not look like success.
+        val broken = run.exit != 0 && !results.exists(_.state == TestState.Failed)
+        val end = if broken || results.isEmpty then Vector(Row(run.all.takeRight(4000), Vector("failed" -> true, "output" -> run.all.takeRight(4000)))) else Vector.empty
+        said +: (rows ++ end))
 
   private def answer(project: Project, command: String, rest: Vector[String]): Option[Vector[Row]] =
     def texts = project.files.iterator.flatMap(file => Try(file -> project.peek(file)).toOption)
@@ -89,6 +126,16 @@ object Cli:
         val changes = vcs.snapshot().changes.filter(change => change.path == file && !hidden(change.path))
         require(changes.nonEmpty, "No change in " + file)
         Some(changes.flatMap(vcs.diff(_).linesIterator).map(line => Row(line, Vector("line" -> line))))
+      case ("propose", Vector(file)) =>
+        Some(propose(project.root, com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(Paths.get(file))).getAsJsonObject))
+      case ("proposals", Vector()) =>
+        Some(ChangeSets.proposals(project.root).map(one => Row(s"${one.id}  ${one.title}  (${one.changes.size} files)", Vector("id" -> one.id, "title" -> one.title))))
+      case ("show", Vector(id)) =>
+        val found = ChangeSets.find(project.root, id).fold(problem => throw IllegalArgumentException(problem), identity)
+        Some(ChangeSets.diff(project.root, found).linesIterator.toVector.map(line => Row(line, Vector("line" -> line))))
+      case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
+        require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
+        Some(tests(project, options.contains("--changed")))
       case _ => None
 
   private def hidden(path: String): Boolean = path.split('/').exists(_.startsWith("."))

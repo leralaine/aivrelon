@@ -1,0 +1,74 @@
+package forge
+
+import java.nio.file.{Files, Path}
+
+class ChangeSetsTest extends munit.FunSuite:
+  private def project(): Path =
+    val folder = Files.createTempDirectory("aivrelon-changes").toRealPath()
+    Files.writeString(folder.resolve("a.txt"), "one\ntwo\n")
+    Files.writeString(folder.resolve("gone.txt"), "old\n")
+    folder
+
+  test("several files change as one and can be taken back") {
+    val root = project()
+    val made = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("one\nthree\n"), "new/b.txt" -> Some("b\n"), "gone.txt" -> None)).toOption.get
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+    assert(ChangeSets.diff(root, made).contains("-two\n+three"))
+    assertEquals(ChangeSets.apply(root, made.id, Set("a.txt")).left.map(_.startsWith("Save or close")), Left(true))
+    assertEquals(ChangeSets.apply(root, made.id), Right(()))
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\nthree\n")
+    assert(Files.exists(root.resolve("new/b.txt")) && !Files.exists(root.resolve("gone.txt")))
+    assertEquals(ChangeSets.proposals(root), Vector.empty)
+    assertEquals(ChangeSets.undo(root, made.id), Right(()))
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+    assert(!Files.exists(root.resolve("new/b.txt")) && Files.exists(root.resolve("gone.txt")))
+  }
+
+  test("a file changed by somebody else stops the whole change, and also the way back") {
+    val root = project()
+    val made = ChangeSets.propose(root, "Change", Vector("new.txt" -> Some("n\n"), "a.txt" -> Some("mine\n"))).toOption.get
+    Files.writeString(root.resolve("a.txt"), "theirs\n")
+    assert(ChangeSets.apply(root, made.id).isLeft)
+    assert(!Files.exists(root.resolve("new.txt")))
+    assertEquals(Files.readString(root.resolve("a.txt")), "theirs\n")
+    val second = ChangeSets.propose(root, "Again", Vector("a.txt" -> Some("mine\n"))).toOption.get
+    assertEquals(ChangeSets.apply(root, second.id), Right(()))
+    Files.writeString(root.resolve("a.txt"), "edited later\n")
+    assert(ChangeSets.undo(root, second.id).isLeft)
+    assertEquals(Files.readString(root.resolve("a.txt")), "edited later\n")
+  }
+
+  test("nothing outside the project, hidden or through a link is proposed") {
+    val root = project()
+    val outside = Files.createTempDirectory("aivrelon-outside")
+    Files.createSymbolicLink(root.resolve("way"), outside)
+    for name <- Vector("../x", "/etc/x", ".env", "a/../../x", "way/x", ".git/config", "") do
+      assert(ChangeSets.propose(root, "Bad", Vector(name -> Some("x"))).isLeft, name)
+  }
+
+  test("only the tests that name what changed are chosen, unless versions can have changed") {
+    val files = Vector("src/main/java/Shop.java", "src/test/java/ShopTest.java", "src/test/java/OtherTest.java")
+    val text = Map("src/test/java/ShopTest.java" -> "new Shop()", "src/test/java/OtherTest.java" -> "new Other()", "src/main/java/Shop.java" -> "")
+    assertEquals(AffectedTests.choose(Vector("src/main/java/Shop.java"), files, text).files, Some(Vector("src/test/java/ShopTest.java")))
+    assertEquals(AffectedTests.choose(Vector("README.md"), files, text).files, Some(Vector.empty))
+    assertEquals(AffectedTests.choose(Vector("pom.xml", "src/main/java/Shop.java"), files, text).files, None)
+    assertEquals(AffectedTests.choose(Vector("app.properties"), files, text).files, None)
+  }
+
+  test("jobs run one after another and can be cancelled") {
+    val jobs = Jobs()
+    try
+      val gate = java.util.concurrent.CountDownLatch(1)
+      val first = jobs.submit("first") { job => job.onCancel(() => gate.countDown()); gate.await(); "stopped" }
+      val second = jobs.submit("second")(_ => "never")
+      second.cancel()
+      while first.state == Jobs.State.Queued do Thread.sleep(5)
+      first.cancel()
+      val third = jobs.submit("third")(_ => "x" * 50_000)
+      while third.state != Jobs.State.Done do Thread.sleep(5)
+      assertEquals(first.state, Jobs.State.Cancelled)
+      assertEquals(second.state, Jobs.State.Cancelled)
+      assertEquals(second.output, "")
+      assertEquals(third.output.length, Jobs.most)
+    finally jobs.close()
+  }

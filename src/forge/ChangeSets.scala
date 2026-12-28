@@ -1,0 +1,183 @@
+package forge
+
+import com.google.gson.{GsonBuilder, JsonArray, JsonNull, JsonObject, JsonParser}
+import java.nio.charset.StandardCharsets.UTF_8
+import java.nio.file.{Files, LinkOption, Path, StandardCopyOption}
+import java.security.MessageDigest
+import scala.jdk.CollectionConverters.*
+import scala.util.{Try, Using}
+
+/** Changes of several files that are proposed first and then made as one, or not at all. They wait in
+  * `.aivrelon/proposals` of the project; what was made is kept in `.aivrelon/journal`, so that it can be taken back.
+  * A file that is not as it was when the change was written is never overwritten.
+  */
+object ChangeSets:
+  /** `before` is the checksum of the file the change was written for, None for a new file; `after` is None to delete. */
+  case class Change(file: String, before: Option[String], after: Option[String])
+  case class Proposal(id: String, title: String, changes: Vector[Change])
+
+  private val most = 8 * 1024 * 1024
+
+  def hash(text: Array[Byte]): String = MessageDigest.getInstance("SHA-256").digest(text).map(byte => f"${byte & 0xff}%02x").mkString
+
+  /** Saves a proposal. `wanted` has each file with its new text, None to delete it. */
+  def propose(root: Path, title: String, wanted: Vector[(String, Option[String])]): Either[String, Proposal] = attempt {
+    require(wanted.nonEmpty, "No changes")
+    require(wanted.map(_._1).distinct.size == wanted.size, "A file is named twice")
+    require(wanted.flatMap(_._2).map(_.length.toLong).sum <= most, "The changes are larger than 8 MiB")
+    val changes = wanted.map { (file, after) =>
+      val path = inside(root, file)
+      val now = read(path)
+      require(now.nonEmpty || after.nonEmpty, "There is no file to delete: " + file)
+      // A file that ends its lines the Windows way keeps doing so.
+      val windows = now.exists(bytes => String(bytes, UTF_8).contains("\r\n"))
+      Change(file, now.map(hash), after.map(text => if windows && !text.contains("\r\n") then text.replace("\n", "\r\n") else text))
+    }
+    val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID.toString.take(4)
+    val proposal = Proposal(id, title.trim.take(200), changes)
+    save(folder(root, "proposals").resolve(id + ".json"), json(proposal))
+    proposal
+  }
+
+  def proposals(root: Path): Vector[Proposal] = stored(root, "proposals")
+  /** What was made and can be taken back, the newest last. */
+  def made(root: Path): Vector[Proposal] = stored(root, "journal").map(entry => Proposal(entry.id, entry.title, entry.changes))
+
+  def find(root: Path, id: String): Either[String, Proposal] = proposals(root).find(_.id == id).toRight("No proposal " + id)
+
+  def reject(root: Path, id: String): Either[String, Unit] = find(root, id).map { _ =>
+    Files.delete(folder(root, "proposals").resolve(id + ".json"))
+  }
+
+  /** The lines that go and the lines that come, for each file. */
+  def diff(root: Path, proposal: Proposal): String =
+    proposal.changes.map { change =>
+      val old = Try(read(inside(root, change.file))).toOption.flatten.fold(Vector.empty[String])(lines)
+      val fresh = change.after.fold(Vector.empty[String])(text => lines(text.getBytes(UTF_8)))
+      val head = old.zip(fresh).takeWhile(_ == _).size
+      val tail = old.drop(head).reverse.zip(fresh.drop(head).reverse).takeWhile(_ == _).size
+      val kind = if change.before.isEmpty then " (new)" else if change.after.isEmpty then " (deleted)" else ""
+      val start = (head - 3).max(0)
+      (Vector(s"--- ${change.file}$kind", s"@@ line ${start + 1} @@") ++ old.slice(start, head).map(" " + _) ++
+        old.slice(head, old.size - tail).map("-" + _) ++ fresh.slice(head, fresh.size - tail).map("+" + _) ++
+        old.slice(old.size - tail, old.size - tail + 3).map(" " + _)).mkString("\n")
+    }.mkString("\n\n")
+
+  /** Makes every change of the proposal, or none. `unsaved` are files with edits that are not on the disk yet. */
+  def apply(root: Path, id: String, unsaved: Set[String] = Set.empty): Either[String, Unit] = find(root, id).flatMap { proposal =>
+    attempt {
+      val busy = proposal.changes.map(_.file).filter(unsaved)
+      require(busy.isEmpty, "Save or close first, there are unsaved edits in: " + busy.mkString(", "))
+      val before = proposal.changes.map { change =>
+        val path = inside(root, change.file)
+        val now = read(path)
+        require(now.map(hash) == change.before, "Changed since the proposal was written: " + change.file)
+        (path, now)
+      }
+      // The old texts are written down before anything is touched.
+      val entry = folder(root, "journal").resolve(id + ".json")
+      val old = json(proposal)
+      old.getAsJsonArray("changes").asScala.zip(before).foreach { case (one, (_, now)) =>
+        now.foreach(bytes => one.getAsJsonObject.addProperty("old", String(bytes, UTF_8)))
+      }
+      require(before.flatMap(_._2).forall(bytes => String(bytes, UTF_8).getBytes(UTF_8).sameElements(bytes)), "Only text in UTF-8 can be changed")
+      save(entry, old)
+      var done = Vector.empty[(Path, Option[Array[Byte]])]
+      try proposal.changes.zip(before).foreach { case (change, (path, now)) =>
+        require(read(path).map(hash) == change.before, "Changed while the others were written: " + change.file)
+        done :+= (path -> now)
+        put(path, change.after.map(_.getBytes(UTF_8)))
+      }
+      catch case problem: Throwable =>
+        done.reverse.foreach((path, now) => Try(put(path, now)))
+        Files.deleteIfExists(entry)
+        throw problem
+      Files.delete(folder(root, "proposals").resolve(id + ".json"))
+    }
+  }
+
+  /** Takes a made change back, only if every file is still as the change left it. */
+  def undo(root: Path, id: String): Either[String, Unit] = attempt {
+    val entry = folder(root, "journal").resolve(id + ".json")
+    require(made(root).exists(_.id == id), "Nothing to take back for " + id)
+    val stored = JsonParser.parseString(Files.readString(entry)).getAsJsonObject
+    val files = stored.getAsJsonArray("changes").asScala.toVector.map(_.getAsJsonObject).map { one =>
+      val path = inside(root, one.get("file").getAsString)
+      val after = text(one, "after").map(value => hash(value.getBytes(UTF_8)))
+      require(read(path).map(hash) == after, "Changed since, so it stays: " + one.get("file").getAsString)
+      path -> text(one, "old").map(_.getBytes(UTF_8))
+    }
+    files.foreach(put)
+    Files.delete(entry)
+  }
+
+  private def attempt[A](work: => A): Either[String, A] = Try(work).toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
+  private def lines(bytes: Array[Byte]) = String(bytes, UTF_8).linesIterator.toVector
+
+  /** A file of the project by its name in it. Nothing outside, nothing hidden and no link. */
+  private def inside(root: Path, name: String): Path =
+    val parts = name.split("/", -1).toVector
+    require(name.nonEmpty && !name.contains('\\') && !name.contains(':') && parts.forall(part => part.nonEmpty && !part.startsWith(".")),
+      "Not a file of the project: " + name)
+    val path = parts.foldLeft(root.toRealPath())(_.resolve(_))
+    val existing = Iterator.iterate(path)(_.getParent).find(Files.exists(_, LinkOption.NOFOLLOW_LINKS)).get
+    require(existing.toRealPath() == existing && existing.startsWith(root.toRealPath()) && !Files.isDirectory(path), "Not a file of the project: " + name)
+    path
+
+  private def read(path: Path): Option[Array[Byte]] =
+    Option.when(Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+      require(Files.size(path) <= most, "The file is larger than 8 MiB: " + path.getFileName)
+      Files.readAllBytes(path)
+    }
+
+  private def put(path: Path, bytes: Option[Array[Byte]]): Unit = bytes match
+    case None => Files.deleteIfExists(path)
+    case Some(content) =>
+      Files.createDirectories(path.getParent)
+      val temp = Files.createTempFile(path.getParent, ".aivrelon-", ".tmp")
+      try
+        if Files.exists(path) && !PlatformTools.windows then Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(path))
+        else if !PlatformTools.windows then Files.setPosixFilePermissions(temp, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
+        Files.write(temp, content)
+        Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+      finally Files.deleteIfExists(temp)
+
+  private def folder(root: Path, name: String): Path =
+    val own = root.toRealPath().resolve(".aivrelon")
+    val wanted = own.resolve(name)
+    Vector(own, wanted).foreach(path => require(!Files.isSymbolicLink(path), "A link stands where aivrelon keeps its files: " + path))
+    Files.createDirectories(wanted)
+    val ignore = own.resolve(".gitignore")
+    if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, "*\n")
+    wanted
+
+  private def stored(root: Path, name: String): Vector[Proposal] =
+    val wanted = root.resolve(".aivrelon").resolve(name)
+    if !Files.isDirectory(wanted) then Vector.empty
+    else Using.resource(Files.list(wanted))(_.iterator.asScala.toVector).filter(_.toString.endsWith(".json")).sortBy(_.getFileName.toString).flatMap { file =>
+      Try {
+        val one = JsonParser.parseString(Files.readString(file)).getAsJsonObject
+        Proposal(file.getFileName.toString.stripSuffix(".json"), one.get("title").getAsString,
+          one.getAsJsonArray("changes").asScala.toVector.map(_.getAsJsonObject).map(change =>
+            Change(change.get("file").getAsString, text(change, "before"), text(change, "after"))))
+      }.toOption
+    }
+
+  private def text(of: JsonObject, name: String): Option[String] = Option(of.get(name)).filterNot(_.isJsonNull).map(_.getAsString)
+
+  private def json(proposal: Proposal): JsonObject =
+    val all = JsonObject()
+    all.addProperty("title", proposal.title)
+    val list = JsonArray()
+    proposal.changes.foreach { change =>
+      val one = JsonObject()
+      one.addProperty("file", change.file)
+      Vector("before" -> change.before, "after" -> change.after).foreach((name, value) => value.fold(one.add(name, JsonNull.INSTANCE))(one.addProperty(name, _)))
+      list.add(one)
+    }
+    all.add("changes", list)
+    all
+
+  private def save(file: Path, content: JsonObject): Unit =
+    Files.writeString(file, GsonBuilder().serializeNulls().disableHtmlEscaping().create().toJson(content))
+    ()

@@ -34,10 +34,11 @@ object ProjectTests:
       case Some(found) => Right(if Files.isExecutable(found) then Vector(found.toString) else Vector("sh", found.toString))
       case None => PlatformTools.locate(name).map(path => Vector(path)).toRight(s"$name was not found. Install it or add the wrapper ($wrapper) to the project")
 
-  /** `file` narrows the run to one file of tests. `coverage` also counts which lines ran. */
-  def plan(root: Path, kind: Kind, folder: Path, file: Option[Path], coverage: Boolean = false): Either[String, TestPlan] =
+  /** `file`, and `more` of them, narrow the run to files of tests. `coverage` also counts which lines ran. */
+  def plan(root: Path, kind: Kind, folder: Path, file: Option[Path], coverage: Boolean = false, more: Vector[Path] = Vector.empty): Either[String, TestPlan] =
     val started = System.currentTimeMillis() - 2000
-    val name = file.map(_.getFileName.toString.replaceFirst("\\.[^.]+$", ""))
+    val chosen = file.toVector ++ more
+    val names = chosen.map(_.getFileName.toString.replaceFirst("\\.[^.]+$", ""))
     // Only what this run wrote: an old report must not look like a new one.
     def written(places: String*): Vector[(Path, String)] = Using.resource(Files.walk(folder, 8))(_.iterator.asScala.flatMap { path =>
       val where = folder.relativize(path).toString.replace('\\', '/')
@@ -58,7 +59,7 @@ object ProjectTests:
           val plugin = "org.jacoco:jacoco-maven-plugin:" + Coverage.jacoco
           // Failed tests must not stop the report, and lines of an earlier run must not count.
           Vector("-B", "-Dmaven.test.failure.ignore=true", "-Djacoco.append=false", plugin + ":prepare-agent", "test", plugin + ":report")
-        }) ++ name.toVector.flatMap(test => Vector("-Dtest=" + test, "-Dsurefire.failIfNoSpecifiedTests=false")), folder, Map.empty,
+        }) ++ (if names.isEmpty then Vector.empty else Vector("-Dtest=" + names.mkString(","), "-Dsurefire.failIfNoSpecifiedTests=false")), folder, Map.empty,
         reports("target/surefire-reports/"),
         jacoco("target/site/jacoco/", "Maven made no coverage report. If pom.xml sets argLine for Surefire, begin it with @{argLine}")))
       case Kind.Gradle => program(folder, root, "gradlew", "gradle").map(command => TestPlan("Gradle",
@@ -67,7 +68,7 @@ object ProjectTests:
           script.toFile.deleteOnExit()
           Files.writeString(script, Coverage.gradleScript)
           Vector("--init-script", script.toString, "--continue")
-        }) ++ Vector("cleanTest", "test") ++ name.toVector.flatMap(test => Vector("--tests", "*" + test)), folder, Map.empty,
+        }) ++ Vector("cleanTest", "test") ++ names.flatMap(test => Vector("--tests", "*" + test)), folder, Map.empty,
         reports("build/test-results/"),
         jacoco("build/reports/jacoco/test/", "Gradle made no coverage report. Its output says why")))
       case Kind.Pytest =>
@@ -78,7 +79,7 @@ object ProjectTests:
         // Every file of the project counts, also one that no test imports.
         val counted = data.toVector.flatMap(temp => Vector("-m", "coverage", "run", "--branch", "--data-file=" + temp.resolve("data"), "--source=" + folder,
           "--omit=*/.venv/*,*/venv/*,*/site-packages/*"))
-        Right(TestPlan("pytest", Vector(python) ++ counted ++ Vector("-m", "pytest", "-q", "-o", "junit_family=xunit1", "--junitxml=" + report) ++ file.map(_.toString), folder, Map.empty,
+        Right(TestPlan("pytest", Vector(python) ++ counted ++ Vector("-m", "pytest", "-q", "-o", "junit_family=xunit1", "--junitxml=" + report) ++ chosen.map(_.toString), folder, Map.empty,
           _ => { val text = Try(Files.readString(report)).getOrElse(""); Try(Files.deleteIfExists(report)); read(text, folder) },
           data.map(temp => _ => {
             val json = temp.resolve("report.json")

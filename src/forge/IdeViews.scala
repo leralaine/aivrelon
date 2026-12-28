@@ -35,6 +35,13 @@ private[forge] trait IdeViews:
   app: ForgeIde =>
 
 
+  /** Tools → Proposed Changes: what agents proposed, to accept or reject. */
+  private[forge] def showProposals(): Unit = project match
+    case None => setStatus("Open a project first")
+    case Some(open) =>
+      val unsaved = () => project.fold(Set.empty[String])(_.modified.map(_.name).toSet)
+      ui.window("Proposed Changes", ProposalWindow.content(open.root, unsaved, () => reloadProject()), 760, 620).show()
+
   private[forge] def goToLine(): Unit = ui.prompt("Go to line", s"1–${codeArea.getParagraphs.size()}", "Go").foreach { text =>
     text.toIntOption match
       case Some(line) => showLine(line)
