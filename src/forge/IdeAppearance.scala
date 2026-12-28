@@ -100,7 +100,8 @@ private[forge] trait IdeAppearance:
       val first = iconLook.isEmpty
       iconLook = Some(look)
       appIcon.set(AppIcon.fx(256, look))
-      iconPause.setOnFinished(_ => iconWorker.execute(() => Try {
+      // The window may be closed before the sliders rest: its worker takes nothing any more.
+      iconPause.setOnFinished(_ => if !iconWorker.isShutdown then iconWorker.execute(() => Try {
         AppIcon.showInDock(look)
         if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then AppIcon.keepInMenu(look, !first)
         // An untouched app is left as it was installed. After an update the chosen icon is put back.
