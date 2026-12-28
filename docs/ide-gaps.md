@@ -98,3 +98,7 @@ Outside aivrelon: build and tests of aivrelon itself, reading `git diff`, creati
 ## `aivrelon-122` (28.12.2026): translating the documentation — files written outside aivrelon
 
 About 250 documents had to be rewritten in English. aivrelon has no way to replace the content of many files at once (Replace works on one line, and every file would have to be opened and pasted by hand), so the translated files were written by a script from outside. Commit and push were done in aivrelon. **To fix:** a way to apply a set of changed files at once.
+
+## `aivrelon-123` (28.12.2026): pictures of the window
+
+aivrelon cannot save a picture of its own window. The pictures for the front pages were drawn by a temporary test that starts the program invisibly, run from a terminal.

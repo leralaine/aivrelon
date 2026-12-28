@@ -13,6 +13,24 @@ Native, modular, for macOS, Windows and Linux. Open source, Apache 2.0.</p>
 <a href="README.ru.md">На русском</a>
 </p>
 
+## See it
+
+**Full IDE: mistakes are found before you run.** Here two methods would fail with Hibernate's `LazyInitializationException`.
+
+<img src="docs/screenshots/full-analyzer.png" alt="Full IDE: a Java service and two warnings about lazy loading in the Problems panel">
+
+| Completion while you type | The database next to your code |
+| --- | --- |
+| <img src="docs/screenshots/full-completion.png" alt="Suggestions for Li: List from java.util and other classes"> | <img src="docs/screenshots/full-database.png" alt="A query to a SQLite database and its result beside a Java file"> |
+
+| Who changed each line, and Git | AI that starts with a plan |
+| --- | --- |
+| <img src="docs/screenshots/full-git.png" alt="Date and author beside every line, and the Source control panel"> | <img src="docs/screenshots/full-ai.png" alt="The AI panel in Plan only mode beside a Java file"> |
+
+**Notepad: the light version.** Your files and the text, nothing else. Switch between the two at any time in the top bar.
+
+<img src="docs/screenshots/notepad-python.png" alt="Notepad profile in a light theme with a Python file">
+
 ## The problems it solves
 
 | You are tired of | In aivrelon |

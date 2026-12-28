@@ -4,6 +4,24 @@
 
 **aivrelon** — это программа для разработки (IDE) на Mac, Windows и Linux, где ИИ работает по вашим правилам. Исходный код открыт, лицензия Apache 2.0.
 
+## Как это выглядит
+
+**Полный вид: ошибки находятся до запуска.** Здесь два метода упали бы с `LazyInitializationException` из Hibernate.
+
+<img src="docs/screenshots/full-analyzer.png" alt="Полный вид: сервис на Java и два предупреждения о ленивой загрузке">
+
+| Подсказки при наборе | База данных рядом с кодом |
+| --- | --- |
+| <img src="docs/screenshots/full-completion.png" alt="Подсказки для Li"> | <img src="docs/screenshots/full-database.png" alt="Запрос к базе SQLite и ответ рядом с файлом Java"> |
+
+| Git и авторы строк | ИИ, который начинает с плана |
+| --- | --- |
+| <img src="docs/screenshots/full-git.png" alt="Дата и автор каждой строки и панель Git"> | <img src="docs/screenshots/full-ai.png" alt="Панель ИИ в режиме «только план»"> |
+
+**Notepad: лёгкий вид.** Только файлы и текст. Переключиться можно в любой момент в верхней панели.
+
+<img src="docs/screenshots/notepad-python.png" alt="Профиль Notepad в светлой теме с файлом на Python">
+
 ## Зачем она вам
 
 | Если вам надоело | В aivrelon |
