@@ -57,3 +57,16 @@ class CliTest extends munit.FunSuite:
     assertEquals(ask(folder, "erase")._1, 2)
     assertEquals(ask(folder.resolve("nowhere"), "files")._1, 1)
   }
+
+  test("a file that was followed before a rule left it out is not compared, and a cut search says so") {
+    val folder = project()
+    def git(words: String*) = assertEquals(ProcessBuilder(("git" +: words)*).directory(folder.toFile).inheritIO().start().waitFor(), 0)
+    git("init", "-q", "-b", "main")
+    git("add", "-f", "local.txt")
+    assert(!ask(folder, "status")._2.contains("local.txt"), ask(folder, "status")._2)
+    assertEquals(ask(folder, "diff", "local.txt")._1, 1)
+    Files.writeString(folder.resolve("many.txt"), "needle\n" * (Cli.most + 1))
+    val json = com.google.gson.JsonParser.parseString(ask(folder, "search", "needle", "--json")._2).getAsJsonObject
+    assertEquals(json.get("truncated").getAsBoolean, true)
+    assertEquals(json.getAsJsonArray("results").size, Cli.most)
+  }

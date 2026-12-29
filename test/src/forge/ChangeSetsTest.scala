@@ -72,3 +72,25 @@ class ChangeSetsTest extends munit.FunSuite:
       assertEquals(third.output.length, Jobs.most)
     finally jobs.close()
   }
+
+  test("the change applied last is taken back first, and size is counted as it lies on the disk") {
+    val root = project()
+    val first = ChangeSets.propose(root, "First", Vector("x.txt" -> Some("x\n"))).toOption.get
+    Thread.sleep(5)
+    val second = ChangeSets.propose(root, "Second", Vector("y.txt" -> Some("y\n"))).toOption.get
+    assertEquals(ChangeSets.apply(root, second.id), Right(()))
+    assertEquals(ChangeSets.apply(root, first.id), Right(()))
+    assertEquals(ChangeSets.made(root).map(_.title), Vector("Second", "First"))
+    assert(ChangeSets.propose(root, "Large", Vector("z.txt" -> Some("€" * (3 * 1024 * 1024)))).isLeft)
+  }
+
+  test("tests of two modules are run by their own builds") {
+    val root = project()
+    val files = Vector("one", "two").map { module =>
+      Files.createDirectories(root.resolve(module).resolve("src/test/java"))
+      Files.writeString(root.resolve(module).resolve("pom.xml"), "<project/>")
+      Files.writeString(root.resolve(module).resolve("src/test/java/ATest.java"), "class ATest {}")
+    }
+    val builds = AffectedTests.builds(root, files).toOption.get
+    assertEquals(builds.map((_, folder, chosen) => folder -> chosen), files.map(file => root.resolve(root.relativize(file).getName(0)) -> Vector(file)))
+  }
