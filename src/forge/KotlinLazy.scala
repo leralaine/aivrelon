@@ -19,8 +19,8 @@ object KotlinLazy:
     else
       Try {
         val walk = Walk(
-          files.map(file =>
-            (KotlinParser.parse(file.name, file.text), file.copy(text = file.text.replace("\r\n", "\n")))
+          KotlinParser.parseAll(files.map(file => file.name -> file.text)).zip(files).map((tree, file) =>
+            (tree, file.copy(text = file.text.replace("\r\n", "\n")))
           ),
           openInView
         )

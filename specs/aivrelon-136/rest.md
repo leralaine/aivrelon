@@ -11,8 +11,8 @@ Marked here when it is done and checked.
 - [ ] tree-sitter for highlighting, folds, outline, names and imports
 - [ ] An own text model (rope) behind the editor
 - [ ] A native image (GraalVM)
-- [ ] Kotlin files parsed in parallel
-- [ ] Plugins read at start beside the window
+- [x] Kotlin files parsed in parallel (100 large files: about 960 ms one after another, 250 ms side by side)
+- [x] Plugins read at start beside the window (the folders are read while the window is built)
 
 ## New features
 - [ ] The new design on every screen

@@ -107,8 +107,8 @@ final class ForgeIde extends Application,
     // It asks a program of the system, so it runs beside the building of the window.
     val dark = CompletableFuture.supplyAsync(() => SystemTheme.isDark())
     loadPreferences()
-    val installed = Try { pluginStore.recover(); pluginStore.list }
-    installed.foreach(found => active = ActivePlugins.from(found))
+    // The plugin folders are read beside the building of the window; the theme and the menu are the first to need them.
+    val reading = CompletableFuture.supplyAsync(() => Try { pluginStore.recover(); pluginStore.list })
     root = BorderPane()
     root.getStyleClass.addAll("root", "app-root")
     if PlatformTools.mac then
@@ -143,6 +143,9 @@ final class ForgeIde extends Application,
       if confirmChanges(project.toVector.flatMap(_.modified)) then shutdown()
       else e.consume()
     )
+    // Themes of plugins count from the first colouring on.
+    val installed = reading.join()
+    installed.foreach(found => active = ActivePlugins.from(found))
     systemDark = dark.join()
     applyTheme()
     if Training.running then stage.setOpacity(0)
