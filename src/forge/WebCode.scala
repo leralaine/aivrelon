@@ -85,7 +85,6 @@ final class WebCode(kind: WebKind, code: String):
     var level = 0
     // What came before decides whether a slash starts a regular expression and < starts a tag.
     var value = false
-    var word = ""
     var done = false
     while i < end && !done do
       val char = at(i)
@@ -94,15 +93,12 @@ final class WebCode(kind: WebKind, code: String):
       else if char == '"' || char == '\'' then
         quoted()
         value = true
-        word = ""
       else if char == '`' then
         template(depth)
         value = true
-        word = ""
       else if char.isDigit then
         number()
         value = true
-        word = ""
       else if isName(char) || char == '#' && isName(at(i + 1)) then
         val from = i
         i += 1
@@ -116,23 +112,19 @@ final class WebCode(kind: WebKind, code: String):
         else if at(next) == '(' || at(next) == '`' then mark(from, i, Call)
         else if name.head.isUpper then mark(from, i, Type)
         value = !key || valueWords(name)
-        word = if key then name else ""
       else if char == '/' && !value && regex(end) then
         value = true
-        word = ""
       else if char == '<' && kind != WebKind.TypeScript && kind != WebKind.Json && !value && depth < depthGuard &&
         (at(i + 1).isLetter || at(i + 1) == '>' || at(i + 1) == '_') && !generic(end)
       then
         element(depth + 1, end)
         value = true
-        word = ""
       else if char == until && level == 0 && until != 0 then done = true
       else
         if char == '{' || char == '(' || char == '[' then level += 1
         else if (char == '}' || char == ')' || char == ']') && level > 0 then level -= 1
         // After } a slash or a tag can start a new statement; after ) and ] it is a division or a comparison.
         value = char == ')' || char == ']'
-        word = ""
         i += 1
   private def lastSolid(before: Int): Char =
     var index = before - 1

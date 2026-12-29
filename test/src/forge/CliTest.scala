@@ -150,7 +150,7 @@ class CliTest extends munit.FunSuite:
       assertEquals(ask(folder, "merge", "3", "--allow-merge")._1, 1)
       assertEquals(ask(folder, "merge", "3", "--allow-merge", "--allow-unchecked")._1, 0)
       // An agent over MCP reads them; it comments only when permitted and never merges.
-      def mcp(allow: Set[String], name: String, arguments: String = "{}") =
+      def mcp(allow: Set[String], name: String, arguments: String) =
         val server = Mcp(folder, allow)
         try server.answer(
             s"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}"""

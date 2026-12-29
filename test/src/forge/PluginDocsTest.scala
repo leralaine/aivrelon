@@ -87,9 +87,9 @@ object PluginDocs:
       case AnyId              => say("text or number", "текст или число")
       case Texts(values, _)   =>
         if values.isEmpty then say("list of texts", "список текстов") else say("list of ", "список из ") + code(values)
-      case Objects(inner, max) => say(s"list, up to $max", s"список, до $max")
-      case Single(_)           => say("object", "объект")
-      case Rows                => say("list", "список")
+      case Objects(_, max) => say(s"list, up to $max", s"список, до $max")
+      case Single(_)       => say("object", "объект")
+      case Rows            => say("list", "список")
     def grid(head: Seq[String], rows: Seq[Seq[String]]): String =
       def line(cells: Seq[String]) = cells.map(_.replace("|", "\\|")).mkString("| ", " | ", " |")
       (line(head) +: ("|" + "---|" * head.size) +: rows.map(line)).mkString("\n")

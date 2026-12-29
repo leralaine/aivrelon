@@ -530,7 +530,7 @@ object JavaLazy:
             case "getSingleResult" | "getSingleResultOrNull" | "uniqueResult" | "uniqueResultOptional" | "getFirstResult" =>
               Ref(rows, many = false)
             case _ => target
-        case Ref(current, _, Some(_)) if (name == "getId" || name == "getClass") && !target.asInstanceOf[Ref].many =>
+        case Ref(_, _, Some(_)) if (name == "getId" || name == "getClass") && !target.asInstanceOf[Ref].many =>
           Other
         case waiting @ Ref(_, _, Some(_)) => invoke(touch(waiting, frame, at), name, args, raw, frame, at)
         case Ref(current, true, _)        =>
@@ -714,9 +714,9 @@ object JavaLazy:
               case None        => Option.when(link.lazily)(current -> field)
         }.nextOption()
       value match
-        case Ref(current, _, Some((parent, field))) => Some(parent -> field)
-        case Ref(current, _, None)                  => missing(current, Set(current.entity))
-        case _                                      => None
+        case Ref(_, _, Some((parent, field))) => Some(parent -> field)
+        case Ref(current, _, None)            => missing(current, Set(current.entity))
+        case _                                => None
 
     private def graphsOnSql(): Unit =
       for

@@ -162,7 +162,7 @@ class PluginTest extends munit.FunSuite:
     assert(Files.exists(source.resolve("plugin.json")))
   }
 
-  store.test("Plugin Studio hands over a folder once, and old or strange requests are dropped") { (dir, store) =>
+  store.test("Plugin Studio hands over a folder once, and old or strange requests are dropped") { (dir, _) =>
     val home = dir.resolve("home")
     val requests = PluginTry(home)
     assertEquals(requests.take(), Vector.empty)
@@ -203,7 +203,7 @@ class PluginTest extends munit.FunSuite:
     assertEquals(store.list, Vector.empty)
   }
 
-  store.test("A plugin that asks for more needs a new answer") { (dir, store) =>
+  store.test("A plugin that asks for more needs a new answer") { (_, store) =>
     folder(store.root, "demo", minimal(insert))
     assertEquals(store.list.head.state, PluginState.NeedsApproval)
     store.approve(store.list.head.manifest.get)
@@ -214,7 +214,7 @@ class PluginTest extends munit.FunSuite:
     assertEquals(store.list.head.state, PluginState.NeedsApproval)
   }
 
-  store.test("One broken plugin does not hide the others") { (dir, store) =>
+  store.test("One broken plugin does not hide the others") { (_, store) =>
     folder(store.root, "good", minimal(insert, "good"))
     folder(store.root, "bad", "{")
     folder(store.root, "renamed", minimal(insert, "other"))

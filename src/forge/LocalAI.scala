@@ -67,7 +67,7 @@ object LocalAI:
     uri: URI,
     body: Option[String],
     register: HttpURLConnection => Unit,
-    key: Option[String] = None,
+    key: Option[String],
     patience: Int = 180000
   ): JsonObject =
     val here = Set("localhost", "127.0.0.1", "[::1]").contains(uri.getHost)

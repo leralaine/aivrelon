@@ -22,7 +22,7 @@ class FindInFilesTest extends munit.FunSuite:
     Files.writeString(root.resolve("A.java"), "needle\n")
     Files.writeString(root.resolve("B.java"), "\ufeffneedle\r\n")
     val project = Project.scan(root)
-    val Vector(a, b) = project.files: @unchecked
+    val Vector(a, _) = project.files: @unchecked
     assertEquals(project.loaded(a), None)
     project.load(a)
     a.code = ""

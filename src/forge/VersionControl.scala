@@ -291,7 +291,6 @@ final class VersionControl(val root: Path, val kind: Vcs):
       else VersionControl.explain(message))
     stdout
 
-  private def optional(args: String*) = Try(invoke(args*).trim).getOrElse("")
   private def lines(args: String*) = invoke(args*).linesIterator.filter(_.nonEmpty).toVector
   def init(): Unit =
     require(detect(root).isEmpty, "Repository already exists")

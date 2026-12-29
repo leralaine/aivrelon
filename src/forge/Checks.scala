@@ -33,12 +33,12 @@ final class ToolRun(
   def result(): ToolRun.Result =
     val output = Collected(process.getInputStream)
     val error = Collected(process.getErrorStream)
-    val writing = Thread.ofVirtual().start(() =>
+    Thread.ofVirtual().start(() =>
       Try(scala.util.Using.resource(process.getOutputStream)(out =>
         input.foreach(text => out.write(text.getBytes("UTF-8")))
       ))
     )
-    val watch = Thread.ofVirtual().start(() => if !process.waitFor(minutes, TimeUnit.MINUTES) then stop())
+    Thread.ofVirtual().start(() => if !process.waitFor(minutes, TimeUnit.MINUTES) then stop())
     val exit = process.waitFor()
     // A program may leave a helper behind that keeps its output open, as build tools do. Do not wait for that one.
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
@@ -110,7 +110,7 @@ object Checks:
   def commands(project: NodeProject): Vector[(String, Vector[String])] =
     val node = "node"
     val config = project.folder.resolve("tsconfig.json")
-    val types = project.typescript.filter(_ => Files.isRegularFile(config)).flatMap((folder, version) =>
+    val types = project.typescript.filter(_ => Files.isRegularFile(config)).flatMap(_ =>
       project.tool("typescript", "tsc").map { tsc =>
         val parts = Try(Files.readString(config)).getOrElse("").contains("\"references\"")
         "TypeScript" ->

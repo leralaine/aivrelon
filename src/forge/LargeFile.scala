@@ -19,7 +19,7 @@ final class LargeFile(val path: Path, stopped: () => Boolean = () => false):
   private val marks = mutable.ArrayBuilder.make[Long]
   val lines: Int =
     val buffer = new Array[Byte](1 << 20)
-    var (at, count, last) = (0L, 0L, '\n'.toByte)
+    var (at, count) = (0L, 0L)
     if bytes > 0 then marks += 0L
     file.seek(0)
     var read = file.read(buffer)
@@ -31,7 +31,6 @@ final class LargeFile(val path: Path, stopped: () => Boolean = () => false):
           if count % every == 0 then marks += at + i + 1
         i += 1
       at += read
-      last = buffer(read - 1)
       read = file.read(buffer)
     if bytes == 0 then 0 else (count + 1).toInt
   private val places = marks.result()

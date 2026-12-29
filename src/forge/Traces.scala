@@ -123,8 +123,8 @@ object Traces:
           require(length >= 0 && length <= data.length - at)
           found += Field(number, 0, data.slice(at, at + length.toInt))
           at += length.toInt
-        case 5     => found += Field(number, fixed(4), Array.emptyByteArray)
-        case other => throw IllegalArgumentException("Not a trace")
+        case 5 => found += Field(number, fixed(4), Array.emptyByteArray)
+        case _ => throw IllegalArgumentException("Not a trace")
     found.result()
 
   private def all(of: Vector[Field], number: Int) = of.filter(_.number == number).map(_.bytes)

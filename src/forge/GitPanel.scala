@@ -300,7 +300,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
   )(work: (VersionControl, String, String) => Unit): Unit = state.foreach { s =>
     s.remote match
       case None => if engine.exists(_.git) then connectRemote() else bridge.status("No remote is configured")
-      case Some(r) if s.branch.isEmpty => ui.error("No branch is checked out", "Create or switch to a branch first.")
+      case Some(_) if s.branch.isEmpty => ui.error("No branch is checked out", "Create or switch to a branch first.")
       // A branch started from origin/main follows main, but what is pushed goes under its own name.
       case Some(r) => operate(title, files)(vc => work(vc, r, if push then s.branch else remoteBranch(s, r)))
   }

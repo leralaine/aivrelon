@@ -231,7 +231,6 @@ class PresetsTest extends munit.FunSuite:
     assume(sys.env.contains("AIVRELON_REAL_LANGUAGES"), "starts real projects; set AIVRELON_REAL_LANGUAGES")
     def python(title: String, runs: String, says: String, checks: String*) =
       real(starter(title), runs, says, checks.toVector)
-    val own = PythonHome.inside(Path.of("")).toString
     python("Python program", "main.py", "Hello, world")
     python("Data analysis", "analysis.py", "chart.png")
     python("Machine learning", "train.py", "accuracy")

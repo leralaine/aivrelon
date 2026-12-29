@@ -272,7 +272,7 @@ object ChangeSets:
     )
 
   /** `mode` are the rights a file gets when it has to be made again. */
-  private def put(path: Path, bytes: Option[Array[Byte]], mode: Option[String] = None): Unit = bytes match
+  private def put(path: Path, bytes: Option[Array[Byte]], mode: Option[String]): Unit = bytes match
     case None          => Files.deleteIfExists(path)
     case Some(content) =>
       Files.createDirectories(path.getParent)

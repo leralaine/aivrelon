@@ -117,7 +117,7 @@ class WindowTest extends munit.FunSuite:
         val bar = Label("status")
         root.setCenter(javafx.scene.layout.Region())
         root.setBottom(javafx.scene.layout.VBox(docks.console, bar))
-        val scene = Scene(root, 1200, 700)
+        Scene(root, 1200, 700)
         // Not 700 first: the scene gave that height before the bar had its look.
         for height <- Vector(720.0, 900.0, 600.0) do
           // The look first: the real window settles its docks only after it was laid out once.

@@ -147,7 +147,7 @@ class NodeToolsTest extends FunSuite:
           assertEquals(server.problems(file).get.filter(_.serious).map(_.code), Vector("2322"), starter.title)
           server.close()
           Files.delete(file)
-        Generators.of(project).foreach { (_, kinds) =>
+        Generators.of(project).foreach { _ =>
           val result = ToolRun(Generators.command(project, "service", "users/list").get, made).result()
           assertEquals(result.exit, 0, result.all)
           assert(Files.isDirectory(made.resolve(if project.has(WebLibrary.Angular) then "src/app/users"

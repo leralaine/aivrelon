@@ -51,8 +51,7 @@ class ReliabilityTest extends munit.FunSuite:
     val before = ServerProcess.report
     ServerProcess.report = (_, words) => said.put(words)
     try
-      val server =
-        ServerProcess(Vector("/bin/sh", "-c", "echo no java here >&2; exit 1"), here, Map.empty, _ => (), () => ())
+      ServerProcess(Vector("/bin/sh", "-c", "echo no java here >&2; exit 1"), here, Map.empty, _ => (), () => ())
       assertEquals(said.poll(10, TimeUnit.SECONDS), "no java here")
     finally ServerProcess.report = before
   }

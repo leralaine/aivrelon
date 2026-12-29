@@ -306,7 +306,6 @@ class DotnetTest extends FunSuite:
           println(fixes.map(_.title))
           val using = fixes.find(_.title.startsWith("using System.Text")).getOrElse(fail(fixes.map(_.title).toString))
           assertEquals(TextEdit.apply(code, using.edits(person)).linesIterator.next(), "using System.Text;")
-          val at = Spot(5, 46)
           assertEquals(server.definition(person, Spot(5, 47)).get(60, TimeUnit.SECONDS).map(_.at.line), Vector(4))
           assertEquals(
             server.rename(person, Spot(5, 47), "FullName").get(60, TimeUnit.SECONDS).toOption.get(person).size,

@@ -62,7 +62,7 @@ object Shade:
 
   /** The lightness and richness of `base` with the hues of `p`. */
   private def tinted(base: Palette, p: Palette): Palette =
-    val (_, richness, main) = lch(Color.web(p.solid))
+    val (_, _, main) = lch(Color.web(p.solid))
     val grey = p.stops.map(stop => lch(Color.web(stop))._2).max < 4
     def tint(from: String, like: String): String =
       val (l, c, _) = lch(Color.web(from))

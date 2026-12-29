@@ -305,7 +305,7 @@ object JavaCode:
           }
           built ++= text.substring(at, to)
           built.toString
-        found.sortBy(_._1).foreach((open, end, values) =>
+        found.sortBy(_._1).foreach((open, _, values) =>
           calls += s"${one.source.name}:${one.line(open)}  ${name}" +
             values.map(_.fold((a, b) => text.substring(a, b), identity)).mkString("(", ", ", ")")
         )

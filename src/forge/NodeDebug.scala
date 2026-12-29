@@ -69,7 +69,6 @@ final class NodeDebug(
   private val maps = ConcurrentHashMap[String, CompletableFuture[Option[SourceMap]]]()
   private val socket = CompletableFuture[WebSocket]()
   @volatile private var started = false
-  @volatile private var closing = false
   private val sending = Object()
   private var last: CompletableFuture[?] = CompletableFuture.completedFuture(())
 
@@ -333,7 +332,6 @@ final class NodeDebug(
   def out(): Unit = ask("Debugger.stepOut")
   def alive: Boolean = process.isAlive
   def stop(): Unit =
-    closing = true
     val all = process.descendants().iterator.asScala.toVector :+ process.toHandle
     all.foreach(_.destroy())
     CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() =>

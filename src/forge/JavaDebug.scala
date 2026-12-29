@@ -32,7 +32,6 @@ final class JavaDebug(
   private var exceptions = Option.empty[ExceptionRequest]
   private var held = Option.empty[ThreadReference]
   private val opened = mutable.Map.empty[String, () => Vector[DebugValue]]
-  private var frames = Map.empty[String, StackFrame]
 
   private val packages = mutable.Map.empty[Path, String]
   private def packageOf(file: Path): String = packages.getOrElseUpdate(
@@ -236,7 +235,6 @@ final class JavaDebug(
     held = Some(thread)
     opened.clear()
     val found = thread.frames().asScala.toVector.take(60)
-    frames = found.zipWithIndex.map((frame, index) => index.toString -> frame).toMap
     val calls = found.zipWithIndex.map { (frame, index) =>
       val location = frame.location()
       val kind = location.declaringType().name()
