@@ -70,6 +70,8 @@ object Mcp:
 final class Mcp(root: Path, allowed: Set[String]) extends AutoCloseable:
   import Mcp.*
   private val jobs = Jobs()
+  /** Kept for the whole talk: a second question about symbols reads only what changed. */
+  private val symbols = SymbolIndex(Int.MaxValue)
   private def offered = tools.filter(_.permission.forall(allowed))
 
   def close(): Unit = jobs.close()
@@ -104,7 +106,7 @@ final class Mcp(root: Path, allowed: Set[String]) extends AutoCloseable:
     def command(words: String*) =
       val out = java.io.ByteArrayOutputStream()
       val errors = java.io.ByteArrayOutputStream()
-      val code = Cli.main(root.toString +: words.toVector, PrintStream(out, true, UTF_8), PrintStream(errors, true, UTF_8))
+      val code = Cli.main(root.toString +: words.toVector, PrintStream(out, true, UTF_8), PrintStream(errors, true, UTF_8), symbols)
       if code == 1 || code == 2 then throw IllegalArgumentException(errors.toString(UTF_8).trim)
       val text = (out.toString(UTF_8) + errors.toString(UTF_8)).trim
       if text.isEmpty then "Nothing." else text.take(200_000)

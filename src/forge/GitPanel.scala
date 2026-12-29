@@ -472,6 +472,8 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       diff.show("",false)
       diffTitle.setText("Select a change or a commit")
 
+  private var inFlight = Option.empty[java.nio.file.Path]
+  private var again = false
   def refresh(): Unit =
     val dir = folder()
     if shownFolder != dir then
@@ -485,7 +487,10 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       show()
       watchers.foreach(_())
     if busy then ()
+    // Saving and coming back to the window ask often; one reading runs at a time, and once more after it when asked meanwhile.
+    else if dir.nonEmpty && dir == inFlight then again = true
     else dir.foreach { d =>
+      inFlight = dir
       reading += 1
       val mine = reading
       InBackground {
@@ -498,6 +503,11 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
             Right((vc,s,s.remote.filter(_ => vc.git).flatMap(r => Try(vc.remoteUrl(r)).toOption).flatMap(RemoteRepo.parse)))
         }
       } { outcome =>
+        if mine == reading then
+          inFlight = None
+          if again then
+            again = false
+            javafx.application.Platform.runLater(() => refresh())
         if mine == reading && folder().contains(d) then
           val had = engine.map(_.root)
           val before = (remoteRepo,state.map(_.branch))

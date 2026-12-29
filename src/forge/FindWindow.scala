@@ -42,19 +42,20 @@ final class FindWindow(ide: FindWindow.Ide):
         super.updateItem(hit, empty)
         setText(if empty || hit == null then null else s"${hit.file}:${hit.line}   ${hit.text}")
     )
-    var asked = 0
+    // A newer question stops the older one, which may be in the middle of a large project.
+    val searching = Tasks.Latest()
     def search(): Unit =
-      asked += 1
-      val (mine, wanted, exactly, structural) = (asked, query.getText, matchCase.isSelected, shape.isSelected)
+      val (wanted, exactly, structural) = (query.getText, matchCase.isSelected, shape.isSelected)
       // What is open is searched as the editor has it, the rest as it is on disk.
       val all = ide.files.map(file => (file, open.loaded(file)))
       summary.setText("Searching…")
-      def texts = all.iterator.map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse("")))
-      InBackground(if structural then Structural.search(texts, wanted) else FindInFiles.search(texts, wanted, exactly)) { found =>
-        if mine == asked then
-          val hits = found.getOrElse(Vector.empty)
-          results.getItems.setAll(hits*)
-          summary.setText(if wanted.isEmpty then "" else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines" else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
+      searching { ticket =>
+        def texts = all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse("")))
+        if structural then Structural.search(texts, wanted) else FindInFiles.search(texts, wanted, exactly)
+      } { found =>
+        val hits = found.getOrElse(Vector.empty)
+        results.getItems.setAll(hits*)
+        summary.setText(if wanted.isEmpty then "" else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines" else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
       }
     def show(): Unit = Option(results.getSelectionModel.getSelectedItem).filter(_ => ide.current(open)).foreach { hit =>
       ide.files.find(_.name == hit.file).foreach(ide.open(_, hit.line))

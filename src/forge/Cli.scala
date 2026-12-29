@@ -32,11 +32,12 @@ object Cli:
 
   private[forge] case class Row(text: String, fields: Vector[(String, Any)])
 
-  def main(args: Vector[String], out: PrintStream = System.out, errors: PrintStream = System.err): Int =
+  def main(args: Vector[String], out: PrintStream = System.out, errors: PrintStream = System.err,
+      index: SymbolIndex = SymbolIndex(Int.MaxValue)): Int =
     val json = args.contains("--json")
     args.filterNot(_ == "--json") match
       case folder +: command +: rest =>
-        Try(answer(Project.scan(Paths.get(folder).toAbsolutePath), command, rest)).fold(
+        Try(answer(Project.scan(Paths.get(folder).toAbsolutePath), command, rest, index)).fold(
           problem => { errors.println(Problems.text(problem)); 1 },
           {
             case None => errors.println(usage); 2
@@ -105,7 +106,7 @@ object Cli:
         }
         said +: (rows ++ broken))
 
-  private def answer(project: Project, command: String, rest: Vector[String]): Option[Found] =
+  private def answer(project: Project, command: String, rest: Vector[String], index: SymbolIndex): Option[Found] =
     // A file that is too large or cannot be read is left out, and the answer says that it is not whole.
     var unread = false
     def texts = project.files.iterator.flatMap(file => Try(file -> project.peek(file)).fold(_ => { unread = true; None }, Some(_)))
@@ -123,7 +124,7 @@ object Cli:
         val wanted = rest.headOption.getOrElse("").toLowerCase
         // A class named in a note is not a class of the project.
         val sources = project.files.filter(file => file.language == Language.Java || file.language == Language.Kotlin)
-        val found = SymbolIndex(Int.MaxValue).read(sources.map(file => (file, None, project.paths.get(file))), project.peek)
+        val found = index.read(sources.map(file => (file, None, project.paths.get(file))), project.peek)
         Some(Found(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
           val line = symbol.line + 1
           Row(s"${symbol.file}:$line: ${symbol.label}", Vector("file" -> symbol.file, "line" -> line, "name" -> symbol.label, "class" -> symbol.isClass))

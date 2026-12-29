@@ -142,6 +142,17 @@ object VersionControl:
   private val looking = Set("status", "diff", "log", "show", "rev-parse", "rev-list", "for-each-ref", "symbolic-ref", "ls-files", "blame", "config", "remote", "cat-file")
   private val quiet = Vector("--no-optional-locks", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
 
+  private val histories = java.util.concurrent.ConcurrentHashMap[Path, (String, Vector[String])]()
+
+  /** A line of `status --porcelain=v2` about a file, written as the first version writes it. */
+  private def porcelain(line: String): Option[String] =
+    def named(fields: Int) = line.split(" ", fields).lift(fields - 1)
+    line.take(2) match
+      case "1 " => named(9).map(path => line.substring(2, 4).replace('.', ' ') + " " + path)
+      case "u " => named(11).map(path => line.substring(2, 4) + " " + path)
+      case "? " => Some("?? " + line.drop(2))
+      case _ => None
+
   def gitChanges(raw: String): Vector[Change] =
     raw.split("\u0000").iterator.filter(_.length >= 4).flatMap { line =>
       val xy = line.take(2)
@@ -222,26 +233,44 @@ final class VersionControl(val root: Path,val kind: Vcs):
 
   def snapshot(): RepoState =
     if git then
+      // One run of status tells the changes, the branch and how far it is from the server.
       def status(untracked: String, most: Int) =
-        execute(Vector("status","--porcelain=v1","-z","--untracked-files=" + untracked,"--no-renames"),"",120,most = most)
+        execute(Vector("status","--porcelain=v2","-z","--branch","--untracked-files=" + untracked,"--no-renames"),"",120,most = most)
       // Thousands of new files, say node_modules that nothing ignores yet, are told as their folders.
-      val changes = gitChanges(try status("all", 4194304) catch case _: TooMuch => status("normal", 33554432))
-      val branch = optional("symbolic-ref","--short","-q","HEAD")
-      val head = optional("rev-parse","--verify","HEAD").nonEmpty
-      val local = lines("for-each-ref","--format=%(refname:strip=2)","refs/heads/")
-      val remote = lines("for-each-ref","--format=%(refname:strip=2)","refs/remotes/").filterNot(_.endsWith("/HEAD"))
-      val upstream = Option(optional("rev-parse","--abbrev-ref","--symbolic-full-name","@{upstream}")).filter(_.nonEmpty)
-      val counts = optional("rev-list","--left-right","--count","HEAD...@{upstream}").split("\\s+").toVector.flatMap(_.toIntOption)
+      val told = (try status("all", 4194304) catch case _: TooMuch => status("normal", 33554432)).split("\u0000").toVector
+      def header(name: String) = told.collectFirst { case line if line.startsWith("# " + name + " ") => line.drop(name.length + 3) }
+      val changes = gitChanges(told.flatMap(porcelain).mkString("\u0000"))
+      val branch = header("branch.head").filter(_ != "(detached)").getOrElse("")
+      val oid = header("branch.oid").filter(_ != "(initial)")
+      val head = oid.nonEmpty
+      val refs = lines("for-each-ref","--format=%(refname)","refs/heads/","refs/remotes/")
+      val local = refs.collect { case ref if ref.startsWith("refs/heads/") => ref.stripPrefix("refs/heads/") }
+      val remote = refs.collect { case ref if ref.startsWith("refs/remotes/") && !ref.endsWith("/HEAD") => ref.stripPrefix("refs/remotes/") }
+      val upstream = header("branch.upstream")
+      val counts = header("branch.ab").toVector.flatMap(_.split(" ")).flatMap(word => word.drop(1).toIntOption)
       val (ahead,behind) = if counts.size == 2 then (counts(0),counts(1)) else (0,0)
       val sync = if counts.size == 2 then "↑ " + ahead + "   ↓ " + behind else "No upstream"
-      val merging = optional("rev-parse","--verify","-q","MERGE_HEAD").nonEmpty
-      val history = if head then lines("log","-40","--pretty=format:%h  %s  ·  %an") else Vector.empty
+      // The history changes only when HEAD does.
+      val history = oid.fold(Vector.empty[String]) { at =>
+        Option(histories.get(root)).filter(_._1 == at).map(_._2).getOrElse {
+          val read = lines("log","-40","--pretty=format:%h  %s  ·  %an")
+          histories.put(root, at -> read)
+          read
+        }
+      }
       RepoState(branch,local,remote,changes,lines("remote"),history,sync,head,ahead,behind,upstream,merging)
     else
       val changes = invoke("status","-0").split("\u0000").iterator.filter(_.length >= 3).map(l => Change(l.drop(2),l.take(1))).toVector
       val history = lines("log","-l","40","-T","{node|short}  {desc|firstline}  ·  {author|person}\\n")
       RepoState(invoke("branch").trim,lines("branches","-T","{branch}\\n"),Vector.empty,changes,
         lines("paths","-T","{name}\\n"),history,"Mercurial",history.nonEmpty)
+
+  /** A merge that waits to be finished leaves a file in the folder of Git, which for a worktree lies elsewhere. */
+  private def merging: Boolean =
+    val own = root.resolve(".git")
+    val folder = if Files.isDirectory(own) then Some(own)
+      else Try(root.resolve(Files.readString(own).trim.stripPrefix("gitdir: "))).toOption
+    folder.exists(at => Files.exists(at.resolve("MERGE_HEAD")))
 
   def diff(change: Change): String =
     if change.code == "?" then
