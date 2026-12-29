@@ -115,12 +115,15 @@ object ChangeSets:
       val path = inside(root, one.get("file").getAsString)
       val after = text(one, "after").map(value => hash(value.getBytes(UTF_8)))
       require(read(path).map(hash) == after, "Changed since, so it stays: " + one.get("file").getAsString)
-      (path, text(one, "old").map(_.getBytes(UTF_8)), text(one, "mode"))
+      (path, text(one, "old").map(_.getBytes(UTF_8)), text(one, "mode"), after)
     }
     // All back or none: a half undone change could not be undone again.
     var done = Vector.empty[(Path, Option[Array[Byte]], Option[String])]
-    try files.foreach { (path, old, mode) =>
-      done :+= ((path, read(path), rights(path)))
+    try files.foreach { (path, old, mode, after) =>
+      val now = read(path)
+      // Somebody may have written while the other files were restored: their text is not overwritten.
+      require(now.map(hash) == after, "Changed while the others were restored: " + path.getFileName)
+      done :+= ((path, now, rights(path)))
       put(path, old, mode)
     }
     catch case problem: Throwable =>
