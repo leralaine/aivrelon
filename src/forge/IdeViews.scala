@@ -60,6 +60,19 @@ private[forge] trait IdeViews:
     case Some(open) =>
       ui.window("Workflows", WorkflowWindow.content(open.root, words => ui.confirm("Go on?", words, "Approve"), () => saveOpened()), 760, 720).show()
 
+  private[forge] var startPage = Option.empty[javafx.scene.Node]
+  /** View → Start Page, and what is seen after a project is closed. */
+  private[forge] def showStartPage(): Unit =
+    hideStartPage()
+    val page = StartPage.content(StartPage.Actions(() => chooseProject(), () => createProject(), () => vcs.cloneDialog(),
+      () => recent.entries.filter(java.nio.file.Files.isDirectory(_)), folder => openProject(folder), () => hideStartPage()))
+    startPage = Some(page)
+    editorArea.getChildren.add(page)
+    ()
+  private[forge] def hideStartPage(): Unit =
+    startPage.foreach(editorArea.getChildren.remove(_))
+    startPage = None
+
   /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
   private[forge] def showPassport(): Unit = project match
     case None => setStatus("Open a project first")

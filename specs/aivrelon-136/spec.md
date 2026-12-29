@@ -31,5 +31,8 @@ review happen once. It takes in aivrelon-133, 134 and 135.
 
 ## Screens (stage 10)
 
-- AC-136.12 Focus mode hides everything around the editor and brings it back as it was.
-- AC-136.13 The new windows use the colours and controls of the themes.
+- AC-136.12 A start page offers to open, create or clone a project and lists the recent ones.
+- AC-136.13 The way to the file in front stands above the code; the new tools are on the side rail.
+- AC-136.14 The new windows use the colours and controls of the themes.
+
+Editor focus (hiding the panels) was there already and is unchanged.

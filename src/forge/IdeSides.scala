@@ -92,6 +92,13 @@ private[forge] trait IdeSides:
       sideButton("Build", "build")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
       navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
+    // The tools of a task, beside the panels: each opens a window of its own.
+    if project.nonEmpty && state.mode != PerformanceMode.Notepad then
+      navRail.getChildren.addAll(
+        navButton("Agents and Battle", "agents", false, () => showBattle()),
+        navButton("Flight Recorder", "flight", false, () => showFlight()),
+        navButton("Live Backend Map", "map", false, () => showTraces()),
+        navButton("Workflows", "workflow", false, () => showWorkflows()))
     navRail.getChildren.addAll(pluginButtons("sidebar", 5)*)
     scripts.panels.foreach { (plugin, dir, panel) =>
       val key = panelKey(plugin.id)

@@ -301,6 +301,17 @@ The specification and acceptance criteria are in [SPEC.md](../SPEC.md).
 In the assistant, `/model` lists the models Claude Code offers; a click or `/model <name>` makes the next questions go to
 one of them, and `/model default` returns to the usual one.
 
+## Tools of a task
+
+- **Tools → Flight Recorder** — what was proposed, applied, tested and committed; a separate copy of the project, now or
+  as it was before a change; a report for a bug. Copies are kept in `~/.aivrelon/copies`.
+- **Tools → Agents and Battle** — one task for several assistants. Each answer is tried in a copy; its tests run only if
+  you allow it; the chosen one becomes a proposal.
+- **Tools → Live Backend Map** — press **Listen** and start your program with OpenTelemetry sending to
+  `http://127.0.0.1:4318` (protobuf or JSON over HTTP).
+- **Tools → Workflows** — steps of checks in `workflows/check.workflow`, also `--cli <folder> workflow <file>`.
+- **View → Start Page** — open, create or clone a project.
+
 ## Command line without the window
 
 `aivrelon --cli <folder> <command> [--json]` answers from what is on the disk: `files`,

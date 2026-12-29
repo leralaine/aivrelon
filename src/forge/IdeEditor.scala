@@ -23,7 +23,8 @@ private[forge] trait IdeEditor:
     predictionLabel.getStyleClass.add("prediction")
     predictionLabel.setVisible(false)
     val predictionBar = HBox(10, breadcrumb, spacerHBox(), predictionLabel)
-    predictionBar.visibleProperty().bind(predictionLabel.visibleProperty())
+    // The way to the file stays above the code; a suggestion of the next edit stands beside it.
+    predictionBar.visibleProperty().bind(breadcrumb.textProperty().isNotEmpty.or(predictionLabel.visibleProperty()))
     predictionBar.managedProperty().bind(predictionBar.visibleProperty())
     predictionBar.setAlignment(Pos.CENTER_LEFT)
     predictionBar.getStyleClass.add("prediction-bar")
@@ -225,7 +226,8 @@ private[forge] trait IdeEditor:
     showFormat(file)
     updateCursor()
     updateRelated()
-    breadcrumb.setText(s"$projectName  /  ${file.name}     ${file.language.title}")
+    breadcrumb.setText((projectName +: file.name.split('/').toVector).mkString("  ›  "))
+    hideStartPage()
     selectedCode = None
     exactProblems = None
     lintProblems = Vector.empty

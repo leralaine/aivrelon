@@ -83,6 +83,7 @@ private[forge] trait IdeMenus:
         item("Move Line Up", "Alt+Up")(onLines(LineEdit.move(_, _, _, up = true))),
         item("Move Line Down", "Alt+Down")(onLines(LineEdit.move(_, _, _, up = false)))),
       "View" -> Vector(
+        item("Start Page")(showStartPage()),
         item("Project", "Shortcut+1")(showSide("project")),
         item("Source Control", "Shortcut+2")(showSide("vcs")),
         item("Database")(if state.databaseEnabled.get() then showSide("database") else setStatus("Turn on Database in Settings → Modules")),

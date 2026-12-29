@@ -347,3 +347,9 @@
 .prism .button, .prism .menu-button, .prism .combo-box, .prism .text-field { -fx-background-radius: 8px; -fx-border-radius: 8px; }
 .prism .nav-button { -fx-background-radius: 9px; -fx-border-radius: 9px; }
 .prism .editor-tabs .tab:selected { -fx-background-color: -forge-selection; -fx-border-color: transparent transparent -forge-accent transparent; -fx-border-width: 0 0 2px 0; -fx-background-radius: 7px 7px 0 0; }
+
+/* Start page, shown when no project is open. */
+.start-scroll, .start-scroll > .viewport { -fx-background-color: -forge-code-bg; -fx-background: -forge-code-bg; }
+.start-page { -fx-padding: 48 56 32 56; -fx-background-color: -forge-code-bg; }
+.start-title { -fx-font-size: 24px; -fx-font-weight: bold; }
+.start-card { -fx-alignment: top-left; -fx-text-alignment: left; -fx-padding: 14; -fx-background-radius: 12; -fx-border-radius: 12; }

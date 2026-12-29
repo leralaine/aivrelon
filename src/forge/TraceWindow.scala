@@ -41,7 +41,7 @@ object TraceWindow:
         super.updateItem(item, empty)
         setText(if empty then null else item match
           case Row.Service(name) => name
-          case Row.Summary(one) => f"    ${one.name}%s   ${one.calls}%d calls, ${one.average}%.1f ms on average, ${one.longest}%.1f ms longest" +
+          case Row.Summary(one) => f"    ${one.name}%s   ${one.calls}%d ${if one.calls == 1 then "call" else "calls"}, ${one.average}%.1f ms on average, ${one.longest}%.1f ms longest" +
             (if one.failed > 0 then s", ${one.failed} failed" else "") + (if one.targets.nonEmpty then "  → " + one.targets.mkString(", ") else "")
           case Row.Request(span, count) => f"${span.service}  ${span.name}   ${span.millis}%.1f ms, $count steps" + (if span.failed then "  failed" else "")
           case Row.Step(depth, span, share) => f"${"    " * (depth + 1)}${"▮" * (share * 20).round.toInt.max(1)}  ${span.name}  ${span.millis}%.1f ms  (${span.service})" + (if span.failed then "  failed" else ""))
