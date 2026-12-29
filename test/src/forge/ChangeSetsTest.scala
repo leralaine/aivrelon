@@ -150,3 +150,21 @@ class ChangeSetsTest extends munit.FunSuite:
     assert(ChangeSets.apply(root, shown.id, reviewed = Some(shown)).isLeft)
     assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
   }
+
+  test("a file is not turned into a folder by one proposal") {
+    val root = project()
+    assert(ChangeSets.propose(root, "Change", Vector("a.txt" -> None, "a.txt/b.txt" -> Some("b\n"))).isLeft)
+    assert(Files.isRegularFile(root.resolve("a.txt")))
+  }
+
+  test("changes that are made stay made when the proposal cannot be removed") {
+    val root = project()
+    val one = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("new\n"))).toOption.get
+    val folder = root.resolve(".aivrelon/proposals")
+    assume(folder.toFile.setWritable(false))
+    try
+      assertEquals(ChangeSets.apply(root, one.id), Right(()))
+      assertEquals(Files.readString(root.resolve("a.txt")), "new\n")
+      assertEquals(ChangeSets.proposals(root), Vector.empty)
+    finally folder.toFile.setWritable(true)
+  }
