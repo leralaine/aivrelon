@@ -62,11 +62,16 @@ object ChangeSets:
       val fresh = change.after.fold(Vector.empty[String])(text => lines(text.getBytes(UTF_8)))
       val head = old.zip(fresh).takeWhile(_ == _).size
       val tail = old.drop(head).reverse.zip(fresh.drop(head).reverse).takeWhile(_ == _).size
+      // An ending that differs from the usual one of the old file is written out, or the change could not be seen.
+      val usual = old.headOption.orElse(fresh.headOption).fold("")(ending)
+      def told(line: String) =
+        val end = ending(line)
+        line.stripSuffix(end) + (if end == usual then "" else if end == "\r\n" then " [CRLF]" else if end == "\n" then " [LF]" else " [no newline at end]")
       val kind = if change.before.isEmpty then " (new)" else if change.after.isEmpty then " (deleted)" else ""
       val start = (head - 3).max(0)
-      (Vector(s"--- ${change.file}$kind", s"@@ line ${start + 1} @@") ++ old.slice(start, head).map(" " + _) ++
-        old.slice(head, old.size - tail).map("-" + _) ++ fresh.slice(head, fresh.size - tail).map("+" + _) ++
-        old.slice(old.size - tail, old.size - tail + 3).map(" " + _)).mkString("\n")
+      (Vector(s"--- ${change.file}$kind", s"@@ line ${start + 1} @@") ++ old.slice(start, head).map(" " + told(_)) ++
+        old.slice(head, old.size - tail).map("-" + told(_)) ++ fresh.slice(head, fresh.size - tail).map("+" + told(_)) ++
+        old.slice(old.size - tail, old.size - tail + 3).map(" " + told(_))).mkString("\n")
     }.mkString("\n\n")
 
   /** Makes every change of the proposal, or none. `unsaved` are files with edits that are not on the disk yet.
@@ -149,7 +154,9 @@ object ChangeSets:
   }
 
   private def attempt[A](work: => A): Either[String, A] = Try(work).toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
-  private def lines(bytes: Array[Byte]) = String(bytes, UTF_8).linesIterator.toVector
+  private def lines(bytes: Array[Byte]) = String(bytes, UTF_8).linesWithSeparators.toVector
+
+  private def ending(line: String) = if line.endsWith("\r\n") then "\r\n" else if line.endsWith("\n") then "\n" else ""
 
   /** A file of the project by its name in it. Nothing outside, nothing hidden and no link. */
   private def inside(root: Path, name: String): Path =
