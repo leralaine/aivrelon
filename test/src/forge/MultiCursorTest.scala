@@ -3,7 +3,8 @@ package forge
 import MultiCursor.{Edit, Range}
 
 class MultiCursorTest extends munit.FunSuite:
-  private def done(text: String, edits: Vector[Edit]): String = edits.foldLeft(text)((all, edit) => all.patch(edit.from, edit.text, edit.until - edit.from))
+  private def done(text: String, edits: Vector[Edit]): String =
+    edits.foldLeft(text)((all, edit) => all.patch(edit.from, edit.text, edit.until - edit.from))
 
   test("typing and deleting happen at every cursor") {
     val text = "ab\nab\nab"
@@ -33,5 +34,8 @@ class MultiCursorTest extends munit.FunSuite:
     assertEquals(MultiCursor.addLine(text, Vector(Range.at(3)), up = false).map(_.caret), Vector(3, 6))
     assertEquals(MultiCursor.addLine(text, Vector(Range.at(10)), up = true).map(_.caret), Vector(10, 6))
     assertEquals(MultiCursor.addLine(text, Vector(Range.at(1)), up = true).map(_.caret), Vector(1))
-    assertEquals(MultiCursor.move(text, Vector(Range.at(0), Range.at(5)), -1, selecting = false).map(_.caret), Vector(0, 4))
+    assertEquals(
+      MultiCursor.move(text, Vector(Range.at(0), Range.at(5)), -1, selecting = false).map(_.caret),
+      Vector(0, 4)
+    )
   }

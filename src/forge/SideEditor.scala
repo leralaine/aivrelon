@@ -16,11 +16,16 @@ final class SideEditor(taken: (SourceFile, Int) => Unit, closed: () => Unit):
   area.setEditable(false)
   area.getStyleClass.add("code-area")
   area.setParagraphGraphicFactory(LineNumberFactory.get(area))
-  area.addEventFilter(MouseEvent.MOUSE_PRESSED, event => if event.getButton == MouseButton.PRIMARY then shown.foreach { file =>
-    val at = area.hit(event.getX, event.getY).getInsertionIndex
-    event.consume()
-    taken(file, at)
-  })
+  area.addEventFilter(
+    MouseEvent.MOUSE_PRESSED,
+    event =>
+      if event.getButton == MouseButton.PRIMARY then
+        shown.foreach { file =>
+          val at = area.hit(event.getX, event.getY).getInsertionIndex
+          event.consume()
+          taken(file, at)
+        }
+  )
 
   val pane: VBox =
     val gap = Region()
@@ -39,7 +44,9 @@ final class SideEditor(taken: (SourceFile, Int) => Unit, closed: () => Unit):
 
   /** Shows the file with its colours. The view stays where it was for the same file. */
   def show(file: SourceFile, top: Option[Int] = None): Unit =
-    val line = top.getOrElse(if shown.contains(file) && !area.getVisibleParagraphs.isEmpty then area.firstVisibleParToAllParIndex() else 0)
+    val line = top.getOrElse(if shown.contains(file) && !area.getVisibleParagraphs.isEmpty then
+      area.firstVisibleParToAllParIndex()
+    else 0)
     shown = Some(file)
     name.setText(file.name)
     val text = file.code

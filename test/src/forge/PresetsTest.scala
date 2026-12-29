@@ -23,13 +23,27 @@ class PresetsTest extends munit.FunSuite:
     // The names and the lists of code pieces do not count here: something in the window must be different.
     Preset.all.groupBy(_.group).foreach { (group, all) =>
       all.combinations(2).foreach { pair =>
-        val Vector(a, b) = pair.map(preset => (preset.languages, preset.panels, preset.tabs, preset.starter, preset.mode)): @unchecked
+        val Vector(a, b) =
+          pair.map(preset => (preset.languages, preset.panels, preset.tabs, preset.starter, preset.mode)): @unchecked
         assertNotEquals(a, b, group + ": " + pair.map(_.title))
       }
     }
     // Every language of aivrelon that people write programs in has at least two kinds of work.
     val groups = Preset.all.groupBy(_.group).view.mapValues(_.size).toMap
-    assert(Vector("Python", "Kotlin", "Java", "JavaScript and TypeScript", "C# and .NET", "Swift", "C++", "Go", "Rust").forall(groups(_) >= 2), groups.toString)
+    assert(
+      Vector(
+        "Python",
+        "Kotlin",
+        "Java",
+        "JavaScript and TypeScript",
+        "C# and .NET",
+        "Swift",
+        "C++",
+        "Go",
+        "Rust"
+      ).forall(groups(_) >= 2),
+      groups.toString
+    )
   }
   test("pieces of code can be filled in") {
     Preset.kits.foreach { (id, kit) =>
@@ -37,8 +51,15 @@ class PresetsTest extends munit.FunSuite:
       kit.pieces.foreach { piece =>
         val made = SnippetText(piece.insert, piece.fields)
         assert(piece.label.matches("[a-z]+"), id + " " + piece.label)
-        assert(piece.fields.forall(field => SnippetField.valid(field.name) && made.places.exists(_.name == field.name)), id + " " + piece.label + " " + piece.fields)
-        assert(piece.insert.split("\\$END\\$", -1).length == 2 && !made.text.contains("$END") && !"\\$[A-Za-z_]+\\$".r.findFirstIn(made.text).isDefined, id + " " + piece.label + "\n" + made.text)
+        assert(
+          piece.fields.forall(field => SnippetField.valid(field.name) && made.places.exists(_.name == field.name)),
+          id + " " + piece.label + " " + piece.fields
+        )
+        assert(
+          piece.insert.split("\\$END\\$", -1).length == 2 && !made.text.contains("$END") &&
+            !"\\$[A-Za-z_]+\\$".r.findFirstIn(made.text).isDefined,
+          id + " " + piece.label + "\n" + made.text
+        )
       }
     }
     assertEquals(Preset.pieces(Vector("python-data", "python"), Language.Python, "cs").map(_.label), Vector("csv"))
@@ -47,7 +68,8 @@ class PresetsTest extends munit.FunSuite:
   }
   test("presets add up") {
     val both = Preset.setup(Vector("python-data", "kotlin-android").flatMap(Preset.find))
-    assert(Set(Language.Python, Language.Kotlin, Language.Java).subsetOf(both.languages) && !both.languages(Language.Rust))
+    assert(Set(Language.Python, Language.Kotlin, Language.Java).subsetOf(both.languages) &&
+      !both.languages(Language.Rust))
     assertEquals(both.panels, Set("vcs", "database", "build"))
     assertEquals((both.tool, both.starter, both.console), (Some(BuildTool.Gradle), Some("Data analysis"), true))
     assertEquals(Preset.setup(Vector("notes", "go-cli").flatMap(Preset.find)).mode, PerformanceMode.Balanced)
@@ -62,7 +84,11 @@ class PresetsTest extends munit.FunSuite:
     assertEquals(Vector("", "{}", "[]", "nonsense").flatMap(Setup.read), Vector.empty)
     assertEquals(next.changes(next), Vector.empty)
     val changes = Setup.simple.changes(next)
-    assert(changes.contains(SetupChange("Docker panel", true)) && changes.contains(SetupChange("Rust", false)) && changes.contains(SetupChange("FastAPI as the web framework", true)), changes.toString)
+    assert(
+      changes.contains(SetupChange("Docker panel", true)) && changes.contains(SetupChange("Rust", false)) &&
+        changes.contains(SetupChange("FastAPI as the web framework", true)),
+      changes.toString
+    )
     assert(changes.map(_.on) == changes.map(_.on).sortBy(!_))
   }
   test("the state takes a setup and gives it back") {
@@ -82,21 +108,36 @@ class PresetsTest extends munit.FunSuite:
       Files.writeString(path, text)
       InPlace.of(SourceFile(name, language, text), path, root)
     val script = Path.of("tools").resolve("a.py").toString
-    assertEquals(file("tools/a.py", Language.Python, "print(1)"), Some(root -> Vector(Vector(PythonHome.name, "-u", script))))
+    assertEquals(
+      file("tools/a.py", Language.Python, "print(1)"),
+      Some(root -> Vector(Vector(PythonHome.name, "-u", script)))
+    )
     val python = PythonHome.inside(root)
     Files.createDirectories(python.getParent)
     Files.writeString(python, "")
     python.toFile.setExecutable(true)
-    assertEquals(file("tools/a.py", Language.Python, "print(1)"), Some(root -> Vector(Vector(python.toString, "-u", script))))
+    assertEquals(
+      file("tools/a.py", Language.Python, "print(1)"),
+      Some(root -> Vector(Vector(python.toString, "-u", script)))
+    )
     assertEquals(file("cmd/tool/main.go", Language.Go, "package main"), None)
     Files.writeString(root.resolve("go.mod"), "module x")
-    assertEquals(file("cmd/tool/main.go", Language.Go, "package main"), Some(root.resolve("cmd/tool") -> Vector(Vector("go", "run", "."))))
+    assertEquals(
+      file("cmd/tool/main.go", Language.Go, "package main"),
+      Some(root.resolve("cmd/tool") -> Vector(Vector("go", "run", ".")))
+    )
     Files.writeString(root.resolve("Cargo.toml"), "")
     assertEquals(file("src/main.rs", Language.Rust, "fn main() {}"), Some(root -> Vector(Vector("cargo", "run"))))
     assertEquals(file("examples/a.rs", Language.Rust, "fn main() {}"), None)
     assertEquals(file("src/App.kt", Language.Kotlin, "fun main() {}"), None)
-    Files.writeString(root.resolve("build.gradle.kts"), "plugins { application }\napplication { mainClass = \"AppKt\" }")
-    assertEquals(file("src/App.kt", Language.Kotlin, "fun main() {}"), Some(root -> Vector(Vector("gradle", "--console=plain", "run"))))
+    Files.writeString(
+      root.resolve("build.gradle.kts"),
+      "plugins { application }\napplication { mainClass = \"AppKt\" }"
+    )
+    assertEquals(
+      file("src/App.kt", Language.Kotlin, "fun main() {}"),
+      Some(root -> Vector(Vector("gradle", "--console=plain", "run")))
+    )
   }
   test("a program named inside a folder is found there") {
     val at = folder()
@@ -110,12 +151,19 @@ class PresetsTest extends munit.FunSuite:
   test("a program gets one variable with the folders, however it was spelled") {
     val environment = java.util.HashMap[String, String](java.util.Map.of("Path", "old", "HOME", "h"))
     PlatformTools.putPath(environment, "new")
-    assertEquals(environment, java.util.HashMap[String, String](java.util.Map.of("PATH", "new", "HOME", "h")): java.util.Map[String, String])
+    assertEquals(
+      environment,
+      java.util.HashMap[String, String](java.util.Map.of("PATH", "new", "HOME", "h")): java.util.Map[String, String]
+    )
   }
   test("a helper that keeps the output open is not waited for") {
     val at = folder()
     val name = if PlatformTools.windows then "leave.cmd" else "leave.sh"
-    Files.writeString(at.resolve(name), if PlatformTools.windows then "@echo said\r\n@start /b ping -n 40 127.0.0.1\r\n" else "#!/bin/sh\necho said\nsleep 40 &\n")
+    Files.writeString(
+      at.resolve(name),
+      if PlatformTools.windows then "@echo said\r\n@start /b ping -n 40 127.0.0.1\r\n"
+      else "#!/bin/sh\necho said\nsleep 40 &\n"
+    )
     at.resolve(name).toFile.setExecutable(true)
     val started = System.nanoTime()
     val result = ToolRun(Vector(at.resolve(name).toString), at).result()
@@ -130,11 +178,15 @@ class PresetsTest extends munit.FunSuite:
     Files.writeString(path, text)
     val file = SourceFile("Main.scala", Language.Scala, text)
     assert(EntryPoint.runnable(file) && !EntryPoint.runnable(SourceFile("A.scala", Language.Scala, "class A")))
-    assertEquals(InPlace.of(file, path, root), Some(root -> Vector(Vector(ScalaHome.name, "run", ".", "--server=false", "--jvm", "system"))))
+    assertEquals(
+      InPlace.of(file, path, root),
+      Some(root -> Vector(Vector(ScalaHome.name, "run", ".", "--server=false", "--jvm", "system")))
+    )
     Files.writeString(root.resolve("build.sbt"), "")
     assertEquals(InPlace.of(file, path, root).map(_._2), Some(Vector(Vector("sbt", "run"))))
     assertEquals((Language.of("sc"), Language.of("sbt")), (Some(Language.Scala), Some(Language.Scala)))
   }
+
   /** `here` needs nothing from the internet. The rest runs where downloads are allowed. */
   private def real(starter: Starter, runs: String, says: String, checks: Vector[String] = Vector.empty): Unit =
     val parent = folder()
@@ -144,13 +196,22 @@ class PresetsTest extends munit.FunSuite:
       println("Runs: " + command.mkString(" "))
       val result = ToolRun(program +: command.tail, at, minutes = 6).result()
       // CMake says only that there is no compiler. Why, it writes into its own log.
-      def why = Try(Files.readString(at.resolve("build/CMakeFiles/CMakeConfigureLog.yaml")).linesIterator.filter(_.toLowerCase.contains("error")).take(30).mkString("\n")).getOrElse("")
-      assertEquals(result.exit, 0, starter.title + "\n" + command + "\n" + result.all.takeRight(4000) + (if result.exit == 0 then "" else "\n" + why))
+      def why = Try(Files.readString(
+        at.resolve("build/CMakeFiles/CMakeConfigureLog.yaml")
+      ).linesIterator.filter(_.toLowerCase.contains("error")).take(30).mkString("\n")).getOrElse("")
+      assertEquals(
+        result.exit,
+        0,
+        starter.title + "\n" + command + "\n" + result.all.takeRight(4000) +
+          (if result.exit == 0 then "" else "\n" + why)
+      )
       result.all
     starter.commands(starter.name).foreach(run(_))
     if runs.nonEmpty then
       // The file of the project, not one of the same name among its packages.
-      val path = Files.walk(made).filter(file => !made.relativize(file).startsWith(".venv") && file.toString.replace('\\', '/').endsWith("/" + runs)).findFirst().orElseThrow()
+      val path = Files.walk(made).filter(file =>
+        !made.relativize(file).startsWith(".venv") && file.toString.replace('\\', '/').endsWith("/" + runs)
+      ).findFirst().orElseThrow()
       val text = Files.readString(path)
       val language = Language.of(runs.split('.').last).get
       assert(EntryPoint.runnable(SourceFile(runs, language, text)), starter.title)
@@ -168,14 +229,20 @@ class PresetsTest extends munit.FunSuite:
   }
   test("projects with packages are made and run") {
     assume(sys.env.contains("AIVRELON_REAL_LANGUAGES"), "starts real projects; set AIVRELON_REAL_LANGUAGES")
-    def python(title: String, runs: String, says: String, checks: String*) = real(starter(title), runs, says, checks.toVector)
+    def python(title: String, runs: String, says: String, checks: String*) =
+      real(starter(title), runs, says, checks.toVector)
     val own = PythonHome.inside(Path.of("")).toString
     python("Python program", "main.py", "Hello, world")
     python("Data analysis", "analysis.py", "chart.png")
     python("Machine learning", "train.py", "accuracy")
     python("FastAPI service", "main.py", "")
     if there(ScalaHome.name) then
-      real(starter("Scala program"), "src/Main.scala", "Hello, world", Vector(ScalaHome.name, "test", ".", "--server=false"))
+      real(
+        starter("Scala program"),
+        "src/Main.scala",
+        "Hello, world",
+        Vector(ScalaHome.name, "test", ".", "--server=false")
+      )
       real(starter("Scala web service"), "src/Main.scala", "", Vector(ScalaHome.name, "compile", ".", "--server=false"))
     if there("cargo") then
       real(starter("Rust program"), "src/main.rs", "Hello, world!")

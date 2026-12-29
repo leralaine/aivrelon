@@ -9,19 +9,22 @@ class ModelCommandTest extends AppSuite:
 
   private def said: Vector[String] =
     def texts(node: javafx.scene.Node): Vector[String] = node match
-      case button: Button => Vector(button.getText)
-      case label: Label => Vector(label.getText)
+      case button: Button                => Vector(button.getText)
+      case label: Label                  => Vector(label.getText)
       case box: javafx.scene.layout.Pane => box.getChildren.asScala.toVector.flatMap(texts)
-      case _ => Vector.empty
+      case _                             => Vector.empty
     texts(ide.chatMessages)
 
   test("a model is listed, chosen and left again") {
     assume(!PlatformTools.windows, "The stand-in for Claude is a shell script")
     val fake = java.nio.file.Files.createTempFile("claude", ".sh")
-    java.nio.file.Files.writeString(fake, """#!/bin/sh
+    java.nio.file.Files.writeString(
+      fake,
+      """#!/bin/sh
       |cat >/dev/null
       |echo '{"type":"control_response","response":{"response":{"models":[{"value":"sonnet","description":"Sonnet 5 - test"}]}}}'
-      |""".stripMargin)
+      |""".stripMargin
+    )
     fake.toFile.setExecutable(true)
     val before = CliLocator.chosen
     CliLocator.chosen = kind => if kind == CliKind.Claude then Some(fake.toString) else before(kind)

@@ -27,7 +27,14 @@ class BattleTest extends munit.FunSuite:
 
   test("an answer is not proposed over files that changed since it was made") {
     val root = project()
-    val result = Battle.attempt(root, "A", Right("""{"changes": [{"file": "a.txt", "content": "x\n"}]}"""), false, 0, Files.createTempDirectory("aivrelon-copies"))
+    val result = Battle.attempt(
+      root,
+      "A",
+      Right("""{"changes": [{"file": "a.txt", "content": "x\n"}]}"""),
+      false,
+      0,
+      Files.createTempDirectory("aivrelon-copies")
+    )
     Files.writeString(root.resolve("a.txt"), "edited meanwhile\n")
     assert(Battle.choose(root, result).left.exists(_.contains("a.txt")))
     assertEquals(ChangeSets.proposals(root), Vector.empty)
@@ -36,7 +43,10 @@ class BattleTest extends munit.FunSuite:
   test("skipped tests are not passed tests") {
     def one(state: TestState) = TestResult(None, "t", state, 0, "", None)
     assertEquals(Battle.verdict(Vector(one(TestState.Skipped)), false)._2, Some(false))
-    assertEquals(Battle.verdict(Vector(one(TestState.Passed), one(TestState.Skipped)), false), "1 of 2 passed, 1 skipped" -> Some(true))
+    assertEquals(
+      Battle.verdict(Vector(one(TestState.Passed), one(TestState.Skipped)), false),
+      "1 of 2 passed, 1 skipped" -> Some(true)
+    )
   }
 
   test("edits saved while the assistants were answering are not overwritten") {
@@ -44,7 +54,8 @@ class BattleTest extends munit.FunSuite:
     val into = Files.createTempDirectory("aivrelon-copies")
     val base = Copies.make(root, "battle-base", into).toOption.get
     Files.writeString(root.resolve("a.txt"), "edited while asking\n")
-    val result = Battle.attempt(base, "A", Right("""{"changes": [{"file": "a.txt", "content": "x\n"}]}"""), false, 0, into)
+    val result =
+      Battle.attempt(base, "A", Right("""{"changes": [{"file": "a.txt", "content": "x\n"}]}"""), false, 0, into)
     assert(Battle.choose(root, result).left.exists(_.contains("a.txt")))
   }
 
@@ -52,7 +63,8 @@ class BattleTest extends munit.FunSuite:
     val root = project()
     val into = Files.createTempDirectory("aivrelon-copies")
     assert(Battle.attempt(root, "A", Right("I cannot"), false, 0, into).answer.isEmpty)
-    val outside = Battle.attempt(root, "B", Right("""{"changes": [{"file": "../x", "content": "1"}]}"""), false, 0, into)
+    val outside =
+      Battle.attempt(root, "B", Right("""{"changes": [{"file": "../x", "content": "1"}]}"""), false, 0, into)
     assert(outside.problem.nonEmpty)
     assertEquals(Copies.list(into), Vector.empty)
     assert(Battle.choose(root, outside).isLeft)

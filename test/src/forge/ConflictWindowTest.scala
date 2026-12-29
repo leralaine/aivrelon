@@ -8,16 +8,24 @@ import scala.jdk.CollectionConverters.*
 class ConflictWindowTest extends UiSuite:
   override protected def keeps(opened: Stage): Boolean = Option(opened.getTitle).exists(_.contains("Conflicts in"))
 
-  private val merged = "a\n<<<<<<< HEAD\nours one\n=======\ntheirs one\n>>>>>>> other\nb\n<<<<<<< HEAD\nours two\n=======\ntheirs two\n>>>>>>> other\nc\n"
+  private val merged =
+    "a\n<<<<<<< HEAD\nours one\n=======\ntheirs one\n>>>>>>> other\nb\n<<<<<<< HEAD\nours two\n=======\ntheirs two\n>>>>>>> other\nc\n"
   private var result = Option.empty[String]
 
-  private def window: Stage = Window.getWindows.asScala.collect { case stage: Stage if stage.isShowing && keeps(stage) => stage }.head
+  private def window: Stage =
+    Window.getWindows.asScala.collect { case stage: Stage if stage.isShowing && keeps(stage) => stage }.head
   private def areas = nodes(window.getScene.getRoot).collect { case area: TextArea => area }
-  private def buttonNamed(text: String) = nodes(window.getScene.getRoot).collectFirst { case button: Button if button.getText == text => button }.get
+  private def buttonNamed(text: String) =
+    nodes(window.getScene.getRoot).collectFirst { case button: Button if button.getText == text => button }.get
   private def click(texts: String*) = texts.foreach(text => on(buttonNamed(text).fire()))
   private def open(): Unit =
     result = None
-    on(ConflictWindow.open(ui, "file.txt", Conflicts.read(merged).getOrElse(fail("no conflicts read")), text => result = Some(text)))
+    on(ConflictWindow.open(
+      ui,
+      "file.txt",
+      Conflicts.read(merged).getOrElse(fail("no conflicts read")),
+      text => result = Some(text)
+    ))
 
   override def afterEach(context: AfterEach): Unit =
     on(Window.getWindows.asScala.toVector.collect { case s: Stage if s ne stage => s }.foreach(_.close()))

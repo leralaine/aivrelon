@@ -6,8 +6,8 @@ import java.nio.file.{Files, Path}
 import java.util.prefs.Preferences
 import scala.util.Try
 
-/** The whole program, started where nobody sees it, with a home folder and settings of its own: nothing of the person who
-  * runs the tests is read or changed.
+/** The whole program, started where nobody sees it, with a home folder and settings of its own: nothing of the person
+  * who runs the tests is read or changed.
   */
 abstract class AppSuite extends UiSuite:
   protected var ide: ForgeIde = scala.compiletime.uninitialized

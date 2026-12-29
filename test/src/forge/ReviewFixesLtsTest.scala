@@ -15,21 +15,40 @@ class ReviewFixesLtsTest extends UiSuite:
     val root = project()
     val asks = AtomicInteger()
     val into = Files.createTempDirectory("aivrelon-copies")
-    val part = shown(BattleWindow.content(root, () => Project.scan(root), "", Vector(BattleWindow.Contender("A", _ => { asks.incrementAndGet(); fail("asked") })), () => (), into))
+    val part = shown(BattleWindow.content(
+      root,
+      () => Project.scan(root),
+      "",
+      Vector(BattleWindow.Contender("A", _ => { asks.incrementAndGet(); fail("asked") })),
+      () => (),
+      into
+    ))
     on {
       val found = nodes(part)
-      found.collectFirst { case area: javafx.scene.control.TextArea if area.getPromptText == "What should be done?" => area }.get.setText("do it")
+      found.collectFirst {
+        case area: javafx.scene.control.TextArea if area.getPromptText == "What should be done?" => area
+      }.get.setText("do it")
       def button(title: String) = found.collectFirst { case one: Button if one.getText == title => one }.get
       button("Start").fire()
       button("Stop").fire()
     }
-    waitFor("the copy is gone")(Copies.list(into).isEmpty && nodes(part).exists { case label: javafx.scene.control.Label => label.getText.startsWith("Stopped") case _ => false })
+    waitFor("the copy is gone")(Copies.list(into).isEmpty && nodes(part).exists {
+      case label: javafx.scene.control.Label => label.getText.startsWith("Stopped")
+      case _                                 => false
+    })
     assertEquals(asks.get, 0)
   }
 
   test("what an assistant printed when it failed is not written into the journal") {
     val root = project()
-    val result = Battle.attempt(root, "Codex", Left("the model wrote: a private plan"), false, 3, Files.createTempDirectory("aivrelon-copies"))
+    val result = Battle.attempt(
+      root,
+      "Codex",
+      Left("the model wrote: a private plan"),
+      false,
+      3,
+      Files.createTempDirectory("aivrelon-copies")
+    )
     assert(!result.journal.contains("private"), result.journal)
   }
 
@@ -46,7 +65,13 @@ class ReviewFixesLtsTest extends UiSuite:
   }
 
   test("keys of more kinds do not get into the journal") {
-    for secret <- Vector("-----BEGIN RSA PRIVATE KEY-----\nMIIabc", "eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc-def", "AIzaSyA1234567890abcdefghijklmnopqrstu", "password hunter2x") do
+    for secret <- Vector(
+        "-----BEGIN RSA PRIVATE KEY-----\nMIIabc",
+        "eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc-def",
+        "AIzaSyA1234567890abcdefghijklmnopqrstu",
+        "password hunter2x"
+      )
+    do
       val told = FlightRecorder.clean("said " + secret)
       assert(told.contains("***") && !told.contains(secret.takeRight(6)), told)
   }
@@ -63,8 +88,16 @@ class ReviewFixesLtsTest extends UiSuite:
       if method == "GET" then HttpReply(200, "{}")
       else
         tried :+= body.get.get("merge_method").getAsString
-        if tried.size == 1 then HttpReply(405, """{"message":"Merge commits are not allowed"}""") else HttpReply(200, "{}")
-    assertEquals(CodeHost(HostKind.GitHub, "github.com", http).merge("o/r", PullRequest(1, "t", "a", "h", "main", "u", false, false, "abc1234")), "squash")
+        if tried.size == 1 then HttpReply(405, """{"message":"Merge commits are not allowed"}""")
+        else HttpReply(200, "{}")
+    assertEquals(
+      CodeHost(
+        HostKind.GitHub,
+        "github.com",
+        http
+      ).merge("o/r", PullRequest(1, "t", "a", "h", "main", "u", false, false, "abc1234")),
+      "squash"
+    )
   }
 
   test("a list in a span of a trace is shown with what it holds") {
@@ -77,9 +110,16 @@ class ReviewFixesLtsTest extends UiSuite:
 
   test("the report step writes the report, and a stopped workflow does no more steps") {
     val root = project()
-    assert(Workflow.execute(root, "r: report\n", false, (_, _) => None).toOption.get.head.state == Workflow.State.Passed)
+    assert(Workflow.execute(root, "r: report\n", false, (_, _) => None).toOption.get.head.state ==
+      Workflow.State.Passed)
     assert(Files.readString(root.resolve(Workflow.reportFile)).startsWith("# Workflow"))
     val job = Jobs.Job("w", "w")
-    val outcomes = Workflow.execute(root, "a: approval\nb: report after a\n", false, (_, _) => { job.cancel(); Some(true) }, job = Some(job)).toOption.get
+    val outcomes = Workflow.execute(
+      root,
+      "a: approval\nb: report after a\n",
+      false,
+      (_, _) => { job.cancel(); Some(true) },
+      job = Some(job)
+    ).toOption.get
     assertEquals(outcomes.map(_.state), Vector(Workflow.State.Passed, Workflow.State.Skipped))
   }

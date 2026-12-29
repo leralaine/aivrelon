@@ -12,24 +12,52 @@ import scala.collection.mutable
 private[forge] trait IdeSettings:
   app: ForgeIde =>
 
-
   private[forge] def constructorEditor(): ScrollPane =
     page(
       sectionHeader("Hints", "From the programs that know the language"),
-      explainedRow("Show hints while typing", "Otherwise the list opens with Ctrl+Space only.", linkedCheck(state.autoComplete, "")),
+      explainedRow(
+        "Show hints while typing",
+        "Otherwise the list opens with Ctrl+Space only.",
+        linkedCheck(state.autoComplete, "")
+      ),
       sectionHeader("Imports", "They appear while you type and stay out of the way"),
-      explainedRow("Add imports while typing", "Only when one class fits. Otherwise aivrelon asks which one you mean.", linkedCheck(state.autoImports, "")),
-      explainedRow("Fold imports when a file opens", "One line instead of many. Click it to see them all.", linkedCheck(state.foldImports, "")),
+      explainedRow(
+        "Add imports while typing",
+        "Only when one class fits. Otherwise aivrelon asks which one you mean.",
+        linkedCheck(state.autoImports, "")
+      ),
+      explainedRow(
+        "Fold imports when a file opens",
+        "One line instead of many. Click it to see them all.",
+        linkedCheck(state.foldImports, "")
+      ),
       sectionHeader("Star imports in Java and Kotlin", "import java.util.* instead of a line for every class"),
-      explainedRow("Classes of one package", "A star appears from this many imports on", numberField(state.starClasses, "Classes of one package")),
-      explainedRow("Static names of one class", "The same for import static in Java", numberField(state.starStatics, "Static names of one class")),
+      explainedRow(
+        "Classes of one package",
+        "A star appears from this many imports on",
+        numberField(state.starClasses, "Classes of one package")
+      ),
+      explainedRow(
+        "Static names of one class",
+        "The same for import static in Java",
+        numberField(state.starStatics, "Static names of one class")
+      ),
       sectionHeader("On save", "Only when you save yourself, not when aivrelon saves before a run"),
-      explainedRow("Reformat the code", "Indents and spaces. Names stay as they are.", onSaveChoice("format", Vector(Language.Java, Language.Kotlin))),
-      explainedRow("Remove unused imports", "Nothing else in the file changes.", onSaveChoice("imports", Vector(Language.Java, Language.Kotlin, Language.Go))),
+      explainedRow(
+        "Reformat the code",
+        "Indents and spaces. Names stay as they are.",
+        onSaveChoice("format", Vector(Language.Java, Language.Kotlin))
+      ),
+      explainedRow(
+        "Remove unused imports",
+        "Nothing else in the file changes.",
+        onSaveChoice("imports", Vector(Language.Java, Language.Kotlin, Language.Go))
+      ),
       sectionHeader("Rules of the open file", "What .editorconfig says"),
       label(fileRules, "wrap soft"),
       sectionHeader("Inspections", "Which mistakes the analyzer tells about in this project"),
-      button("Choose inspections…", "chip-button", () => showInspections()))
+      button("Choose inspections…", "chip-button", () => showInspections())
+    )
 
   private[forge] def onSaveChoice(action: String, languages: Vector[Language]): MenuButton =
     def title = if onSave(action).isEmpty then "Off" else onSave(action).toVector.sorted.mkString(", ")
@@ -49,12 +77,19 @@ private[forge] trait IdeSettings:
 
   private[forge] def fileRules: String =
     project.flatMap(_.paths.get(currentFile)) match
-      case None => "Open a file of a project to see its rules."
+      case None       => "Open a file of a project to see its rules."
       case Some(path) =>
         val config = EditorConfig.of(path)
-        val indent = config.indent.fold("indent as the file has it")(unit => if unit == "\t" then "tabs" else s"${unit.length} spaces")
-        val ends = config.endOfLine.fold(if EditorConfig.windowsLines(path) then "CRLF" else "LF")(value => if value == "\r\n" then "CRLF" else if value == "\r" then "CR" else "LF")
-        val extra = Vector(Option.when(config.trimTrailing)("spaces at the ends of lines are removed"), config.finalNewline.map(on => if on then "a last empty line is added" else "no last empty line")).flatten
+        val indent = config.indent.fold("indent as the file has it")(unit =>
+          if unit == "\t" then "tabs" else s"${unit.length} spaces"
+        )
+        val ends = config.endOfLine.fold(if EditorConfig.windowsLines(path) then "CRLF" else "LF")(value =>
+          if value == "\r\n" then "CRLF" else if value == "\r" then "CR" else "LF"
+        )
+        val extra = Vector(
+          Option.when(config.trimTrailing)("spaces at the ends of lines are removed"),
+          config.finalNewline.map(on => if on then "a last empty line is added" else "no last empty line")
+        ).flatten
         val from = EditorConfig.sources(path)
         (Vector(currentFile.language.title, indent, ends) ++ extra).mkString(" · ") + "\n" +
           (if from.isEmpty then "No .editorconfig speaks about this file." else "From " + from.mkString(", then "))
@@ -90,7 +125,7 @@ private[forge] trait IdeSettings:
   private[forge] def explainedRow(title: String, subtitle: String, control: Control): HBox =
     control match
       case check: CheckBox => check.setAccessibleText(title)
-      case _ =>
+      case _               =>
     val text = VBox(2, label(title, "row-title"), label(subtitle, "muted small wrap"))
     HBox.setHgrow(text, Priority.ALWAYS)
     val box = HBox(16, text, control)
@@ -107,17 +142,22 @@ private[forge] trait IdeSettings:
       radio.setSelected(state.mode == mode)
       radio.setOnAction(_ => state.performance.set(mode.title))
       val detail = label(mode.subtitle, "muted small wrap")
-      val extras = label(mode match
-        case PerformanceMode.Notepad => "No highlighting, prediction, AI/DB/Docker or glass effects"
-        case PerformanceMode.Balanced => "Async highlighting · completion · enabled modules"
-        case PerformanceMode.Full => "Diagnostics · metrics · debug inspector · full Liquid Glass"
-      , "small wrap")
+      val extras = label(
+        mode match
+          case PerformanceMode.Notepad  => "No highlighting, prediction, AI/DB/Docker or glass effects"
+          case PerformanceMode.Balanced => "Async highlighting · completion · enabled modules"
+          case PerformanceMode.Full     => "Diagnostics · metrics · debug inspector · full Liquid Glass"
+        ,
+        "small wrap"
+      )
       val row = VBox(6, radio, detail, extras)
       row.getStyleClass.add("card")
       box.getChildren.add(row)
     )
     page(
-      sectionHeader("Runtime profile", "Switch without restarting"), box)
+      sectionHeader("Runtime profile", "Switch without restarting"),
+      box
+    )
 
   private[forge] def constructorUpdates(): ScrollPane =
     val group = ToggleGroup()
@@ -137,16 +177,30 @@ private[forge] trait IdeSettings:
     }
     val version = Option(System.getProperty("jpackage.app-version")).fold("a development build")("version " + _)
     page(
-      sectionHeader("Update channel", "You have " + version), box,
-      sectionHeader("New versions", "From the releases of aivrelon on GitHub"), updates.pane())
+      sectionHeader("Update channel", "You have " + version),
+      box,
+      sectionHeader("New versions", "From the releases of aivrelon on GitHub"),
+      updates.pane()
+    )
 
   private[forge] def themeChoice(): ComboBox[String] =
-    val builtIn = Vector("aivrelon", "System", "Prism", "Prism Light", "Graphite", "Light", "Ocean", "Rose", "Forest", "Contrast", "Custom")
+    val builtIn = Vector(
+      "aivrelon",
+      "System",
+      "Prism",
+      "Prism Light",
+      "Graphite",
+      "Light",
+      "Ocean",
+      "Rose",
+      "Forest",
+      "Contrast",
+      "Custom"
+    )
     val themes = ComboBox[String]()
     themes.setConverter(new javafx.util.StringConverter[String]:
       override def toString(key: String): String = active.themes.find(_.key == key).fold(key)(_.title)
-      override def fromString(text: String): String = text
-    )
+      override def fromString(text: String): String = text)
     var filling = false
     refreshThemeList = () =>
       filling = true
@@ -174,7 +228,12 @@ private[forge] trait IdeSettings:
     size.setShowTickLabels(true)
     size.valueProperty().addListener((_, _, value) => state.fontSize.set(value.intValue().toString))
     size
-  private[forge] def level(property: javafx.beans.property.SimpleIntegerProperty, from: String, to: String, name: String): HBox =
+  private[forge] def level(
+    property: javafx.beans.property.SimpleIntegerProperty,
+    from: String,
+    to: String,
+    name: String
+  ): HBox =
     val slider = Slider(0, 100, property.get())
     slider.setPrefWidth(230)
     slider.setBlockIncrement(5)
@@ -191,8 +250,10 @@ private[forge] trait IdeSettings:
     property.addListener(javafx.beans.value.WeakChangeListener(moved))
     val box = Ui.row(label(from, "muted small"), slider, label(to, "muted small"), value)
     val follow: Runnable = () =>
-      box.setDisable(state.mode == PerformanceMode.Notepad && (property eq state.glass) ||
-        state.theme.get() == "Contrast" && ((property eq state.glass) || (property eq state.strength) || (property eq state.darkness)))
+      box.setDisable(state.mode == PerformanceMode.Notepad &&
+        (property eq state.glass) ||
+        state.theme.get() == "Contrast" &&
+        ((property eq state.glass) || (property eq state.strength) || (property eq state.darkness)))
     follow.run()
     state.theme.addListener((_, _, _) => follow.run())
     box
@@ -207,26 +268,41 @@ private[forge] trait IdeSettings:
     val generate = button("Generate theme with AI", "", () => generateTheme(mood.getText))
     page(
       sectionHeader("Theme", "Applied to every window"),
-      settingRow("Theme", themeChoice()), settingRow("Accent", accentChoice()),
-      settingRow("Darkness", Ui.row(button("Original", "link-button", () => state.darkness.set(Shade.original(shaded._2))), level(state.darkness, "Light", "Dark", "Darkness"))),
+      settingRow("Theme", themeChoice()),
+      settingRow("Accent", accentChoice()),
+      settingRow(
+        "Darkness",
+        Ui.row(
+          button("Original", "link-button", () => state.darkness.set(Shade.original(shaded._2))),
+          level(state.darkness, "Light", "Dark", "Darkness")
+        )
+      ),
       settingRow("Theme strength", level(state.strength, "Muted", "Vivid", "Theme strength")),
       settingRow("Liquid Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
       settingRow("Interface size", sizeChoice()),
       sectionHeader("Code colours", "Apart from the colours of the window"),
-      settingRow("Colours", codeColourChoice()), codeSample(),
+      settingRow("Colours", codeColourChoice()),
+      codeSample(),
       sectionHeader("App icon", "Shown in the Dock, in Finder and in the window"),
       settingRow("Preview", HBox(iconPreview)),
       settingRow("Icon colour", level(state.iconVivid, "Muted", "Vivid", "Icon colour")),
       settingRow("Icon depth", level(state.iconDepth, "Flat", "Deep", "Icon depth")),
       settingRow("Match theme", linkedCheck(state.iconMatchesTheme, "Use the colours of the current theme")),
       sectionHeader("AI theme", "Validated JSON · contrast checked before applying"),
-      mood, generate,
-      label("Notepad always uses flat panels. Contrast ignores Darkness, Theme strength and Liquid Glass to keep text sharp. Every theme remembers its own Darkness.", "muted small wrap")
+      mood,
+      generate,
+      label(
+        "Notepad always uses flat panels. Contrast ignores Darkness, Theme strength and Liquid Glass to keep text sharp. Every theme remembers its own Darkness.",
+        "muted small wrap"
+      )
     )
 
   private[forge] def codeColourChoice(): ComboBox[String] =
     val choice = ComboBox[String](FXCollections.observableArrayList(CodeColours.names*))
-    choice.setValue(Some(preferences.get("codeColours", "")).filter(CodeColours.names.contains).getOrElse(CodeColours.fromTheme))
+    choice.setValue(Some(preferences.get(
+      "codeColours",
+      ""
+    )).filter(CodeColours.names.contains).getOrElse(CodeColours.fromTheme))
     choice.setAccessibleText("Colours of the code")
     choice.setOnAction(_ =>
       preferences.put("codeColours", choice.getValue)
@@ -236,10 +312,20 @@ private[forge] trait IdeSettings:
 
   /** A line of code in the colours that are on now. */
   private[forge] def codeSample(): HBox =
-    val parts = Vector("return " -> "keyword", "greet" -> "call", "(" -> "text", "\"Hello\"" -> "string", ", " -> "text", "42" -> "number", ") " -> "text", "// sample" -> "comment")
+    val parts = Vector(
+      "return " -> "keyword",
+      "greet" -> "call",
+      "(" -> "text",
+      "\"Hello\"" -> "string",
+      ", " -> "text",
+      "42" -> "number",
+      ") " -> "text",
+      "// sample" -> "comment"
+    )
     val box = HBox(parts.map { (word, kind) =>
       val piece = Label(word)
-      piece.setStyle("-fx-font-family: monospace; -fx-text-fill: " + (if kind == "text" then "-forge-code-text" else "-forge-syn-" + kind) + ";")
+      piece.setStyle("-fx-font-family: monospace; -fx-text-fill: " +
+        (if kind == "text" then "-forge-code-text" else "-forge-syn-" + kind) + ";")
       piece.setMinWidth(Region.USE_PREF_SIZE)
       piece
     }*)
@@ -253,8 +339,9 @@ private[forge] trait IdeSettings:
     providers.valueProperty().bindBidirectional(state.provider)
     page(
       sectionHeader("AI actions", "Per-project access and remembered approvals"),
-      button("Action permissions…","primary-button",() => access.settings(settingsStage)),
-      sectionHeader("Provider", "Local models and installed CLIs"), settingRow("Active adapter", providers),
+      button("Action permissions…", "primary-button", () => access.settings(settingsStage)),
+      sectionHeader("Provider", "Local models and installed CLIs"),
+      settingRow("Active adapter", providers),
       button("Local AI…", "", () => localSettings(settingsStage)),
       button("Check AI providers", "", () => checkCliVersions()),
       sectionHeader("Read-only context", "Every data type can be disabled"),
@@ -262,7 +349,10 @@ private[forge] trait IdeSettings:
       linkedCheck(state.aiDatabaseAccess, "Database table and column names"),
       linkedCheck(state.aiTerminalAccess, "Recent terminal output"),
       linkedCheck(state.aiDebugAccess, "Debugger state and logs"),
-      label("Context switches control what aivrelon sends. External providers also have their own settings. Commands run with your user permissions.", "muted small wrap")
+      label(
+        "Context switches control what aivrelon sends. External providers also have their own settings. Commands run with your user permissions.",
+        "muted small wrap"
+      )
     )
 
   private[forge] def constructorDownloads(): ScrollPane =
@@ -270,11 +360,14 @@ private[forge] trait IdeSettings:
     resources.setValue(InstallResource.Jdk25)
     resources.setMaxWidth(Double.MaxValue)
     val target = TextField(Paths.get(System.getProperty("user.home"), "ForgeSDKs").toString)
-    val browse = button("Browse", "", () =>
-      val chooser = DirectoryChooser()
-      chooser.setTitle("Select installation directory")
-      val directory = chooser.showDialog(root.getScene.getWindow)
-      if directory != null then target.setText(directory.getAbsolutePath)
+    val browse = button(
+      "Browse",
+      "",
+      () =>
+        val chooser = DirectoryChooser()
+        chooser.setTitle("Select installation directory")
+        val directory = chooser.showDialog(root.getScene.getWindow)
+        if directory != null then target.setText(directory.getAbsolutePath)
     )
     val targetRow = HBox(6, target, browse)
     HBox.setHgrow(target, Priority.ALWAYS)
@@ -285,11 +378,20 @@ private[forge] trait IdeSettings:
     val library = button("Resolve library", "", () => startLibraryDownload(coordinates.getText, target.getText))
     page(
       sectionHeader("Download center", "SDKs and libraries stay inside your chosen directory"),
-      label("Language or SDK", "small"), resources,
-      label("Installation directory", "small"), targetRow,
+      label("Language or SDK", "small"),
+      resources,
+      label("Installation directory", "small"),
+      targetRow,
       HBox(8, install, cancel),
-      label("JDK 25/21 · Go · Kotlin · Python via uv · Rust via rustup\nXcode opens Apple's official system installer when required.", "muted small wrap"),
+      label(
+        "JDK 25/21 · Go · Kotlin · Python via uv · Rust via rustup\nXcode opens Apple's official system installer when required.",
+        "muted small wrap"
+      ),
       sectionHeader("Maven library", "group:artifact:version · transitive dependencies included"),
-      coordinates, library,
-      label("No system Java or shell PATH is changed. Maven artifacts use an isolated Coursier cache in the selected directory. Progress and exact CLI errors appear in Terminal.", "muted small wrap")
+      coordinates,
+      library,
+      label(
+        "No system Java or shell PATH is changed. Maven artifacts use an isolated Coursier cache in the selected directory. Progress and exact CLI errors appear in Terminal.",
+        "muted small wrap"
+      )
     )

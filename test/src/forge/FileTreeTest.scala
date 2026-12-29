@@ -8,12 +8,23 @@ class FileTreeTest extends munit.FunSuite:
     def file(name: String, text: String = "x") =
       Files.createDirectories(root.resolve(name).getParent)
       Files.writeString(root.resolve(name), text)
-    Vector("src/A.java", ".gitignore", ".env", "photo.png", "node_modules/a/index.js", ".github/workflows/ci.yml", "target/A.class", ".git/config").foreach(file(_))
+    Vector(
+      "src/A.java",
+      ".gitignore",
+      ".env",
+      "photo.png",
+      "node_modules/a/index.js",
+      ".github/workflows/ci.yml",
+      "target/A.class",
+      ".git/config"
+    ).foreach(file(_))
     root
   test("a folder shows everything that is in it, folders first") {
     val root = project()
-    assertEquals(Project.list(root).map((path, folder) => path.getFileName.toString + (if folder then "/" else "")),
-      Vector(".git/", ".github/", "node_modules/", "src/", "target/", ".env", ".gitignore", "photo.png"))
+    assertEquals(
+      Project.list(root).map((path, folder) => path.getFileName.toString + (if folder then "/" else "")),
+      Vector(".git/", ".github/", "node_modules/", "src/", "target/", ".env", ".gitignore", "photo.png")
+    )
   }
   test("code is what gets analysed, the rest can still be found and opened") {
     val root = project()

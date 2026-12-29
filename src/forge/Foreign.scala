@@ -15,8 +15,9 @@ object Foreign:
     ansi.replaceAllIn(text.replace("\r\n", "\n"), "").codePoints().forEach { point =>
       val unseen = Character.getType(point) match
         case Character.FORMAT | Character.PRIVATE_USE | Character.UNASSIGNED => true
-        case Character.CONTROL => point != '\n' && point != '\t'
-        case _ => (point >= 0xe0000 && point <= 0xe0fff) || point == 0x115f || point == 0x1160 || point == 0x3164 || point == 0xffa0
+        case Character.CONTROL                                               => point != '\n' && point != '\t'
+        case _ => (point >= 0xe0000 && point <= 0xe0fff) || point == 0x115f || point == 0x1160 || point == 0x3164 ||
+          point == 0xffa0
       if !unseen then { kept.appendCodePoint(point); () }
     }
     kept.toString
@@ -35,7 +36,7 @@ object Foreign:
           open = fence.findFirstMatchIn(line).map(_.group(1))
           line
         case None if !hidden && reference.matches(line) => removed
-        case None =>
+        case None                                       =>
           val out = StringBuilder()
           var at = 0
           while at < line.length do

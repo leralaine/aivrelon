@@ -11,7 +11,8 @@ class EditingFixTest extends munit.FunSuite:
 
   test("comments after # and quoted strings of Python are not read as code") {
     def check(code: String) = DiagnosticsEngine.analyze(code, Language.Python).map(_.message)
-    val python = "# 1) first \"\nx = 1  # see :)\ns = 'a ( # b'\nt = \"# ]\"\ndoc = '''it's # ) \"'''\nu = '\\'('\nf(x)\n"
+    val python =
+      "# 1) first \"\nx = 1  # see :)\ns = 'a ( # b'\nt = \"# ]\"\ndoc = '''it's # ) \"'''\nu = '\\'('\nf(x)\n"
     assertEquals(check(python), Vector.empty)
     // Real problems are still found.
     assertEquals(check("f('#'\n"), Vector("Unclosed bracket '('"))

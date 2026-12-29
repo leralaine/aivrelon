@@ -7,7 +7,8 @@ class AppIconTest extends munit.FunSuite:
     val image = AppIcon.draw(128, look)
     (for x <- 0 until 128; y <- 0 until 128; c = image.getRGB(x, y) if (c >>> 24) == 255 yield c).groupBy(identity)
       .collect { case (color, points) if points.size > 40 => color }.toSet
-  private def tokens(name: String) = Theme.Tokens(Theme.palettes(name), Theme.palettes(name).accent.getOrElse("#9b8afb"), .75, 1)
+  private def tokens(name: String) =
+    Theme.Tokens(Theme.palettes(name), Theme.palettes(name).accent.getOrElse("#9b8afb"), .75, 1)
 
   test("A flat icon has only three plain colours and depth adds shading"):
     assertEquals(colors(AppIcon.violet).size, 3)
@@ -20,7 +21,8 @@ class AppIconTest extends munit.FunSuite:
       assertEquals(image.getRGB(7, 7) >>> 24, 0)
 
   test("Muted icons lose colour"):
-    def saturation(vivid: Double) = Color.web(f"#${AppIcon.draw(64, AppIcon.violet.copy(vivid = vivid)).getRGB(32, 9) & 0xffffff}%06x").getSaturation
+    def saturation(vivid: Double) =
+      Color.web(f"#${AppIcon.draw(64, AppIcon.violet.copy(vivid = vivid)).getRGB(32, 9) & 0xffffff}%06x").getSaturation
     assert(saturation(0) < saturation(.5))
     assert(saturation(.5) < saturation(1))
 

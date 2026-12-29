@@ -17,6 +17,7 @@ class WatcherTest extends munit.FunSuite:
       Files.writeString(root.resolve("sub/new.txt"), "x")
       assert(heard.tryAcquire(30, TimeUnit.SECONDS), "not told")
     finally watching.close()
-    assert(!Watcher.matters(root, root.resolve(".git/objects/ab/cd")) && !Watcher.matters(root, root.resolve(".aivrelon/flight/events.jsonl")))
+    assert(!Watcher.matters(root, root.resolve(".git/objects/ab/cd")) &&
+      !Watcher.matters(root, root.resolve(".aivrelon/flight/events.jsonl")))
     assert(Watcher.matters(root, root.resolve(".git/HEAD")) && Watcher.matters(root, root.resolve("src/a.txt")))
   }

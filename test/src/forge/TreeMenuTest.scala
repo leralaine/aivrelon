@@ -95,7 +95,10 @@ class TreeMenuTest extends UiSuite:
   }
 
   test("renaming a class renames it in the code too") {
-    Files.writeString(path("com/example/web/Client.java"), "package com.example.web;\n\nclass Client {\n  Server server;\n}\n")
+    Files.writeString(
+      path("com/example/web/Client.java"),
+      "package com.example.web;\n\nclass Client {\n  Server server;\n}\n"
+    )
     answer("Backend.java")
     replies.add(Reply(button = Some("Update code")))
     on(menu.rename("com/example/web/Server.java"))

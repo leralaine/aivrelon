@@ -17,7 +17,10 @@ object Training:
     }
     guard.start()
     val home = Files.createTempDirectory("aivrelon-training")
-    Files.writeString(Files.createDirectories(home.resolve("project")).resolve("Main.java"), "public class Main {\n  public static void main(String[] args) {}\n}\n")
+    Files.writeString(
+      Files.createDirectories(home.resolve("project")).resolve("Main.java"),
+      "public class Main {\n  public static void main(String[] args) {}\n}\n"
+    )
     val node = "aivrelon-training-" + ProcessHandle.current.pid
     System.setProperty("aivrelon.train", node)
     System.setProperty("aivrelon.prefs", node)

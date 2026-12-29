@@ -32,11 +32,14 @@ object ConflictWindow:
       mark()
     def mark(): Unit =
       val left = chosen.count(_.isEmpty)
-      title.setText(s"Difference ${at + 1} of ${differ.size}" + (if chosen(at).isEmpty then " · not decided" else " · decided") + (if left > 0 then s" · $left left" else ""))
+      title.setText(s"Difference ${at + 1} of ${differ.size}" +
+        (if chosen(at).isEmpty then " · not decided" else " · decided") + (if left > 0 then s" · $left left" else ""))
       apply.setDisable(left > 0)
-    result.textProperty().addListener((_, _, text) => if !showing then
-      chosen(at) = Some(text)
-      mark())
+    result.textProperty().addListener((_, _, text) =>
+      if !showing then
+        chosen(at) = Some(text)
+        mark()
+    )
     def go(by: Int): Unit =
       at = Math.floorMod(at + by, differ.size)
       refresh()
@@ -66,19 +69,28 @@ object ConflictWindow:
       made.setAlignment(Pos.CENTER_LEFT)
       made
 
-    val columns = HBox(8, column("Yours", yours), column("Result (you can write here)", result), column("Theirs", theirs))
+    val columns =
+      HBox(8, column("Yours", yours), column("Result (you can write here)", result), column("Theirs", theirs))
     VBox.setVgrow(columns, Priority.ALWAYS)
     val gap = Region()
     HBox.setHgrow(gap, Priority.ALWAYS)
-    val box = VBox(10,
+    val box = VBox(
+      10,
       row(button("‹")(go(-1)), button("›")(go(1)), title),
       columns,
-      row(button("Take yours")(take(_.yours)), button("Take theirs")(take(_.theirs)), button("Take both")(take(part => part.yours + part.theirs))),
-      row(button("All left: yours")(takeAll(_.yours)), button("All left: theirs")(takeAll(_.theirs)), gap, apply))
+      row(
+        button("Take yours")(take(_.yours)),
+        button("Take theirs")(take(_.theirs)),
+        button("Take both")(take(part => part.yours + part.theirs))
+      ),
+      row(button("All left: yours")(takeAll(_.yours)), button("All left: theirs")(takeAll(_.theirs)), gap, apply)
+    )
     box.setPadding(Insets(14))
     val window = ui.window("Conflicts in " + name, box, 1060, 600)
-    apply.setOnAction(_ => if chosen.forall(_.nonEmpty) then
-      window.close()
-      done(Conflicts.join(parts, chosen.toVector.map(_.get))))
+    apply.setOnAction(_ =>
+      if chosen.forall(_.nonEmpty) then
+        window.close()
+        done(Conflicts.join(parts, chosen.toVector.map(_.get)))
+    )
     refresh()
     window.show()

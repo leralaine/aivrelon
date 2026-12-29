@@ -1,6 +1,8 @@
 package forge
 
-import java.awt.{AlphaComposite, BasicStroke, Graphics2D, LinearGradientPaint, RadialGradientPaint, RenderingHints, Taskbar}
+import java.awt.{
+  AlphaComposite, BasicStroke, Graphics2D, LinearGradientPaint, RadialGradientPaint, RenderingHints, Taskbar
+}
 import java.awt.geom.{AffineTransform, Path2D, Point2D, RoundRectangle2D}
 import java.awt.image.BufferedImage
 import java.io.{ByteArrayInputStream, ByteArrayOutputStream}
@@ -9,8 +11,9 @@ import javafx.scene.paint.Color
 import javax.imageio.ImageIO
 import scala.concurrent.duration.*
 
-/** The application icon: a folded ribbon on a rounded tile, drawn at any size.
-  * depth 0 is two flat shapes on one colour, depth 1 adds light, shade and shadows. */
+/** The application icon: a folded ribbon on a rounded tile, drawn at any size. depth 0 is two flat shapes on one
+  * colour, depth 1 adds light, shade and shadows.
+  */
 object AppIcon:
   case class Look(tile: Color, mark: Color, vivid: Double, depth: Double)
 
@@ -18,14 +21,17 @@ object AppIcon:
 
   /** Light themes get a coloured tile, dark themes a dark tile with a coloured ribbon. */
   def look(theme: Option[Theme.Tokens], light: Boolean, vivid: Double, depth: Double): Look = theme match
-    case None => violet.copy(vivid = vivid, depth = depth)
+    case None                  => violet.copy(vivid = vivid, depth = depth)
     case Some(tokens) if light => Look(tokens.accentStrong, Color.WHITE, vivid, depth)
-    case Some(tokens) => Look(tokens.solid.interpolate(tokens.accent, .10), tokens.accent.interpolate(Color.WHITE, .12), vivid, depth)
+    case Some(tokens)          =>
+      Look(tokens.solid.interpolate(tokens.accent, .10), tokens.accent.interpolate(Color.WHITE, .12), vivid, depth)
 
   private val upper = path(
-    "M54 107 C53 99 57 95 65 92 L145 65 C157 61 164 66 168 78 C175 101 186 124 207 133 C194 137 178 147 154 146 C108 144 92 108 54 107 Z")
+    "M54 107 C53 99 57 95 65 92 L145 65 C157 61 164 66 168 78 C175 101 186 124 207 133 C194 137 178 147 154 146 C108 144 92 108 54 107 Z"
+  )
   private val lower = path(
-    "M54 107 C92 108 108 144 154 146 C178 147 194 137 207 133 C214 133 215 138 213 144 L204 168 C201 175 196 177 188 175 C160 168 142 138 112 138 C90 138 78 160 64 174 C58 180 54 177 54 169 Z")
+    "M54 107 C92 108 108 144 154 146 C178 147 194 137 207 133 C214 133 215 138 213 144 L204 168 C201 175 196 177 188 175 C160 168 142 138 112 138 C90 138 78 160 64 174 C58 180 54 177 54 169 Z"
+  )
 
   def draw(size: Int, look: Look): BufferedImage =
     val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
@@ -59,7 +65,15 @@ object AppIcon:
     val back = tile.interpolate(mark, .62)
     g.setPaint(gradient(54, 110, 210, 178, lit(back, .25), shaded(back, .30), lit(back, .30)))
     g.fill(lower)
-    g.setPaint(gradient(70, 80, 190, 146, mark, mark.interpolate(tile, .22 * depth), mark.interpolate(tile, .5 * depth)))
+    g.setPaint(gradient(
+      70,
+      80,
+      190,
+      146,
+      mark,
+      mark.interpolate(tile, .22 * depth),
+      mark.interpolate(tile, .5 * depth)
+    ))
     g.fill(upper)
     if depth > 0 then
       g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (.7 * depth).toFloat))
@@ -80,7 +94,8 @@ object AppIcon:
     ImageIO.write(draw(size, look), "png", bytes)
     bytes.toByteArray
 
-  def fx(size: Int, look: Look): javafx.scene.image.Image = javafx.scene.image.Image(ByteArrayInputStream(png(size, look)))
+  def fx(size: Int, look: Look): javafx.scene.image.Image =
+    javafx.scene.image.Image(ByteArrayInputStream(png(size, look)))
 
   /** Shows the icon in the Dock while the app is running. */
   def showInDock(look: Look): Unit =
@@ -88,7 +103,9 @@ object AppIcon:
       val taskbar = Taskbar.getTaskbar
       if taskbar.isSupported(Taskbar.Feature.ICON_IMAGE) then taskbar.setIconImage(draw(512, look))
 
-  /** On Linux the menu of applications takes the icon from a folder of the user. It stays untouched until the look is changed. */
+  /** On Linux the menu of applications takes the icon from a folder of the user. It stays untouched until the look is
+    * changed.
+    */
   def keepInMenu(look: Look, changed: Boolean, home: Path = Paths.get(sys.props("user.home"))): Unit =
     val file = home.resolve(".local/share/icons/hicolor/512x512/apps/aivrelon.png")
     if changed || Files.exists(file) then
@@ -98,7 +115,9 @@ object AppIcon:
   /** The installed macOS bundle this program runs from. */
   def bundle: Option[Path] =
     Option(System.getProperty("jpackage.app-path")).filter(_ => PlatformTools.mac)
-      .map(Paths.get(_)).flatMap(path => Iterator.iterate(path)(_.getParent).takeWhile(_ != null).find(_.toString.endsWith(".app")))
+      .map(Paths.get(_)).flatMap(path =>
+        Iterator.iterate(path)(_.getParent).takeWhile(_ != null).find(_.toString.endsWith(".app"))
+      )
 
   /** macOS keeps a custom icon beside the signed contents, so the signature and permissions stay valid. */
   def hasCustomIcon(app: Path): Boolean = Files.exists(app.resolve("Icon\r"))
@@ -110,8 +129,11 @@ object AppIcon:
       Files.write(image, png(1024, look))
       val script = "ObjC.import('AppKit'); function run(a) { return $.NSWorkspace.sharedWorkspace" +
         ".setIconForFileOptions($.NSImage.alloc.initWithContentsOfFile(a[0]), a[1], 0) }"
-      val result = CliRunner.start(Seq("/usr/bin/osascript", "-l", "JavaScript", "-e", script, image.toString, app.toString),
-        image.getParent, 20.seconds).result.get()
+      val result = CliRunner.start(
+        Seq("/usr/bin/osascript", "-l", "JavaScript", "-e", script, image.toString, app.toString),
+        image.getParent,
+        20.seconds
+      ).result.get()
       result.exitCode == 0 && result.stdout.trim == "true"
     finally Files.deleteIfExists(image)
 
@@ -119,7 +141,12 @@ object AppIcon:
     java.awt.Color(color.getRed.toFloat, color.getGreen.toFloat, color.getBlue.toFloat, color.getOpacity.toFloat)
 
   private def gradient(x1: Double, y1: Double, x2: Double, y2: Double, from: Color, middle: Color, to: Color) =
-    LinearGradientPaint(Point2D.Double(x1, y1), Point2D.Double(x2, y2), Array(0f, .5f, 1f), Array(awt(from), awt(middle), awt(to)))
+    LinearGradientPaint(
+      Point2D.Double(x1, y1),
+      Point2D.Double(x2, y2),
+      Array(0f, .5f, 1f),
+      Array(awt(from), awt(middle), awt(to))
+    )
 
   private def glow(g: Graphics2D, x: Double, y: Double, radius: Double, color: Color, opacity: Double): Unit =
     val clear = Color.color(color.getRed, color.getGreen, color.getBlue, 0)
@@ -137,6 +164,6 @@ object AppIcon:
         case 'M' => result.moveTo(n(0), n(1))
         case 'L' => result.lineTo(n(0), n(1))
         case 'C' => result.curveTo(n(0), n(1), n(2), n(3), n(4), n(5))
-        case _ => result.closePath()
+        case _   => result.closePath()
     }
     result

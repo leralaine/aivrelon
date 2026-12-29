@@ -10,8 +10,8 @@ import scala.util.chaining.*
 private[forge] trait IdeBottomPanel:
   app: ForgeIde =>
 
-
-  private[forge] lazy val terminalView: TerminalView = TerminalView(() => project.map(_.root).getOrElse(Path.of(System.getProperty("user.home"))))
+  private[forge] lazy val terminalView: TerminalView =
+    TerminalView(() => project.map(_.root).getOrElse(Path.of(System.getProperty("user.home"))))
   private[forge] def createBottomPanel(): VBox =
     terminalOutput.setEditable(false)
     terminalOutput.getStyleClass.add("terminal-output")
@@ -22,7 +22,16 @@ private[forge] trait IdeBottomPanel:
 
     debugOutput.setEditable(false)
     debugOutput.getStyleClass.add("terminal-output")
-    val debugToolbar = HBox(6, debugStateLabel, spacerHBox(), debugPauseButton, debugStepButton, debugStopButton, button("Breakpoint", "", () => toggleBreakpoint()), button("AI Debug Agent", "primary-button", () => runAiDebugAgent()))
+    val debugToolbar = HBox(
+      6,
+      debugStateLabel,
+      spacerHBox(),
+      debugPauseButton,
+      debugStepButton,
+      debugStopButton,
+      button("Breakpoint", "", () => toggleBreakpoint()),
+      button("AI Debug Agent", "primary-button", () => runAiDebugAgent())
+    )
     debugToolbar.setAlignment(Pos.CENTER_LEFT)
     debugPauseButton.setOnAction(_ => pauseOrResumeDebug())
     debugStepButton.setOnAction(_ => stepDebug())
@@ -43,17 +52,26 @@ private[forge] trait IdeBottomPanel:
     showDebugger()
 
     problemsList.getStyleClass.add("problems-list")
-    problemsList.setCellFactory(_ => new ListCell[Diagnostic]:
-      override protected def updateItem(item: Diagnostic, empty: Boolean): Unit =
-        super.updateItem(item, empty)
-        getStyleClass.remove("warning")
-        if empty || item == null then setText(null)
-        else
-          if item.warning then getStyleClass.add("warning")
-          setText(item.file.fold("Line ")(_ + ":") + item.line + "   " + item.message + (if item.suggestion.isEmpty then "" else " — " + item.suggestion) + (if item.source.isEmpty then "" else "   " + item.source)))
-    problemsList.setOnMouseClicked(event => if event.getButton == javafx.scene.input.MouseButton.PRIMARY then Option(problemsList.getSelectionModel.getSelectedItem).foreach(openProblem))
+    problemsList.setCellFactory(_ =>
+      new ListCell[Diagnostic]:
+        override protected def updateItem(item: Diagnostic, empty: Boolean): Unit =
+          super.updateItem(item, empty)
+          getStyleClass.remove("warning")
+          if empty || item == null then setText(null)
+          else
+            if item.warning then getStyleClass.add("warning")
+            setText(item.file.fold("Line ")(_ + ":") + item.line + "   " + item.message +
+              (if item.suggestion.isEmpty then "" else " — " + item.suggestion) +
+              (if item.source.isEmpty then "" else "   " + item.source))
+    )
+    problemsList.setOnMouseClicked(event =>
+      if event.getButton == javafx.scene.input.MouseButton.PRIMARY then
+        Option(problemsList.getSelectionModel.getSelectedItem).foreach(openProblem)
+    )
     val ruleSettings = MenuItem("Inspection settings…")
-    ruleSettings.setOnAction(_ => showInspections(Option(problemsList.getSelectionModel.getSelectedItem).flatMap(Inspections.of).map(_.id)))
+    ruleSettings.setOnAction(_ =>
+      showInspections(Option(problemsList.getSelectionModel.getSelectedItem).flatMap(Inspections.of).map(_.id))
+    )
     problemsList.setContextMenu(ContextMenu(ruleSettings))
     val fix = button("Quick Fix", "primary-button", () => applyQuickFix())
     val ask = button("Ask AI", "", () => askAiAboutError())
@@ -68,19 +86,34 @@ private[forge] trait IdeBottomPanel:
     metricsLabel.getStyleClass.addAll("muted", "small", "wrap")
     metricsLabel.setPadding(Insets(12))
 
-    consoleTabs = Vector(Tab("Terminal", terminalView).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then Platform.runLater(() => terminalView.open()))), Tab("Output", terminalBox), Tab("Debug", debugArea), Tab("Problems", problemBox), Tab("Logs", logsOutput), Tab("Metrics", metricsLabel), Tab("JVM", jvm.view()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then jvm.list())),servicesTab,testsTab,gitTab,pullsTab)
+    consoleTabs = Vector(
+      Tab("Terminal", terminalView).tap(tab =>
+        tab.setOnSelectionChanged(_ => if tab.isSelected then Platform.runLater(() => terminalView.open()))
+      ),
+      Tab("Output", terminalBox),
+      Tab("Debug", debugArea),
+      Tab("Problems", problemBox),
+      Tab("Logs", logsOutput),
+      Tab("Metrics", metricsLabel),
+      Tab("JVM", jvm.view()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then jvm.list())),
+      servicesTab,
+      testsTab,
+      gitTab,
+      pullsTab
+    )
     consoleTabs.foreach(_.setClosable(false))
     refreshTabs()
     bottomTabs.setVisible(state.consoleAtStart.get())
     bottomTabs.getStyleClass.add("bottom-tabs")
-    bottomTabs.getSelectionModel.selectedItemProperty().addListener((_,_,tab) =>
+    bottomTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
       if tab == servicesTab || tab == gitTab then docks.reveal()
       if tab == pullsTab then docks.reveal(330)
       reviews.shown(tab == pullsTab)
     )
     statusLabel.textProperty().bind(state.status)
     statusLabel.getStyleClass.add("status-label")
-    val status = HBox(10, vcs.badge, statusLabel, spacerHBox(), updates.chip(), moduleStatus, cursor, fileFormat, language)
+    val status =
+      HBox(10, vcs.badge, statusLabel, spacerHBox(), updates.chip(), moduleStatus, cursor, fileFormat, language)
     status.setAlignment(Pos.CENTER_LEFT)
     status.getStyleClass.add("statusbar")
     bottomTabs.managedProperty().bind(bottomTabs.visibleProperty())

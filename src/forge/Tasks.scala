@@ -7,13 +7,18 @@ import scala.util.Try
   * window; a newer question of one kind makes the older one not wanted any more.
   */
 object Tasks:
-  private def pool(size: Int, name: String, priority: Int) = Executors.newFixedThreadPool(size, work => {
-    val thread = Thread(work, name)
-    thread.setDaemon(true)
-    thread.setPriority(priority)
-    thread
-  })
-  private val heavy = pool((Runtime.getRuntime.availableProcessors - 1).max(2), "aivrelon-work", Thread.NORM_PRIORITY - 1)
+  private def pool(size: Int, name: String, priority: Int) = Executors.newFixedThreadPool(
+    size,
+    work => {
+      val thread = Thread(work, name)
+      thread.setDaemon(true)
+      thread.setPriority(priority)
+      thread
+    }
+  )
+  private val heavy =
+    pool((Runtime.getRuntime.availableProcessors - 1).max(2), "aivrelon-work", Thread.NORM_PRIORITY - 1)
+
   /** What the open file needs does not wait behind what reads the whole project. */
   private val editing = pool(2, "aivrelon-editor", Thread.NORM_PRIORITY)
 
@@ -29,6 +34,7 @@ object Tasks:
     def cancel(): Unit =
       current.foreach(_.cancel())
       current = None
+
     /** Asked and answered on the window's thread. */
     def apply[A](work: Ticket => A)(done: Try[A] => Unit): Unit =
       cancel()

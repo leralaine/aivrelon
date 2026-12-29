@@ -3,18 +3,31 @@ package forge
 import com.google.gson.JsonObject
 import javafx.scene.control.*
 
-/** A panel that a plugin describes: what the person sees of it and what goes back to the plugin. Nothing is read from disk. */
+/** A panel that a plugin describes: what the person sees of it and what goes back to the plugin. Nothing is read from
+  * disk.
+  */
 class PluginPanelViewTest extends UiSuite:
   private var events = Vector.empty[(String, Option[String], JsonObject)]
   private lazy val view = PluginPanelView((id, value, values) => events :+= ((id, value.map(_.getAsString), values)))
 
-  private def panel(field: String = "start", on: Boolean = false, level: Double = 3, rows: Int = 2) = PluginPanel("Demo", Vector(
-    PanelItem.Text("A title", "title"), PanelItem.Text("quiet", "muted"), PanelItem.Text("x = 1", "code"), PanelItem.Text("careful", "warning"), PanelItem.Text("plain", "normal"),
-    PanelItem.Button("go", "Go", true), PanelItem.Button("stop", "Stop", false),
-    PanelItem.Field("name", "Name", field), PanelItem.Switch("loud", "Loud", on), PanelItem.Slider("level", "Level", 0, 10, level),
-    PanelItem.Slider("part", "Part", 0, 1, 0.25),
-    PanelItem.Rows("list", Vector.tabulate(rows)(i => ("id" + i, "row " + i + "\nmore"))),
-    PanelItem.Table(Vector("A", "B"), Vector(Vector("1", "2"), Vector("3")))))
+  private def panel(field: String = "start", on: Boolean = false, level: Double = 3, rows: Int = 2) = PluginPanel(
+    "Demo",
+    Vector(
+      PanelItem.Text("A title", "title"),
+      PanelItem.Text("quiet", "muted"),
+      PanelItem.Text("x = 1", "code"),
+      PanelItem.Text("careful", "warning"),
+      PanelItem.Text("plain", "normal"),
+      PanelItem.Button("go", "Go", true),
+      PanelItem.Button("stop", "Stop", false),
+      PanelItem.Field("name", "Name", field),
+      PanelItem.Switch("loud", "Loud", on),
+      PanelItem.Slider("level", "Level", 0, 10, level),
+      PanelItem.Slider("part", "Part", 0, 1, 0.25),
+      PanelItem.Rows("list", Vector.tabulate(rows)(i => ("id" + i, "row " + i + "\nmore"))),
+      PanelItem.Table(Vector("A", "B"), Vector(Vector("1", "2"), Vector("3")))
+    )
+  )
 
   private def find[A](kind: PartialFunction[javafx.scene.Node, A]): Vector[A] = on(nodes(view.node).collect(kind))
   private def field = find { case found: TextField => found }.head
@@ -51,7 +64,16 @@ class PluginPanelViewTest extends UiSuite:
     val list = find { case found: ListView[?] => found }.head
     on {
       list.getSelectionModel.select(1)
-      list.fireEvent(javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED, "", "", javafx.scene.input.KeyCode.ENTER, false, false, false, false))
+      list.fireEvent(javafx.scene.input.KeyEvent(
+        javafx.scene.input.KeyEvent.KEY_PRESSED,
+        "",
+        "",
+        javafx.scene.input.KeyCode.ENTER,
+        false,
+        false,
+        false,
+        false
+      ))
     }
     assertEquals(events.last._1 -> events.last._2, "list" -> Some("id1"))
   }

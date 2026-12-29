@@ -9,10 +9,12 @@ import scala.util.Try
 /** `most` is how many declarations of one file that is not Java are kept. */
 final class SymbolIndex(most: Int = Outline.shown):
   private val known = ConcurrentHashMap[Path, (String, Vector[JavaCode.Symbol])]()
+
   /** How many files the last call had to parse. */
   @volatile var parsed = 0
 
   private var restored = Set.empty[Path]
+
   /** Takes over what an earlier run of the program read, once for a project. */
   def restore(root: Path): Unit = synchronized {
     if !restored(root) then
@@ -21,11 +23,18 @@ final class SymbolIndex(most: Int = Outline.shown):
         if in.readInt() == 1 then
           (0 until in.readInt()).foreach { _ =>
             val (at, stamp) = (Path.of(in.readUTF()), in.readUTF())
-            val symbols = Vector.fill(in.readInt())(JavaCode.Symbol(in.readUTF(), in.readUTF(), in.readUTF(), in.readInt(), in.readBoolean()))
+            val symbols = Vector.fill(in.readInt())(JavaCode.Symbol(
+              in.readUTF(),
+              in.readUTF(),
+              in.readUTF(),
+              in.readInt(),
+              in.readBoolean()
+            ))
             known.putIfAbsent(at, stamp -> symbols)
           }
       }
   }
+
   /** Writes down what was read from the disk, when something was. */
   def persist(root: Path): Unit = synchronized {
     if parsed > 0 then
@@ -48,8 +57,13 @@ final class SymbolIndex(most: Int = Outline.shown):
       }
   }
 
-  /** `text` of a file is what the editor holds, when it holds one; other files are read from the disk when they changed. */
-  def read(files: Vector[(SourceFile, Option[String], Option[Path])], peek: SourceFile => String): Vector[JavaCode.Symbol] =
+  /** `text` of a file is what the editor holds, when it holds one; other files are read from the disk when they
+    * changed.
+    */
+  def read(
+    files: Vector[(SourceFile, Option[String], Option[Path])],
+    peek: SourceFile => String
+  ): Vector[JavaCode.Symbol] =
     val asked = files.flatMap { (file, held, path) =>
       path.map { at =>
         val stamp = held.fold(ProjectIndex.stamp(at))(text => "held:" + text.hashCode)
@@ -61,13 +75,17 @@ final class SymbolIndex(most: Int = Outline.shown):
     // more than reading it.
     changed.grouped(SymbolIndex.batch).toVector.asJava.parallelStream().forEach { group =>
       val read = group.map((file, held, at, stamp) => (file, at, stamp, held.orElse(Try(peek(file)).toOption)))
-      val java = read.collect { case (file, _, _, Some(text)) if file.language == Language.Java => Analyzer.Source(file.name, file.language, text) }
+      val java = read.collect {
+        case (file, _, _, Some(text)) if file.language == Language.Java =>
+          Analyzer.Source(file.name, file.language, text)
+      }
       val together = JavaCode.symbols(java).groupBy(_.file)
       // Nothing at all from many files means one of them stopped the compiler: then each is asked by itself.
       val alone = together.isEmpty && java.size > 1
       read.foreach { (file, at, stamp, text) =>
         val symbols = text.fold(Vector.empty[JavaCode.Symbol]) { text =>
-          if file.language != Language.Java then Outline.of(file.name, text, most).map((name, line) => JavaCode.Symbol(name, name, file.name, line, false))
+          if file.language != Language.Java then
+            Outline.of(file.name, text, most).map((name, line) => JavaCode.Symbol(name, name, file.name, line, false))
           else if alone then JavaCode.symbols(Vector(Analyzer.Source(file.name, file.language, text)))
           else together.getOrElse(file.name, Vector.empty)
         }

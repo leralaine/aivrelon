@@ -12,7 +12,11 @@ class KeymapTest extends munit.FunSuite:
         val one = text.replace("Shortcut", if mac then "Meta" else "Ctrl").split('+').toSet
         one -> usual
       }
-      assertEquals(normal.groupMap(_._1)(_._2).filter(_._2.size > 1), Map.empty[Set[String], Vector[String]], s"$set mac=$mac")
+      assertEquals(
+        normal.groupMap(_._1)(_._2).filter(_._2.size > 1),
+        Map.empty[Set[String], Vector[String]],
+        s"$set mac=$mac"
+      )
   }
   test("the known keys of VS Code and IntelliJ IDEA are there") {
     assertEquals(Keymap.VSCode.keys("Shortcut+K", true), "Shortcut+P")
@@ -22,7 +26,8 @@ class KeymapTest extends munit.FunSuite:
     assertEquals(Keymap.of("nothing"), Keymap.Aivrelon)
   }
   test("lines are duplicated, deleted and moved") {
-    def done(code: String, change: LineEdit.Change) = code.substring(0, change.start) + change.text + code.substring(change.end)
+    def done(code: String, change: LineEdit.Change) = code.substring(0, change.start) + change.text +
+      code.substring(change.end)
     val code = "one\ntwo\nthree"
     assertEquals(done(code, LineEdit.duplicate(code, 5, 5)), "one\ntwo\ntwo\nthree")
     assertEquals(done(code, LineEdit.delete(code, 5, 5)), "one\nthree")

@@ -10,7 +10,6 @@ import scala.util.Try
 private[forge] trait IdeAppearance:
   app: ForgeIde =>
 
-
   private[forge] def linkedCheck(property: javafx.beans.property.SimpleBooleanProperty, title: String): CheckBox =
     val check = CheckBox(title)
     check.setSelected(property.get())
@@ -71,67 +70,90 @@ private[forge] trait IdeAppearance:
 
   /** The preview follows at once, the Dock and the bundle when the sliders rest. */
   private[forge] def refreshIcon(tokens: Theme.Tokens, light: Boolean): Unit =
-    val look = AppIcon.look(Option.when(state.iconMatchesTheme.get())(tokens), light, state.iconVivid.get() / 100.0, state.iconDepth.get() / 100.0)
+    val look = AppIcon.look(
+      Option.when(state.iconMatchesTheme.get())(tokens),
+      light,
+      state.iconVivid.get() / 100.0,
+      state.iconDepth.get() / 100.0
+    )
     if !iconLook.contains(look) then
       val first = iconLook.isEmpty
       iconLook = Some(look)
       appIcon.set(AppIcon.fx(256, look))
       // The window may be closed before the sliders rest: its worker takes nothing any more.
-      iconPause.setOnFinished(_ => if !iconWorker.isShutdown then iconWorker.execute(() => Try {
-        AppIcon.showInDock(look)
-        if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then AppIcon.keepInMenu(look, !first)
-        // An untouched app is left as it was installed. After an update the chosen icon is put back.
-        AppIcon.bundle.foreach(app =>
-          if !first || preferences.getBoolean("icon.kept", false) && !AppIcon.hasCustomIcon(app) then
-            if AppIcon.keep(app, look) then preferences.putBoolean("icon.kept", true)
-        )
-      }))
+      iconPause.setOnFinished(_ =>
+        if !iconWorker.isShutdown then
+          iconWorker.execute(() =>
+            Try {
+              AppIcon.showInDock(look)
+              if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then
+                AppIcon.keepInMenu(look, !first)
+              // An untouched app is left as it was installed. After an update the chosen icon is put back.
+              AppIcon.bundle.foreach(app =>
+                if !first || preferences.getBoolean("icon.kept", false) && !AppIcon.hasCustomIcon(app) then
+                  if AppIcon.keep(app, look) then preferences.putBoolean("icon.kept", true)
+              )
+            }
+          )
+      )
       iconPause.playFromStart()
 
   /** The theme that the Darkness slider belongs to now: its name and its original colours. */
   private[forge] var shaded: (String, Palette) = ("", null)
   private[forge] def darknessKey: String = ("darkness." + shaded._1).take(Preferences.MAX_KEY_LENGTH)
   private[forge] def keepDarkness(): Unit = if shaded._2 != null then
-    if state.darkness.get() == Shade.original(shaded._2) then preferences.remove(darknessKey) else preferences.putInt(darknessKey, state.darkness.get())
+    if state.darkness.get() == Shade.original(shaded._2) then preferences.remove(darknessKey)
+    else preferences.putInt(darknessKey, state.darkness.get())
   private[forge] def changeDarkness(by: Int): Unit =
-    if shaded._2.flat then setStatus("Contrast stays as it is, to keep text sharp") else state.darkness.set((state.darkness.get() + by).max(0).min(100))
+    if shaded._2.flat then setStatus("Contrast stays as it is, to keep text sharp")
+    else state.darkness.set((state.darkness.get() + by).max(0).min(100))
 
   /** Colours only, cheap enough to run on every slider step. */
   private[forge] def applyTheme(): Unit =
     // The terminal draws itself, so it must be told that the colours changed.
     Platform.runLater(() => terminalView.requestLayout())
-    val custom = if state.theme.get() == "Custom" then customTheme else active.themes.find(_.key == state.theme.get()).map(_.theme)
+    val custom =
+      if state.theme.get() == "Custom" then customTheme else active.themes.find(_.key == state.theme.get()).map(_.theme)
     val name = state.theme.get() match
       case "aivrelon" => if state.mode == PerformanceMode.Full then "Graphite" else "Light"
-      case "System" => if systemDark then "Graphite" else "Light"
-      case other => other
-    val made = custom.map(Theme.custom).getOrElse(Theme.palettes.getOrElse(name,Theme.palettes("Graphite")))
+      case "System"   => if systemDark then "Graphite" else "Light"
+      case other      => other
+    val made = custom.map(Theme.custom).getOrElse(Theme.palettes.getOrElse(name, Theme.palettes("Graphite")))
     if shaded._1 != name || shaded._2 != made then
       shaded = (name, made)
       state.darkness.set(preferences.getInt(darknessKey, Shade.original(made)).max(0).min(100))
     val palette = Shade(made, state.darkness.get())
     // A theme with a colour of its own keeps it until another accent is chosen.
     val accent = custom.map(_.accent).getOrElse(made.accent.filter(_ => state.accent.get() == "Violet")
-      .getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(),"#9b8afb")))
+      .getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(), "#9b8afb")))
     val glass = if state.mode == PerformanceMode.Notepad then 0.0 else state.glass.get() / 100.0
     val colours = CodeColours.of(preferences.get("codeColours", ""), palette.light)
-    val tokens = Theme.Tokens(palette.copy(syntax = palette.syntax ++ colours),accent,glass,state.strength.get() / 100.0)
+    val tokens =
+      Theme.Tokens(palette.copy(syntax = palette.syntax ++ colours), accent, glass, state.strength.get() / 100.0)
     themeTokens = tokens.variables
     refreshIcon(tokens, palette.light)
     val style = tokens.style(state.fontSize.get())
     ui.roots.foreach { target =>
       target.getStyleClass.removeIf(c => c.startsWith("theme-") || c.startsWith("performance-") || c == "prism")
       if palette.prism then target.getStyleClass.add("prism")
-      target.getStyleClass.addAll(if palette.light then "theme-light" else "theme-dark",
-        "performance-" + state.mode.title.toLowerCase.replace(" ", "-"))
+      target.getStyleClass.addAll(
+        if palette.light then "theme-light" else "theme-dark",
+        "performance-" + state.mode.title.toLowerCase.replace(" ", "-")
+      )
       target.setStyle(style)
     }
 
   private[forge] def updateMetrics(): Unit =
-    metricsLabel.setText(s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/${Language.values.length}\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode != PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode != PerformanceMode.Notepad}")
+    metricsLabel.setText(
+      s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/${Language.values.length}\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode !=
+          PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode !=
+          PerformanceMode.Notepad}"
+    )
 
   private[forge] def loadPreferences(): Unit =
-    Language.values.foreach(language => state.languages(language).set(preferences.getBoolean("lang." + language.title, true)))
+    Language.values.foreach(language =>
+      state.languages(language).set(preferences.getBoolean("lang." + language.title, true))
+    )
     state.databaseEnabled.set(preferences.getBoolean("database", true))
     state.dockerEnabled.set(preferences.getBoolean("docker", true))
     state.aiEnabled.set(preferences.getBoolean("ai", true))
@@ -139,13 +161,16 @@ private[forge] trait IdeAppearance:
     state.aiDatabaseAccess.set(preferences.getBoolean("ai.database", true))
     state.aiTerminalAccess.set(preferences.getBoolean("ai.terminal", true))
     state.aiDebugAccess.set(preferences.getBoolean("ai.debug", true))
-    state.provider.set(if preferences.getBoolean("codexAdapter", false) then preferences.get("provider", "Codex") else "Codex")
+    state.provider.set(if preferences.getBoolean("codexAdapter", false) then preferences.get("provider", "Codex")
+    else "Codex")
     state.performance.set(preferences.get("performance", PerformanceMode.Balanced.title))
     state.theme.set(preferences.get("theme", "System"))
     customTheme = ThemeContract.parse(preferences.get("customTheme", "")).toOption
     if state.theme.get() == "Custom" && customTheme.isEmpty then state.theme.set("Graphite")
     if state.theme.get() == "Luma" then state.theme.set("aivrelon")
-    if !preferences.getBoolean("aivrelonDesign", preferences.getBoolean("lumaDesign", false)) && state.theme.get() != "Custom" then state.theme.set("aivrelon")
+    if !preferences.getBoolean("aivrelonDesign", preferences.getBoolean("lumaDesign", false)) &&
+      state.theme.get() != "Custom"
+    then state.theme.set("aivrelon")
     state.accent.set(preferences.get("accent", "Violet"))
     state.fontSize.set(preferences.get("fontSize", "13"))
     state.glass.set(preferences.getInt("glass", 75).max(0).min(100))
@@ -161,17 +186,25 @@ private[forge] trait IdeAppearance:
     state.starClasses.set(preferences.getInt("imports.star", StarLimits.usual).max(1))
     state.starStatics.set(preferences.getInt("imports.star.static", StarLimits.usual).max(1))
     // Only somebody who never used aivrelon gets the simple view. Everybody else keeps what they had.
-    val fresh = Vector("performance", "aivrelonDesign", "lumaDesign", "setup.asked").forall(preferences.get(_, null) == null)
+    val fresh =
+      Vector("performance", "aivrelonDesign", "lumaDesign", "setup.asked").forall(preferences.get(_, null) == null)
     if fresh then
       state.setup = Setup.simple
-      Seq(state.aiEnabled, state.aiCodeAccess, state.aiDatabaseAccess, state.aiTerminalAccess, state.aiDebugAccess).foreach(_.set(false))
+      Seq(
+        state.aiEnabled,
+        state.aiCodeAccess,
+        state.aiDatabaseAccess,
+        state.aiTerminalAccess,
+        state.aiDebugAccess
+      ).foreach(_.set(false))
       preferences.put("setup.asked", "no")
     else Setup.read(preferences.get("setup", "")).foreach(state.kept)
     state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
     Seq(state.gitPanel, state.buildPanel).foreach(_.addListener((_, _, _) => refreshNavigation()))
     state.tabs.addListener((_, _, _) =>
       calledTabs = Set.empty
-      refreshTabs())
+      refreshTabs()
+    )
     state.consoleAtStart.addListener((_, _, now) => bottomTabs.setVisible(now))
     state.tool.addListener((_, _, now) => now.foreach(buildToolCombo.setValue))
     state.framework.addListener((_, _, now) => now.foreach(pythonFrameworkCombo.setValue))
@@ -194,14 +227,17 @@ private[forge] trait IdeAppearance:
     state.strength.addListener((_, _, _) => applyTheme())
     state.darkness.addListener((_, _, _) =>
       keepDarkness()
-      applyTheme())
+      applyTheme()
+    )
     state.iconVivid.addListener((_, _, _) => applyTheme())
     state.iconDepth.addListener((_, _, _) => applyTheme())
     state.iconMatchesTheme.addListener((_, _, _) => applyTheme())
 
   private[forge] def savePreferences(): Unit =
     preferences.put("setup", state.setup.json)
-    Language.values.foreach(language => preferences.putBoolean("lang." + language.title, state.languageEnabled(language)))
+    Language.values.foreach(language =>
+      preferences.putBoolean("lang." + language.title, state.languageEnabled(language))
+    )
     preferences.putBoolean("database", state.databaseEnabled.get())
     preferences.putBoolean("docker", state.dockerEnabled.get())
     preferences.putBoolean("ai", state.aiEnabled.get())

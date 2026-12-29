@@ -15,11 +15,18 @@ object PluginModuleTest:
 class PluginModuleTest extends munit.FunSuite:
   import PluginModuleTest.notes
   override val munitTimeout = scala.concurrent.duration.Duration(60, "s")
-  private val dir = FunFixture[Path](_ => { notes.clear(); Files.createTempDirectory("aivrelon-modules-").toRealPath() }, dir =>
-    Iterator.continually(Try(Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete)))
-      .take(20).tapEach(done => if done.isFailure then Thread.sleep(100)).find(_.isSuccess))
+  private val dir = FunFixture[Path](
+    _ => { notes.clear(); Files.createTempDirectory("aivrelon-modules-").toRealPath() },
+    dir =>
+      Iterator.continually(
+        Try(Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete))
+      )
+        .take(20).tapEach(done => if done.isFailure then Thread.sleep(100)).find(_.isSuccess)
+  )
 
-  private def json(id: String, more: String = "") = s"""{"id":"$id","name":"$id","version":"1.0.0","api":1,"jar":"plugin.jar","class":"example.Main","commands":[{"id":"go","title":"Go"}]$more}"""
+  private def json(id: String, more: String = "") =
+    s"""{"id":"$id","name":"$id","version":"1.0.0","api":1,"jar":"plugin.jar","class":"example.Main","commands":[{"id":"go","title":"Go"}]$more}"""
+
   /** `start` and `stop` are Java statements, `more` other members. */
   private def source(start: String, stop: String = "", more: String = "") = s"""package example;
     import aivrelon.plugin.*;
@@ -40,24 +47,38 @@ class PluginModuleTest extends munit.FunSuite:
     PluginBuild.update(made, "plugin.jar", true).left.foreach(problems => fail(problems.mkString("\n")))
     InstalledPlugin(id, made, PluginManifest.read(made).toOption, PluginState.On)
 
-  private case class Now(file: String, language: String, text: String, selection: String, line: Int, project: Path) extends State
+  private case class Now(file: String, language: String, text: String, selection: String, line: Int, project: Path)
+      extends State
   private val now = Now("a.md", "Text", "# Hi", "", 1, null)
+
   /** Only listening works without a window. */
   private final class Host extends ModuleHost:
-    def context(life: PluginLifetime): Full = java.lang.reflect.Proxy.newProxyInstance(getClass.getClassLoader, Array(classOf[Full]), (_, method, arguments) =>
-      method.getName match
-        case "onCommand" => life.onCommand(arguments(0).toString, arguments(1).asInstanceOf[Runnable])
-        case "onEvent" => life.onEvent(arguments(0).toString, arguments(1).asInstanceOf[java.util.function.Consumer[State]])
-        case "onStop" => life.keep(arguments(0).asInstanceOf[Runnable].run()); null
-        case "current" => now
-        case other => throw UnsupportedOperationException(other)).asInstanceOf[Full]
+    def context(life: PluginLifetime): Full = java.lang.reflect.Proxy.newProxyInstance(
+      getClass.getClassLoader,
+      Array(classOf[Full]),
+      (_, method, arguments) =>
+        method.getName match
+          case "onCommand" => life.onCommand(arguments(0).toString, arguments(1).asInstanceOf[Runnable])
+          case "onEvent"   =>
+            life.onEvent(arguments(0).toString, arguments(1).asInstanceOf[java.util.function.Consumer[State]])
+          case "onStop"  => life.keep(arguments(0).asInstanceOf[Runnable].run()); null
+          case "current" => now
+          case other     => throw UnsupportedOperationException(other)
+    ).asInstanceOf[Full]
     def starting(): Unit = notes += "starting"
     def stumbled(plugin: PluginManifest, reason: String): Unit = notes += "stumbled " + reason
     def gaveUp(plugin: PluginManifest, reason: String): Unit = notes += "off " + reason
 
   dir.test("A plugin starts, listens, stops, and leaves nothing behind") { dir =>
-    val plugin = ready(dir, "one", source("""note("start"); context.onCommand("go", () -> note("go")); context.onStop(() -> note("cleaned"));
-      context.onEvent("changed", state -> note("changed " + state.text()));""", """note("stop");"""))
+    val plugin = ready(
+      dir,
+      "one",
+      source(
+        """note("start"); context.onCommand("go", () -> note("go")); context.onStop(() -> note("cleaned"));
+      context.onEvent("changed", state -> note("changed " + state.text()));""",
+        """note("stop");"""
+      )
+    )
     val modules = PluginModules(Host())
     modules.sync(Vector(plugin), true)
     assertEquals(notes.toVector, Vector("starting", "start"))
@@ -84,10 +105,20 @@ class PluginModuleTest extends munit.FunSuite:
   }
   dir.test("A plugin that cannot start is switched off and explained") { dir =>
     val modules = PluginModules(Host())
-    modules.sync(Vector(ready(dir, "bad", source("""context.onStop(() -> note("cleaned")); String nothing = null; nothing.length();"""))), true)
+    modules.sync(
+      Vector(ready(
+        dir,
+        "bad",
+        source("""context.onStop(() -> note("cleaned")); String nothing = null; nothing.length();""")
+      )),
+      true
+    )
     assert(notes.contains("cleaned"))
     val reason = notes.last
-    assert(reason.startsWith("off It could not start. java.lang.NullPointerException") && reason.contains("Main.java:"), reason)
+    assert(
+      reason.startsWith("off It could not start. java.lang.NullPointerException") && reason.contains("Main.java:"),
+      reason
+    )
     assert(!modules.isRunning("bad") && modules.trouble("bad").nonEmpty)
     modules.sync(Vector(ready(dir, "deep", source("deeper();", more = "void deeper() { deeper(); }"))), true)
     assert(notes.last.contains("StackOverflowError"), notes.last.take(200))
@@ -96,7 +127,14 @@ class PluginModuleTest extends munit.FunSuite:
   }
   dir.test("One error is forgiven, the second switches the plugin off") { dir =>
     val modules = PluginModules(Host())
-    modules.sync(Vector(ready(dir, "one", source("""context.onCommand("go", () -> { throw new IllegalStateException("oops"); });"""))), true)
+    modules.sync(
+      Vector(ready(
+        dir,
+        "one",
+        source("""context.onCommand("go", () -> { throw new IllegalStateException("oops"); });""")
+      )),
+      true
+    )
     modules.command("one", "go")
     assert(notes.last.startsWith("stumbled") && notes.last.contains("oops") && modules.isRunning("one"), notes.last)
     modules.command("one", "go")
@@ -104,8 +142,18 @@ class PluginModuleTest extends munit.FunSuite:
   }
   dir.test("An error that nobody caught is traced to its plugin") { dir =>
     val modules = PluginModules(Host())
-    modules.sync(Vector(ready(dir, "one", source("""context.onStop(() -> { try { broken(); } catch (RuntimeException e) { kept = e; } }); try { broken(); } catch (RuntimeException e) { kept = e; }
-      java.lang.System.getProperties().put("aivrelon.test.error", kept);""", more = """static RuntimeException kept; void broken() { throw new RuntimeException("later"); }"""))), true)
+    modules.sync(
+      Vector(ready(
+        dir,
+        "one",
+        source(
+          """context.onStop(() -> { try { broken(); } catch (RuntimeException e) { kept = e; } }); try { broken(); } catch (RuntimeException e) { kept = e; }
+      java.lang.System.getProperties().put("aivrelon.test.error", kept);""",
+          more = """static RuntimeException kept; void broken() { throw new RuntimeException("later"); }"""
+        )
+      )),
+      true
+    )
     val error = System.getProperties.remove("aivrelon.test.error").asInstanceOf[Throwable]
     assertEquals(modules.owner(RuntimeException("wrapped", error)), Some("one"))
     assertEquals(modules.owner(RuntimeException("ours")), None)
@@ -134,7 +182,9 @@ class PluginModuleTest extends munit.FunSuite:
     def problem(java: String) = PluginCheck(folder(dir, "p" + System.nanoTime(), java, json("one"))).toString
     assert(problem("package example; class Other {}").contains("has no class \"example.Main\""))
     assert(problem("package example; public class Main {}").contains("does not implement"))
-    assert(problem("package example; class Main implements aivrelon.plugin.Plugin { public void start(aivrelon.plugin.PluginContext c) {} }").contains("must be a public class"))
+    assert(problem(
+      "package example; class Main implements aivrelon.plugin.Plugin { public void start(aivrelon.plugin.PluginContext c) {} }"
+    ).contains("must be a public class"))
   }
   dir.test("A start that never ended makes the next one careful, once") { dir =>
     val file = dir.resolve("home/starting")
@@ -151,17 +201,38 @@ class PluginModuleTest extends munit.FunSuite:
     assert(!guard.failedBefore)
   }
   test("Colours from a plugin: the first rule wins") {
-    val rules = Vector("^#.*$" -> "keyword", "\\d+" -> "number").map((pattern, style) => java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.MULTILINE) -> style)
-    val spans = SyntaxHighlighter.compute("# 1\na 22", rules).iterator().asScala.map(span => (span.getLength, span.getStyle.asScala.mkString)).toVector
+    val rules = Vector("^#.*$" -> "keyword", "\\d+" -> "number").map((pattern, style) =>
+      java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.MULTILINE) -> style
+    )
+    val spans = SyntaxHighlighter.compute("# 1\na 22", rules).iterator().asScala.map(span =>
+      (span.getLength, span.getStyle.asScala.mkString)
+    ).toVector
     assertEquals(spans, Vector((3, "keyword"), (3, ""), (2, "number")))
     assertEquals(SyntaxHighlighter.compute("", rules).length(), 0)
   }
 
 class PluginWatchTest extends munit.FunSuite:
   test("a slow call of a plugin is told, and one that does not end is written down while it runs") {
-    val manifest = PluginManifest("slow", "Slow", "1.0.0", "d", "", Vector.empty, Vector.empty, Vector.empty, None, Vector.empty, Set.empty, None, None, None, Set.empty)
+    val manifest = PluginManifest(
+      "slow",
+      "Slow",
+      "1.0.0",
+      "d",
+      "",
+      Vector.empty,
+      Vector.empty,
+      Vector.empty,
+      None,
+      Vector.empty,
+      Set.empty,
+      None,
+      None,
+      None,
+      Set.empty
+    )
     var told = Vector.empty[String]
-    val watch = PluginWatch((_, millis) => told :+= "slow", (_, still) => told :+= s"hung $still", noticed = 30, endless = 80)
+    val watch =
+      PluginWatch((_, millis) => told :+= "slow", (_, still) => told :+= s"hung $still", noticed = 30, endless = 80)
     assertEquals(watch(manifest)(1), 1)
     assertEquals(told, Vector.empty[String])
     watch(manifest)(watch(manifest)(Thread.sleep(40)))

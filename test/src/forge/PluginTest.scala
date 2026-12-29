@@ -17,7 +17,8 @@ class PluginTest extends munit.FunSuite:
   private def minimal(more: String, id: String = "demo", version: String = "1.0.0") =
     s"""{"id":"$id","name":"Demo","version":"$version","api":1,$more}"""
   private val insert = """"commands":[{"id":"a","title":"A","insert":"x"}]"""
-  private def problems(json: String): Vector[String] = PluginManifest.parse(json).left.getOrElse(Vector.empty).map(_.toString)
+  private def problems(json: String): Vector[String] =
+    PluginManifest.parse(json).left.getOrElse(Vector.empty).map(_.toString)
   private def fails(json: String, parts: String*): Unit =
     val found = problems(json)
     parts.foreach(part => assert(found.exists(_.contains(part)), s"no \"$part\" in $found"))
@@ -25,11 +26,19 @@ class PluginTest extends munit.FunSuite:
   private val store = FunFixture[(Path, PluginStore)](
     _ =>
       val dir = Files.createTempDirectory("aivrelon-plugins-").toRealPath()
-      (dir, PluginStore(dir.resolve("installed"), Preferences.userRoot().node("aivrelon-plugin-test-" + java.util.UUID.randomUUID())))
+      (
+        dir,
+        PluginStore(
+          dir.resolve("installed"),
+          Preferences.userRoot().node("aivrelon-plugin-test-" + java.util.UUID.randomUUID())
+        )
+      )
     ,
     (dir, _) =>
       Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete)
-      Preferences.userRoot().childrenNames().filter(_.startsWith("aivrelon-plugin-test-")).foreach(name => Preferences.userRoot().node(name).removeNode())
+      Preferences.userRoot().childrenNames().filter(_.startsWith("aivrelon-plugin-test-")).foreach(name =>
+        Preferences.userRoot().node(name).removeNode()
+      )
   )
   private def folder(dir: Path, name: String, json: String, files: (String, String)*): Path =
     val result = Files.createDirectories(dir.resolve(name))
@@ -55,7 +64,10 @@ class PluginTest extends munit.FunSuite:
     assertEquals(leftovers(store), Vector.empty)
   private def leftovers(store: PluginStore): Vector[String] =
     if !Files.isDirectory(store.root) then Vector.empty
-    else Using.resource(Files.list(store.root))(_.iterator().asScala.map(_.getFileName.toString).filter(_.startsWith(".")).toVector)
+    else
+      Using.resource(
+        Files.list(store.root)
+      )(_.iterator().asScala.map(_.getFileName.toString).filter(_.startsWith(".")).toVector)
 
   test("The example from the specification is a valid simple plugin"):
     val manifest = PluginManifest.parse(simple).fold(found => fail(found.mkString("\n")), identity)
@@ -64,16 +76,31 @@ class PluginTest extends munit.FunSuite:
     assertEquals(manifest.commands.head.show, Set("editor-menu", "ai-panel"))
 
   test("Mistakes name the field and suggest the fix"):
-    fails("""{"id":"My Plugin","nmae":"x","version":"1","api":1}""",
-      "id: Use 1-64", "nmae: Unknown \"nmae\". Did you mean \"name\"?", "name: This field is required", "version: Use three numbers")
-    fails(minimal(""""commands":[{"id":"a","title":"A","show":["editor-men"],"ask":"${selecton}","shortcut":"E"}]"""),
+    fails(
+      """{"id":"My Plugin","nmae":"x","version":"1","api":1}""",
+      "id: Use 1-64",
+      "nmae: Unknown \"nmae\". Did you mean \"name\"?",
+      "name: This field is required",
+      "version: Use three numbers"
+    )
+    fails(
+      minimal(""""commands":[{"id":"a","title":"A","show":["editor-men"],"ask":"${selecton}","shortcut":"E"}]"""),
       "commands[0].show[0]: Unknown \"editor-men\". Did you mean \"editor-menu\"?",
-      "commands[0].ask: Unknown \"selecton\". Did you mean \"selection\"?", "commands[0].shortcut")
-    fails(minimal(""""commands":[{"id":"a","title":"A"},{"id":"a","title":"A","ask":"x","insert":"y"}]"""),
-      "commands[0]: Add what the command does", "commands[1]: Keep only one of \"ask\", \"insert\"", "\"a\" is used more than once")
+      "commands[0].ask: Unknown \"selecton\". Did you mean \"selection\"?",
+      "commands[0].shortcut"
+    )
+    fails(
+      minimal(""""commands":[{"id":"a","title":"A"},{"id":"a","title":"A","ask":"x","insert":"y"}]"""),
+      "commands[0]: Add what the command does",
+      "commands[1]: Keep only one of \"ask\", \"insert\"",
+      "\"a\" is used more than once"
+    )
     fails(minimal(""""permissions":["files.raed"],"commands":{}"""), "permissions[0]", "commands: Write a list")
     fails(minimal(""""description":"nothing""""), "does nothing yet")
-    fails("""{"id":"demo","name":"Demo","version":"1.0.0","api":2,""" + insert + "}", "supports api 1, the plugin asks for 2")
+    fails(
+      """{"id":"demo","name":"Demo","version":"1.0.0","api":2,""" + insert + "}",
+      "supports api 1, the plugin asks for 2"
+    )
     fails("""{"id":"demo","name":"Demo","version":"1.0.0","api":"1",""" + insert + "}", "without quotes")
 
   test("Broken JSON points to the place"):
@@ -85,22 +112,29 @@ class PluginTest extends munit.FunSuite:
   test("Programs are argument lists with a fixed name"):
     fails(minimal(""""commands":[{"id":"a","title":"A","run":"npm test"}]"""), "commands[0].run: Write a list")
     fails(minimal(""""commands":[{"id":"a","title":"A","run":["${selection}"]}]"""), "program name must be fixed")
-    val manifest = PluginManifest.parse(minimal(""""commands":[{"id":"a","title":"Test","run":["npm","test","${input:Which test}"]}]""")).toOption.get
+    val manifest = PluginManifest.parse(
+      minimal(""""commands":[{"id":"a","title":"Test","run":["npm","test","${input:Which test}"]}]""")
+    ).toOption.get
     assertEquals(manifest.permissions, Set(PluginPermission.Run))
     assert(PluginPage.consentText(manifest).contains("npm test"))
 
   test("Scripts and full access need their files and get a warning"):
-    val script = PluginManifest.parse(minimal(""""main":"main.py","permissions":["files.read"]"""), _ == "main.py").toOption.get
+    val script =
+      PluginManifest.parse(minimal(""""main":"main.py","permissions":["files.read"]"""), _ == "main.py").toOption.get
     assertEquals(script.level, PluginLevel.Script)
     assert(PluginPage.warning(script).nonEmpty)
     val full = PluginManifest.parse(minimal(""""jar":"a.jar","class":"demo.Main"""")).toOption.get
     assertEquals(full.permissions, Set(PluginPermission.Full))
-    assertEquals(PluginManifest.parse(minimal(""""main":"main.py"""" ), _ => false).left.toOption.get.map(_.field), Vector("main"))
+    assertEquals(
+      PluginManifest.parse(minimal(""""main":"main.py""""), _ => false).left.toOption.get.map(_.field),
+      Vector("main")
+    )
     fails(minimal(""""jar":"a.jar""""), "class: Add the class")
     fails(minimal(insert + ""","permissions":["full"]"""), "only for plugins with a \"jar\"")
 
   test("Plugin themes are checked for contrast"):
-    val theme = """"themes":[{"id":"t","name":"T","base":"dark","background":"#101010","panel":"#202020","text":"%s","muted":"#aaaaaa","accent":"#88aaff","codeBackground":"#000000"}]"""
+    val theme =
+      """"themes":[{"id":"t","name":"T","base":"dark","background":"#101010","panel":"#202020","text":"%s","muted":"#aaaaaa","accent":"#88aaff","codeBackground":"#000000"}]"""
     assert(PluginManifest.parse(minimal(theme.format("#ffffff"))).isRight)
     fails(minimal(theme.format("#222222")), "themes[0]: Text/background contrast")
 
@@ -118,7 +152,10 @@ class PluginTest extends munit.FunSuite:
     val update = store.prepare(source)
     assertEquals(update.replaces.map(_.version), Some("1.0.0"))
     store.install(update)
-    assertEquals(store.list.map(plugin => (plugin.manifest.get.version, plugin.state)), Vector(("1.1.0", PluginState.On)))
+    assertEquals(
+      store.list.map(plugin => (plugin.manifest.get.version, plugin.state)),
+      Vector(("1.1.0", PluginState.On))
+    )
     assertEquals(leftovers(store), Vector.empty)
     store.remove(store.list.head)
     assertEquals(store.list, Vector.empty)
@@ -152,7 +189,11 @@ class PluginTest extends munit.FunSuite:
     val same = store.prepare(folder(dir, "b", minimal(insert, version = "1.0.1")))
     assert(store.agreed(same.manifest))
     store.discard(same)
-    val more = store.prepare(folder(dir, "c", minimal(""""commands":[{"id":"a","title":"A","run":["git"]}]""", version = "1.0.2")))
+    val more = store.prepare(folder(
+      dir,
+      "c",
+      minimal(""""commands":[{"id":"a","title":"A","run":["git"]}]""", version = "1.0.2")
+    ))
     assert(!store.agreed(more.manifest))
     store.discard(more)
   }
@@ -185,7 +226,11 @@ class PluginTest extends munit.FunSuite:
 
   store.test("Archives work with and without an outer folder") { (dir, store) =>
     store.install(store.prepare(zip(dir, "plugin.json" -> minimal(insert, "flat"))))
-    store.install(store.prepare(zip(dir, "nested/plugin.json" -> minimal(insert, "nested"), "__MACOSX/nested/._plugin.json" -> "x")))
+    store.install(store.prepare(zip(
+      dir,
+      "nested/plugin.json" -> minimal(insert, "nested"),
+      "__MACOSX/nested/._plugin.json" -> "x"
+    )))
     assertEquals(store.list.map(_.folder).toSet, Set("flat", "nested"))
     assertEquals(leftovers(store), Vector.empty)
   }
@@ -198,7 +243,11 @@ class PluginTest extends munit.FunSuite:
     val whole = Files.readAllBytes(zip(dir, "plugin.json" -> minimal(insert), "data.txt" -> "abc" * 5000))
     refused(store, Files.write(dir.resolve("cut.aivplugin"), whole.take(whole.length / 2)), "")
     refused(store, zip(dir, "readme.txt" -> "x"), "no plugin.json")
-    refused(store, zip(dir, ("plugin.json" -> minimal(insert)) +: (1 to 5001).map(n => s"f$n" -> "")*), "more than 5000 files")
+    refused(
+      store,
+      zip(dir, ("plugin.json" -> minimal(insert)) +: (1 to 5001).map(n => s"f$n" -> "")*),
+      "more than 5000 files"
+    )
   }
 
   store.test("Links and the installed folder itself are refused") { (dir, store) =>
@@ -217,7 +266,11 @@ class PluginTest extends munit.FunSuite:
   store.test("A manifest cannot name files outside its folder") { (dir, store) =>
     Files.writeString(dir.resolve("outside.py"), "")
     refused(store, folder(dir, "source", minimal(""""main":"../outside.py"""")), "has no file")
-    refused(store, folder(dir, "source", minimal(s""""main":"${dir.resolve("outside.py").toString.replace("\\", "/")}"""")), "has no file")
+    refused(
+      store,
+      folder(dir, "source", minimal(s""""main":"${dir.resolve("outside.py").toString.replace("\\", "/")}"""")),
+      "has no file"
+    )
   }
 
   store.test("An interrupted update brings the old version back") { (dir, store) =>

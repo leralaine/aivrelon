@@ -11,8 +11,20 @@ class IgnoreTest extends munit.FunSuite:
       Files.writeString(path, text)
     put(".gitignore", "# built\nout/\n*.log\n!keep.log\n/secret.py\ndocs/**/draft.md\n")
     put("sub/.gitignore", "local.py\n")
-    Vector("main.py", "out/made.py", "a.log", "keep.log", "secret.py", "sub/secret.py", "docs/a/b/draft.md", "docs/draft.md",
-      "sub/local.py", "local.py", "sub/out/other.py", "src/out.py").foreach(put(_))
+    Vector(
+      "main.py",
+      "out/made.py",
+      "a.log",
+      "keep.log",
+      "secret.py",
+      "sub/secret.py",
+      "docs/a/b/draft.md",
+      "docs/draft.md",
+      "sub/local.py",
+      "local.py",
+      "sub/out/other.py",
+      "src/out.py"
+    ).foreach(put(_))
     assertEquals(Project.scan(root).files.map(_.name), Vector("local.py", "main.py", "src/out.py", "sub/secret.py"))
     assert(!Project.scan(root).others.exists(_.endsWith("a.log")))
     assert(Project.scan(root).others.contains("keep.log"))
@@ -23,7 +35,8 @@ class IgnoreTest extends munit.FunSuite:
     Files.writeString(root.resolve("A.java"), "class A { void one() {} }")
     Files.writeString(root.resolve("B.java"), "class B {}")
     val index = SymbolIndex()
-    def read(project: Project) = index.read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
+    def read(project: Project) =
+      index.read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
     assertEquals(read(Project.scan(root)).map(_.label), Vector("A", "A.one()", "B"))
     assertEquals(index.parsed, 2)
     read(Project.scan(root))

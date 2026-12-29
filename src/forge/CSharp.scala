@@ -7,6 +7,7 @@ object CSharp:
     val found = Vector.newBuilder[(Int, Int, Boolean)]
     def lineEnd(from: Int): Int = code.indexOf('\n', from) match { case -1 => code.length; case at => at }
     def count(char: Char, from: Int): Int = code.iterator.drop(from).takeWhile(_ == char).size
+
     /** Reads code until its end, or until the bracket that closes a hole of a string. */
     def read(from: Int, hole: Int): Int =
       var i = from
@@ -23,11 +24,14 @@ object CSharp:
           i = end
         else if char == '\'' then
           var end = i + 1
-          while end < code.length && code(end) != '\'' && code(end) != '\n' do end += (if code(end) == '\\' then 2 else 1)
+          while end < code.length && code(end) != '\'' && code(end) != '\n' do
+            end += (if code(end) == '\\' then 2 else 1)
           end = (end + 1).min(code.length)
           found += ((i, end, false))
           i = end
-        else if char == '"' || (char == '$' || char == '@') && code.drop(i).take(12).dropWhile(mark => mark == '$' || mark == '@').startsWith("\"") then i = string(i)
+        else if char == '"' || (char == '$' || char == '@') &&
+          code.drop(i).take(12).dropWhile(mark => mark == '$' || mark == '@').startsWith("\"")
+        then i = string(i)
         else if hole > 0 && char == '{' then { depth += 1; i += 1 }
         else if hole > 0 && char == '}' then
           if depth == 0 then return i
@@ -75,36 +79,54 @@ object CSharp:
       found += ((start, code.length, false))
       code.length
     read(0, 0)
-    found.result().map((from, until, comment) => (from, until.min(code.length), comment)).filter((from, until, _) => until > from)
+    found.result().map((from, until, comment) => (from, until.min(code.length), comment)).filter((from, until, _) =>
+      until > from
+    )
 
   def mask(code: String): String =
     val out = code.toCharArray
     pieces(code).foreach((from, until, _) => (from until until).foreach(i => if out(i) != '\n' then out(i) = ' '))
     String(out)
 
-  private val words = ("abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach get global goto if " +
-    "implicit in init int interface internal is lock long nameof namespace new not null object operator or and out override params partial private protected public readonly record ref required return sbyte scoped sealed set short sizeof stackalloc " +
-    "static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile when where while with yield nint nuint file add remove").split(' ')
-  private val rules = Vector("(?m)^[ \\t]*#[ \\t]*\\w+" -> "keyword", ("(?<![.@\\w])(?:" + words.mkString("|") + ")\\b") -> "keyword", "\\b(?:0[xXbB][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)[fFdDmMuUlL]*\\b" -> "number",
-    "\\b[A-Za-z_]\\w*(?=\\s*(?:<[\\w\\s,.<>?\\[\\]]*>)?\\()" -> "call", "\\b[A-Z]\\w*\\b" -> "type-name").map((text, style) => java.util.regex.Pattern.compile(text) -> style)
+  private val words =
+    ("abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach get global goto if " +
+      "implicit in init int interface internal is lock long nameof namespace new not null object operator or and out override params partial private protected public readonly record ref required return sbyte scoped sealed set short sizeof stackalloc " +
+      "static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile when where while with yield nint nuint file add remove").split(
+      ' '
+    )
+  private val rules = Vector(
+    "(?m)^[ \\t]*#[ \\t]*\\w+" -> "keyword",
+    ("(?<![.@\\w])(?:" + words.mkString("|") + ")\\b") -> "keyword",
+    "\\b(?:0[xXbB][\\da-fA-F_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)[fFdDmMuUlL]*\\b" -> "number",
+    "\\b[A-Za-z_]\\w*(?=\\s*(?:<[\\w\\s,.<>?\\[\\]]*>)?\\()" -> "call",
+    "\\b[A-Z]\\w*\\b" -> "type-name"
+  ).map((text, style) => java.util.regex.Pattern.compile(text) -> style)
+
   /** A style for every character, null where there is none. */
   def styles(code: String): Array[String] =
     val result = Array.fill[String](code.length)(null)
     val masked = mask(code)
-    pieces(code).foreach((from, until, comment) => (from until until).foreach(result(_) = if comment then "comment" else "string"))
+    pieces(code).foreach((from, until, comment) =>
+      (from until until).foreach(result(_) = if comment then "comment" else "string")
+    )
     rules.foreach { (pattern, style) =>
       val matcher = pattern.matcher(masked)
-      while matcher.find() do (matcher.start() until matcher.end()).foreach(i => if result(i) == null then result(i) = style)
+      while matcher.find() do
+        (matcher.start() until matcher.end()).foreach(i => if result(i) == null then result(i) = style)
     }
     result
 
   // Usings
 
-  private[forge] val using = """(global\s+)?using\s+(static\s+|unsafe\s+)?(?:@?(\w+)\s*=\s*)?([\w.:@]+)(?:<.*>)?[\[\]?]*\s*;\s*(?://.*)?""".r
+  private[forge] val using =
+    """(global\s+)?using\s+(static\s+|unsafe\s+)?(?:@?(\w+)\s*=\s*)?([\w.:@]+)(?:<.*>)?[\[\]?]*\s*;\s*(?://.*)?""".r
+
   /** A `using` that brings names, not one that closes a file at the end. */
   def isUsing(text: String): Boolean = using.matches(text)
+
   /** Global ones first, then plain, static and renamed ones; System stands above the others. */
   def order(text: String): String = text.trim match
     case using(global, static, alias, path) =>
-      (if global != null then "0" else "1") + (if alias != null then "2" else if static != null then "1" else "0") + (if path == "System" || path.startsWith("System.") then "0" else "1") + path
+      (if global != null then "0" else "1") + (if alias != null then "2" else if static != null then "1" else "0") +
+        (if path == "System" || path.startsWith("System.") then "0" else "1") + path
     case other => "9" + other

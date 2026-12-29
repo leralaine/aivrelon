@@ -3,8 +3,8 @@ package forge
 import java.util.regex.Pattern
 
 /** Search by the shape of code: spaces, line ends and comments do not matter, and `$name$` stands for a part of an
-  * expression with its brackets balanced. A part does not reach over a comma or a semicolon of its own level;
-  * `$*name$` does, and may be empty. The same name twice must stand for the same code.
+  * expression with its brackets balanced. A part does not reach over a comma or a semicolon of its own level; `$*name$`
+  * does, and may be empty. The same name twice must stand for the same code.
   */
 object Structural:
   private final case class Token(text: String, start: Int, end: Int)
@@ -12,7 +12,8 @@ object Structural:
 
   private val piece = Pattern.compile(
     "(?<space>\\s+|//[^\\n]*|/\\*.*?\\*/)|(?<word>\\$\\*?[A-Za-z_]\\w*\\$|\"\"\".*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'|`(?:\\\\.|[^`\\\\])*`|[\\p{L}\\p{N}_$]+)|(?<sign>.)",
-    Pattern.DOTALL)
+    Pattern.DOTALL
+  )
 
   /** `hash` is for languages where `#` starts a comment. */
   private def tokens(text: String, hash: Boolean): Vector[Token] =
@@ -50,31 +51,34 @@ object Structural:
       steps += 1
       if want == wanted.size then Some(at -> parts)
       else if steps > 20000 then None
-      else hole(wanted(want).text) match
-        case None =>
-          if at < code.size && code(at).text == wanted(want).text then fit(want + 1, at + 1, parts) else None
-        case Some((name, many)) =>
-          // The shortest part that lets the rest fit.
-          var end = at
-          var depth = 0
-          var result = Option.empty[(Int, Map[String, Vector[String]])]
-          var stop = false
-          while result.isEmpty && !stop do
-            if depth == 0 && (many || end > at) then
-              val part = code.slice(at, end).map(_.text)
-              if same(parts, name, part) then
-                // At the end of the pattern a part takes as much as belongs to it.
-                if want + 1 < wanted.size || end >= code.size || closing(code(end).text) || !many && Set(",", ";")(code(end).text) then
-                  result = fit(want + 1, end, parts.updated(name, part))
-            if end >= code.size then stop = true
-            else
-              val next = code(end).text
-              if depth == 0 && (closing(next) || !many && (next == "," || next == ";")) then stop = true
+      else
+        hole(wanted(want).text) match
+          case None =>
+            if at < code.size && code(at).text == wanted(want).text then fit(want + 1, at + 1, parts) else None
+          case Some((name, many)) =>
+            // The shortest part that lets the rest fit.
+            var end = at
+            var depth = 0
+            var result = Option.empty[(Int, Map[String, Vector[String]])]
+            var stop = false
+            while result.isEmpty && !stop do
+              if depth == 0 && (many || end > at) then
+                val part = code.slice(at, end).map(_.text)
+                if same(parts, name, part) then
+                  // At the end of the pattern a part takes as much as belongs to it.
+                  if want + 1 < wanted.size || end >= code.size || closing(code(end).text) ||
+                    !many && Set(",", ";")(code(end).text)
+                  then
+                    result = fit(want + 1, end, parts.updated(name, part))
+              if end >= code.size then stop = true
               else
-                if opening(next) then depth += 1
-                else if closing(next) then depth -= 1
-                end += 1
-          result
+                val next = code(end).text
+                if depth == 0 && (closing(next) || !many && (next == "," || next == ";")) then stop = true
+                else
+                  if opening(next) then depth += 1
+                  else if closing(next) then depth -= 1
+                  end += 1
+            result
 
     val found = Vector.newBuilder[Found]
     var at = 0
@@ -85,7 +89,8 @@ object Structural:
           val written = parts.map { (name, part) =>
             // The part as it is written, taken from the place where it stands in this match.
             val first = (at to end - part.size).find(i => code.slice(i, i + part.size).map(_.text) == part)
-            name -> first.filter(_ => part.nonEmpty).fold("")(i => text.substring(code(i).start, code(i + part.size - 1).end))
+            name ->
+              first.filter(_ => part.nonEmpty).fold("")(i => text.substring(code(i).start, code(i + part.size - 1).end))
           }
           found += Found(code(at).start, code(end - 1).end, written)
           at = end
@@ -96,7 +101,9 @@ object Structural:
   def replace(text: String, pattern: String, template: String, hash: Boolean = false): (String, Int) =
     val found = find(text, pattern, hash)
     val result = found.reverse.foldLeft(text) { (current, one) =>
-      val written = name.matcher(template).replaceAll(part => java.util.regex.Matcher.quoteReplacement(one.parts.getOrElse(part.group(1), part.group())))
+      val written = name.matcher(template).replaceAll(part =>
+        java.util.regex.Matcher.quoteReplacement(one.parts.getOrElse(part.group(1), part.group()))
+      )
       current.substring(0, one.start) + written + current.substring(one.end)
     }
     result -> found.size
@@ -107,6 +114,11 @@ object Structural:
       find(text, pattern, hash = file.endsWith(".py")).map { one =>
         val before = text.substring(0, one.start)
         val line = before.count(_ == '\n') + 1
-        Hit(file, line, one.start - before.lastIndexOf('\n'), text.substring(before.lastIndexOf('\n') + 1).takeWhile(_ != '\n').strip.take(200))
+        Hit(
+          file,
+          line,
+          one.start - before.lastIndexOf('\n'),
+          text.substring(before.lastIndexOf('\n') + 1).takeWhile(_ != '\n').strip.take(200)
+        )
       }
     }.take(FindInFiles.limit).toVector

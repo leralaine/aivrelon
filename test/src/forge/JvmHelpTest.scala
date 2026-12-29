@@ -26,7 +26,10 @@ class JvmHelpTest extends munit.FunSuite:
 
   test("Source folders of a project without a build are found from its packages") {
     val root = Files.createTempDirectory("jvm-help-roots")
-    Files.writeString(Files.createDirectories(root.resolve("src/shop/cart")).resolve("Cart.java"), "package shop.cart;\nclass Cart {}")
+    Files.writeString(
+      Files.createDirectories(root.resolve("src/shop/cart")).resolve("Cart.java"),
+      "package shop.cart;\nclass Cart {}"
+    )
     Files.writeString(root.resolve("Main.java"), "class Main {}")
     assertEquals(JvmHelp.sourceRoots(root).sorted, Vector("", "src"))
   }
@@ -41,7 +44,9 @@ class JvmHelpTest extends munit.FunSuite:
   }
 
   test("Every system has its own Kotlin server, and a project with a build asks first") {
-    val all = for mac <- Vector(true, false); windows <- Vector(true, false) if !(mac && windows); arm <- Vector(true, false) yield JvmHelp.kotlin(windows, mac, arm)
+    val all =
+      for mac <- Vector(true, false); windows <- Vector(true, false) if !(mac && windows); arm <- Vector(true, false)
+      yield JvmHelp.kotlin(windows, mac, arm)
     assertEquals(all.map(_.url).distinct.size, 6)
     assert(all.forall(_.sha256.matches("[0-9a-f]{64}")))
     val root = Files.createTempDirectory("jvm-help-root")

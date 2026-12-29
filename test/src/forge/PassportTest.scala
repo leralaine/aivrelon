@@ -9,7 +9,10 @@ class PassportTest extends munit.FunSuite:
       val file = folder.resolve(name)
       Files.createDirectories(file.getParent)
       Files.writeString(file, text)
-    write("specs/pay/requirements.md", "## R-1 Pay\n- AC-1.1 Money is taken once\n- AC-1.2 A refusal is said\n- AC-1.3 No test yet\n")
+    write(
+      "specs/pay/requirements.md",
+      "## R-1 Pay\n- AC-1.1 Money is taken once\n- AC-1.2 A refusal is said\n- AC-1.3 No test yet\n"
+    )
     write("src/main/java/Pay.java", "// spec: pay/AC-1.1\nclass Pay {}\n")
     write("src/test/java/PayTest.java", "// spec: pay/AC-1.1\n// spec: pay/AC-1.2\nclass PayTest {}\n")
     folder
@@ -20,11 +23,16 @@ class PassportTest extends munit.FunSuite:
     import Passport.State.*
     val root = project()
     assertEquals(states(root), Vector(NotRun, NotRun, NoTest))
-    def result(state: TestState) = TestResult(Some(root.resolve("src/test/java/PayTest.java")), "pays", state, 1, "", None)
-    val passed = Passport.verify(Project.scan(root), "pay", tests = files => {
-      assertEquals(files, Vector("src/test/java/PayTest.java"))
-      Right(Vector(result(TestState.Passed)))
-    })
+    def result(state: TestState) =
+      TestResult(Some(root.resolve("src/test/java/PayTest.java")), "pays", state, 1, "", None)
+    val passed = Passport.verify(
+      Project.scan(root),
+      "pay",
+      tests = files => {
+        assertEquals(files, Vector("src/test/java/PayTest.java"))
+        Right(Vector(result(TestState.Passed)))
+      }
+    )
     assertEquals(passed.map(_.items.map(_.state)), Right(Vector(Verified, Verified, NoTest)))
     Files.writeString(root.resolve("src/main/java/Pay.java"), "// spec: pay/AC-1.1\nclass Pay { int x; }\n")
     assertEquals(states(root), Vector(Stale, Verified, NoTest))
@@ -61,7 +69,11 @@ class PassportTest extends munit.FunSuite:
     Files.writeString(root.resolve(".gitignore"), "specs/pay/\n")
     def ask(words: String*) =
       val out = java.io.ByteArrayOutputStream()
-      val code = Cli.main(root.toString +: words.toVector, java.io.PrintStream(out), java.io.PrintStream(java.io.ByteArrayOutputStream()))
+      val code = Cli.main(
+        root.toString +: words.toVector,
+        java.io.PrintStream(out),
+        java.io.PrintStream(java.io.ByteArrayOutputStream())
+      )
       code -> out.toString
     assertEquals(ask("passport"), 0 -> "")
     assertEquals(ask("report", "pay")._1, 1)

@@ -29,15 +29,21 @@ object WorkflowWindow:
     def draw(): Unit =
       Workflow.parse(text.getText) match
         case Left(problem) => graph.getChildren.setAll(Ui.label(problem, "muted wrap"))
-        case Right(steps) =>
+        case Right(steps)  =>
           graph.getChildren.setAll(Workflow.levels(steps).map { column =>
-            VBox(8, column.map { step =>
-              val state = states.get(step.name)
-              val box = Ui.label(step.name + "\n" + step.kind + state.fold("")(found => "\n" + found.state.toString.toLowerCase), "status-pill")
-              state.foreach(found => if found.state == Workflow.State.Failed then box.getStyleClass.add("danger"))
-              if step.after.nonEmpty then box.setTooltip(Tooltip("after " + step.after.mkString(", ")))
-              box
-            }*): javafx.scene.Node
+            VBox(
+              8,
+              column.map { step =>
+                val state = states.get(step.name)
+                val box = Ui.label(
+                  step.name + "\n" + step.kind + state.fold("")(found => "\n" + found.state.toString.toLowerCase),
+                  "status-pill"
+                )
+                state.foreach(found => if found.state == Workflow.State.Failed then box.getStyleClass.add("danger"))
+                if step.after.nonEmpty then box.setTooltip(Tooltip("after " + step.after.mkString(", ")))
+                box
+              }*
+            ): javafx.scene.Node
           }.asJava)
       ()
     text.textProperty.addListener((_, _, _) => { states = Map.empty; draw() })
@@ -46,6 +52,7 @@ object WorkflowWindow:
     def stop(): Unit =
       job.foreach(_.cancel())
       question.foreach(_.complete(false))
+
     /** Asked from the thread of the run, answered in the window. */
     def approve(step: Workflow.Step, before: Vector[Workflow.Outcome]): Option[Boolean] =
       val answer = CompletableFuture[Boolean]()
@@ -64,16 +71,24 @@ object WorkflowWindow:
       val (steps, allowed) = (text.getText, allow.isSelected)
       val mine = Jobs.Job("workflow", file)
       job = Some(mine)
-      InBackground(Workflow.execute(root, steps, allowed, approve, job = Some(mine), told = outcome => Platform.runLater { () =>
-        states += outcome.step.name -> outcome
-        said.appendText(s"${outcome.step.name}: ${outcome.state.toString.toLowerCase} — ${outcome.words}\n")
-        draw()
-      })) { result =>
+      InBackground(Workflow.execute(
+        root,
+        steps,
+        allowed,
+        approve,
+        job = Some(mine),
+        told = outcome =>
+          Platform.runLater { () =>
+            states += outcome.step.name -> outcome
+            said.appendText(s"${outcome.step.name}: ${outcome.state.toString.toLowerCase} — ${outcome.words}\n")
+            draw()
+          }
+      )) { result =>
         running = false
         result match
           case Success(Left(problem)) => said.setText(problem)
-          case Success(Right(_)) => said.appendText("Finished.\n")
-          case Failure(problem) => said.appendText(Problems.text(problem))
+          case Success(Right(_))      => said.appendText("Finished.\n")
+          case Failure(problem)       => said.appendText(Problems.text(problem))
       }
     val buttons = Ui.row(
       Ui.button("Run", "primary-button")(start()),
@@ -81,7 +96,9 @@ object WorkflowWindow:
       Ui.button("Save") {
         note.setText(OwnFiles.write(root, file, text.getText).fold(identity, _ => "Saved: " + file))
       },
-      Ui.space(), allow)
+      Ui.space(),
+      allow
+    )
     draw()
     val whole = VBox(10, text, scroll, buttons, said, note)
     Ui.whenClosed(whole)(stop())

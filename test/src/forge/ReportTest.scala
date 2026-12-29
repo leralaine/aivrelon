@@ -31,14 +31,20 @@ public class Main {
 
   test("a call on null and names that nothing uses, and no more") {
     val found = JavaCode.problems(Vector(sample)).map(item => item.line -> item.message.takeWhile(_ != ',')).sorted
-    assertEquals(found, Vector(
-      1 -> "The import of 'List' is never used",
-      5 -> "The method 'Count_items' is never used",
-      6 -> "The method 'helper' is never used",
-      8 -> "The variable 'total' is never used",
-      9 -> "The variable 'unused' is never used",
-      11 -> "'name' is null here"))
-    assert(found.forall((_, message) => Inspections.rules.exists(_.message.findFirstIn(message + " is null here").nonEmpty)))
+    assertEquals(
+      found,
+      Vector(
+        1 -> "The import of 'List' is never used",
+        5 -> "The method 'Count_items' is never used",
+        6 -> "The method 'helper' is never used",
+        8 -> "The variable 'total' is never used",
+        9 -> "The variable 'unused' is never used",
+        11 -> "'name' is null here"
+      )
+    )
+    assert(found.forall((_, message) =>
+      Inspections.rules.exists(_.message.findFirstIn(message + " is null here").nonEmpty)
+    ))
     val checked = source("class A { void f(String name) { String x = null; if (name != null) name.length(); } }")
     assertEquals(JavaCode.problems(Vector(checked)).filter(_.message.contains("null here")), Vector.empty)
   }
@@ -46,7 +52,10 @@ public class Main {
   test("classes and methods are found by name, and the outline shows them") {
     val found = JavaCode.symbols(Vector(sample)).filter(_.name == "Count_items")
     assertEquals(found.map(symbol => (symbol.label, symbol.line)), Vector(("Main.Count_items(Order)", 4)))
-    assertEquals(Outline.of("Main.java", sample.text), Vector("Main" -> 3, "Count_items(Order)" -> 4, "helper()" -> 5, "main(String[])" -> 6))
+    assertEquals(
+      Outline.of("Main.java", sample.text),
+      Vector("Main" -> 3, "Count_items(Order)" -> 4, "helper()" -> 5, "main(String[])" -> 6)
+    )
   }
 
   test("a project chooses what each rule says") {
@@ -56,7 +65,8 @@ public class Main {
       val found = Analyzer.find(Vector(sample))
       val nothing = found.filter(item => Inspections.of(item).exists(_.id == "null"))
       assertEquals(nothing.size, 1)
-      assert(nothing.forall(Inspections.stopsRun) && found.filter(_.message.contains("never used")).forall(!Inspections.stopsRun(_)))
+      assert(nothing.forall(Inspections.stopsRun) &&
+        found.filter(_.message.contains("never used")).forall(!Inspections.stopsRun(_)))
       profile.set("null", Inspections.Level.Off)
       assert(!profile.apply(found).exists(_.message.contains("is null here")))
       profile.set("null", Inspections.Level.Hint)
@@ -69,7 +79,10 @@ public class Main {
     Files.writeString(root.resolve(".editorconfig"), "root = true\n[*]\nindent_size = 4\n")
     Files.createDirectories(root.resolve("src"))
     Files.writeString(root.resolve("src/.editorconfig"), "[*.java]\nindent_size = 2\n")
-    assertEquals(EditorConfig.sources(root.resolve("src/A.java")), Vector(root.resolve("src/.editorconfig"), root.resolve(".editorconfig")).map(_.toAbsolutePath))
+    assertEquals(
+      EditorConfig.sources(root.resolve("src/A.java")),
+      Vector(root.resolve("src/.editorconfig"), root.resolve(".editorconfig")).map(_.toAbsolutePath)
+    )
     assertEquals(CodeColours.of(CodeColours.fromTheme, light = false), Map.empty[String, String])
     CodeColours.names.tail.foreach(name => assertEquals(CodeColours.of(name, light = true).size, 6))
   }

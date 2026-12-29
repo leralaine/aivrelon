@@ -8,43 +8,64 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
 class JetBrainsImportTest extends munit.FunSuite:
-  private val dir = FunFixture[Path](_ => Files.createTempDirectory("aivrelon-jb-").toRealPath(), dir =>
-    Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete))
+  private val dir = FunFixture[Path](
+    _ => Files.createTempDirectory("aivrelon-jb-").toRealPath(),
+    dir =>
+      Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete)
+  )
   private def zip(entries: (String, Array[Byte] | String)*): Array[Byte] =
     val out = ByteArrayOutputStream()
-    Using.resource(ZipOutputStream(out))(zip => entries.foreach { (name, content) =>
-      zip.putNextEntry(ZipEntry(name))
-      zip.write(content match { case text: String => text.getBytes("UTF-8"); case bytes: Array[Byte] => bytes })
-      zip.closeEntry()
-    })
+    Using.resource(ZipOutputStream(out))(zip =>
+      entries.foreach { (name, content) =>
+        zip.putNextEntry(ZipEntry(name))
+        zip.write(content match { case text: String => text.getBytes("UTF-8"); case bytes: Array[Byte] => bytes })
+        zip.closeEntry()
+      }
+    )
     out.toByteArray
-  private val plugin = """<idea-plugin><id>org.example.night</id><name>Night Shop</name><version>2.1-beta</version><vendor email="a@example.com">Example</vendor>
+  private val plugin =
+    """<idea-plugin><id>org.example.night</id><name>Night Shop</name><version>2.1-beta</version><vendor email="a@example.com">Example</vendor>
     <extensions defaultExtensionNs="com.intellij"><themeProvider id="x" path="/themes/Night.theme.json"/><defaultLiveTemplates file="/liveTemplates/Shop.xml"/>
       <localInspection language="JAVA" shortName="A"/><localInspection language="JAVA" shortName="B"/><toolWindow id="Shop"/><intentionAction><className>x</className></intentionAction>
       <platform.lsp.serverSupportProvider implementation="x"/></extensions>
     <actions><group id="g"><action id="a" class="A"/><action id="b" class="B"/></group><action id="c" class="C"/></actions></idea-plugin>"""
-  private val theme = """{"name":"Night Shop","dark":true,"editorScheme":"/themes/Night.xml","colors":{"deep":"#101820","blue":"deepBlue","deepBlue":"#4f9dff"},
+  private val theme =
+    """{"name":"Night Shop","dark":true,"editorScheme":"/themes/Night.xml","colors":{"deep":"#101820","blue":"deepBlue","deepBlue":"#4f9dff"},
     "ui":{"*":{"background":"deep","foreground":"#d0d8e0","infoForeground":"#223344"},"ToolWindow.background":"#182430","Button":{"default":{"startBackground":"blue"}},
       "Tree":{"background":{"os.default":"#112233","os.windows":"#ff0000"}},"Popup.borderColor":"#ffffff22"}}"""
-  private val scheme = """<scheme name="Night" version="142" parent_scheme="Darcula"><colors><option name="CARET_ROW_COLOR" value="1a2a"/></colors><attributes>
+  private val scheme =
+    """<scheme name="Night" version="142" parent_scheme="Darcula"><colors><option name="CARET_ROW_COLOR" value="1a2a"/></colors><attributes>
     <option name="TEXT"><value><option name="FOREGROUND" value="d0d8e0"/><option name="BACKGROUND" value="b1118"/></value></option>
     <option name="DEFAULT_KEYWORD"><value><option name="FOREGROUND" value="ff7ab2"/></value></option>
     <option name="DEFAULT_STRING"><value><option name="FOREGROUND" value="ffd479"/></value></option>
     <option name="DEFAULT_NUMBER" baseAttributes="DEFAULT_KEYWORD"/></attributes></scheme>"""
-  private val templates = """<templateSet group="Shop">
+  private val templates =
+    """<templateSet group="Shop">
     <template name="fori" value="for (int $I$ = $FROM$; $I$ &lt; $TO$; $I$++) {&#10;  $END$&#10;}" description="Loop with an index"><variable name="FROM" expression="" defaultValue="&quot;0&quot;" alwaysStopAt="true"/>
       <variable name="I" expression="suggestIndexName()" defaultValue="" alwaysStopAt="true"/><variable name="TO" expression="" defaultValue="" alwaysStopAt="true"/><context><option name="JAVA_CODE" value="true"/><option name="KOTLIN" value="false"/></context></template>
     <template name="price" value="$$5 $CUR$" description=""><variable name="CUR" expression="&quot;EUR&quot;" defaultValue="" alwaysStopAt="false"/><context><option name="OTHER" value="true"/></context></template>
     <template name="clog" value="console.log($SELECTION$)" description="Log"><context><option name="JAVA_SCRIPT" value="true"/></context></template></templateSet>"""
-  private def full: Array[Byte] = zip("night/lib/night.jar" -> zip("META-INF/plugin.xml" -> plugin, "themes/Night.theme.json" -> theme, "themes/Night.xml" -> scheme, "liveTemplates/Shop.xml" -> templates, "org/A.class" -> "x"),
-    "night/LICENSE" -> "****\nMIT License\n\nCopyright")
-  private def manifest(report: PortReport): PluginManifest = PluginManifest.parse(report.manifest.get).fold(problems => fail(problems.mkString("\n")), identity)
+  private def full: Array[Byte] = zip(
+    "night/lib/night.jar" -> zip(
+      "META-INF/plugin.xml" -> plugin,
+      "themes/Night.theme.json" -> theme,
+      "themes/Night.xml" -> scheme,
+      "liveTemplates/Shop.xml" -> templates,
+      "org/A.class" -> "x"
+    ),
+    "night/LICENSE" -> "****\nMIT License\n\nCopyright"
+  )
+  private def manifest(report: PortReport): PluginManifest =
+    PluginManifest.parse(report.manifest.get).fold(problems => fail(problems.mkString("\n")), identity)
 
   dir.test("A plugin is read, reported and installed") { dir =>
     val file = Files.write(dir.resolve("night.zip"), full)
     assert(JetBrainsImport.recognizes(file))
     val report = JetBrainsImport.read(file)
-    assertEquals((report.name, report.version, report.vendor, report.licence, report.paid), ("Night Shop", "2.1.0", "Example", Some("MIT License"), false))
+    assertEquals(
+      (report.name, report.version, report.vendor, report.licence, report.paid),
+      ("Night Shop", "2.1.0", "Example", Some("MIT License"), false)
+    )
     def count(what: String) = report.parts.find(_.what.startsWith(what)).map(part => part.level -> part.count)
     assertEquals(count("theme"), Some(PortLevel.Ready -> 1))
     assertEquals(count("snippet"), Some(PortLevel.Ready -> 3))
@@ -64,8 +85,22 @@ class JetBrainsImportTest extends munit.FunSuite:
   }
   dir.test("A theme keeps its colours, follows names, and stays readable") { dir =>
     val t = manifest(JetBrainsImport.read(Files.write(dir.resolve("night.zip"), full))).themes.head
-    assertEquals((t.base, t.background, t.panel, t.text, t.accent, t.codeBackground), ("dark", "#101820", "#182430", "#d0d8e0", "#4f9dff", "#0b1118"))
-    assertEquals(t.code.toVector.sorted, Vector("call" -> "#a9b7c6", "codeText" -> "#d0d8e0", "comment" -> "#808080", "keyword" -> "#ff7ab2", "number" -> "#ff7ab2", "string" -> "#ffd479", "type" -> "#a9b7c6"))
+    assertEquals(
+      (t.base, t.background, t.panel, t.text, t.accent, t.codeBackground),
+      ("dark", "#101820", "#182430", "#d0d8e0", "#4f9dff", "#0b1118")
+    )
+    assertEquals(
+      t.code.toVector.sorted,
+      Vector(
+        "call" -> "#a9b7c6",
+        "codeText" -> "#d0d8e0",
+        "comment" -> "#808080",
+        "keyword" -> "#ff7ab2",
+        "number" -> "#ff7ab2",
+        "string" -> "#ffd479",
+        "type" -> "#a9b7c6"
+      )
+    )
     assert(Theme.contrast(Color.web(t.muted), Color.web(t.background)) >= 3, t.muted)
     val tokens = Theme.Tokens(Theme.custom(t), t.accent, .75, 1)
     assert(tokens.variables.contains("-forge-syn-keyword: rgba(255,122,178"), tokens.variables)
@@ -76,8 +111,10 @@ class JetBrainsImportTest extends munit.FunSuite:
       assert(Theme.contrast(now.codeText, now.code) >= 4.5, s"$d")
   }
   test("Colours in all the ways IntelliJ writes them") {
-    assertEquals(Vector("ff8000", "80ff", "0", "abc", "11223344", "112233cc", "zz", "").map(JetBrainsThemes.hex),
-      Vector(Some("#ff8000"), Some("#0080ff"), Some("#000000"), Some("#aabbcc"), None, Some("#112233"), None, None))
+    assertEquals(
+      Vector("ff8000", "80ff", "0", "abc", "11223344", "112233cc", "zz", "").map(JetBrainsThemes.hex),
+      Vector(Some("#ff8000"), Some("#0080ff"), Some("#000000"), Some("#aabbcc"), None, Some("#112233"), None, None)
+    )
   }
   dir.test("A colour scheme alone becomes a theme that fits it") { dir =>
     val report = JetBrainsImport.read(Files.writeString(dir.resolve("Night.icls"), scheme))
@@ -85,10 +122,21 @@ class JetBrainsImportTest extends munit.FunSuite:
     assertEquals((t.name, t.base, t.codeBackground, t.accent), ("Night", "dark", "#0b1118", "#ff7ab2"))
   }
   dir.test("A theme finds its scheme by name, and a scheme its parent") { dir =>
-    val child = """<scheme name="Night Soft" parent_scheme="Night"><attributes><option name="DEFAULT_STRING"><value><option name="FOREGROUND" value="aabbcc"/></value></option></attributes></scheme>"""
-    val file = Files.write(dir.resolve("soft.jar"), zip("Night.theme.json" -> theme.replace("/themes/Night.xml", "Night Soft"), "a/Night.xml" -> scheme, "a/Soft.xml" -> child))
+    val child =
+      """<scheme name="Night Soft" parent_scheme="Night"><attributes><option name="DEFAULT_STRING"><value><option name="FOREGROUND" value="aabbcc"/></value></option></attributes></scheme>"""
+    val file = Files.write(
+      dir.resolve("soft.jar"),
+      zip(
+        "Night.theme.json" -> theme.replace("/themes/Night.xml", "Night Soft"),
+        "a/Night.xml" -> scheme,
+        "a/Soft.xml" -> child
+      )
+    )
     val themes = manifest(JetBrainsImport.read(file)).themes
-    assertEquals(themes.map(t => (t.name, t.codeBackground, t.code("keyword"), t.code("string"))), Vector(("Night Shop", "#0b1118", "#ff7ab2", "#aabbcc"), ("Night", "#0b1118", "#ff7ab2", "#ffd479")))
+    assertEquals(
+      themes.map(t => (t.name, t.codeBackground, t.code("keyword"), t.code("string"))),
+      Vector(("Night Shop", "#0b1118", "#ff7ab2", "#aabbcc"), ("Night", "#0b1118", "#ff7ab2", "#ffd479"))
+    )
   }
   dir.test("Templates become snippets with fields") { dir =>
     val snippets = manifest(JetBrainsImport.read(Files.writeString(dir.resolve("Shop.xml"), templates))).snippets
@@ -100,10 +148,20 @@ class JetBrainsImportTest extends munit.FunSuite:
     assertEquals((clog.text, clog.languages), ("console.log()", Vector(Language.JavaScript)))
   }
   dir.test("External tools become commands, unless they need something unknown") { dir =>
-    def tool(name: String, parameters: String) = s"""<tool name="$name"><exec><option name="COMMAND" value="git"/><option name="PARAMETERS" value="$parameters"/></exec></tool>"""
-    val file = Files.writeString(dir.resolve("External Tools.xml"), s"""<toolSet name="x">${tool("Blame it", "blame -- &quot;$FilePath$&quot;")}${tool("Odd", "$Prompt$")}</toolSet>""")
+    def tool(name: String, parameters: String) =
+      s"""<tool name="$name"><exec><option name="COMMAND" value="git"/><option name="PARAMETERS" value="$parameters"/></exec></tool>"""
+    val file = Files.writeString(
+      dir.resolve("External Tools.xml"),
+      s"""<toolSet name="x">${tool("Blame it", "blame -- &quot;$FilePath$&quot;")}${tool(
+          "Odd",
+          "$Prompt$"
+        )}</toolSet>"""
+    )
     val commands = manifest(JetBrainsImport.read(file)).commands
-    assertEquals(commands.map(c => (c.id, c.title, c.action)), Vector(("blame-it", "Blame it", PluginAction.Run(Vector("git", "blame", "--", "${file}")))))
+    assertEquals(
+      commands.map(c => (c.id, c.title, c.action)),
+      Vector(("blame-it", "Blame it", PluginAction.Run(Vector("git", "blame", "--", "${file}"))))
+    )
   }
   dir.test("Our own plugins, hostile files and rubbish are told apart") { dir =>
     val own = Files.write(dir.resolve("own.zip"), zip("plugin.json" -> "{}"))
@@ -112,7 +170,13 @@ class JetBrainsImportTest extends munit.FunSuite:
     val report = JetBrainsImport.read(Files.writeString(dir.resolve("evil.xml"), evil))
     assert(report.manifest.isEmpty && !report.text.contains("root:"))
     assert(JetBrainsImport.read(Files.write(dir.resolve("broken.jar"), Array[Byte](1, 2, 3))).manifest.isEmpty)
-    val paid = JetBrainsImport.read(Files.write(dir.resolve("paid.jar"), zip("META-INF/plugin.xml" -> plugin.replace("<vendor", """<product-descriptor code="X" release-date="20260101" release-version="1"/><vendor"""))))
+    val paid = JetBrainsImport.read(Files.write(
+      dir.resolve("paid.jar"),
+      zip("META-INF/plugin.xml" -> plugin.replace(
+        "<vendor",
+        """<product-descriptor code="X" release-date="20260101" release-version="1"/><vendor"""
+      ))
+    ))
     assert(paid.paid && paid.text.contains("paid plugin"))
   }
   dir.test("The sources of a plugin are read like the plugin") { dir =>
@@ -128,10 +192,14 @@ class JetBrainsImportTest extends munit.FunSuite:
 
   // Filling in
 
-  private val loop = SnippetText("for $I$ < $TO$; $I$++ {\n  $END$\n}", Vector(SnippetField("TO", "10"), SnippetField("I", "i")), "    ")
+  private val loop =
+    SnippetText("for $I$ < $TO$; $I$++ {\n  $END$\n}", Vector(SnippetField("TO", "10"), SnippetField("I", "i")), "    ")
   test("A snippet is laid out with its first values and the indent of its line") {
     assertEquals(loop.text, "for i < 10; i++ {\n      \n    }")
-    assertEquals(loop.places.map(p => (p.name, loop.text.substring(p.start, p.end))), Vector("I" -> "i", "TO" -> "10", "I" -> "i"))
+    assertEquals(
+      loop.places.map(p => (p.name, loop.text.substring(p.start, p.end))),
+      Vector("I" -> "i", "TO" -> "10", "I" -> "i")
+    )
     assertEquals(loop.text.substring(0, loop.end).linesIterator.toVector.last, "      ")
     assertEquals(SnippetText("$$1 $OTHER$ $A$", Vector(SnippetField("A", "x"))).text, "$1 $OTHER$ x")
   }

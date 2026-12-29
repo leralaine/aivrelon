@@ -4,6 +4,7 @@ package forge
 object Conflicts:
   enum Part:
     case Same(text: String)
+
     /** `base` is what stood there before both changes, when Git writes it. Every text ends its lines itself. */
     case Differ(yours: String, theirs: String, base: Option[String])
 
@@ -38,7 +39,8 @@ object Conflicts:
           case 0 => same
           case 1 => yours
           case 2 => base.get
-          case _ => theirs) ++= line
+          case _ => theirs
+        ) ++= line
     }
     if same.nonEmpty then parts :+= Part.Same(same.toString)
     Option.when(!broken && place == 0 && parts.exists(_.isInstanceOf[Part.Differ]))(parts)
@@ -48,7 +50,7 @@ object Conflicts:
     val next = chosen.iterator
     parts.map {
       case Part.Same(text) => text
-      case _: Part.Differ =>
+      case _: Part.Differ  =>
         val text = next.next()
         // What follows starts on its own line.
         if text.isEmpty || text.endsWith("\n") then text else text + "\n"

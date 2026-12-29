@@ -4,7 +4,8 @@ import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
 import scala.util.{Failure, Success, Try, Using}
 
-/** Features kept as plain files: `specs/<name>/requirements.md`, with requirements `R-N` and their criteria `AC-N.M`. */
+/** Features kept as plain files: `specs/<name>/requirements.md`, with requirements `R-N` and their criteria `AC-N.M`.
+  */
 object Specs:
   case class Criterion(requirement: Int, number: Int, text: String, line: Int):
     def id: String = s"AC-$requirement.$number"
@@ -32,14 +33,15 @@ object Specs:
       folders.flatMap { folder =>
         val file = folder.resolve("requirements.md")
         if !Files.isRegularFile(file) then None
-        else Try(Files.readString(file)) match
-          case Success(text) =>
-            val name = folder.getFileName.toString
-            val (requirements, found) = parse(s"specs/$name/requirements.md", text)
-            Some(Feature(name, file, requirements, found))
-          case Failure(error) =>
-            Problems.note("Specification " + file, error)
-            None
+        else
+          Try(Files.readString(file)) match
+            case Success(text) =>
+              val name = folder.getFileName.toString
+              val (requirements, found) = parse(s"specs/$name/requirements.md", text)
+              Some(Feature(name, file, requirements, found))
+            case Failure(error) =>
+              Problems.note("Specification " + file, error)
+              None
       }
 
   def parse(file: String, text: String): (Vector[Requirement], Vector[Diagnostic]) =
@@ -51,26 +53,31 @@ object Specs:
     text.linesIterator.zipWithIndex.foreach { (row, index) =>
       val line = index + 1
       if row.trim.startsWith("```") then fenced = !fenced
-      else if !fenced then row match
-        case heading(number, title) => requirements :+= Requirement(number.toInt, title.trim, line, Vector.empty)
-        case item(major, minor, words) =>
-          val criterion = Criterion(major.toInt, minor.toInt, words.trim, line)
-          requirements.lastOption match
-            case None => problem(line, s"${criterion.id} is not under a requirement")
-            case Some(last) =>
-              if last.number != criterion.requirement then problem(line, s"${criterion.id} is under ${last.id}")
-              requirements = requirements.init :+ last.copy(criteria = last.criteria :+ criterion)
-        case _ => ()
+      else if !fenced then
+        row match
+          case heading(number, title)    => requirements :+= Requirement(number.toInt, title.trim, line, Vector.empty)
+          case item(major, minor, words) =>
+            val criterion = Criterion(major.toInt, minor.toInt, words.trim, line)
+            requirements.lastOption match
+              case None       => problem(line, s"${criterion.id} is not under a requirement")
+              case Some(last) =>
+                if last.number != criterion.requirement then problem(line, s"${criterion.id} is under ${last.id}")
+                requirements = requirements.init :+ last.copy(criteria = last.criteria :+ criterion)
+          case _ => ()
     }
     numbers(requirements.map(r => r.number -> r.line), "R-", problem)
-    requirements.flatMap(r => r.criteria.filter(_.requirement == r.number)).groupBy(_.requirement).toVector.sortBy(_._1).foreach {
+    requirements.flatMap(r => r.criteria.filter(_.requirement == r.number)).groupBy(
+      _.requirement
+    ).toVector.sortBy(_._1).foreach {
       (requirement, criteria) => numbers(criteria.map(c => c.number -> c.line), s"AC-$requirement.", problem)
     }
     (requirements, found.sortBy(_.line))
 
   /** A number used twice is reported where it comes again; a number left out, at the one after the gap. */
   private def numbers(used: Vector[(Int, Int)], prefix: String, problem: (Int, String) => Unit): Unit =
-    used.groupBy(_._1).values.foreach(_.drop(1).foreach((number, line) => problem(line, s"$prefix$number is used twice")))
+    used.groupBy(_._1).values.foreach(_.drop(1).foreach((number, line) =>
+      problem(line, s"$prefix$number is used twice")
+    ))
     val first = used.distinctBy(_._1).sortBy(_._1)
     (0 +: first.map(_._1)).zip(first).foreach { case (before, (number, line)) =>
       if number > before + 1 then problem(line, s"$prefix${before + 1} is missing")

@@ -7,23 +7,31 @@ import scala.collection.mutable
 import scala.concurrent.duration.*
 import scala.util.Try
 
-/** Tries a plugin without the window: checks plugin.json, then starts the script against a sample file and presses everything once.
-  * Nothing in the editor changes, no program from an action is started and no AI is asked.
+/** Tries a plugin without the window: checks plugin.json, then starts the script against a sample file and presses
+  * everything once. Nothing in the editor changes, no program from an action is started and no AI is asked.
   */
 object PluginCheck:
   case class Report(ok: Boolean, lines: Vector[String]):
     override def toString: String = lines.mkString("\n")
 
-  def apply(folder: Path, answer: FiniteDuration = 10.seconds, locate: String => Option[String] = PlatformTools.locate): Report =
+  def apply(
+    folder: Path,
+    answer: FiniteDuration = 10.seconds,
+    locate: String => Option[String] = PlatformTools.locate
+  ): Report =
     PluginManifest.read(folder.toAbsolutePath.normalize) match
-      case Left(problems) => Report(false, "plugin.json has mistakes:" +: problems.map("  " + _))
+      case Left(problems)  => Report(false, "plugin.json has mistakes:" +: problems.map("  " + _))
       case Right(manifest) =>
         val head = Vector(s"plugin.json is fine: ${manifest.name} ${manifest.version}, ${PluginPage.details(manifest)}")
         manifest.level match
-          case PluginLevel.Simple => Report(true, head :+ "OK")
+          case PluginLevel.Simple     => Report(true, head :+ "OK")
           case PluginLevel.FullAccess =>
             val result = module(folder.toAbsolutePath.normalize, manifest)
-            Report(result.isRight, head ++ result.fold(problems => "The plugin does not work yet:" +: problems.map("  PROBLEM: " + _), identity))
+            Report(
+              result.isRight,
+              head ++
+                result.fold(problems => "The plugin does not work yet:" +: problems.map("  PROBLEM: " + _), identity)
+            )
           case PluginLevel.Script =>
             val result = Trial(folder.toAbsolutePath.normalize, manifest, answer, locate).run()
             Report(result.ok, head ++ result.lines)
@@ -35,9 +43,18 @@ object PluginCheck:
     try
       val jar = if built then temp else dir.resolve(manifest.jar.get)
       (if built then PluginBuild.build(dir, jar) else Right(())).flatMap { _ =>
-        scala.util.Using.resource(PluginLoader(manifest.id, jar))(PluginLoader.entry(_, manifest.entryClass.get)).left.map(reason => Vector(PluginProblem("class", reason)))
-      }.map(_ => Vector(if built then "The sources compile." else "The jar was found.", s"${manifest.entryClass.get} is a plugin.",
-        "What it does shows only in aivrelon: install it or press Try in Plugin Studio.", "OK"))
+        scala.util.Using.resource(PluginLoader(manifest.id, jar))(PluginLoader.entry(
+          _,
+          manifest.entryClass.get
+        )).left.map(reason => Vector(PluginProblem("class", reason)))
+      }.map(_ =>
+        Vector(
+          if built then "The sources compile." else "The jar was found.",
+          s"${manifest.entryClass.get} is a plugin.",
+          "What it does shows only in aivrelon: install it or press Try in Plugin Studio.",
+          "OK"
+        )
+      )
     finally Files.deleteIfExists(temp)
 
   /** `--check-plugin <folder> [report file]`; the file helps on Windows, where a windowed program has no console. */
@@ -52,11 +69,17 @@ object PluginCheck:
       System.out.println("Usage: --check-plugin <plugin folder> [report file]")
       2
 
-  private final class Trial(dir: Path, manifest: PluginManifest, answer: FiniteDuration, locate: String => Option[String]) extends PluginHost:
+  private final class Trial(
+    dir: Path,
+    manifest: PluginManifest,
+    answer: FiniteDuration,
+    locate: String => Option[String]
+  ) extends PluginHost:
     private val ui = Executors.newSingleThreadExecutor(work =>
       val thread = new Thread(work, "aivrelon-plugin-check")
       thread.setDaemon(true)
-      thread)
+      thread
+    )
     private val lines = mutable.ArrayBuffer.empty[String]
     private val used = mutable.Set.empty[PluginPermission]
     @volatile private var broken = false
@@ -76,27 +99,32 @@ object PluginCheck:
         }
         settle()
         manifest.commands.filter(_.action == PluginAction.Script).foreach(command =>
-          step("command " + command.id)(scripts.command(manifest.id, command.id)))
+          step("command " + command.id)(scripts.command(manifest.id, command.id))
+        )
         PluginFormat.passive.filter(manifest.events).foreach(event => step("event " + event)(scripts.notify(event)))
         on(scripts.panel(manifest.id)).foreach { panel =>
           val values = JsonObject()
           val controls = panel.items.flatMap {
-            case PanelItem.Button(id, _, _) => Some(id -> None)
-            case PanelItem.Field(id, _, value) => values.addProperty(id, value); Some(id -> Some(JsonPrimitive(value)))
+            case PanelItem.Button(id, _, _)     => Some(id -> None)
+            case PanelItem.Field(id, _, value)  => values.addProperty(id, value); Some(id -> Some(JsonPrimitive(value)))
             case PanelItem.Switch(id, _, state) => values.addProperty(id, state); Some(id -> Some(JsonPrimitive(state)))
             case PanelItem.Slider(id, _, _, _, value) =>
               val number: Number = if value == value.round then value.round else value
               values.addProperty(id, number)
               Some(id -> Some(JsonPrimitive(number)))
             case PanelItem.Rows(id, rows) => rows.headOption.map((row, _) => id -> Some(JsonPrimitive(row)))
-            case _ => None
+            case _                        => None
           }
-          controls.take(30).foreach((id, value) => step("panel " + id)(scripts.panelUsed(manifest.id, id, value, values)))
+          controls.take(30).foreach((id, value) =>
+            step("panel " + id)(scripts.panelUsed(manifest.id, id, value, values))
+          )
         }
         on {
           // files.read also puts the text into events, and nobody can see from outside whether the script looks at it.
           val spare = (manifest.permissions - PluginPermission.ReadFiles).diff(used.toSet).toVector.sortBy(_.ordinal)
-          if !broken && spare.nonEmpty then lines += "Note: not used in this check, remove if the plugin does not need it: " + spare.map(_.key).mkString(", ")
+          if !broken && spare.nonEmpty then
+            lines +=
+              "Note: not used in this check, remove if the plugin does not need it: " + spare.map(_.key).mkString(", ")
           lines += (if broken then "The plugin does not work yet." else "OK")
           Report(!broken, lines.toVector)
         }
@@ -116,13 +144,16 @@ object PluginCheck:
     def editor: EditorState = EditorState(Some("sample.py"), "Python", 1, sample, "print(\"Hello, \" + name)", 6, None)
     def message(plugin: PluginManifest, text: String): Unit = say("message: " + text)
     def log(plugin: PluginManifest, line: String): Unit = say("log: " + line)
-    def refused(plugin: PluginManifest, reason: String, answered: Boolean): Unit = if !answered then problem(reason) else say("refused: " + reason)
+    def refused(plugin: PluginManifest, reason: String, answered: Boolean): Unit =
+      if !answered then problem(reason) else say("refused: " + reason)
     def files: Vector[String] = { used += PluginPermission.ReadFiles; Vector("sample.py") }
     def read(file: String): Either[String, String] =
       used += PluginPermission.ReadFiles
       if file == "sample.py" then Right(sample) else Left(s"The project has no file \"$file\".")
-    def replaceText(plugin: PluginManifest, text: String): Either[String, Unit] = edited(s"edit: whole file, ${text.linesIterator.size} lines")
-    def replaceSelection(plugin: PluginManifest, text: String): Either[String, Unit] = edited("edit: selection becomes " + text.take(200))
+    def replaceText(plugin: PluginManifest, text: String): Either[String, Unit] =
+      edited(s"edit: whole file, ${text.linesIterator.size} lines")
+    def replaceSelection(plugin: PluginManifest, text: String): Either[String, Unit] =
+      edited("edit: selection becomes " + text.take(200))
     private def edited(line: String): Either[String, Unit] =
       used += PluginPermission.WriteFiles
       say(line)

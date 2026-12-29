@@ -10,7 +10,6 @@ import scala.util.Try
 private[forge] trait IdeVoice:
   app: ForgeIde =>
 
-
   private[forge] def toggleVoice(): Unit =
     if activeVoice.nonEmpty then
       activeVoice.foreach(execution =>
@@ -23,7 +22,10 @@ private[forge] trait IdeVoice:
     else
       val helper = nativeHelper()
       if !Files.isExecutable(helper) then
-        appendChat("error", "VoiceCapture is not built or not found. Run ./build.sh and check macOS microphone and speech permissions.")
+        appendChat(
+          "error",
+          "VoiceCapture is not built or not found. Run ./build.sh and check macOS microphone and speech permissions."
+        )
       else
         try
           val written = aiInput.getText
@@ -32,33 +34,49 @@ private[forge] trait IdeVoice:
             heard = text
             aiInput.setText((written.stripTrailing + " " + text).trim)
             aiInput.positionCaret(aiInput.getLength)
-          val execution = CliRunner.start(Seq(helper.toString), Paths.get(System.getProperty("user.dir")), 5.minutes,
-            onLine = Some(line => Dictation.parse(line).foreach(event => Platform.runLater(() => event match
-              case DictationEvent.Ready =>
-                aiInput.setPromptText("Listening… Speak, then press Stop recording")
-                setStatus("Listening · speak English or Russian for up to 2 minutes")
-              case DictationEvent.Loading => setStatus("macOS is installing its speech model · this happens once")
-              case DictationEvent.Heard(text, _) => show(text)
-            ))))
+          val execution = CliRunner.start(
+            Seq(helper.toString),
+            Paths.get(System.getProperty("user.dir")),
+            5.minutes,
+            onLine = Some(line =>
+              Dictation.parse(line).foreach(event =>
+                Platform.runLater(() =>
+                  event match
+                    case DictationEvent.Ready =>
+                      aiInput.setPromptText("Listening… Speak, then press Stop recording")
+                      setStatus("Listening · speak English or Russian for up to 2 minutes")
+                    case DictationEvent.Loading => setStatus("macOS is installing its speech model · this happens once")
+                    case DictationEvent.Heard(text, _) => show(text)
+                )
+              )
+            )
+          )
           activeVoice = Some(execution)
           aiInput.setEditable(false)
           sendButton.setDisable(true)
           voiceButton.setText("Stop recording")
           aiInput.setPromptText("Starting the microphone…")
-          execution.result.whenComplete((result, error) => Platform.runLater(() =>
-            activeVoice = None
-            voiceButton.setText("Voice")
-            voiceButton.setDisable(false)
-            sendButton.setDisable(activeAi.nonEmpty)
-            aiInput.setEditable(true)
-            aiInput.setPromptText(aiInputHint)
-            if error != null then appendChat("error", error.getMessage)
-            else if result.exitCode == 0 && heard.nonEmpty then setStatus("Speech recognized · review the text and press Send")
-            else appendChat("error",
-              if result.exitCode == 3 then "No speech heard. Check the microphone, then try again."
-              else if result.stderr.trim.nonEmpty then result.stderr.trim
-              else "macOS stopped voice input. Allow aivrelon under System Settings → Privacy & Security → Microphone.")
-          ))
+          execution.result.whenComplete((result, error) =>
+            Platform.runLater(() =>
+              activeVoice = None
+              voiceButton.setText("Voice")
+              voiceButton.setDisable(false)
+              sendButton.setDisable(activeAi.nonEmpty)
+              aiInput.setEditable(true)
+              aiInput.setPromptText(aiInputHint)
+              if error != null then appendChat("error", error.getMessage)
+              else if result.exitCode == 0 && heard.nonEmpty then
+                setStatus("Speech recognized · review the text and press Send")
+              else
+                appendChat(
+                  "error",
+                  if result.exitCode == 3 then "No speech heard. Check the microphone, then try again."
+                  else if result.stderr.trim.nonEmpty then result.stderr.trim
+                  else
+                    "macOS stopped voice input. Allow aivrelon under System Settings → Privacy & Security → Microphone."
+                )
+            )
+          )
         catch case error: Exception => appendChat("error", "Voice helper: " + error.getMessage)
 
   private[forge] var recording = Option.empty[Voice.Recorder]
@@ -71,7 +89,7 @@ private[forge] trait IdeVoice:
   /** Voice on Windows and Linux: record, then let Whisper on this computer write it down. */
   private[forge] def toggleWhisper(): Unit = recording match
     case Some(recorder) => finishRecording(recorder)
-    case None =>
+    case None           =>
       val folder = Voice.folder()
       (Voice.program(folder, AiSetup.here, PlatformTools.program), Voice.modelFile(folder)) match
         case (Some(_), Some(_)) =>
@@ -100,22 +118,32 @@ private[forge] trait IdeVoice:
         try
           val sound = Files.createTempFile("aivrelon-voice", ".wav")
           Voice.wave(samples, sound)
-          val execution = CliRunner.start(Voice.command(program, model, sound, Runtime.getRuntime.availableProcessors() - 1), folder, 5.minutes)
+          val execution = CliRunner.start(
+            Voice.command(program, model, sound, Runtime.getRuntime.availableProcessors() - 1),
+            folder,
+            5.minutes
+          )
           activeVoice = Some(execution)
-          execution.result.whenComplete((result, error) => Platform.runLater(() =>
-            activeVoice = None
-            Try(Files.deleteIfExists(sound))
+          execution.result.whenComplete((result, error) =>
+            Platform.runLater(() =>
+              activeVoice = None
+              Try(Files.deleteIfExists(sound))
+              rest()
+              val text = if error == null && result.exitCode == 0 then Voice.clean(result.stdout) else ""
+              if text.nonEmpty then
+                aiInput.setText((written.stripTrailing + " " + text).trim)
+                aiInput.positionCaret(aiInput.getLength)
+                setStatus("Speech recognized · review the text and press Send")
+              else
+                voiceError(if error != null then error.getMessage
+                else if result.exitCode != 0 then "Whisper stopped: " + result.stderr.takeRight(600).trim
+                else "No words were heard. Try again.")
+            )
+          )
+        catch
+          case error: Exception =>
             rest()
-            val text = if error == null && result.exitCode == 0 then Voice.clean(result.stdout) else ""
-            if text.nonEmpty then
-              aiInput.setText((written.stripTrailing + " " + text).trim)
-              aiInput.positionCaret(aiInput.getLength)
-              setStatus("Speech recognized · review the text and press Send")
-            else voiceError(if error != null then error.getMessage else if result.exitCode != 0 then "Whisper stopped: " + result.stderr.takeRight(600).trim else "No words were heard. Try again.")
-          ))
-        catch case error: Exception =>
-          rest()
-          voiceError("Voice input: " + InBackground.message(error))
+            voiceError("Voice input: " + InBackground.message(error))
       case _ =>
         rest()
         voiceError("No speech heard. Check the microphone, then try again.")
@@ -125,13 +153,31 @@ private[forge] trait IdeVoice:
     val windows = AiSetup.here == AiSetup.System.Windows
     if fetchingVoice then setStatus("Voice input is still downloading")
     else if noProgram && !windows then
-      if PlatformTools.program("pacman").isEmpty then voiceError("Voice input needs the program whisper.cpp. Install it so that the command whisper-cli works, then press Voice again.")
-      else if ui.confirm("Install Whisper?", "Voice input needs the program whisper.cpp. A terminal opens and runs:\n\nsudo pacman -S --needed whisper-cpp\n\nWhen it is done, press Voice again.", "Install") then
-        AiSetup.openTerminal("sudo pacman -S --needed whisper-cpp", "Done. Close this window and press Voice again.").left.foreach(voiceError)
+      if PlatformTools.program("pacman").isEmpty then
+        voiceError(
+          "Voice input needs the program whisper.cpp. Install it so that the command whisper-cli works, then press Voice again."
+        )
+      else if ui.confirm(
+          "Install Whisper?",
+          "Voice input needs the program whisper.cpp. A terminal opens and runs:\n\nsudo pacman -S --needed whisper-cpp\n\nWhen it is done, press Voice again.",
+          "Install"
+        )
+      then
+        AiSetup.openTerminal(
+          "sudo pacman -S --needed whisper-cpp",
+          "Done. Close this window and press Voice again."
+        ).left.foreach(voiceError)
     else
       val wanted = Vector(Option.when(noProgram)(Voice.windowsProgram), Option.when(noModel)(Voice.model)).flatten
-      val list = wanted.map(file => s"• ${file.name}, ${file.megabytes} MB, from ${java.net.URI.create(file.url).getHost}").mkString("\n")
-      if ui.confirm("Download voice input?", s"Speech is recognized on this computer, nothing you say is sent anywhere. To do that aivrelon downloads once:\n\n$list\n\nto $folder", "Download") then
+      val list = wanted.map(file =>
+        s"• ${file.name}, ${file.megabytes} MB, from ${java.net.URI.create(file.url).getHost}"
+      ).mkString("\n")
+      if ui.confirm(
+          "Download voice input?",
+          s"Speech is recognized on this computer, nothing you say is sent anywhere. To do that aivrelon downloads once:\n\n$list\n\nto $folder",
+          "Download"
+        )
+      then
         fetchingVoice = true
         val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
         // What this download adds that was not there before: removed when it is stopped.
@@ -141,7 +187,8 @@ private[forge] trait IdeVoice:
         val name = Label(wanted.head.name)
         val percent = Label("0%")
         val cancel = Ui.button("Cancel")(stopped.set(true))
-        val body = VBox(12, Ui.label("Downloading voice input", "window-title"), name, bar, percent, Ui.row(Ui.space(), cancel))
+        val body =
+          VBox(12, Ui.label("Downloading voice input", "window-title"), name, bar, percent, Ui.row(Ui.space(), cancel))
         // The window's cross stops the download too: nothing goes on in the background.
         val window = ui.window("Voice input", body, 480, 230)
         window.setOnCloseRequest(_ => stopped.set(true))
@@ -166,5 +213,6 @@ private[forge] trait IdeVoice:
                 if !whisperWasThere then Try(TreeFiles.erase(folder.resolve("whisper")))
                 setStatus("Voice download stopped. Nothing unfinished is kept.")
               else voiceError("The download did not finish: " + InBackground.message(error)),
-            _ => setStatus("Voice input is ready · press Voice and speak"))
+            _ => setStatus("Voice input is ready · press Voice and speak")
+          )
         }

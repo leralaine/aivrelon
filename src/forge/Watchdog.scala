@@ -29,7 +29,8 @@ final class Watchdog(said: String => Unit, late: Long = 200, apart: Long = 30_00
         val where = Option(window).fold(Array.empty[StackTraceElement])(_.getStackTrace)
         answered.await()
         // A question that waits for the person keeps the window busy too, and that is no freeze.
-        val asking = where.exists(_.getMethodName == "showAndWait") || where.exists(_.getMethodName == "enterNestedEventLoop")
+        val asking = where.exists(_.getMethodName == "showAndWait") ||
+          where.exists(_.getMethodName == "enterNestedEventLoop")
         val now = System.currentTimeMillis()
         if !asking && now - last > apart then
           last = now
@@ -39,8 +40,12 @@ final class Watchdog(said: String => Unit, late: Long = 200, apart: Long = 30_00
 object Watchdog:
   /** The first own line of the stack, and what it was doing in the end. */
   def describe(stack: Array[StackTraceElement]): String =
-    val own = stack.filter(_.getClassName.startsWith("forge.")).take(3).map(frame => frame.getClassName.stripPrefix("forge.") + "." + frame.getMethodName + ":" + frame.getLineNumber)
-    "The window did not answer" + (if own.nonEmpty then " in " + own.mkString(" ← ") else stack.headOption.fold("")(top => " in " + top.getClassName + "." + top.getMethodName))
+    val own = stack.filter(_.getClassName.startsWith("forge.")).take(3).map(frame =>
+      frame.getClassName.stripPrefix("forge.") + "." + frame.getMethodName + ":" + frame.getLineNumber
+    )
+    "The window did not answer" +
+      (if own.nonEmpty then " in " + own.mkString(" ← ")
+       else stack.headOption.fold("")(top => " in " + top.getClassName + "." + top.getMethodName))
 
 /** The last minutes of what the program did, kept in memory by Java's own recorder and written out only when asked for.
   * Only the events named here: the usual profile would also keep the variables of the environment, where secrets live.
@@ -51,7 +56,11 @@ object Watchdog:
 object Recording:
   private lazy val running: Option[jdk.jfr.Recording] = Try {
     val recording = jdk.jfr.Recording()
-    Vector("jdk.GarbageCollection", "jdk.JavaMonitorEnter", "jdk.ThreadPark").foreach(recording.enable(_).withThreshold(java.time.Duration.ofMillis(100)))
+    Vector(
+      "jdk.GarbageCollection",
+      "jdk.JavaMonitorEnter",
+      "jdk.ThreadPark"
+    ).foreach(recording.enable(_).withThreshold(java.time.Duration.ofMillis(100)))
     recording.setMaxAge(java.time.Duration.ofMinutes(5))
     recording.setMaxSize(16L * 1024 * 1024)
     recording.start()
@@ -60,5 +69,6 @@ object Recording:
   def start(): Unit =
     running
     ()
+
   /** False when this Java cannot record. */
   def save(to: Path): Boolean = running.exists(recording => Try(recording.dump(to)).isSuccess)

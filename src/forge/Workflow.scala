@@ -26,7 +26,8 @@ object Workflow:
 
   case class Outcome(step: Step, state: State, words: String)
 
-  val example: String = "check: problems\narch: architecture\ntest: tests after check, arch\nok: approval after test\nreport: report after ok\n"
+  val example: String =
+    "check: problems\narch: architecture\ntest: tests after check, arch\nok: approval after test\nreport: report after ok\n"
 
   private val line = """([\w-]+)\s*:\s*(\w+)(?:\s+after\s+([\w\-, ]+?))?(?:\s+retry\s+([0-9]))?""".r
 
@@ -34,7 +35,12 @@ object Workflow:
     val rows = text.linesIterator.map(_.takeWhile(_ != '#').trim).zipWithIndex.filter(_._1.nonEmpty).toVector
     val read = rows.map {
       case (line(name, kind, after, retries), _) if kinds.contains(kind) =>
-        Right(Step(name, kind, Option(after).toVector.flatMap(_.split(',').map(_.trim).filter(_.nonEmpty)), Option(retries).fold(0)(_.toInt)))
+        Right(Step(
+          name,
+          kind,
+          Option(after).toVector.flatMap(_.split(',').map(_.trim).filter(_.nonEmpty)),
+          Option(retries).fold(0)(_.toInt)
+        ))
       case (_, at) => Left(s"Line ${at + 1} is not \"name: kind after other\"; the kinds are ${kinds.mkString(", ")}")
     }
     read.collectFirst { case Left(problem) => Left(problem) }.getOrElse {
@@ -42,9 +48,11 @@ object Workflow:
       val names = steps.map(_.name)
       if steps.isEmpty then Left("The workflow has no steps")
       else if names.distinct.size != names.size then Left("Two steps have one name")
-      else steps.flatMap(step => step.after.filterNot(names.contains)).headOption match
-        case Some(unknown) => Left("No step " + unknown)
-        case None => if levels(steps).map(_.size).sum < steps.size then Left("Steps wait for each other in a circle") else Right(steps)
+      else
+        steps.flatMap(step => step.after.filterNot(names.contains)).headOption match
+          case Some(unknown) => Left("No step " + unknown)
+          case None => if levels(steps).map(_.size).sum < steps.size then Left("Steps wait for each other in a circle")
+            else Right(steps)
     }
 
   /** Steps in columns: each stands after everything it waits for. */
@@ -59,11 +67,15 @@ object Workflow:
       left = later
     found
 
-  /** Runs the steps. Those of one column run together; a step runs only when all it waits for have passed.
-    * `perform` does a step and says whether it passed; None means that a person has not said yes yet.
+  /** Runs the steps. Those of one column run together; a step runs only when all it waits for have passed. `perform`
+    * does a step and says whether it passed; None means that a person has not said yes yet.
     */
-  def run(steps: Vector[Step], perform: (Step, Vector[Outcome]) => (Option[Boolean], String), told: Outcome => Unit = _ => (),
-      stopped: () => Boolean = () => false): Vector[Outcome] =
+  def run(
+    steps: Vector[Step],
+    perform: (Step, Vector[Outcome]) => (Option[Boolean], String),
+    told: Outcome => Unit = _ => (),
+    stopped: () => Boolean = () => false
+  ): Vector[Outcome] =
     levels(steps).foldLeft(Vector.empty[Outcome]) { (before, column) =>
       val passed = before.filter(_.state == State.Passed).map(_.step.name).toSet
       def one(step: Step): Outcome =
@@ -72,12 +84,13 @@ object Workflow:
           else if !step.after.forall(passed) then Outcome(step, State.Skipped, "a step before it did not pass")
           else
             def attempt(left: Int): Outcome =
-              val (result, words) = Try(perform(step, before)).fold(problem => Some(false) -> Problems.text(problem), identity)
+              val (result, words) =
+                Try(perform(step, before)).fold(problem => Some(false) -> Problems.text(problem), identity)
               result match
                 case Some(false) if left > 0 && !stopped() => attempt(left - 1)
-                case Some(true) => Outcome(step, State.Passed, words)
-                case Some(false) => Outcome(step, State.Failed, words)
-                case None => Outcome(step, State.Waiting, words)
+                case Some(true)                            => Outcome(step, State.Passed, words)
+                case Some(false)                           => Outcome(step, State.Failed, words)
+                case None                                  => Outcome(step, State.Waiting, words)
             attempt(step.retries)
         told(outcome)
         outcome
@@ -93,21 +106,37 @@ object Workflow:
     }
 
   def report(outcomes: Vector[Outcome]): String =
-    outcomes.map(one => s"- ${one.step.name} (${one.step.kind}): ${one.state.toString.toLowerCase} — ${one.words}").mkString("# Workflow\n\n", "\n", "\n")
+    outcomes.map(one =>
+      s"- ${one.step.name} (${one.step.kind}): ${one.state.toString.toLowerCase} — ${one.words}"
+    ).mkString("# Workflow\n\n", "\n", "\n")
 
   private def found(problems: Vector[Diagnostic]): (Option[Boolean], String) =
     val errors = problems.filterNot(_.warning)
-    Some(errors.isEmpty) -> (if errors.isEmpty then s"no errors, ${problems.size} warnings"
-      else errors.take(3).map(one => s"${one.file.getOrElse("")}:${one.line}: ${one.message}").mkString(s"${errors.size} errors: ", "; ", ""))
+    Some(errors.isEmpty) ->
+      (if errors.isEmpty then s"no errors, ${problems.size} warnings"
+       else
+         errors.take(3).map(one => s"${one.file.getOrElse("")}:${one.line}: ${one.message}").mkString(
+           s"${errors.size} errors: ",
+           "; ",
+           ""
+         ))
 
   /** What each kind of step does in a project. */
-  def perform(project: () => Project, allowTests: Boolean, approve: (Step, Vector[Outcome]) => Option[Boolean], job: Option[Jobs.Job] = None)(step: Step, before: Vector[Outcome]): (Option[Boolean], String) =
+  def perform(
+    project: () => Project,
+    allowTests: Boolean,
+    approve: (Step, Vector[Outcome]) => Option[Boolean],
+    job: Option[Jobs.Job] = None
+  )(step: Step, before: Vector[Outcome]): (Option[Boolean], String) =
     step.kind match
       case "approval" =>
         val said = approve(step, before)
         said -> said.fold("waits for a person")(yes => if yes then "approved" else "refused")
       case "report" =>
-        OwnFiles.write(project().root, reportFile, report(before)).fold(problem => Some(false) -> problem, _ => Some(true) -> ("written to " + reportFile))
+        OwnFiles.write(project().root, reportFile, report(before)).fold(
+          problem => Some(false) -> problem,
+          _ => Some(true) -> ("written to " + reportFile)
+        )
       case "tests" =>
         if !allowTests then Some(false) -> "tests run the code of the project and were not allowed"
         else
@@ -116,11 +145,13 @@ object Workflow:
       case kind =>
         val open = project()
         // What was not read may hold the errors, so it cannot be said that there are none.
-        if open.truncated then return Some(false) -> "the project has more files than are read, so this cannot be checked"
+        if open.truncated then
+          return Some(false) -> "the project has more files than are read, so this cannot be checked"
         def texts = open.files.map(file => file -> open.peek(file))
         kind match
           case "architecture" =>
-            if !Files.isRegularFile(open.root.resolve(Firewall.file)) then Some(false) -> ("the project has no " + Firewall.file)
+            if !Files.isRegularFile(open.root.resolve(Firewall.file)) then
+              Some(false) -> ("the project has no " + Firewall.file)
             else found(Firewall.of(open.root, open.files, open.peek, open.truncated))
           case "spec" =>
             val requirements = texts.filter((file, _) => Specs.isRequirements(file.name))
@@ -128,7 +159,9 @@ object Workflow:
             else found(requirements.flatMap((file, text) => Specs.problems(file.name, text)))
           case _ =>
             val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
-            found(Analyzer.find(texts.collect { case (file, text) if wanted(file.language) => Analyzer.Source(file.name, file.language, text) }))
+            found(Analyzer.find(texts.collect {
+              case (file, text) if wanted(file.language) => Analyzer.Source(file.name, file.language, text)
+            }))
 
   val reportFile = ".aivrelon/flight/workflow.md"
   private val running = java.util.concurrent.ConcurrentHashMap.newKeySet[Path]()
@@ -136,14 +169,27 @@ object Workflow:
   /** A whole workflow file of a project, written down in its journal. One at a time for a project; cancelling `job`
     * stops the tests that run and leaves out the steps not begun.
     */
-  def execute(root: Path, text: String, allowTests: Boolean, approve: (Step, Vector[Outcome]) => Option[Boolean], told: Outcome => Unit = _ => (),
-      job: Option[Jobs.Job] = None): Either[String, Vector[Outcome]] =
-    parse(text).flatMap(steps => if running.add(root) then Right(steps) else Left("A workflow of this project is still running")).map { steps =>
+  def execute(
+    root: Path,
+    text: String,
+    allowTests: Boolean,
+    approve: (Step, Vector[Outcome]) => Option[Boolean],
+    told: Outcome => Unit = _ => (),
+    job: Option[Jobs.Job] = None
+  ): Either[String, Vector[Outcome]] =
+    parse(text).flatMap(steps =>
+      if running.add(root) then Right(steps) else Left("A workflow of this project is still running")
+    ).map { steps =>
       val stopped = () => job.exists(_.state == Jobs.State.Cancelled)
       try
         val outcomes = run(steps, perform(() => Project.scan(root), allowTests, approve, job), told, stopped)
-        FlightRecorder.record(root, "workflow", State.values.toVector.flatMap(state =>
-          Some(outcomes.count(_.state == state)).filter(_ > 0).map(count => s"$count ${state.toString.toLowerCase}")).mkString(", "))
+        FlightRecorder.record(
+          root,
+          "workflow",
+          State.values.toVector.flatMap(state =>
+            Some(outcomes.count(_.state == state)).filter(_ > 0).map(count => s"$count ${state.toString.toLowerCase}")
+          ).mkString(", ")
+        )
         outcomes
       finally
         running.remove(root)

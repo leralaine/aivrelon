@@ -5,12 +5,19 @@ package forge
   */
 class SpeedTest extends AppSuite:
   override val munitTimeout = scala.concurrent.duration.Duration(10, "min")
-  private def method(k: Int) = s"    public int m$k(int a) {\n        int b = a + $k; // note\n        return b * 2;\n    }\n"
-  private def large(name: String, methods: Int) = s"package big;\n\npublic class $name {\n" + (0 until methods).map(method).mkString + "}\n"
+  private def method(k: Int) =
+    s"    public int m$k(int a) {\n        int b = a + $k; // note\n        return b * 2;\n    }\n"
+  private def large(name: String, methods: Int) =
+    s"package big;\n\npublic class $name {\n" + (0 until methods).map(method).mkString + "}\n"
   override protected def files: Map[String, String] =
     if sys.env.get("AIVRELON_BENCH").isEmpty then Map("A.java" -> large("A", 2))
-    else (0 until 2000).map(i => s"src/p${i / 100}/C$i.java" -> large(s"C$i", 8)).toMap ++
-      Map("A.java" -> large("A", 2), "Big.java" -> large("Big", 10000), "huge.txt" -> ("line of plain text with words\n" * 100000))
+    else
+      (0 until 2000).map(i => s"src/p${i / 100}/C$i.java" -> large(s"C$i", 8)).toMap ++
+        Map(
+          "A.java" -> large("A", 2),
+          "Big.java" -> large("Big", 10000),
+          "huge.txt" -> ("line of plain text with words\n" * 100000)
+        )
 
   private def within(what: String, limit: Long)(work: => Unit): Unit =
     val start = System.nanoTime()
@@ -42,5 +49,12 @@ class SpeedTest extends AppSuite:
     val project = Project.scan(folder)
     val sources = project.files.map(file => (file, None, project.paths.get(file)))
     within("symbols of the project", 20_000) { SymbolIndex().read(sources, project.peek); () }
-    within("a search through the project", 10_000) { FindInFiles.search(project.files.iterator.map(file => file.name -> scala.util.Try(project.peek(file)).getOrElse("")), "nothing-like-this", false); () }
+    within("a search through the project", 10_000) {
+      FindInFiles.search(
+        project.files.iterator.map(file => file.name -> scala.util.Try(project.peek(file)).getOrElse("")),
+        "nothing-like-this",
+        false
+      );
+      ()
+    }
   }

@@ -1,7 +1,8 @@
 package forge
 
 class LexerTest extends munit.FunSuite:
-  private def code(language: Language, text: String) = Lexer.mask(text, Lexer.read(language, text)).replaceAll(" +", " ").trim
+  private def code(language: Language, text: String) =
+    Lexer.mask(text, Lexer.read(language, text)).replaceAll(" +", " ").trim
   private def problems(language: Language, text: String) = DiagnosticsEngine.analyze(text, language).map(_.message)
 
   test("each language has its own comments and strings") {

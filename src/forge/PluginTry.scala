@@ -5,8 +5,8 @@ import java.time.Instant
 import scala.jdk.CollectionConverters.*
 import scala.util.{Try, Using}
 
-/** How Plugin Studio hands a plugin to aivrelon: a small file with the path of the plugin folder.
-  * aivrelon takes the file away, checks the plugin like any other and asks the user before it first runs.
+/** How Plugin Studio hands a plugin to aivrelon: a small file with the path of the plugin folder. aivrelon takes the
+  * file away, checks the plugin like any other and asks the user before it first runs.
   */
 final class PluginTry(home: Path):
   private val requests = home.resolve("try")
@@ -24,10 +24,13 @@ final class PluginTry(home: Path):
     if !Files.isDirectory(requests, LinkOption.NOFOLLOW_LINKS) then Vector.empty
     else
       Using.resource(Files.list(requests))(_.iterator().asScala.toVector)
-        .filter(file => !file.getFileName.toString.startsWith(".") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)).sorted
+        .filter(file =>
+          !file.getFileName.toString.startsWith(".") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+        ).sorted
         .flatMap { file =>
           Try {
-            val fresh = Files.getLastModifiedTime(file).toInstant.isAfter(now.minusSeconds(600)) && Files.size(file) <= 4096
+            val fresh = Files.getLastModifiedTime(file).toInstant.isAfter(now.minusSeconds(600)) &&
+              Files.size(file) <= 4096
             val text = if fresh then Files.readString(file).trim else ""
             Files.delete(file)
             Path.of(text)
@@ -39,7 +42,8 @@ final class PluginTry(home: Path):
     if !app.contains(program) then
       Files.createDirectories(home)
       write(location, program.toString)
-  def app: Option[Path] = Try(Path.of(Files.readString(location).trim)).toOption.filter(path => path.isAbsolute && Files.isRegularFile(path))
+  def app: Option[Path] =
+    Try(Path.of(Files.readString(location).trim)).toOption.filter(path => path.isAbsolute && Files.isRegularFile(path))
 
   private def write(file: Path, text: String): Unit =
     val temp = Files.createTempFile(file.getParent, ".", ".tmp")

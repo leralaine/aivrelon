@@ -7,8 +7,17 @@ import scala.jdk.CollectionConverters.*
   * belong beside it (`InBackground`, `Tasks`). The numbers are what there is today; they may only go down.
   */
 class WindowRuleTest extends munit.FunSuite:
-  private val allowed = Map("IdeCodeNavigation.scala" -> 3, "IdeDownloads.scala" -> 3, "IdeFiles.scala" -> 6, "IdeMenus.scala" -> 1,
-    "IdePlugins.scala" -> 1, "IdeProjects.scala" -> 3, "IdeRefactoring.scala" -> 1, "IdeViews.scala" -> 1, "IdeVoice.scala" -> 5)
+  private val allowed = Map(
+    "IdeCodeNavigation.scala" -> 3,
+    "IdeDownloads.scala" -> 3,
+    "IdeFiles.scala" -> 6,
+    "IdeMenus.scala" -> 1,
+    "IdePlugins.scala" -> 1,
+    "IdeProjects.scala" -> 3,
+    "IdeRefactoring.scala" -> 1,
+    "IdeViews.scala" -> 1,
+    "IdeVoice.scala" -> 5
+  )
   private val slow = raw"\bFiles\.|\.waitFor\(|JavaCode\.".r
 
   test("the parts of the window get no new slow work") {

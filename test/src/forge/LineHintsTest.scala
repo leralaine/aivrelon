@@ -7,7 +7,10 @@ class LineHintsTest extends munit.FunSuite:
   }
 
   test("Hints of a line are written with what they speak of") {
-    assertEquals(LineHints.text("    total(items, f(1, 2))", Vector(17 -> "extra:", 10 -> "list:")), "list: items   extra: f(1, 2)")
+    assertEquals(
+      LineHints.text("    total(items, f(1, 2))", Vector(17 -> "extra:", 10 -> "list:")),
+      "list: items   extra: f(1, 2)"
+    )
     assertEquals(LineHints.text("    val items = listOf(1)", Vector(13 -> ": List<Int>")), "items: List<Int>")
     assertEquals(LineHints.text("    listOf(\"tea\")", Vector(11 -> "element =")), "element: \"tea\"")
     assertEquals(LineHints.text("fun one() = 1", Vector(9 -> ": Int")), "returns Int")

@@ -66,32 +66,37 @@ final class LargeFile(val path: Path, stopped: () => Boolean = () => false):
     val start = if from >= 0 && from < lines then from else 0
     scan(wanted.toLowerCase, start, lines, stopped).orElse(scan(wanted.toLowerCase, 0, start, stopped))
 
-  /** Reads the lines of [from, until) whole, also the parts that are too long to be shown, in pieces of a bounded size. */
+  /** Reads the lines of [from, until) whole, also the parts that are too long to be shown, in pieces of a bounded size.
+    */
   private def scan(wanted: String, from: Int, until: Int, stopped: () => Boolean): Option[Int] =
     if from >= until || wanted.isEmpty then None
-    else Using.resource(Files.newByteChannel(path)) { channel =>
-      channel.position(places(from / every))
-      val reader = java.io.BufferedReader(java.io.InputStreamReader(java.nio.channels.Channels.newInputStream(channel), UTF_8), 1 << 16)
-      val piece = java.lang.StringBuilder()
-      var (number, found) = (from / every * every, Option.empty[Int])
-      def look(): Unit =
-        if number >= from && piece.toString.toLowerCase.contains(wanted) then found = Some(number)
-      var char = reader.read()
-      while found.isEmpty && number < until && char >= 0 && !stopped() do
-        if char == '\n' then
-          look()
-          piece.setLength(0)
-          number += 1
-        else
-          piece.append(char.toChar)
-          if piece.length >= 65536 then
+    else
+      Using.resource(Files.newByteChannel(path)) { channel =>
+        channel.position(places(from / every))
+        val reader = java.io.BufferedReader(
+          java.io.InputStreamReader(java.nio.channels.Channels.newInputStream(channel), UTF_8),
+          1 << 16
+        )
+        val piece = java.lang.StringBuilder()
+        var (number, found) = (from / every * every, Option.empty[Int])
+        def look(): Unit =
+          if number >= from && piece.toString.toLowerCase.contains(wanted) then found = Some(number)
+        var char = reader.read()
+        while found.isEmpty && number < until && char >= 0 && !stopped() do
+          if char == '\n' then
             look()
-            // The end stays, for a text that lies across two pieces.
-            piece.delete(0, (piece.length - wanted.length).max(0))
-        char = reader.read()
-      if found.isEmpty && number < until && char < 0 then look()
-      found
-    }
+            piece.setLength(0)
+            number += 1
+          else
+            piece.append(char.toChar)
+            if piece.length >= 65536 then
+              look()
+              // The end stays, for a text that lies across two pieces.
+              piece.delete(0, (piece.length - wanted.length).max(0))
+          char = reader.read()
+        if found.isEmpty && number < until && char < 0 then look()
+        found
+      }
 
   def close(): Unit = synchronized(file.close())
 
@@ -99,7 +104,8 @@ object LargeFile:
   private val every = 100
   private val longest = 8000
 
-  def wanted(path: Path): Boolean = Try(Files.size(path) > Project.largestOpened && path.toRealPath() == path).getOrElse(false)
+  def wanted(path: Path): Boolean =
+    Try(Files.size(path) > Project.largestOpened && path.toRealPath() == path).getOrElse(false)
 
   /** Shows the file in a window of its own, read only. */
   def show(path: Path, name: String, ui: Ui): Unit =
@@ -130,12 +136,17 @@ object LargeFile:
             val numbers = new java.util.AbstractList[Integer]:
               def get(index: Int): Integer = index
               def size(): Int = large.lines
-            lines.setCellFactory(_ => new ListCell[Integer]:
-              override def updateItem(item: Integer, empty: Boolean): Unit =
-                super.updateItem(item, empty)
-                setText(if empty || item == null then null else f"${item.intValue + 1}%8d  ${large.line(item.intValue)}"))
+            lines.setCellFactory(_ =>
+              new ListCell[Integer]:
+                override def updateItem(item: Integer, empty: Boolean): Unit =
+                  super.updateItem(item, empty)
+                  setText(if empty || item == null then null
+                  else f"${item.intValue + 1}%8d  ${large.line(item.intValue)}")
+            )
             lines.setItems(FXCollections.observableList(numbers))
-            said.setText(s"${large.lines} lines · ${large.bytes / (1024 * 1024)} MiB · read only: too large for the editor")
+            said.setText(
+              s"${large.lines} lines · ${large.bytes / (1024 * 1024)} MiB · read only: too large for the editor"
+            )
             wanted.setDisable(false)
             val searching = Tasks.Latest(urgent = true)
             wanted.setOnAction { _ =>

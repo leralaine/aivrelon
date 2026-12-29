@@ -11,7 +11,8 @@ class CoverageTest extends munit.FunSuite:
     val kotlin = folder.resolve("src/main/kotlin/Loose.kt")
     Files.createDirectories(kotlin.getParent)
     Files.writeString(kotlin, "class Loose")
-    val xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">
+    val xml =
+      """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">
       <report name="shop"><package name="shop">
       <sourcefile name="Cart.java"><line nr="3" mi="0" ci="4" mb="0" cb="0"/><line nr="4" mi="0" ci="2" mb="1" cb="1"/><line nr="6" mi="3" ci="0" mb="0" cb="0"/></sourcefile>
       <sourcefile name="Loose.kt"><line nr="1" mi="0" ci="1" mb="0" cb="0"/></sourcefile>
@@ -27,7 +28,8 @@ class CoverageTest extends munit.FunSuite:
 
   test("A report of coverage.py, with a way that was not taken") {
     val folder = Path.of("/project")
-    val json = """{"files": {"app/cart.py": {"executed_lines": [1, 2, 3], "missing_lines": [5], "missing_branches": [[3, 5]]},
+    val json =
+      """{"files": {"app/cart.py": {"executed_lines": [1, 2, 3], "missing_lines": [5], "missing_branches": [[3, 5]]},
       "app/__init__.py": {"executed_lines": [], "missing_lines": []}}}"""
     val found = Coverage.readPython(json, folder)
     assertEquals(found(folder.resolve("app/cart.py")), FileCoverage(Set(1, 2), Set(3), Set(5)))

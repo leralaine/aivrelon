@@ -1,7 +1,8 @@
 package forge
 
-/** One rule for errors. What the person asked for and did not get is shown to them, in the words of `text`. What the program
-  * can go on without is written down with `note`, so that it can be found later. Nothing is swallowed without a reason.
+/** One rule for errors. What the person asked for and did not get is shown to them, in the words of `text`. What the
+  * program can go on without is written down with `note`, so that it can be found later. Nothing is swallowed without a
+  * reason.
   */
 object Problems:
   /** Where notes go. The window puts them into its log. */

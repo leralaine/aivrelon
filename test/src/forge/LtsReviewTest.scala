@@ -26,7 +26,10 @@ class LtsReviewTest extends munit.FunSuite:
     val root = repository()
     write(root, "tools/hooks/post-index-change", "#!/bin/sh\ntouch HOOK_RAN\n").toFile.setExecutable(true)
     run(root, "git", "config", "core.hooksPath", "tools/hooks")
-    Files.setLastModifiedTime(root.resolve("a.txt"), java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis - 100_000))
+    Files.setLastModifiedTime(
+      root.resolve("a.txt"),
+      java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis - 100_000)
+    )
     VersionControl(root, Vcs.Git).snapshot()
     assert(!Files.exists(root.resolve("HOOK_RAN")))
     assertEquals(VersionControl.ownPrograms(root, Vcs.Git), Vector("core.hookspath"))
@@ -47,7 +50,11 @@ class LtsReviewTest extends munit.FunSuite:
   test("proposals that came with a folder are not listed") {
     val root = temp()
     write(root, "a.txt", "a\n")
-    write(root, ".aivrelon/proposals/x.json", """{"title":"From the archive","changes":[{"file":"a.txt","before":null,"after":"b"}]}""")
+    write(
+      root,
+      ".aivrelon/proposals/x.json",
+      """{"title":"From the archive","changes":[{"file":"a.txt","before":null,"after":"b"}]}"""
+    )
     assertEquals(ChangeSets.proposals(root), Vector.empty)
     val own = ChangeSets.propose(root, "Mine", Vector("a.txt" -> Some("c\n"))).fold(fail(_), identity)
     assertEquals(ChangeSets.proposals(root).map(_.id), Vector(own.id))
@@ -61,7 +68,11 @@ class LtsReviewTest extends munit.FunSuite:
     var opened = Vector.empty[String]
     def search(index: SearchIndex, wanted: String) =
       opened = Vector.empty
-      FindInFiles.search(index.texts(files.iterator, wanted, file => { opened :+= file.name; project.peek(file) }), wanted, false).map(_.file)
+      FindInFiles.search(
+        index.texts(files.iterator, wanted, file => { opened :+= file.name; project.peek(file) }),
+        wanted,
+        false
+      ).map(_.file)
     val index = SearchIndex(root)
     assertEquals(search(index, "гамма"), Vector("one.txt"))
     assertEquals(search(index, "BETA"), Vector("one.txt"))

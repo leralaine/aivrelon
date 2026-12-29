@@ -8,20 +8,30 @@ import java.nio.file.Path
 
 /** The window for a new project. The work is done by the programs of the libraries themselves. */
 object NewProject:
-  def open(ui: Ui, starters: Vector[Starter], chosen: Option[String], folder: Path, help: String => Option[(String, String)], browse: String => Unit)(create: (Starter, Path, Path) => Unit): Unit =
+  def open(
+    ui: Ui,
+    starters: Vector[Starter],
+    chosen: Option[String],
+    folder: Path,
+    help: String => Option[(String, String)],
+    browse: String => Unit
+  )(create: (Starter, Path, Path) => Unit): Unit =
     val list = ListView[Starter](FXCollections.observableArrayList(starters*))
     list.setPrefWidth(270)
     list.getStyleClass.add("starter-list")
-    list.setCellFactory(_ => new ListCell[Starter]:
-      override protected def updateItem(item: Starter, empty: Boolean): Unit =
-        super.updateItem(item, empty)
-        setText(null)
-        setGraphic(if empty || item == null then null else
-          val first = starters.indexOf(item) == starters.indexWhere(_.group == item.group)
-          val box = VBox(1, Ui.label(item.title, "row-title"), Ui.label(item.detail, "muted small wrap"))
-          if first then box.getChildren.add(0, Ui.label(item.group, "field-label"))
-          box.setMaxWidth(235)
-          box))
+    list.setCellFactory(_ =>
+      new ListCell[Starter]:
+        override protected def updateItem(item: Starter, empty: Boolean): Unit =
+          super.updateItem(item, empty)
+          setText(null)
+          setGraphic(if empty || item == null then null
+          else
+            val first = starters.indexOf(item) == starters.indexWhere(_.group == item.group)
+            val box = VBox(1, Ui.label(item.title, "row-title"), Ui.label(item.detail, "muted small wrap"))
+            if first then box.getChildren.add(0, Ui.label(item.group, "field-label"))
+            box.setMaxWidth(235)
+            box)
+    )
     val name = TextField()
     val place = TextField(folder.toString)
     val command = Ui.label("", "muted small wrap")
@@ -38,7 +48,7 @@ object NewProject:
       Option(list.getSelectionModel.getSelectedItem).foreach { starter =>
         Starter.prepare(starter, Path.of(place.getText.trim), name.getText.trim) match
           case Left(reason) => problem.setText(reason)
-          case Right(made) =>
+          case Right(made)  =>
             stage.close()
             create(starter, Path.of(place.getText.trim), made)
       }
@@ -50,17 +60,29 @@ object NewProject:
       site.setOnAction(_ => missing.foreach(found => browse(found._2)))
       site.setVisible(missing.nonEmpty)
       go.setDisable(missing.nonEmpty || !starter.fits(name.getText.trim))
-      command.setText(if starter.fits(name.getText.trim) then starter.shown(name.getText.trim) else if starter.program == "dotnet" then "Letters, digits, dots and dashes" else "Small letters, digits and dashes")
+      command.setText(if starter.fits(name.getText.trim) then starter.shown(name.getText.trim)
+      else if starter.program == "dotnet" then "Letters, digits, dots and dashes"
+      else "Small letters, digits and dashes")
     }
     list.getSelectionModel.selectedItemProperty().addListener((_, before, now) =>
-      if now != null && (name.getText.isEmpty || before != null && name.getText == before.name) then name.setText(now.name)
-      refresh())
+      if now != null && (name.getText.isEmpty || before != null && name.getText == before.name) then
+        name.setText(now.name)
+      refresh()
+    )
     name.textProperty().addListener((_, _, _) => refresh())
     val where = HBox(6, place, browseFolder)
     val gap = Region()
     VBox.setVgrow(gap, Priority.ALWAYS)
-    val side = VBox(12, Ui.field("Name", name), Ui.field("In the folder", where), Ui.field("What will run", command),
-      Ui.label("The programs and packages come from the internet, from their own makers.", "muted small wrap"), problem, site, gap)
+    val side = VBox(
+      12,
+      Ui.field("Name", name),
+      Ui.field("In the folder", where),
+      Ui.field("What will run", command),
+      Ui.label("The programs and packages come from the internet, from their own makers.", "muted small wrap"),
+      problem,
+      site,
+      gap
+    )
     HBox.setHgrow(side, Priority.ALWAYS)
     val middle = HBox(16, list, side)
     VBox.setVgrow(middle, Priority.ALWAYS)

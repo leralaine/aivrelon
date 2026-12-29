@@ -9,21 +9,28 @@ class AppMenuTest extends munit.FunSuite:
   test("Every key of the menu is reserved, and used once") {
     // Read from the source, because the menu itself needs a window.
     val source = Files.readString(Path.of("src", "forge", "IdeMenus.scala"))
-    val used = "(?:item|anywhere|typing)\\(\"[^\"]+\", \"([^\"]+)\"\\)".r.findAllMatchIn(source).map(_.group(1)).toVector
+    val used =
+      "(?:item|anywhere|typing)\\(\"[^\"]+\", \"([^\"]+)\"\\)".r.findAllMatchIn(source).map(_.group(1)).toVector
     assertEquals(used.sorted, AppMenu.keys.sorted)
     val normal = AppMenu.keys.map(keys => PluginShortcut.normal(KeyCombination.valueOf(keys)))
     // Elsewhere there is no such menu, and Shortcut and Ctrl are the same key.
     if PlatformTools.mac then assertEquals(normal.distinct.size, normal.size)
     AppMenu.keys.foreach(keys => assert(PluginShortcut.reserved(KeyCombination.valueOf(keys)), keys))
     // A name of a key that is not known, like Back_Slash, is read as a sign to type and never matches a press.
-    AppMenu.keys.foreach(keys => assert(KeyCombination.valueOf(keys).isInstanceOf[javafx.scene.input.KeyCodeCombination], keys))
+    AppMenu.keys.foreach(keys =>
+      assert(KeyCombination.valueOf(keys).isInstanceOf[javafx.scene.input.KeyCodeCombination], keys)
+    )
   }
   test("Entries run, and those of the main window wait while another window is open") {
     import AppMenu.{anywhere, item}
     var ran = Vector.empty[String]
     var free = true
-    val entries = Vector(item("One", "Shortcut+N")(ran :+= "one"), MenuEntry.Sub("More", Vector(anywhere("Two_x", "Shortcut+W")(ran :+= "two"))))
-    val Vector(menu) = AppMenu.build(Vector("File" -> entries), () => free, KeyGate(() => false, _ => ()), _.run()): @unchecked
+    val entries = Vector(
+      item("One", "Shortcut+N")(ran :+= "one"),
+      MenuEntry.Sub("More", Vector(anywhere("Two_x", "Shortcut+W")(ran :+= "two")))
+    )
+    val Vector(menu) =
+      AppMenu.build(Vector("File" -> entries), () => free, KeyGate(() => false, _ => ()), _.run()): @unchecked
     val one = menu.getItems.get(0)
     val two = menu.getItems.get(1).asInstanceOf[javafx.scene.control.Menu].getItems.get(0)
     assertEquals(two.getText, "Two_x")
@@ -39,7 +46,8 @@ class AppMenuTest extends munit.FunSuite:
     var inText = false
     var after = Vector.empty[Runnable]
     val gate = KeyGate(() => inText, after :+= _)
-    def press(code: KeyCode) = gate.pressed(KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, !PlatformTools.mac, false, PlatformTools.mac))
+    def press(code: KeyCode) =
+      gate.pressed(KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, false, !PlatformTools.mac, false, PlatformTools.mac))
     def finish() = { after.foreach(_.run()); after = Vector.empty }
     // A click in the menu, or keys that only the menu saw.
     assert(gate.allows("Shortcut+S", false) && gate.allows("Shortcut+S", false))
@@ -76,7 +84,10 @@ class AppMenuTest extends munit.FunSuite:
   test("Replace and rename change only what was meant") {
     assertEquals(TextTools.replaceAll("a.b axb a.b", "a.b", "$1\\"), ("$1\\ axb $1\\", 2))
     assertEquals(TextTools.replaceAll("abc", "", "x"), ("abc", 0))
-    assertEquals(TextTools.rename("item items _item item.item $item", "item", "unit"), ("unit items _item unit.unit $item", 3))
+    assertEquals(
+      TextTools.rename("item items _item item.item $item", "item", "unit"),
+      ("unit items _item unit.unit $item", 3)
+    )
     assertEquals(TextTools.rename("цена ценаX", "цена", "сумма"), ("сумма ценаX", 1))
     assertEquals(TextTools.rename("a b", "a", "1 x"), ("a b", 0))
   }
@@ -100,7 +111,9 @@ class AppMenuTest extends munit.FunSuite:
       assertEquals(Project.create(root, "src/deep/Main.java"), Right("src/deep/Main.java"))
       assert(Files.isRegularFile(root.resolve("src/deep/Main.java")))
       assert(Project.create(root, "src/deep/Main.java").left.exists(_.contains("exists already")))
-      Vector("../a", "/a", "", "a/../b", ".git/config", "a\\b", "a:b", "a/").foreach(name => assert(Project.create(root, name).isLeft, name))
+      Vector("../a", "/a", "", "a/../b", ".git/config", "a\\b", "a:b", "a/").foreach(name =>
+        assert(Project.create(root, name).isLeft, name)
+      )
       if !PlatformTools.windows then
         Files.createSymbolicLink(root.resolve("out"), dir)
         assert(Project.create(root, "out/a.txt").left.exists(_.contains("outside")))

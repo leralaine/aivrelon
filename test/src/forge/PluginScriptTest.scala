@@ -13,7 +13,12 @@ class PluginScriptTest extends munit.FunSuite:
   private val node = PlatformTools.locate("node")
 
   /** Stands in for the window. `ui` plays the interface thread. */
-  private final class Fake(permissions: String, script: String, events: String = "", answer: FiniteDuration = 10.seconds) extends PluginHost:
+  private final class Fake(
+    permissions: String,
+    script: String,
+    events: String = "",
+    answer: FiniteDuration = 10.seconds
+  ) extends PluginHost:
     val ui = Executors.newSingleThreadExecutor()
     val said = LinkedBlockingQueue[String]()
     @volatile var state = EditorState(Some("src/a.py"), "Python", 7, "x = 1  \n# TODO: more\n", "x = 1", 1, None)
@@ -23,7 +28,8 @@ class PluginScriptTest extends munit.FunSuite:
     val dir: Path = Files.createTempDirectory("aivrelon-script-").toRealPath()
     Files.writeString(dir.resolve("main.py"), Fake.start + script)
     val manifest: PluginManifest = PluginManifest.parse(
-      s"""{"id":"demo","name":"Demo","version":"1.0.0","api":1,"main":"main.py","permissions":[$permissions],"events":[$events],"commands":[{"id":"go","title":"Go"}]}""")
+      s"""{"id":"demo","name":"Demo","version":"1.0.0","api":1,"main":"main.py","permissions":[$permissions],"events":[$events],"commands":[{"id":"go","title":"Go"}]}"""
+    )
       .fold(p => fail(p.mkString("\n")), identity)
     val scripts = PluginScripts(this, work => ui.execute(work), answer)
     def on[A](work: => A): A = ui.submit[A](() => work).get()
@@ -41,7 +47,9 @@ class PluginScriptTest extends munit.FunSuite:
       on(scripts.close())
       ui.shutdownNow()
       // Windows frees the folder of an ended process a moment later.
-      Iterator.continually(scala.util.Try(Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete)))
+      Iterator.continually(
+        scala.util.Try(Using.resource(Files.walk(dir))(_.iterator().asScala.toVector.reverse).foreach(Files.delete))
+      )
         .take(20).tapEach(done => if done.isFailure then Thread.sleep(100)).find(_.isSuccess)
     def editor = state
     def message(plugin: PluginManifest, text: String) = said.add("message " + text)
@@ -59,19 +67,27 @@ class PluginScriptTest extends munit.FunSuite:
       Right(new AiRequest:
         def result = CompletableFuture[CliResult]()
         def cancel() = said.add("cancelled"))
-    def panelChanged(plugin: PluginManifest, show: Boolean) = said.add(s"panel $show ${scripts.panel(plugin.id).fold("gone")(_.title)}")
-    def refused(plugin: PluginManifest, reason: String, answered: Boolean) = said.add((if answered then "log " else "message ") + reason)
+    def panelChanged(plugin: PluginManifest, show: Boolean) =
+      said.add(s"panel $show ${scripts.panel(plugin.id).fold("gone")(_.title)}")
+    def refused(plugin: PluginManifest, reason: String, answered: Boolean) =
+      said.add((if answered then "log " else "message ") + reason)
     def restarted(plugin: PluginManifest, reason: String) = said.add("message it stopped")
     def gaveUp(plugin: PluginManifest, reason: String) = said.add("off " + reason)
   private object Fake:
     val start = """import json, sys, time
 def send(**a): print(json.dumps(a), flush=True)
 """
+
     /** `body` handles `e`, `k` is its kind. */
     def loop(body: String): String = "for line in sys.stdin:\n    e = json.loads(line); k = e['event']\n" +
       body.linesIterator.map("    " + _).mkString("\n") + "\n    send(do='done')\n"
 
-  private def script(permissions: String, body: String, events: String = "", answer: FiniteDuration = 10.seconds)(check: Fake => Unit): Unit =
+  private def script(
+    permissions: String,
+    body: String,
+    events: String = "",
+    answer: FiniteDuration = 10.seconds
+  )(check: Fake => Unit): Unit =
     assume(python.nonEmpty, "Python is not installed")
     val fake = Fake(permissions, body, events, answer)
     try
@@ -80,22 +96,36 @@ def send(**a): print(json.dumps(a), flush=True)
     finally fake.finish()
 
   test("Events carry the text only with permission") {
-    val body = Fake.loop("send(do='message', text=k + ' ' + str(sorted(set(e) & {'text', 'selection', 'project'})) + ' ' + e['file'] + ' ' + str(e.get('command')))")
+    val body = Fake.loop(
+      "send(do='message', text=k + ' ' + str(sorted(set(e) & {'text', 'selection', 'project'})) + ' ' + e['file'] + ' ' + str(e.get('command')))"
+    )
     script("", body) { fake =>
       assertEquals(fake.next("message"), "message start [] src/a.py None")
       fake.on(fake.scripts.command("demo", "go"))
       assertEquals(fake.next("message"), "message command [] src/a.py go")
     }
-    script("\"files.read\"", body)(fake => assertEquals(fake.next("message"), "message start ['selection', 'text'] src/a.py None"))
+    script("\"files.read\"", body)(fake =>
+      assertEquals(fake.next("message"), "message start ['selection', 'text'] src/a.py None")
+    )
   }
   test("Every action needs its permission") {
-    val actions = Vector("'read', file='b.py'", "'files'", "'open', file='b.py'", "'edit', selection='x'", "'run', command=['a']", "'ask', text='x'")
-    val body = Fake.loop("if k == 'answer': send(do='message', text=str(e['id']) + str(e['ok']) + e.get('error', ''))\nif k == 'start':\n" +
-      actions.zipWithIndex.map((action, index) => s"    send(do=$action, id=$index)").mkString("\n"))
+    val actions = Vector(
+      "'read', file='b.py'",
+      "'files'",
+      "'open', file='b.py'",
+      "'edit', selection='x'",
+      "'run', command=['a']",
+      "'ask', text='x'"
+    )
+    val body = Fake.loop(
+      "if k == 'answer': send(do='message', text=str(e['id']) + str(e['ok']) + e.get('error', ''))\nif k == 'start':\n" +
+        actions.zipWithIndex.map((action, index) => s"    send(do=$action, id=$index)").mkString("\n")
+    )
     script("", body) { fake =>
       val answers = Vector.fill(actions.size)(fake.next("message"))
       Vector("files.read", "files.read", "files.read", "files.write", "run", "ai").zipWithIndex.foreach((key, index) =>
-        assert(answers(index).startsWith(s"message ${index}FalseAdd \"$key\""), answers(index)))
+        assert(answers(index).startsWith(s"message ${index}FalseAdd \"$key\""), answers(index))
+      )
       assert(!fake.said.asScala.exists(line => Vector("open", "run", "selection").exists(line.startsWith)))
     }
   }
@@ -114,7 +144,9 @@ def send(**a): print(json.dumps(a), flush=True)
     }
   }
   test("An edit made from old text is refused") {
-    val body = Fake.loop("if k == 'command': send(do='edit', text='new', version=e['version'] - (1 if e['selection'] == 'old' else 0), id=1)\nif k == 'answer': send(do='message', text=str(e['ok']))")
+    val body = Fake.loop(
+      "if k == 'command': send(do='edit', text='new', version=e['version'] - (1 if e['selection'] == 'old' else 0), id=1)\nif k == 'answer': send(do='message', text=str(e['ok']))"
+    )
     script("\"files.read\",\"files.write\"", body) { fake =>
       fake.state = fake.state.copy(selection = "old")
       fake.on(fake.scripts.command("demo", "go"))
@@ -126,7 +158,9 @@ def send(**a): print(json.dumps(a), flush=True)
     }
   }
   test("The AI is asked only after the user acts, one question at a time, and never against AI Access") {
-    val body = Fake.loop("if k in ('start', 'command'):\n    send(do='ask', text='Hello', id=k)\n    if e['selection'] == 'twice': send(do='ask', text='Again', id='second')\nif k == 'answer': send(do='message', text=e['id'] + ': ' + e.get('error', e.get('value')))")
+    val body = Fake.loop(
+      "if k in ('start', 'command'):\n    send(do='ask', text='Hello', id=k)\n    if e['selection'] == 'twice': send(do='ask', text='Again', id='second')\nif k == 'answer': send(do='message', text=e['id'] + ': ' + e.get('error', e.get('value')))"
+    )
     script("\"files.read\",\"ai\"", body) { fake =>
       assert(fake.next("message start").contains("after the user does something"))
       fake.codeAllowed = false
@@ -142,12 +176,19 @@ def send(**a): print(json.dumps(a), flush=True)
     }
   }
   test("A panel comes forward only for the user, and its controls report back") {
-    val body = Fake.loop("if k == 'panel': send(do='message', text=e['control'] + str(e['value']) + str(e['values']))\nelse: send(do='panel', title='P', show=True, items=[{'type': 'switch', 'id': 's', 'label': 'S', 'on': True}])")
+    val body = Fake.loop(
+      "if k == 'panel': send(do='message', text=e['control'] + str(e['value']) + str(e['values']))\nelse: send(do='panel', title='P', show=True, items=[{'type': 'switch', 'id': 's', 'label': 'S', 'on': True}])"
+    )
     script("", body, "\"changed\"") { fake =>
       assertEquals(fake.next("panel"), "panel false P")
       fake.on(fake.scripts.command("demo", "go"))
       assertEquals(fake.next("panel"), "panel true P")
-      fake.on(fake.scripts.panelUsed("demo", "s", Some(com.google.gson.JsonPrimitive(false)), JsonParser.parseString("""{"s":false}""").getAsJsonObject))
+      fake.on(fake.scripts.panelUsed(
+        "demo",
+        "s",
+        Some(com.google.gson.JsonPrimitive(false)),
+        JsonParser.parseString("""{"s":false}""").getAsJsonObject
+      ))
       assertEquals(fake.next("message"), "message sFalse{'s': False}")
       fake.on(fake.scripts.sync(fake.installed, false))
       assertEquals(fake.next("panel"), "panel false gone")
@@ -196,7 +237,12 @@ def send(**a): print(json.dumps(a), flush=True)
     }
   }
   test("Debug output and unknown actions are reported, not fatal") {
-    script("", Fake.loop("print('hello')\nsend(do='mesage', text='x', id=5) if k == 'start' else send(do='message', text=e['error'])")) { fake =>
+    script(
+      "",
+      Fake.loop(
+        "print('hello')\nsend(do='mesage', text='x', id=5) if k == 'start' else send(do='message', text=e['error'])"
+      )
+    ) { fake =>
       assertEquals(fake.next("log"), "log hello")
       assert(fake.next("message").contains("Did you mean \"message\"?"))
     }
@@ -211,21 +257,28 @@ def send(**a): print(json.dumps(a), flush=True)
     finally fake.finish()
   }
   test("Mistakes in a panel are named") {
-    def problems(items: String) = PluginPanel.parse(JsonParser.parseString(s"""{"do":"panel","title":"T","items":[$items]}""").getAsJsonObject)
-      .left.getOrElse(Vector.empty).map(_.toString).mkString("\n")
+    def problems(items: String) =
+      PluginPanel.parse(JsonParser.parseString(s"""{"do":"panel","title":"T","items":[$items]}""").getAsJsonObject)
+        .left.getOrElse(Vector.empty).map(_.toString).mkString("\n")
     assert(problems("""{"type":"buton","id":"a","text":"A"}""").contains("Did you mean \"button\"?"))
     assert(problems("""{"type":"slider","id":"a","label":"A","min":5,"max":1}""").contains("items[0].max"))
-    assert(problems("""{"type":"button","id":"a","text":"A"},{"type":"field","id":"a","label":"B"}""").contains("more than once"))
+    assert(problems(
+      """{"type":"button","id":"a","text":"A"},{"type":"field","id":"a","label":"B"}"""
+    ).contains("more than once"))
     assert(problems("""{"type":"table","columns":["A"],"rows":[[1]]}""").contains("items[0].rows[0]"))
     assertEquals(problems("""{"type":"text","text":""},{"type":"field","id":"b","label":"B","value":""}"""), "")
   }
   test("plugin.json checks scripts") {
-    def problems(more: String) = PluginManifest.parse(s"""{"id":"d","name":"D","version":"1.0.0","api":1,$more}""").left.getOrElse(Vector.empty).mkString("\n")
+    def problems(more: String) = PluginManifest.parse(
+      s"""{"id":"d","name":"D","version":"1.0.0","api":1,$more}"""
+    ).left.getOrElse(Vector.empty).mkString("\n")
     assertEquals(problems(""""main":"a.py","commands":[{"id":"a","title":"A"}]"""), "")
     assert(problems(""""main":"a.ts"""").contains("runtime"))
     assertEquals(problems(""""main":"a.ts","runtime":["deno","run"]"""), "")
     assert(problems(""""main":"a.py","events":["save"]""").contains("Did you mean \"saved\"?"))
-    assert(problems(""""events":["saved"],"commands":[{"id":"a","title":"A","insert":"x"}]""").contains("only for plugins with a \"main\""))
+    assert(problems(
+      """"events":["saved"],"commands":[{"id":"a","title":"A","insert":"x"}]"""
+    ).contains("only for plugins with a \"main\""))
     assert(problems(""""commands":[{"id":"a","title":"A"}]""").contains("Add what the command does"))
   }
 
@@ -252,13 +305,14 @@ def send(**a): print(json.dumps(a), flush=True)
 
   test("Example: the todo list follows the file and opens lines") {
     assume(python.nonEmpty, "Python is not installed")
-    example("todo-list", EditorState(Some("a.py"), "Python", 1, "# TODO: one\nx = 1\n# FIXME two\n", "", 1, None)) { (fake, scripts) =>
-      def rows(panel: PluginPanel) = panel.items.collectFirst { case PanelItem.Rows(_, rows) => rows }.get
-      assertEquals(rows(eventually(scripts, "todo-list")(_ => true)), Vector("1" -> "1: one", "3" -> "3: two"))
-      fake.on(scripts.panelUsed("todo-list", "notes", Some(com.google.gson.JsonPrimitive("3")), JsonObject()))
-      assertEquals(fake.next("open"), "open a.py 3")
-      fake.on(scripts.panelUsed("todo-list", "fixme", Some(com.google.gson.JsonPrimitive(false)), JsonObject()))
-      eventually(scripts, "todo-list")(rows(_).size == 1)
+    example("todo-list", EditorState(Some("a.py"), "Python", 1, "# TODO: one\nx = 1\n# FIXME two\n", "", 1, None)) {
+      (fake, scripts) =>
+        def rows(panel: PluginPanel) = panel.items.collectFirst { case PanelItem.Rows(_, rows) => rows }.get
+        assertEquals(rows(eventually(scripts, "todo-list")(_ => true)), Vector("1" -> "1: one", "3" -> "3: two"))
+        fake.on(scripts.panelUsed("todo-list", "notes", Some(com.google.gson.JsonPrimitive("3")), JsonObject()))
+        assertEquals(fake.next("open"), "open a.py 3")
+        fake.on(scripts.panelUsed("todo-list", "fixme", Some(com.google.gson.JsonPrimitive(false)), JsonObject()))
+        eventually(scripts, "todo-list")(rows(_).size == 1)
     }
   }
   test("Example: tidy text edits the file and asks the AI") {
@@ -267,7 +321,12 @@ def send(**a): print(json.dumps(a), flush=True)
       fake.on(scripts.command("tidy-text", "tidy"))
       assertEquals(fake.next("text"), "text a\n\nb\n")
       fake.state = fake.state.copy(selection = "let q = 1")
-      fake.on(scripts.panelUsed("tidy-text", "name", None, JsonParser.parseString("""{"trim":true,"blank":1,"hint":"price"}""").getAsJsonObject))
+      fake.on(scripts.panelUsed(
+        "tidy-text",
+        "name",
+        None,
+        JsonParser.parseString("""{"trim":true,"blank":1,"hint":"price"}""").getAsJsonObject
+      ))
       eventually(scripts, "tidy-text")(_.items.contains(PanelItem.Text("Asking…", "code")))
       assert(fake.question.contains("let q = 1") && fake.question.contains("price"))
       fake.request.complete(Right("price"))

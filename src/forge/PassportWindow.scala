@@ -12,10 +12,12 @@ object PassportWindow:
   /** `scan` reads the project afresh, so that the states are those of the files now. */
   def content(scan: () => Project, open: (String, Int) => Unit, say: String => Unit, saved: () => Boolean): VBox =
     val list = ListView[Row]()
-    list.setCellFactory(_ => new ListCell[Row]:
-      override def updateItem(row: Row, empty: Boolean): Unit =
-        super.updateItem(row, empty)
-        setText(if empty then null else s"${row.item.state.title}  ·  ${row.feature.name} ${row.item.criterion.id}  ${row.item.criterion.text}")
+    list.setCellFactory(_ =>
+      new ListCell[Row]:
+        override def updateItem(row: Row, empty: Boolean): Unit =
+          super.updateItem(row, empty)
+          setText(if empty then null
+          else s"${row.item.state.title}  ·  ${row.feature.name} ${row.item.criterion.id}  ${row.item.criterion.text}")
     )
     VBox.setVgrow(list, Priority.ALWAYS)
     val detail = TextArea()
@@ -28,20 +30,36 @@ object PassportWindow:
     def refresh(): Unit =
       val index = list.getSelectionModel.getSelectedIndex
       InBackground(Passport.read(scan())) { found =>
-        list.getItems.setAll(found.getOrElse(Vector.empty).flatMap(feature => feature.items.map(Row(feature, _))).asJava)
+        list.getItems.setAll(found.getOrElse(Vector.empty).flatMap(feature =>
+          feature.items.map(Row(feature, _))
+        ).asJava)
         list.getSelectionModel.select(index.max(0))
-        if list.getItems.isEmpty then detail.setText("No specs/<feature>/requirements.md with criteria in this project.")
+        if list.getItems.isEmpty then
+          detail.setText("No specs/<feature>/requirements.md with criteria in this project.")
       }
-    list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).foreach { row =>
-      val item = row.item
-      def places(links: Vector[Passport.Link]) = if links.isEmpty then "  none" else links.map(link => s"  ${link.file}:${link.line}").mkString("\n")
-      detail.setText(s"${item.requirement}\n${item.criterion.id} ${item.criterion.text}\n${item.state.title}: ${item.why}\nCode:\n${places(item.code)}\nTests:\n${places(item.tests)}")
-    })
-    def show(links: Passport.Item => Vector[Passport.Link]): Unit = selected.flatMap(row => links(row.item).headOption) match
-      case Some(link) => open(link.file, link.line)
-      case None => said.setText("Nothing is linked there.")
-    list.setOnMouseClicked(event => if event.getButton == MouseButton.PRIMARY && event.getClickCount == 2 then
-      selected.foreach(row => open(row.feature.file.getParent.getParent.getParent.relativize(row.feature.file).toString.replace('\\', '/'), row.item.criterion.line)))
+    list.getSelectionModel.selectedItemProperty.addListener((_, _, now) =>
+      Option(now).foreach { row =>
+        val item = row.item
+        def places(links: Vector[Passport.Link]) =
+          if links.isEmpty then "  none" else links.map(link => s"  ${link.file}:${link.line}").mkString("\n")
+        detail.setText(
+          s"${item.requirement}\n${item.criterion.id} ${item.criterion.text}\n${item.state.title}: ${item.why}\nCode:\n${places(item.code)}\nTests:\n${places(item.tests)}"
+        )
+      }
+    )
+    def show(links: Passport.Item => Vector[Passport.Link]): Unit =
+      selected.flatMap(row => links(row.item).headOption) match
+        case Some(link) => open(link.file, link.line)
+        case None       => said.setText("Nothing is linked there.")
+    list.setOnMouseClicked(event =>
+      if event.getButton == MouseButton.PRIMARY && event.getClickCount == 2 then
+        selected.foreach(row =>
+          open(
+            row.feature.file.getParent.getParent.getParent.relativize(row.feature.file).toString.replace('\\', '/'),
+            row.item.criterion.line
+          )
+        )
+    )
     val buttons = Ui.row(
       Ui.button("Open Code")(show(_.code)),
       Ui.button("Open Test")(show(_.tests)),
@@ -60,6 +78,7 @@ object PassportWindow:
         Clipboard.getSystemClipboard.setContent(copy)
         say("The passport of " + row.feature.name + " is copied")
       }),
-      Ui.button("Refresh")(refresh()))
+      Ui.button("Refresh")(refresh())
+    )
     refresh()
     VBox(10, list, detail, said, buttons)

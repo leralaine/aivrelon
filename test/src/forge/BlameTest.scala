@@ -7,7 +7,12 @@ class BlameTest extends munit.FunSuite:
     val root = Files.createTempDirectory("aivrelon-blame-").toRealPath()
     val vc = VersionControl(root, Vcs.Git)
     vc.init()
-    List("user.name" -> "Test", "user.email" -> "test@example.invalid", "commit.gpgsign" -> "false", "core.hooksPath" -> root.resolve("no-hooks").toString)
+    List(
+      "user.name" -> "Test",
+      "user.email" -> "test@example.invalid",
+      "commit.gpgsign" -> "false",
+      "core.hooksPath" -> root.resolve("no-hooks").toString
+    )
       .foreach((key, value) => vc.invoke("config", key, value))
     val file = root.resolve("a.txt")
     Files.writeString(file, "one\ntwo\n")

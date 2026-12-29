@@ -9,36 +9,47 @@ import scala.jdk.CollectionConverters.*
 private[forge] trait IdeSetup:
   app: ForgeIde =>
 
-
   // My setup: the first start, presets and every setting in simple words
 
-  private[forge] lazy val setup: SetupWindow = SetupWindow(ui, new SetupWindow.Ide:
-    def current: Setup = state.setup
-    private def settle(next: Setup, words: String): Unit =
-      state.setup = next
-      if !sideShown(sideMode) then showSide("project")
-      savePreferences()
-      setStatus(words)
-    def take(next: Setup): Unit =
-      preferences.put("setup.before", state.setup.json)
-      settle(next, "Your setup is ready. Undo is in Configure → My setup")
-    def before: Option[Setup] = Setup.read(preferences.get("setup.before", ""))
-    def undo(): Unit = before.foreach { old =>
-      preferences.remove("setup.before")
-      settle(old, "The setup is as it was before the preset")
-    }
-    def aiOn: Boolean = state.aiEnabled.get()
-    def sections: Vector[SetupSection] = setupSections
-    def watched: Vector[javafx.beans.value.ObservableValue[?]] = state.languages.values.toVector ++
-      Vector(state.gitPanel, state.databaseEnabled, state.dockerEnabled, state.buildPanel, state.consoleAtStart, state.tabs, state.performance, state.aiEnabled)
-    def browse(url: String): Unit = getHostServices.showDocument(url)
-    def seen(): Unit = preferences.put("setup.asked", "yes"))
+  private[forge] lazy val setup: SetupWindow = SetupWindow(
+    ui,
+    new SetupWindow.Ide:
+      def current: Setup = state.setup
+      private def settle(next: Setup, words: String): Unit =
+        state.setup = next
+        if !sideShown(sideMode) then showSide("project")
+        savePreferences()
+        setStatus(words)
+      def take(next: Setup): Unit =
+        preferences.put("setup.before", state.setup.json)
+        settle(next, "Your setup is ready. Undo is in Configure → My setup")
+      def before: Option[Setup] = Setup.read(preferences.get("setup.before", ""))
+      def undo(): Unit = before.foreach { old =>
+        preferences.remove("setup.before")
+        settle(old, "The setup is as it was before the preset")
+      }
+      def aiOn: Boolean = state.aiEnabled.get()
+      def sections: Vector[SetupSection] = setupSections
+      def watched: Vector[javafx.beans.value.ObservableValue[?]] = state.languages.values.toVector ++
+        Vector(
+          state.gitPanel,
+          state.databaseEnabled,
+          state.dockerEnabled,
+          state.buildPanel,
+          state.consoleAtStart,
+          state.tabs,
+          state.performance,
+          state.aiEnabled
+        )
+      def browse(url: String): Unit = getHostServices.showDocument(url)
+      def seen(): Unit = preferences.put("setup.asked", "yes")
+  )
   private[forge] def sideShown(mode: String): Boolean = mode match
-    case "vcs" => state.gitPanel.get()
+    case "vcs"      => state.gitPanel.get()
     case "database" => state.databaseEnabled.get()
-    case "docker" => state.dockerEnabled.get()
-    case "build" => state.buildPanel.get()
-    case _ => true
+    case "docker"   => state.dockerEnabled.get()
+    case "build"    => state.buildPanel.get()
+    case _          => true
 
   private[forge] def setupSections: Vector[SetupSection] =
     def check(property: javafx.beans.property.SimpleBooleanProperty) = () => linkedCheck(property, "")
@@ -74,78 +85,353 @@ private[forge] trait IdeSetup:
         }
         line
       }
-      val card = VBox(6, label(direction.title, "row-title"), label(direction.hint, "muted small wrap"), FlowPane(14, 4, boxes*))
+      val card =
+        VBox(6, label(direction.title, "row-title"), label(direction.hint, "muted small wrap"), FlowPane(14, 4, boxes*))
       card.getStyleClass.add("card")
       card
-    val languages = Direction.all.map(direction => SetupEntry(direction.title, direction.hint, () => directionCard(direction), whole = true,
-      words = "language " + direction.languages.map(language => language.title + " " + language.extension).mkString(" ")))
-    val tabHints = Map("Terminal" -> "A shell in the folder of the project", "Output" -> "Messages of builds, downloads and aivrelon", "Debug" -> "Stop at a line and look at the values", "Problems" -> "Mistakes in the code", "Logs" -> "What aivrelon and plugins do", "Metrics" -> "How much memory aivrelon takes",
-      "JVM" -> "A look into a running Java or Kotlin program", "Services" -> "Programs you started", "Tests" -> "Tests of the project and how much of the code they run", "Git" -> "History and output of Git", "Pull requests" -> "Changes that wait for a review")
-    def permission(title: String, hint: String, property: javafx.beans.property.SimpleBooleanProperty, rare: Boolean = false) = SetupEntry(title, hint, check(property), rare, "ai access privacy")
+    val languages = Direction.all.map(direction =>
+      SetupEntry(
+        direction.title,
+        direction.hint,
+        () => directionCard(direction),
+        whole = true,
+        words = "language " +
+          direction.languages.map(language => language.title + " " + language.extension).mkString(" ")
+      )
+    )
+    val tabHints = Map(
+      "Terminal" -> "A shell in the folder of the project",
+      "Output" -> "Messages of builds, downloads and aivrelon",
+      "Debug" -> "Stop at a line and look at the values",
+      "Problems" -> "Mistakes in the code",
+      "Logs" -> "What aivrelon and plugins do",
+      "Metrics" -> "How much memory aivrelon takes",
+      "JVM" -> "A look into a running Java or Kotlin program",
+      "Services" -> "Programs you started",
+      "Tests" -> "Tests of the project and how much of the code they run",
+      "Git" -> "History and output of Git",
+      "Pull requests" -> "Changes that wait for a review"
+    )
+    def permission(
+      title: String,
+      hint: String,
+      property: javafx.beans.property.SimpleBooleanProperty,
+      rare: Boolean = false
+    ) = SetupEntry(title, hint, check(property), rare, "ai access privacy")
     Vector(
-      SetupSection("Languages", "project", "What do you make? Tick the languages, and Tools… brings what they need", languages :+
-        SetupEntry("Not sure?", "A preset picks languages and tools for a kind of work", action("Presets…") { Option(otherWindow).flatten.foreach(_.close()); setup.presets() })),
-      SetupSection("Look", "settings", "How should it look?", Vector(
-        SetupEntry("Theme", "Light, dark or colourful", () => themeChoice(), words = "dark light colour color"),
-        SetupEntry("Accent", "The colour of buttons and marks", () => accentChoice(), words = "colour color"),
-        SetupEntry("Size of the text", "In menus and panels", () => sizeChoice(), words = "font interface"),
-        SetupEntry("Darkness", "", () => level(state.darkness, "Light", "Dark", "Darkness"), rare = true),
-        SetupEntry("Theme strength", "", () => level(state.strength, "Muted", "Vivid", "Theme strength"), rare = true),
-        SetupEntry("Liquid Glass", "", () => level(state.glass, "Flat", "Glass", "Liquid Glass"), rare = true),
-        SetupEntry("Icon colour", "", () => level(state.iconVivid, "Muted", "Vivid", "Icon colour"), rare = true, words = "app dock"),
-        SetupEntry("Icon depth", "", () => level(state.iconDepth, "Flat", "Deep", "Icon depth"), rare = true, words = "app dock"),
-        SetupEntry("The app icon follows the theme", "", check(state.iconMatchesTheme), rare = true, words = "dock"))),
-      SetupSection("Editor", "more", "How much should the editor help?", Vector(
-        SetupEntry("Keyboard shortcuts", "The keys you are used to", () => choice(Keymap.values.toVector, Keymap.of(state.keymap.get()))(set => state.keymap.set(set.title))(_.title), words = "keys hotkeys vscode vs code jetbrains intellij keymap"),
-        SetupEntry("Check for mistakes before Run", "Leaks and lazy loading of Hibernate. Likely places, not all of them", check(state.analyzeBeforeRun), words = "analyzer memory leak lazy hibernate"),
-        SetupEntry("Show hints while typing", "Otherwise the list opens with Ctrl+Space only", check(state.autoComplete), words = "completion suggestions"),
-        SetupEntry("Add imports while typing", "Only when one class fits. Otherwise aivrelon asks", check(state.autoImports)),
-        SetupEntry("Fold imports when a file opens", "One line instead of many", check(state.foldImports)),
-        SetupEntry("How much runs", "Notepad is the lightest, Full IDE shows everything", () => choice(PerformanceMode.values.toVector, state.mode)(mode => state.performance.set(mode.title))(_.title), words = "profile performance speed"),
-        SetupEntry("Star instead of many imports", "From this many classes of one package", () => numberField(state.starClasses, "Star instead of many imports"), rare = true),
-        SetupEntry("Star instead of many static imports", "From this many names of one class", () => numberField(state.starStatics, "Star instead of many static imports"), rare = true))),
-      SetupSection("Panels", "project", "What do you want to see around the code?", Vector(
-        SetupEntry("Source control", "Changes, commits and branches", check(state.gitPanel), words = "git side"),
-        SetupEntry("Database", "Tables and questions to them", check(state.databaseEnabled), words = "sql side"),
-        SetupEntry("Docker", "Containers and their logs", check(state.dockerEnabled), words = "side"),
-        SetupEntry("Build", "Maven, Gradle, CMake, Cargo, Python and .NET", check(state.buildPanel), words = "side"),
-        SetupEntry("Console below the code", "Open at the start. The button at the top opens and closes it at any time", check(state.consoleAtStart), words = "terminal")) ++
-        Setup.tabs.map(name => SetupEntry(name + " tab", tabHints(name), tab(name), rare = true, words = "console"))),
-      SetupSection("Plugins", "more", "Would you like to add something?", Vector(SetupEntry("Plugins", "", () => plugins.build(() => otherWindow.orNull), whole = true, words = "extensions add install"))),
-      SetupSection("AI", "ai", "Do you want help from an AI?", Vector(
-        SetupEntry("AI assistant", "A panel on the right where you can ask", check(state.aiEnabled), words = "chat claude chatgpt kimi"),
-        SetupEntry("Who answers", "The program of the AI must be on this computer", () => { val box = ComboBox[String](choices); box.disableProperty().bind(sendButton.disableProperty()); box.setValue(state.provider.get()); box.valueProperty().bindBidirectional(state.provider); box }, words = "claude chatgpt kimi local provider"),
-        permission("The AI may see your code", "The open file goes along with your question", state.aiCodeAccess),
-        SetupEntry("Install and sign in", "Claude, Codex or Kimi", action("AI Setup…")(openConstructor("AI Setup")), words = "claude chatgpt codex kimi login"),
-        SetupEntry("What the AI may do", "Commands and changes that need your yes", action("Permissions…")(access.settings(otherWindow.orNull)), words = "access"),
-        permission("The AI may see the terminal", "The last lines of it", state.aiTerminalAccess, rare = true),
-        permission("The AI may see the debugger", "Its state and messages", state.aiDebugAccess, rare = true),
-        permission("The AI may see the tables", "Of the Database panel", state.aiDatabaseAccess, rare = true),
-        SetupEntry("AI on this computer", "Works without the internet", action("Local AI…")(localSettings(otherWindow.orNull)), rare = true, words = "ollama local"))),
-      SetupSection("Git and accounts", "vcs", "Where does your code live?", HostKind.values.toVector.map(kind =>
-        SetupEntry(kind.title, vcs.accounts.session(kind.domain).fold(s"To send code there and answer ${kind.pullName}s")("You are " + _.login), () =>
-          val box = StackPane()
-          def show(): Unit = box.getChildren.setAll(if vcs.accounts.session(kind.domain).nonEmpty then label("Signed in", "accent-text") else button("Sign in…", "", () => vcs.accounts.signIn(kind.domain)(_ => show())))
-          show()
-          box, words = "account login")) ++ Vector(
-        SetupEntry("Bring a project from a server", "", action("Clone…")(vcs.cloneDialog()), words = "clone download repository"),
-        SetupEntry("Another server", "GitLab or GitHub of a company", action("Sign in…")(vcs.accounts.signIn("")(_ => ())), rare = true, words = "account login"))),
-      SetupSection("Databases and Docker", "database", "Does your program need a database or containers?", Vector(
-        SetupEntry("Database panel", "Tables and questions to them. Sample tables for now", check(state.databaseEnabled), words = "sql"),
-        SetupEntry("Docker panel", if Need.docker.found() then "Docker is on this computer" else "Docker was not found on this computer", check(state.dockerEnabled), words = "containers"))),
-      SetupSection("Build and run", "build", "How do your projects start?", Vector(
-        SetupEntry("Build panel", "Build, run and test with one press", check(state.buildPanel)),
-        SetupEntry("Usual tool", "An open project decides for itself when it can", () => choice(BuildTool.values.toVector, state.tool.get().getOrElse(BuildTool.Maven))(tool => state.tool.set(Some(tool)))(_.displayName), words = "maven gradle cmake cargo python dotnet"),
-        SetupEntry("New projects start with", "Chosen first in the window for a new project", () => choice(Starter.all, state.starter.get().flatMap(title => Starter.all.find(_.title == title)).getOrElse(Starter.all.head))(starter => state.starter.set(Some(starter.title)))(_.title), words = "template"),
-        SetupEntry("Your own services", "Several programs that start together", action("Services…")(runs.edit()), words = "launch"),
-        SetupEntry("Framework of Python", "For the Run button of the Build panel", () => choice(PythonFramework.values.toVector, state.framework.get().getOrElse(PythonFramework.FastAPI))(framework => state.framework.set(Some(framework)))(_.title), rare = true, words = "django flask fastapi")) ++
-        Preset.kits.toVector.sortBy(_._2.title).map((id, kit) => SetupEntry(kit.title + " code pieces", kit.pieces.map(_.label).mkString(", "), () =>
-          val box = CheckBox()
-          box.setSelected(state.kits.get().contains(id))
-          box.setOnAction(_ => state.kits.set(state.kits.get().filter(_ != id) ++ Option.when(box.isSelected)(id)))
-          box, rare = true, words = "snippets templates " + kit.language.title))),
-      SetupSection("Keys", "terminal", "Keys worth knowing", menus.flatMap((title, entries) => AppMenu.shortcuts(entries).map((name, keys) =>
-        SetupEntry(name, title, () => label(AppMenu.shown(keys), "muted"), rare = !Set("Open Folder…", "Save", "Run", "Find…", "Search Files", "AI Assistant", "Console", "Commit…", "Settings…").contains(name), words = "shortcut keyboard"))).toVector))
+      SetupSection(
+        "Languages",
+        "project",
+        "What do you make? Tick the languages, and Tools… brings what they need",
+        languages :+
+          SetupEntry(
+            "Not sure?",
+            "A preset picks languages and tools for a kind of work",
+            action("Presets…") { Option(otherWindow).flatten.foreach(_.close()); setup.presets() }
+          )
+      ),
+      SetupSection(
+        "Look",
+        "settings",
+        "How should it look?",
+        Vector(
+          SetupEntry("Theme", "Light, dark or colourful", () => themeChoice(), words = "dark light colour color"),
+          SetupEntry("Accent", "The colour of buttons and marks", () => accentChoice(), words = "colour color"),
+          SetupEntry("Size of the text", "In menus and panels", () => sizeChoice(), words = "font interface"),
+          SetupEntry("Darkness", "", () => level(state.darkness, "Light", "Dark", "Darkness"), rare = true),
+          SetupEntry(
+            "Theme strength",
+            "",
+            () => level(state.strength, "Muted", "Vivid", "Theme strength"),
+            rare = true
+          ),
+          SetupEntry("Liquid Glass", "", () => level(state.glass, "Flat", "Glass", "Liquid Glass"), rare = true),
+          SetupEntry(
+            "Icon colour",
+            "",
+            () => level(state.iconVivid, "Muted", "Vivid", "Icon colour"),
+            rare = true,
+            words = "app dock"
+          ),
+          SetupEntry(
+            "Icon depth",
+            "",
+            () => level(state.iconDepth, "Flat", "Deep", "Icon depth"),
+            rare = true,
+            words = "app dock"
+          ),
+          SetupEntry("The app icon follows the theme", "", check(state.iconMatchesTheme), rare = true, words = "dock")
+        )
+      ),
+      SetupSection(
+        "Editor",
+        "more",
+        "How much should the editor help?",
+        Vector(
+          SetupEntry(
+            "Keyboard shortcuts",
+            "The keys you are used to",
+            () =>
+              choice(
+                Keymap.values.toVector,
+                Keymap.of(state.keymap.get())
+              )(set => state.keymap.set(set.title))(_.title),
+            words = "keys hotkeys vscode vs code jetbrains intellij keymap"
+          ),
+          SetupEntry(
+            "Check for mistakes before Run",
+            "Leaks and lazy loading of Hibernate. Likely places, not all of them",
+            check(state.analyzeBeforeRun),
+            words = "analyzer memory leak lazy hibernate"
+          ),
+          SetupEntry(
+            "Show hints while typing",
+            "Otherwise the list opens with Ctrl+Space only",
+            check(state.autoComplete),
+            words = "completion suggestions"
+          ),
+          SetupEntry(
+            "Add imports while typing",
+            "Only when one class fits. Otherwise aivrelon asks",
+            check(state.autoImports)
+          ),
+          SetupEntry("Fold imports when a file opens", "One line instead of many", check(state.foldImports)),
+          SetupEntry(
+            "How much runs",
+            "Notepad is the lightest, Full IDE shows everything",
+            () =>
+              choice(PerformanceMode.values.toVector, state.mode)(mode => state.performance.set(mode.title))(_.title),
+            words = "profile performance speed"
+          ),
+          SetupEntry(
+            "Star instead of many imports",
+            "From this many classes of one package",
+            () => numberField(state.starClasses, "Star instead of many imports"),
+            rare = true
+          ),
+          SetupEntry(
+            "Star instead of many static imports",
+            "From this many names of one class",
+            () => numberField(state.starStatics, "Star instead of many static imports"),
+            rare = true
+          )
+        )
+      ),
+      SetupSection(
+        "Panels",
+        "project",
+        "What do you want to see around the code?",
+        Vector(
+          SetupEntry("Source control", "Changes, commits and branches", check(state.gitPanel), words = "git side"),
+          SetupEntry("Database", "Tables and questions to them", check(state.databaseEnabled), words = "sql side"),
+          SetupEntry("Docker", "Containers and their logs", check(state.dockerEnabled), words = "side"),
+          SetupEntry("Build", "Maven, Gradle, CMake, Cargo, Python and .NET", check(state.buildPanel), words = "side"),
+          SetupEntry(
+            "Console below the code",
+            "Open at the start. The button at the top opens and closes it at any time",
+            check(state.consoleAtStart),
+            words = "terminal"
+          )
+        ) ++
+          Setup.tabs.map(name => SetupEntry(name + " tab", tabHints(name), tab(name), rare = true, words = "console"))
+      ),
+      SetupSection(
+        "Plugins",
+        "more",
+        "Would you like to add something?",
+        Vector(SetupEntry(
+          "Plugins",
+          "",
+          () => plugins.build(() => otherWindow.orNull),
+          whole = true,
+          words = "extensions add install"
+        ))
+      ),
+      SetupSection(
+        "AI",
+        "ai",
+        "Do you want help from an AI?",
+        Vector(
+          SetupEntry(
+            "AI assistant",
+            "A panel on the right where you can ask",
+            check(state.aiEnabled),
+            words = "chat claude chatgpt kimi"
+          ),
+          SetupEntry(
+            "Who answers",
+            "The program of the AI must be on this computer",
+            () => {
+              val box = ComboBox[String](choices); box.disableProperty().bind(sendButton.disableProperty());
+              box.setValue(state.provider.get()); box.valueProperty().bindBidirectional(state.provider); box
+            },
+            words = "claude chatgpt kimi local provider"
+          ),
+          permission("The AI may see your code", "The open file goes along with your question", state.aiCodeAccess),
+          SetupEntry(
+            "Install and sign in",
+            "Claude, Codex or Kimi",
+            action("AI Setup…")(openConstructor("AI Setup")),
+            words = "claude chatgpt codex kimi login"
+          ),
+          SetupEntry(
+            "What the AI may do",
+            "Commands and changes that need your yes",
+            action("Permissions…")(access.settings(otherWindow.orNull)),
+            words = "access"
+          ),
+          permission("The AI may see the terminal", "The last lines of it", state.aiTerminalAccess, rare = true),
+          permission("The AI may see the debugger", "Its state and messages", state.aiDebugAccess, rare = true),
+          permission("The AI may see the tables", "Of the Database panel", state.aiDatabaseAccess, rare = true),
+          SetupEntry(
+            "AI on this computer",
+            "Works without the internet",
+            action("Local AI…")(localSettings(otherWindow.orNull)),
+            rare = true,
+            words = "ollama local"
+          )
+        )
+      ),
+      SetupSection(
+        "Git and accounts",
+        "vcs",
+        "Where does your code live?",
+        HostKind.values.toVector.map(kind =>
+          SetupEntry(
+            kind.title,
+            vcs.accounts.session(kind.domain).fold(s"To send code there and answer ${kind.pullName}s")("You are " +
+              _.login),
+            () =>
+              val box = StackPane()
+              def show(): Unit = box.getChildren.setAll(if vcs.accounts.session(kind.domain).nonEmpty then
+                label("Signed in", "accent-text")
+              else button("Sign in…", "", () => vcs.accounts.signIn(kind.domain)(_ => show())))
+              show()
+              box
+            ,
+            words = "account login"
+          )
+        ) ++ Vector(
+          SetupEntry(
+            "Bring a project from a server",
+            "",
+            action("Clone…")(vcs.cloneDialog()),
+            words = "clone download repository"
+          ),
+          SetupEntry(
+            "Another server",
+            "GitLab or GitHub of a company",
+            action("Sign in…")(vcs.accounts.signIn("")(_ => ())),
+            rare = true,
+            words = "account login"
+          )
+        )
+      ),
+      SetupSection(
+        "Databases and Docker",
+        "database",
+        "Does your program need a database or containers?",
+        Vector(
+          SetupEntry(
+            "Database panel",
+            "Tables and questions to them. Sample tables for now",
+            check(state.databaseEnabled),
+            words = "sql"
+          ),
+          SetupEntry(
+            "Docker panel",
+            if Need.docker.found() then "Docker is on this computer" else "Docker was not found on this computer",
+            check(state.dockerEnabled),
+            words = "containers"
+          )
+        )
+      ),
+      SetupSection(
+        "Build and run",
+        "build",
+        "How do your projects start?",
+        Vector(
+          SetupEntry("Build panel", "Build, run and test with one press", check(state.buildPanel)),
+          SetupEntry(
+            "Usual tool",
+            "An open project decides for itself when it can",
+            () =>
+              choice(BuildTool.values.toVector, state.tool.get().getOrElse(BuildTool.Maven))(tool =>
+                state.tool.set(Some(tool))
+              )(_.displayName),
+            words = "maven gradle cmake cargo python dotnet"
+          ),
+          SetupEntry(
+            "New projects start with",
+            "Chosen first in the window for a new project",
+            () =>
+              choice(
+                Starter.all,
+                state.starter.get().flatMap(title => Starter.all.find(_.title == title)).getOrElse(Starter.all.head)
+              )(starter => state.starter.set(Some(starter.title)))(_.title),
+            words = "template"
+          ),
+          SetupEntry(
+            "Your own services",
+            "Several programs that start together",
+            action("Services…")(runs.edit()),
+            words = "launch"
+          ),
+          SetupEntry(
+            "Framework of Python",
+            "For the Run button of the Build panel",
+            () =>
+              choice(PythonFramework.values.toVector, state.framework.get().getOrElse(PythonFramework.FastAPI))(
+                framework => state.framework.set(Some(framework))
+              )(_.title),
+            rare = true,
+            words = "django flask fastapi"
+          )
+        ) ++
+          Preset.kits.toVector.sortBy(_._2.title).map((id, kit) =>
+            SetupEntry(
+              kit.title + " code pieces",
+              kit.pieces.map(_.label).mkString(", "),
+              () =>
+                val box = CheckBox()
+                box.setSelected(state.kits.get().contains(id))
+                box.setOnAction(_ =>
+                  state.kits.set(state.kits.get().filter(_ != id) ++ Option.when(box.isSelected)(id))
+                )
+                box
+              ,
+              rare = true,
+              words = "snippets templates " + kit.language.title
+            )
+          )
+      ),
+      SetupSection(
+        "Keys",
+        "terminal",
+        "Keys worth knowing",
+        menus.flatMap((title, entries) =>
+          AppMenu.shortcuts(entries).map((name, keys) =>
+            SetupEntry(
+              name,
+              title,
+              () => label(AppMenu.shown(keys), "muted"),
+              rare = !Set(
+                "Open Folder…",
+                "Save",
+                "Run",
+                "Find…",
+                "Search Files",
+                "AI Assistant",
+                "Console",
+                "Commit…",
+                "Settings…"
+              ).contains(name),
+              words = "shortcut keyboard"
+            )
+          )
+        ).toVector
+      )
+    )
 
   private[forge] def openConstructor(chosen: String = ""): Unit =
     val body = BorderPane()
@@ -164,20 +450,29 @@ private[forge] trait IdeSetup:
     if PlatformTools.mac then tabs.getTabs.add(Tab("Downloads", constructorDownloads()))
     tabs.getTabs.asScala.find(_.getText == chosen).foreach(tabs.getSelectionModel.select)
     val close = button("Done", "primary-button", () => settingsStage.close())
-    val mine = button("My setup…", "link-button", () =>
-      settingsStage.close()
-      setup.detailed())
-    val presets = button("Presets…", "link-button", () =>
-      settingsStage.close()
-      setup.presets())
-    val footer = HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), presets, mine, close)
+    val mine = button(
+      "My setup…",
+      "link-button",
+      () =>
+        settingsStage.close()
+        setup.detailed()
+    )
+    val presets = button(
+      "Presets…",
+      "link-button",
+      () =>
+        settingsStage.close()
+        setup.presets()
+    )
+    val footer =
+      HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), presets, mine, close)
     footer.setAlignment(Pos.CENTER_LEFT)
     footer.getStyleClass.add("window-footer")
     body.setCenter(tabs)
     body.setBottom(footer)
     body.getStyleClass.add("flush")
-    BorderPane.setMargin(tabs, Insets(8,16,0,16))
-    settingsStage = ui.window("Configure",body,820,680,root.getScene.getWindow)
+    BorderPane.setMargin(tabs, Insets(8, 16, 0, 16))
+    settingsStage = ui.window("Configure", body, 820, 680, root.getScene.getWindow)
     settingsStage.show()
 
   private[forge] def page(nodes: javafx.scene.Node*): ScrollPane =

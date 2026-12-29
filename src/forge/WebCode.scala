@@ -9,30 +9,35 @@ enum WebKind:
 object WebKind:
   def of(name: String): Option[WebKind] = name.split('.').last.toLowerCase match
     // JSX is allowed in every JavaScript file: many projects write it in .js.
-    case "js" | "mjs" | "cjs" | "jsx" => Some(Script)
-    case "ts" | "mts" | "cts" => Some(TypeScript)
-    case "tsx" => Some(Tsx)
+    case "js" | "mjs" | "cjs" | "jsx"      => Some(Script)
+    case "ts" | "mts" | "cts"              => Some(TypeScript)
+    case "tsx"                             => Some(Tsx)
     case "html" | "htm" | "vue" | "svelte" => Some(Html)
-    case "css" => Some(Css)
-    case "scss" | "less" => Some(Scss)
-    case "json" | "jsonc" => Some(Json)
-    case _ => None
+    case "css"                             => Some(Css)
+    case "scss" | "less"                   => Some(Scss)
+    case "json" | "jsonc"                  => Some(Json)
+    case _                                 => None
+
   /** For code that is not in a file. */
   def of(language: Language): Option[WebKind] = language match
     case Language.JavaScript => Some(Script)
     case Language.TypeScript => Some(Tsx)
-    case Language.Html => Some(Html)
-    case Language.Css => Some(Scss)
-    case Language.Json => Some(Json)
-    case _ => None
+    case Language.Html       => Some(Html)
+    case Language.Css        => Some(Scss)
+    case Language.Json       => Some(Json)
+    case _                   => None
 
-/** Reads JavaScript, TypeScript, JSX, HTML, CSS and JSON well enough for colours, folding, brackets and closing tags. It never fails: what it does not know stays plain. */
+/** Reads JavaScript, TypeScript, JSX, HTML, CSS and JSON well enough for colours, folding, brackets and closing tags.
+  * It never fails: what it does not know stays plain.
+  */
 final class WebCode(kind: WebKind, code: String):
   import WebCode.*
   private val length = code.length
   private val marks = new Array[Byte](length)
+
   /** Start tags that never got their end: where the tag ends and its name. */
   private val open = Vector.newBuilder[(Int, String)]
+
   /** Elements with an end tag: from where to where. */
   private val whole = Vector.newBuilder[(Int, Int)]
   private var i = 0
@@ -43,7 +48,8 @@ final class WebCode(kind: WebKind, code: String):
     while index < end do
       marks(index) = value
       index += 1
-  private def skipTo(text: String): Unit = i = code.indexOf(text, i) match { case -1 => length; case found => found + text.length }
+  private def skipTo(text: String): Unit =
+    i = code.indexOf(text, i) match { case -1 => length; case found => found + text.length }
 
   private def comment(): Boolean =
     val from = i
@@ -114,7 +120,9 @@ final class WebCode(kind: WebKind, code: String):
       else if char == '/' && !value && regex(end) then
         value = true
         word = ""
-      else if char == '<' && kind != WebKind.TypeScript && kind != WebKind.Json && !value && depth < depthGuard && (at(i + 1).isLetter || at(i + 1) == '>' || at(i + 1) == '_') && !generic(end) then
+      else if char == '<' && kind != WebKind.TypeScript && kind != WebKind.Json && !value && depth < depthGuard &&
+        (at(i + 1).isLetter || at(i + 1) == '>' || at(i + 1) == '_') && !generic(end)
+      then
         element(depth + 1, end)
         value = true
         word = ""
@@ -130,19 +138,27 @@ final class WebCode(kind: WebKind, code: String):
     var index = before - 1
     while index >= 0 && at(index).isWhitespace do index -= 1
     if index >= 0 then at(index) else 0.toChar
+
   /** Words such as `type` and `of` are also usual names, so they count only where they fit. */
   private def typeWordHere(name: String): Boolean =
     var next = i
     while next < length && at(next) == ' ' do next += 1
-    if typeNames(name) then lastSolid(i - name.length) match { case ':' | '|' | '<' | '&' | ',' | '=' | '(' => true; case _ => at(next) == '[' || lastWord(i - name.length) == "as" }
+    if typeNames(name) then
+      lastSolid(i - name.length) match {
+        case ':' | '|' | '<' | '&' | ',' | '=' | '(' => true;
+        case _                                       => at(next) == '[' || lastWord(i - name.length) == "as"
+      }
     else isName(at(next)) || at(next) == '{' || at(next) == '"' || at(next) == '\'' || at(next) == '['
-  private def lastWord(before: Int): String = code.substring((before - 20).max(0), before).trim.reverseIterator.takeWhile(isName).mkString.reverse
+  private def lastWord(before: Int): String =
+    code.substring((before - 20).max(0), before).trim.reverseIterator.takeWhile(isName).mkString.reverse
+
   /** `<T,>(x: T) => x` and `<T extends A>` in .tsx are types, not tags. */
   private def generic(end: Int): Boolean =
     var index = i + 1
     while index < end && isName(at(index)) do index += 1
     while index < end && at(index) == ' ' do index += 1
-    at(index) == ',' || code.startsWith("extends ", index) && kind == WebKind.Tsx || at(index) == '=' && at(index + 1) == ' '
+    at(index) == ',' || code.startsWith("extends ", index) && kind == WebKind.Tsx ||
+    at(index) == '=' && at(index + 1) == ' '
   private def regex(end: Int): Boolean =
     var index = i + 1
     var group = false
@@ -183,6 +199,7 @@ final class WebCode(kind: WebKind, code: String):
     val from = i
     while i < length && (isName(at(i)) || at(i) == '-' || at(i) == '.' || at(i) == ':') do i += 1
     code.substring(from, i)
+
   /** Attributes up to and with the end of the tag. True when the tag closes itself. */
   private def attributes(depth: Int, end: Int): Boolean =
     val html = kind == WebKind.Html
@@ -209,6 +226,7 @@ final class WebCode(kind: WebKind, code: String):
         while i < end && !at(i).isWhitespace && !"=>/\"'{<".contains(at(i)) do i += 1
         if i == from then i += 1 else mark(from, i, Attribute)
     false
+
   /** Starts at <. Reads one element with everything inside of it. */
   private def element(depth: Int, end: Int): Unit =
     val from = i
@@ -218,6 +236,7 @@ final class WebCode(kind: WebKind, code: String):
     if !attributes(depth, end) && at(i - 1) == '>' then
       val inside = i
       if children(name, depth, end) then whole += ((from, i)) else open += ((inside, name))
+
   /** The text and the elements in a tag. False when the end tag is missing. */
   private def children(name: String, depth: Int, end: Int): Boolean =
     val html = kind == WebKind.Html
@@ -307,7 +326,8 @@ final class WebCode(kind: WebKind, code: String):
         i += 1
         while i < length && (at(i).isLetterOrDigit || at(i) == '.' || at(i) == '%') do i += 1
         mark(from, i, Number)
-      else if char.isLetter || char == '-' || char == '_' || char == '$' || char == '.' || char == '#' || char == '&' then
+      else if char.isLetter || char == '-' || char == '_' || char == '$' || char == '.' || char == '#' || char == '&'
+      then
         val from = i
         i += 1
         while i < length && (at(i).isLetterOrDigit || at(i) == '-' || at(i) == '_') do i += 1
@@ -324,7 +344,9 @@ final class WebCode(kind: WebKind, code: String):
   private def colour: Boolean =
     var index = i + 1
     while index < length && "0123456789abcdefABCDEF".contains(at(index)) do index += 1
-    (index - i - 1 == 3 || index - i - 1 == 4 || index - i - 1 == 6 || index - i - 1 == 8) && !isName(at(index)) && at(index) != '-' && !selector(index)
+    (index - i - 1 == 3 || index - i - 1 == 4 || index - i - 1 == 6 || index - i - 1 == 8) && !isName(at(index)) &&
+    at(index) != '-' && !selector(index)
+
   /** The next sign that ends a part of CSS says what the part was. */
   private def stop(from: Int): Char =
     var index = from
@@ -354,10 +376,10 @@ final class WebCode(kind: WebKind, code: String):
       skipTo("\n")
       mark(0, i, Comment)
     kind match
-      case WebKind.Html => html()
+      case WebKind.Html               => html()
       case WebKind.Css | WebKind.Scss => css()
-      case WebKind.Json => json()
-      case _ => while i < length do { script(0.toChar, 0); if i < length then i += 1 }
+      case WebKind.Json               => json()
+      case _                          => while i < length do { script(0.toChar, 0); if i < length then i += 1 }
 
 object WebCode:
   private val Comment: Byte = 1
@@ -368,27 +390,114 @@ object WebCode:
   private val Call: Byte = 6
   private val Tag: Byte = 7
   private val Attribute: Byte = 8
+
   /** Plain words between tags. */
   private val Words: Byte = 9
-  private val styles = Vector("", "comment", "string", "number", "keyword", "type-name", "call", "keyword", "type-name", "")
-  private val keywords = Set("import", "export", "from", "default", "const", "let", "var", "function", "return", "if", "else", "for", "while", "do", "switch", "case", "break", "continue", "new", "class", "extends", "super", "this",
-    "try", "catch", "finally", "throw", "typeof", "instanceof", "in", "of", "void", "delete", "yield", "await", "async", "static", "null", "undefined", "true", "false", "debugger", "with")
+  private val styles =
+    Vector("", "comment", "string", "number", "keyword", "type-name", "call", "keyword", "type-name", "")
+  private val keywords = Set(
+    "import",
+    "export",
+    "from",
+    "default",
+    "const",
+    "let",
+    "var",
+    "function",
+    "return",
+    "if",
+    "else",
+    "for",
+    "while",
+    "do",
+    "switch",
+    "case",
+    "break",
+    "continue",
+    "new",
+    "class",
+    "extends",
+    "super",
+    "this",
+    "try",
+    "catch",
+    "finally",
+    "throw",
+    "typeof",
+    "instanceof",
+    "in",
+    "of",
+    "void",
+    "delete",
+    "yield",
+    "await",
+    "async",
+    "static",
+    "null",
+    "undefined",
+    "true",
+    "false",
+    "debugger",
+    "with"
+  )
   private val typeNames = Set("string", "number", "boolean", "any", "unknown", "never", "object", "symbol", "bigint")
-  private val typeWords = Set("type", "interface", "enum", "namespace", "declare", "abstract", "implements", "readonly", "public", "private", "protected", "as", "satisfies", "keyof", "infer", "is", "override", "asserts") ++ typeNames
+  private val typeWords = Set(
+    "type",
+    "interface",
+    "enum",
+    "namespace",
+    "declare",
+    "abstract",
+    "implements",
+    "readonly",
+    "public",
+    "private",
+    "protected",
+    "as",
+    "satisfies",
+    "keyof",
+    "infer",
+    "is",
+    "override",
+    "asserts"
+  ) ++ typeNames
+
   /** Keywords after which the expression is complete. */
   private val valueWords = Set("this", "super", "null", "undefined", "true", "false")
-  private val voidTags = Set("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr", "!doctype")
+  private val voidTags = Set(
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
+    "!doctype"
+  )
 
   private def read(kind: WebKind, code: String): WebCode =
     val result = WebCode(kind, code)
     result.read()
     result
+
   /** Comments, strings and words between tags become spaces. Everything keeps its place. */
   def mask(kind: WebKind, code: String): String =
     val marks = read(kind, code).marks
     val out = code.toCharArray
-    out.indices.foreach(index => if (marks(index) == Comment || marks(index) == Text || marks(index) == Words || kind == WebKind.Json && marks(index) == Attribute) && out(index) != '\n' then out(index) = ' ')
+    out.indices.foreach(index =>
+      if (marks(index) == Comment || marks(index) == Text || marks(index) == Words ||
+          kind == WebKind.Json && marks(index) == Attribute) && out(index) != '\n'
+      then out(index) = ' '
+    )
     String(out)
+
   /** Elements with an end tag: from where to where. */
   def elements(kind: WebKind, code: String): Vector[(Int, Int)] = read(kind, code).whole.result()
   def colours(kind: WebKind, code: String): StyleSpans[Styles[String]] =
@@ -403,7 +512,9 @@ object WebCode:
         start = index
     }
     spans.create()
+
   /** The end tag for the start tag that has just been finished with > at this place. */
   def closing(kind: WebKind, code: String, caret: Int): Option[String] =
-    if caret < 2 || caret > code.length || code(caret - 1) != '>' || code(caret - 2) == '/' || code(caret - 2) == '=' then None
+    if caret < 2 || caret > code.length || code(caret - 1) != '>' || code(caret - 2) == '/' || code(caret - 2) == '='
+    then None
     else read(kind, code).open.result().find(_._1 == caret).map((_, name) => s"</$name>")

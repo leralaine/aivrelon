@@ -21,12 +21,15 @@ object FlightRecorder:
 
   private val secrets = Vector(
     """(?i)(https?://)[^/\s@]+@""" -> "$1***@",
-    """(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)(["']?\s*[:=]\s*)(bearer\s+)?[^\s,;"']+""" -> "$1$2***",
+    """(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)(["']?\s*[:=]\s*)(bearer\s+)?[^\s,;"']+""" ->
+      "$1$2***",
     """-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*)""" -> "***",
     """\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+""" -> "***",
     """\bAIza[\w-]{30,}""" -> "***",
     """(?i)\b(password|passwd)(\s+)(?=[^\s]*\d)[^\s,;"']{4,}""" -> "$1$2***",
-    """\b(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[\w-]{10,})""" -> "***")
+    """\b(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[\w-]{10,})""" ->
+      "***"
+  )
 
   /** Takes out what looks like a password or a key, and the name of the person in paths. */
   def clean(text: String): String =
@@ -36,20 +39,39 @@ object FlightRecorder:
   private def file(root: Path): Path = root.resolve(".aivrelon").resolve("flight").resolve("events.jsonl")
 
   /** Writes an event down. A journal that cannot be written never stops the work it is about. */
-  def record(root: Path, kind: String, text: String, change: Option[String] = None, now: Long = System.currentTimeMillis()): Unit = synchronized {
+  def record(
+    root: Path,
+    kind: String,
+    text: String,
+    change: Option[String] = None,
+    now: Long = System.currentTimeMillis()
+  ): Unit = synchronized {
     Try {
       val own = root.resolve(".aivrelon")
       val target = file(root)
-      require(Vector(own, target.getParent, target).forall(!Files.isSymbolicLink(_)), "A link stands where aivrelon keeps its files")
+      require(
+        Vector(own, target.getParent, target).forall(!Files.isSymbolicLink(_)),
+        "A link stands where aivrelon keeps its files"
+      )
       Files.createDirectories(target.getParent)
       val ignore = own.resolve(".gitignore")
       if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, "*\n")
       // The window, --cli and --mcp are separate programs: one must not shorten the file while another adds to it.
       val lock = target.resolveSibling("events.lock")
       require(!Files.isSymbolicLink(lock), "A link stands where aivrelon keeps its files")
-      scala.util.Using.resource(java.nio.channels.FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) { channel =>
+      scala.util.Using.resource(java.nio.channels.FileChannel.open(
+        lock,
+        StandardOpenOption.CREATE,
+        StandardOpenOption.WRITE
+      )) { channel =>
         scala.util.Using.resource(channel.lock()) { _ =>
-          Files.writeString(target, line(Event(now, kind, clean(text).take(500), change)) + "\n", UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+          Files.writeString(
+            target,
+            line(Event(now, kind, clean(text).take(500), change)) + "\n",
+            UTF_8,
+            StandardOpenOption.CREATE,
+            StandardOpenOption.APPEND
+          )
           if Files.size(target) > large then trim(target, now, most / 2)
           else if read(target).headOption.exists(_.time < now - age) then trim(target, now, most)
         }
@@ -74,21 +96,38 @@ object FlightRecorder:
 
   private def read(target: Path): Vector[Event] =
     if !Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) then Vector.empty
-    else Files.readAllLines(target, UTF_8).asScala.toVector.flatMap(one => Try {
-      val json = JsonParser.parseString(one).getAsJsonObject
-      Event(json.get("time").getAsLong, json.get("kind").getAsString, json.get("text").getAsString,
-        Option(json.get("change")).map(_.getAsString))
-    }.toOption)
+    else
+      Files.readAllLines(target, UTF_8).asScala.toVector.flatMap(one =>
+        Try {
+          val json = JsonParser.parseString(one).getAsJsonObject
+          Event(
+            json.get("time").getAsLong,
+            json.get("kind").getAsString,
+            json.get("text").getAsString,
+            Option(json.get("change")).map(_.getAsString)
+          )
+        }.toOption
+      )
 
   /** Oldest first; what is older than a month is not told any more. */
-  def events(root: Path, now: Long = System.currentTimeMillis()): Vector[Event] = synchronized(read(file(root))).filter(_.time >= now - age).takeRight(most)
+  def events(root: Path, now: Long = System.currentTimeMillis()): Vector[Event] =
+    synchronized(read(file(root))).filter(_.time >= now - age).takeRight(most)
 
   private val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
   def when(event: Event): String = time.format(Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()))
 
-  /** A report for a bug: the version, the system and the last events, without secrets. It is only shown; saving is by hand. */
+  /** A report for a bug: the version, the system and the last events, without secrets. It is only shown; saving is by
+    * hand.
+    */
   def report(root: Path, version: String, last: Int = 100): String =
     val rows = events(root).takeRight(last).map(event => s"- ${when(event)} ${event.kind}: ${clean(event.text)}")
-    (Vector("# aivrelon bug report", "", s"- aivrelon $version", s"- ${sys.props("os.name")} ${sys.props("os.arch")}, Java ${sys.props("java.version")}",
-      "", "## What happened last", "") ++ (if rows.isEmpty then Vector("Nothing is written down yet.") else rows) ++
+    (Vector(
+      "# aivrelon bug report",
+      "",
+      s"- aivrelon $version",
+      s"- ${sys.props("os.name")} ${sys.props("os.arch")}, Java ${sys.props("java.version")}",
+      "",
+      "## What happened last",
+      ""
+    ) ++ (if rows.isEmpty then Vector("Nothing is written down yet.") else rows) ++
       Vector("", "## What went wrong", "", "(write here)")).mkString("\n") + "\n"

@@ -8,8 +8,8 @@ import java.util.concurrent.ConcurrentHashMap
 import scala.jdk.CollectionConverters.*
 import scala.util.{Try, Using}
 
-/** What is remembered about a project between questions and between starts, in `~/.aivrelon/index`, never in the project.
-  * Everything here can be thrown away: an entry counts only while its file has the same time and size.
+/** What is remembered about a project between questions and between starts, in `~/.aivrelon/index`, never in the
+  * project. Everything here can be thrown away: an entry counts only while its file has the same time and size.
   */
 object ProjectIndex:
   def folder: Path = Path.of(System.getProperty("user.home"), ".aivrelon", "index")
@@ -23,7 +23,11 @@ object ProjectIndex:
   def write(to: Path)(content: DataOutputStream => Unit): Unit =
     Try {
       if PlatformTools.windows then Files.createDirectories(to.getParent)
-      else Files.createDirectories(to.getParent, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")))
+      else
+        Files.createDirectories(
+          to.getParent,
+          PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))
+        )
       val temp = Files.createTempFile(to.getParent, "index-", ".tmp")
       try
         Using.resource(DataOutputStream(BufferedOutputStream(Files.newOutputStream(temp))))(content)
@@ -68,7 +72,7 @@ final class SearchIndex(root: Path):
       val point = text.codePointAt(i)
       val third = folded(point)
       if seen >= 2 then
-        val mixed = (first * 31 * 31 + second * 31 + third) * 0x9E3779B1
+        val mixed = (first * 31 * 31 + second * 31 + third) * 0x9e3779b1
         each(mixed ^ (mixed >>> 15))
       first = second
       second = third
@@ -121,11 +125,15 @@ final class SearchIndex(root: Path):
   /** The files that may hold `wanted`, each with its text. What the editor holds is taken as it is; the others are read
     * from the disk only when the index cannot rule them out.
     */
-  def texts(files: Iterator[(SourceFile, Option[String], Option[Path])], wanted: String, peek: SourceFile => String): Iterator[(String, String)] =
+  def texts(
+    files: Iterator[(SourceFile, Option[String], Option[Path])],
+    wanted: String,
+    peek: SourceFile => String
+  ): Iterator[(String, String)] =
     files.flatMap { (file, held, path) =>
       held match
         case Some(text) => Some(file.name -> text)
-        case None =>
+        case None       =>
           val stamp = path.fold("")(ProjectIndex.stamp)
           if !mayHold(file.name, stamp, wanted) then None
           else

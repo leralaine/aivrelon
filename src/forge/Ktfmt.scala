@@ -4,8 +4,8 @@ import java.lang.reflect.InvocationTargetException
 import java.net.URLClassLoader
 import java.nio.file.{Files, StandardCopyOption}
 
-/** The formatter of Kotlin. It is made for an older compiler than the one aivrelon reads code with, so it is kept in a file
-  * of its own with its own compiler and loaded apart from everything else.
+/** The formatter of Kotlin. It is made for an older compiler than the one aivrelon reads code with, so it is kept in a
+  * file of its own with its own compiler and loaded apart from everything else.
   */
 object Ktfmt:
   private val name = "ktfmt-0.64.jar"
@@ -36,7 +36,9 @@ object Ktfmt:
     thread.setContextClassLoader(method.getDeclaringClass.getClassLoader)
     try Right(method.invoke(null, style, code).asInstanceOf[String])
     catch
-      case error: InvocationTargetException => error.getCause match
-        case cause if cause.getClass.getSimpleName == "ParseError" => Left(Problems.text(cause).linesIterator.nextOption().getOrElse(""))
-        case cause => throw cause
+      case error: InvocationTargetException =>
+        error.getCause match
+          case cause if cause.getClass.getSimpleName == "ParseError" =>
+            Left(Problems.text(cause).linesIterator.nextOption().getOrElse(""))
+          case cause => throw cause
     finally thread.setContextClassLoader(before)

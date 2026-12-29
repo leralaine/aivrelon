@@ -17,9 +17,11 @@ class SelfUpdateTest extends munit.FunSuite:
     Files.createDirectories(start.getParent)
     Files.writeString(start, s"#!/bin/sh\necho $version\n")
     Files.setPosixFilePermissions(start, PosixFilePermissions.fromString("rwxr-xr-x"))
-    Files.writeString(app.resolve("Contents/Info.plist"),
+    Files.writeString(
+      app.resolve("Contents/Info.plist"),
       """<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>aivrelon</string>""" +
-        """<key>CFBundleIdentifier</key><string>test.aivrelon.update</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>""")
+        """<key>CFBundleIdentifier</key><string>test.aivrelon.update</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>"""
+    )
     assertEquals(run("codesign", "--force", "--sign", "-", app.toString), 0)
     app
 
@@ -27,14 +29,30 @@ class SelfUpdateTest extends munit.FunSuite:
 
   private def image(folder: Path, source: Path): Path =
     val made = folder.resolve("aivrelon-mac.dmg")
-    assertEquals(run("hdiutil", "create", "-quiet", "-volname", "aivrelon", "-srcfolder", source.getParent.toString, "-fs", "HFS+", made.toString), 0)
+    assertEquals(
+      run(
+        "hdiutil",
+        "create",
+        "-quiet",
+        "-volname",
+        "aivrelon",
+        "-srcfolder",
+        source.getParent.toString,
+        "-fs",
+        "HFS+",
+        made.toString
+      ),
+      0
+    )
     made
 
   private def install(app: Path, image: Path) =
     run(SelfUpdate.command(app, image, image.resolveSibling("restart"))*)
 
   private def names(folder: Path) =
-    scala.util.Using.resource(Files.list(folder))(files => files.toArray.map(_.asInstanceOf[Path].getFileName.toString).toSet)
+    scala.util.Using.resource(Files.list(folder))(files =>
+      files.toArray.map(_.asInstanceOf[Path].getFileName.toString).toSet
+    )
 
   test("the new version takes the place of the old one, and nothing is left over") {
     assume(PlatformTools.mac)

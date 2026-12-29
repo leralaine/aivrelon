@@ -12,9 +12,22 @@ object BattleWindow:
   /** Someone who can be asked. */
   case class Contender(name: String, ask: String => AiRequest)
 
-  private case class Running(name: String, state: String, result: Option[Battle.Result], request: Option[AiRequest], tests: Option[Jobs.Job] = None)
+  private case class Running(
+    name: String,
+    state: String,
+    result: Option[Battle.Result],
+    request: Option[AiRequest],
+    tests: Option[Jobs.Job] = None
+  )
 
-  def content(root: Path, project: () => Project, open: String, contenders: Vector[Contender], proposals: () => Unit, into: Path = Copies.usual): VBox =
+  def content(
+    root: Path,
+    project: () => Project,
+    open: String,
+    contenders: Vector[Contender],
+    proposals: () => Unit,
+    into: Path = Copies.usual
+  ): VBox =
     val task = TextArea()
     task.setPromptText("What should be done?")
     task.setPrefRowCount(3)
@@ -27,16 +40,21 @@ object BattleWindow:
     val runTests = CheckBox("Run the tests of each answer (this runs code the assistant wrote)")
     val list = ListView[Running]()
     list.setPrefHeight(130)
-    list.setCellFactory(_ => new ListCell[Running]:
-      override def updateItem(item: Running, empty: Boolean): Unit =
-        super.updateItem(item, empty)
-        setText(if empty then null else item.result.fold(item.name + ": " + item.state)(_.summary))
+    list.setCellFactory(_ =>
+      new ListCell[Running]:
+        override def updateItem(item: Running, empty: Boolean): Unit =
+          super.updateItem(item, empty)
+          setText(if empty then null else item.result.fold(item.name + ": " + item.state)(_.summary))
     )
     val diff = TextArea()
     diff.setEditable(false)
     diff.getStyleClass.add("code-output")
     VBox.setVgrow(diff, Priority.ALWAYS)
-    val said = Ui.label(if contenders.isEmpty then "No assistant is set up. Tools → AI Setup." else "The project is not changed until you accept a proposal.", "muted wrap")
+    val said = Ui.label(
+      if contenders.isEmpty then "No assistant is set up. Tools → AI Setup."
+      else "The project is not changed until you accept a proposal.",
+      "muted wrap"
+    )
     def selected = Option(list.getSelectionModel.getSelectedItem)
     def update(name: String, change: Running => Running): Unit =
       val at = list.getItems.asScala.indexWhere(_.name == name)
@@ -55,9 +73,9 @@ object BattleWindow:
     def stop(): Unit =
       stopped = true
       list.getItems.asScala.foreach { one =>
-      one.request.foreach(_.cancel())
-      one.tests.foreach(_.cancel())
-    }
+        one.request.foreach(_.cancel())
+        one.tests.foreach(_.cancel())
+      }
     def discard(): Unit =
       val copies = list.getItems.asScala.flatMap(_.result).flatMap(_.copy).toVector ++ baseline
       baseline = None
@@ -67,7 +85,8 @@ object BattleWindow:
     def begin(): Unit =
       val chosen = boxes.filter(_._2.isSelected).map(_._1)
       if busy then said.setText("The last task is still being worked on.")
-      else if task.getText.trim.isEmpty || chosen.isEmpty then said.setText("Write the task and choose at least one assistant.")
+      else if task.getText.trim.isEmpty || chosen.isEmpty then
+        said.setText("Write the task and choose at least one assistant.")
       else
         val found = project()
         val files = shared.getText.linesIterator.map(_.trim).filter(name => found.files.exists(_.name == name)).toVector
@@ -90,17 +109,27 @@ object BattleWindow:
                 if closed then result.copy.foreach(Copies.delete(_, into))
                 FlightRecorder.record(root, "battle", result.journal)
                 update(one.name, _.copy(result = Some(result)))
-              case Failure(problem) => update(one.name, _.copy(result = Some(Battle.Result(one.name, None, None, 0, 0, "not run", None, seconds, Problems.text(problem)))))
+              case Failure(problem) => update(
+                  one.name,
+                  _.copy(result =
+                    Some(Battle.Result(one.name, None, None, 0, 0, "not run", None, seconds, Problems.text(problem)))
+                  )
+                )
             }
           try
             val request = one.ask(prompt)
             update(one.name, _.copy(state = "asking…", request = Some(request)))
-            request.result.whenComplete((result, problem) => Platform.runLater(() => finish(
-              if problem != null then Left(Problems.text(problem))
-              else if result.cancelled then Left("Stopped")
-              else if result.timedOut then Left("No answer in time")
-              else if result.exitCode != 0 then Left(result.combinedOutput.takeRight(500))
-              else Right(result.stdout))))
+            request.result.whenComplete((result, problem) =>
+              Platform.runLater(() =>
+                finish(
+                  if problem != null then Left(Problems.text(problem))
+                  else if result.cancelled then Left("Stopped")
+                  else if result.timedOut then Left("No answer in time")
+                  else if result.exitCode != 0 then Left(result.combinedOutput.takeRight(500))
+                  else Right(result.stdout)
+                )
+              )
+            )
           catch case scala.util.control.NonFatal(problem) => finish(Left(Problems.text(problem)))
         }
         InBackground(Copies.make(root, "battle-base", into, stopped = () => stopped || closed)) { made =>
@@ -118,16 +147,23 @@ object BattleWindow:
                 said.setText("The project is not changed until you accept a proposal.")
                 ask(copy)
         }
-    list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).flatMap(_.result).foreach { result =>
-      diff.setText(result.answer.fold(result.problem)(answer => (result.problem +: answer.changes.map((file, text) => s"--- $file\n" + text.getOrElse("(deleted)"))).mkString("\n")))
-    })
+    list.getSelectionModel.selectedItemProperty.addListener((_, _, now) =>
+      Option(now).flatMap(_.result).foreach { result =>
+        diff.setText(result.answer.fold(result.problem)(answer =>
+          (result.problem +: answer.changes.map((file, text) => s"--- $file\n" + text.getOrElse("(deleted)"))).mkString(
+            "\n"
+          )
+        ))
+      }
+    )
     val buttons = Ui.row(
       Ui.button("Start", "primary-button")(begin()),
       Ui.button("Stop")(stop()),
       Ui.space(),
       Ui.button("Propose This One to the Project")(selected.flatMap(_.result) match
         case Some(result) => Battle.choose(root, result).fold(said.setText, _ => proposals())
-        case None => said.setText("Choose a finished answer in the list.")))
+        case None         => said.setText("Choose a finished answer in the list."))
+    )
     val whole = VBox(10, task, shared, VBox(4, boxes.map(_._2)*), runTests, buttons, list, diff, said)
     def close(): Unit =
       closed = true

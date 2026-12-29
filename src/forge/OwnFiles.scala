@@ -17,8 +17,10 @@ object OwnFiles:
     val temp = Files.createTempFile(target.getParent, ".aivrelon-", ".tmp")
     try
       Files.writeString(temp, text, UTF_8)
-      if Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && !PlatformTools.windows then Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(target))
-      else if !PlatformTools.windows then Files.setPosixFilePermissions(temp, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
+      if Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && !PlatformTools.windows then
+        Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(target))
+      else if !PlatformTools.windows then
+        Files.setPosixFilePermissions(temp, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
       Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     finally
       Files.deleteIfExists(temp)

@@ -4,8 +4,10 @@ class StructuralTest extends munit.FunSuite:
   test("code is found by its shape and rewritten with its parts") {
     val code = "a.check( total(1, 2), \"x, y\" ); // check(no, no)\ncheck(one[0],\n  two);\nrecheck(1, 2);"
     assertEquals(Structural.find(code, "check($a$, $b$)").map(_.parts("a")), Vector("total(1, 2)", "one[0]"))
-    assertEquals(Structural.replace(code, "check($a$, $b$)", "verify($b$, $a$)")._1,
-      "a.verify(\"x, y\", total(1, 2)); // check(no, no)\nverify(two, one[0]);\nrecheck(1, 2);")
+    assertEquals(
+      Structural.replace(code, "check($a$, $b$)", "verify($b$, $a$)")._1,
+      "a.verify(\"x, y\", total(1, 2)); // check(no, no)\nverify(two, one[0]);\nrecheck(1, 2);"
+    )
     assertEquals(Structural.find("f(a, b, c); f()", "f($*all$)").map(_.parts("all")), Vector("a, b, c", ""))
     assertEquals(Structural.replace("x = x + 1; y = x + 1;", "$v$ = $v$ + 1", "$v$++"), ("x++; y = x + 1;", 1))
     assertEquals(Structural.find("print(1)  # print(2)\n", "print($a$)", hash = true).size, 1)

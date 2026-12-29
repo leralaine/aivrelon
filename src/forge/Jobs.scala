@@ -16,9 +16,10 @@ final class Jobs extends AutoCloseable:
     val job = Job("job-" + count.incrementAndGet(), title)
     known.put(job.id, job)
     worker.execute { () =>
-      if job.start() then Try(work(job)) match
-        case Success(output) => job.finish(State.Done, output)
-        case Failure(problem) => job.finish(State.Failed, Problems.text(problem))
+      if job.start() then
+        Try(work(job)) match
+          case Success(output)  => job.finish(State.Done, output)
+          case Failure(problem) => job.finish(State.Failed, Problems.text(problem))
     }
     job
 
@@ -42,6 +43,7 @@ object Jobs:
     private var stopper: () => Unit = () => ()
     def state: State = synchronized(now)
     def output: String = synchronized(text)
+
     /** What to do when the job is cancelled. A job that was cancelled already is stopped at once. */
     def onCancel(stop: () => Unit): Unit = synchronized {
       stopper = stop

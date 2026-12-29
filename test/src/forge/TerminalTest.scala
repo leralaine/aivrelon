@@ -59,12 +59,26 @@ class TerminalTest extends munit.FunSuite:
     val folder = Files.createTempDirectory("terminal")
     val program = folder.resolve("aivrelon-pty")
     val libraries = if PlatformTools.linux then Vector("-lutil") else Vector.empty
-    assertEquals(ToolRun(Vector("/usr/bin/cc", "-O2", "-o", program.toString, Path.of("native/pty.c").toAbsolutePath.toString) ++ libraries, folder).result().exit, 0)
+    assertEquals(
+      ToolRun(
+        Vector("/usr/bin/cc", "-O2", "-o", program.toString, Path.of("native/pty.c").toAbsolutePath.toString) ++
+          libraries,
+        folder
+      ).result().exit,
+      0
+    )
     val said = TerminalScreen(30, 80)
     val done = java.util.concurrent.CountDownLatch(1)
     var status = -1
-    val shell = Shell.start(Vector("/bin/sh"), folder, 30, 80, (bytes, length) => said.synchronized(said.write(bytes, length)),
-      code => { status = code; done.countDown() }, program)
+    val shell = Shell.start(
+      Vector("/bin/sh"),
+      folder,
+      30,
+      80,
+      (bytes, length) => said.synchronized(said.write(bytes, length)),
+      code => { status = code; done.countDown() },
+      program
+    )
     shell.resize(31, 77)
     shell.send("test -t 0 && echo is-a-$((1))-terminal; stty size; echo привет\r")
     // Ctrl+C throws away what is not read yet, so the first line must be answered before it.
@@ -86,7 +100,9 @@ class TerminalTest extends munit.FunSuite:
 
   test("the selected columns of each line") {
     val span = Some((1, 3) -> (3, 2))
-    assertEquals((0 to 4).map(line => TerminalView.marked(span, line, 10).toList),
-      Seq(Nil, List.range(3, 10), List.range(0, 10), List(0, 1), Nil))
+    assertEquals(
+      (0 to 4).map(line => TerminalView.marked(span, line, 10).toList),
+      Seq(Nil, List.range(3, 10), List.range(0, 10), List(0, 1), Nil)
+    )
     assertEquals(TerminalView.marked(None, 0, 10).toList, Nil)
   }

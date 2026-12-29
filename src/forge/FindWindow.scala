@@ -2,9 +2,9 @@ package forge
 
 import javafx.geometry.Insets
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode,KeyEvent}
+import javafx.scene.input.{KeyCode, KeyEvent}
 import javafx.scene.layout.*
-import javafx.stage.{Modality,Stage}
+import javafx.stage.{Modality, Stage}
 import java.nio.file.Path
 import scala.util.Try
 
@@ -13,18 +13,23 @@ object FindWindow:
   trait Ide:
     def current(open: Project): Boolean
     def files: Vector[SourceFile]
+
     /** The file in front. */
     def front: SourceFile
     def open(file: SourceFile, line: Int): Unit
+
     /** Changes the text of the file in front. */
     def edit(text: String): Unit
+
     /** A file was written past the editor. */
     def changed(file: Path): Unit
     def written(): Unit
     def status(text: String): Unit
     def ui: Ui
 
-/** Edit → Find in Files: every line of the project with the text, or every place with the shape of code, and Replace All. */
+/** Edit → Find in Files: every line of the project with the text, or every place with the shape of code, and Replace
+  * All.
+  */
 final class FindWindow(ide: FindWindow.Ide):
   def apply(open: Project, initial: String): Stage =
     val query = TextField(initial)
@@ -33,14 +38,17 @@ final class FindWindow(ide: FindWindow.Ide):
     replacement.setPromptText("Replace with")
     val matchCase = CheckBox("Match case")
     val shape = CheckBox("By code structure")
-    shape.setTooltip(Tooltip("Spaces and line ends do not matter. $a$ stands for a part of an expression, $*a$ for several:\nassertEquals($a$, $b$)"))
+    shape.setTooltip(Tooltip(
+      "Spaces and line ends do not matter. $a$ stands for a part of an expression, $*a$ for several:\nassertEquals($a$, $b$)"
+    ))
     val summary = Label()
     summary.getStyleClass.add("soft")
     val results = ListView[Hit]()
-    results.setCellFactory(_ => new ListCell[Hit]:
-      override def updateItem(hit: Hit, empty: Boolean): Unit =
-        super.updateItem(hit, empty)
-        setText(if empty || hit == null then null else s"${hit.file}:${hit.line}   ${hit.text}")
+    results.setCellFactory(_ =>
+      new ListCell[Hit]:
+        override def updateItem(hit: Hit, empty: Boolean): Unit =
+          super.updateItem(hit, empty)
+          setText(if empty || hit == null then null else s"${hit.file}:${hit.line}   ${hit.text}")
     )
     // A newer question stops the older one, which may be in the middle of a large project.
     val searching = Tasks.Latest()
@@ -51,10 +59,20 @@ final class FindWindow(ide: FindWindow.Ide):
       val all = ide.files.map(file => (file, open.loaded(file)))
       summary.setText("Searching…")
       searching { ticket =>
-        def texts = all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse("")))
+        def texts = all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) =>
+          file.name -> known.getOrElse(Try(open.peek(file)).getOrElse(""))
+        )
         if structural then Structural.search(texts, wanted)
         else
-          val found = FindInFiles.search(index.texts(all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) => (file, known, open.paths.get(file))), wanted, open.peek), wanted, exactly)
+          val found = FindInFiles.search(
+            index.texts(
+              all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) => (file, known, open.paths.get(file))),
+              wanted,
+              open.peek
+            ),
+            wanted,
+            exactly
+          )
           if !ticket.cancelled then
             val present = all.map(_._1.name).toSet
             index.save(present)
@@ -62,7 +80,9 @@ final class FindWindow(ide: FindWindow.Ide):
       } { found =>
         val hits = found.getOrElse(Vector.empty)
         results.getItems.setAll(hits*)
-        summary.setText(if wanted.isEmpty then "" else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines" else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
+        summary.setText(if wanted.isEmpty then ""
+        else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines"
+        else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
       }
     def show(): Unit = Option(results.getSelectionModel.getSelectedItem).filter(_ => ide.current(open)).foreach { hit =>
       ide.files.find(_.name == hit.file).foreach(ide.open(_, hit.line))
@@ -102,11 +122,15 @@ final class FindWindow(ide: FindWindow.Ide):
           val places = plan.changes.filterNot(found => left(found.file)).map(_.places).sum
           ide.status("Replaced " + plural(places, "place"))
           if skipped.nonEmpty then
-            ide.ui.error(plural(skipped.size, "file") + " left as before", skipped.take(12).map((file, reason) => s"${file.name}: $reason").mkString("\n"))
+            ide.ui.error(
+              plural(skipped.size, "file") + " left as before",
+              skipped.take(12).map((file, reason) => s"${file.name}: $reason").mkString("\n")
+            )
           search()
       }
     def replaceAll(): Unit = if ide.current(open) && !apply.isDisabled then
-      val (wanted, next, exactly, structural) = (query.getText, replacement.getText, matchCase.isSelected, shape.isSelected)
+      val (wanted, next, exactly, structural) =
+        (query.getText, replacement.getText, matchCase.isSelected, shape.isSelected)
       val all = ide.files.map(file => (file, open.loaded(file)))
       apply.setDisable(true)
       summary.setText("Counting…")
@@ -117,15 +141,19 @@ final class FindWindow(ide: FindWindow.Ide):
             false
           else
             val names = plan.changes.map(_.file.name)
-            ide.ui.confirm(s"Replace ${plural(plan.places, "place")} in ${plural(names.size, "file")}?",
+            ide.ui.confirm(
+              s"Replace ${plural(plan.places, "place")} in ${plural(names.size, "file")}?",
               names.take(12).mkString("\n") + (if names.size > 12 then s"\nand ${names.size - 12} more" else "") +
-              (if plan.unread.isEmpty then "" else s"\n\n${plural(plan.unread.size, "file")} could not be read and will not change.") +
-              "\n\nFiles other than the one in front are saved at once.", "Replace All")
+                (if plan.unread.isEmpty then ""
+                 else s"\n\n${plural(plan.unread.size, "file")} could not be read and will not change.") +
+                "\n\nFiles other than the one in front are saved at once.",
+              "Replace All"
+            )
         }
         result.failed.foreach(error => ide.ui.error("Cannot replace", Problems.text(error)))
         confirmed match
           case Some(plan) => change(plan)
-          case None => apply.setDisable(false)
+          case None       => apply.setDisable(false)
       }
 
     val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(300))
@@ -146,9 +174,13 @@ final class FindWindow(ide: FindWindow.Ide):
     val window = ide.ui.window("Find in Files", box, 720, 520)
     window.initModality(Modality.NONE)
     // The list and the fields keep Escape for themselves, so it is taken before them.
-    box.addEventFilter(KeyEvent.KEY_PRESSED, event => if event.getCode == KeyCode.ESCAPE then
-      event.consume()
-      window.close())
+    box.addEventFilter(
+      KeyEvent.KEY_PRESSED,
+      event =>
+        if event.getCode == KeyCode.ESCAPE then
+          event.consume()
+          window.close()
+    )
     window.show()
     query.requestFocus()
     search()

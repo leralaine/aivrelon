@@ -5,7 +5,10 @@ import java.nio.file.Files
 class LargeFileTest extends munit.FunSuite:
   test("a large file is read line by line from where it is") {
     val path = Files.createTempFile("aivrelon-large", ".log")
-    Files.writeString(path, (0 until 2500).map(i => s"line $i\r").mkString("", "\n", "\n") + "x" * 20000 + "\nlast Needle")
+    Files.writeString(
+      path,
+      (0 until 2500).map(i => s"line $i\r").mkString("", "\n", "\n") + "x" * 20000 + "\nlast Needle"
+    )
     val large = LargeFile(path)
     try
       assertEquals(large.lines, 2502)
@@ -21,5 +24,6 @@ class LargeFileTest extends munit.FunSuite:
     finally large.close()
     Files.writeString(path, "")
     val empty = LargeFile(path)
-    try assertEquals(empty.lines, 0) finally empty.close()
+    try assertEquals(empty.lines, 0)
+    finally empty.close()
   }

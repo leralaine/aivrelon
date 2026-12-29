@@ -8,10 +8,11 @@ import scala.jdk.CollectionConverters.*
 object ProposalWindow:
   def content(root: java.nio.file.Path, unsaved: () => Set[String], changed: () => Unit): VBox =
     val list = ListView[ChangeSets.Proposal]()
-    list.setCellFactory(_ => new ListCell[ChangeSets.Proposal]:
-      override def updateItem(item: ChangeSets.Proposal, empty: Boolean): Unit =
-        super.updateItem(item, empty)
-        setText(if empty then null else s"${item.title}  ·  ${item.changes.map(_.file).mkString(", ")}")
+    list.setCellFactory(_ =>
+      new ListCell[ChangeSets.Proposal]:
+        override def updateItem(item: ChangeSets.Proposal, empty: Boolean): Unit =
+          super.updateItem(item, empty)
+          setText(if empty then null else s"${item.title}  ·  ${item.changes.map(_.file).mkString(", ")}")
     )
     list.setPrefHeight(140)
     val diff = TextArea()
@@ -28,13 +29,18 @@ object ProposalWindow:
       said.setText(result.fold(identity, _ => words))
       if result.isRight then changed()
       refresh()
-    list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).foreach(one => diff.setText(ChangeSets.diff(root, one))))
+    list.getSelectionModel.selectedItemProperty.addListener((_, _, now) =>
+      Option(now).foreach(one => diff.setText(ChangeSets.diff(root, one)))
+    )
     val buttons = Ui.row(
-      Ui.button("Apply", "primary-button")(selected.foreach(one => done(ChangeSets.apply(root, one.id, unsaved(), Some(one)), "Applied: " + one.title))),
+      Ui.button("Apply", "primary-button")(selected.foreach(one =>
+        done(ChangeSets.apply(root, one.id, unsaved(), Some(one)), "Applied: " + one.title)
+      )),
       Ui.button("Reject")(selected.foreach(one => done(ChangeSets.reject(root, one.id), "Rejected: " + one.title))),
       Ui.space(),
       Ui.button("Undo Last Applied")(ChangeSets.made(root).lastOption match
         case Some(one) => done(ChangeSets.undo(root, one.id), "Taken back: " + one.title)
-        case None => said.setText("Nothing to take back.")))
+        case None      => said.setText("Nothing to take back."))
+    )
     refresh()
     VBox(10, list, diff, said, buttons)

@@ -6,12 +6,12 @@ import java.time.Instant
 import scala.util.Try
 
 case class MemorySample(
-    at: Instant,
-    usedBytes: Long,
-    committedBytes: Long,
-    maxBytes: Long,
-    liveThreads: Int,
-    loadedClasses: Int
+  at: Instant,
+  usedBytes: Long,
+  committedBytes: Long,
+  maxBytes: Long,
+  liveThreads: Int,
+  loadedClasses: Int
 ):
   def usedMegabytes: Long = usedBytes / 1024 / 1024
   def committedMegabytes: Long = committedBytes / 1024 / 1024
@@ -61,7 +61,8 @@ final class MemoryHistory:
         val ratio = increases.toDouble / (recent.size - 1)
         if delta > 16L * 1024 * 1024 && ratio >= 0.65 then
           f"Heap trend: +${delta / 1024.0 / 1024.0}%.1f MB over ${recent.size} samples; sustained growth is a leak hint, not proof"
-        else f"Heap trend: ${delta / 1024.0 / 1024.0}%+.1f MB over ${recent.size} samples; no sustained-growth conclusion"
+        else
+          f"Heap trend: ${delta / 1024.0 / 1024.0}%+.1f MB over ${recent.size} samples; no sustained-growth conclusion"
     (base :+ trend).mkString("\n")
   }
 
@@ -79,21 +80,23 @@ object AiDebugAgent:
       case Left(reason) => return Left(reason)
       case Right(value) => value
     action.findFirstMatchIn(cleaned).map(_.group(1)) match
-      case None => Left("Missing debug action")
-      case Some("inspect") => Right(DebugAgentAction.Inspect)
-      case Some("pause") => Right(DebugAgentAction.Pause)
-      case Some("resume") => Right(DebugAgentAction.Resume)
-      case Some("step") => Right(DebugAgentAction.Step)
-      case Some("stop") => Right(DebugAgentAction.Stop)
+      case None                                                  => Left("Missing debug action")
+      case Some("inspect")                                       => Right(DebugAgentAction.Inspect)
+      case Some("pause")                                         => Right(DebugAgentAction.Pause)
+      case Some("resume")                                        => Right(DebugAgentAction.Resume)
+      case Some("step")                                          => Right(DebugAgentAction.Step)
+      case Some("stop")                                          => Right(DebugAgentAction.Stop)
       case Some(name @ ("set_breakpoint" | "remove_breakpoint")) =>
         line.findFirstMatchIn(cleaned).map(_.group(1)).flatMap(value => Try(value.toInt).toOption) match
           case Some(number) if number > 0 && number <= 100000 =>
-            Right(if name == "set_breakpoint" then DebugAgentAction.SetBreakpoint(number) else DebugAgentAction.RemoveBreakpoint(number))
+            Right(if name == "set_breakpoint" then DebugAgentAction.SetBreakpoint(number)
+            else DebugAgentAction.RemoveBreakpoint(number))
           case _ => Left("A breakpoint action requires a positive line number")
       case Some(other) => Left("Unsupported debug action: " + other)
 
   def prompt(debugSnapshot: String, memory: String, terminal: String, jvmOutput: String, inspectOnly: Boolean): String =
-    val actions = if inspectOnly then "inspect" else "inspect, set_breakpoint, remove_breakpoint, pause, resume, step, stop"
+    val actions =
+      if inspectOnly then "inspect" else "inspect, set_breakpoint, remove_breakpoint, pause, resume, step, stop"
     s"""You are aivrelon's AI Debug Agent. Inspect the evidence and return ONLY one JSON object.
        |Allowed actions: $actions.
        |Schema: {"action":"inspect","reason":"concise findings"} or {"action":"set_breakpoint","line":9,"reason":"why"}.
@@ -128,7 +131,8 @@ case class JvmProgram(pid: String, start: String):
     // `java File.java` names the launcher of the JDK first and the file after it.
     val main = if words.head.endsWith(".SourceLauncher") && words.length > 1 then words(1) else words.head
     if main.isEmpty || main == "Unknown" then "Java"
-    else if main.endsWith(".jar") || main.endsWith(".java") then main.substring(main.lastIndexOf('/').max(main.lastIndexOf('\\')) + 1)
+    else if main.endsWith(".jar") || main.endsWith(".java") then
+      main.substring(main.lastIndexOf('/').max(main.lastIndexOf('\\')) + 1)
     else main.substring(main.lastIndexOf('.') + 1)
 
 object JvmDiagnostics:
@@ -136,8 +140,13 @@ object JvmDiagnostics:
 
   /** The answer of `jcmd -l`, without the asking program and aivrelon itself. */
   def programs(listed: String, own: Long): Vector[JvmProgram] =
-    listed.linesIterator.map(_.trim.split(" ", 2)).collect { case Array(pid, rest @ _*) if pid.matches("[1-9][0-9]*") => JvmProgram(pid, rest.mkString(" ")) }
-      .filterNot(program => program.pid == own.toString || program.start.startsWith("jdk.jcmd/") || program.start.startsWith("sun.tools.jcmd")).toVector
+    listed.linesIterator.map(_.trim.split(" ", 2)).collect {
+      case Array(pid, rest @ _*) if pid.matches("[1-9][0-9]*") => JvmProgram(pid, rest.mkString(" "))
+    }
+      .filterNot(program =>
+        program.pid == own.toString || program.start.startsWith("jdk.jcmd/") ||
+          program.start.startsWith("sun.tools.jcmd")
+      ).toVector
 
   def command(javaHome: Path, pid: String, probe: JvmProbe, recording: Path): Either[String, Seq[String]] =
     if pid == null || !pid.trim.matches("[1-9][0-9]*") then Left("Enter a positive numeric JVM PID")
@@ -145,11 +154,20 @@ object JvmDiagnostics:
       val jcmd = javaHome.resolve(if PlatformTools.windows then "bin/jcmd.exe" else "bin/jcmd")
       val jfr = javaHome.resolve(if PlatformTools.windows then "bin/jfr.exe" else "bin/jfr")
       if !Files.isExecutable(jcmd) then Left("jcmd was not found in the current JDK: " + jcmd)
-      else probe match
-        case JvmProbe.HeapInfo => Right(Seq(jcmd.toString, pid.trim, "GC.heap_info"))
-        case JvmProbe.ClassHistogram => Right(Seq(jcmd.toString, pid.trim, "GC.class_histogram"))
-        case JvmProbe.JfrStart => Right(Seq(jcmd.toString, pid.trim, "JFR.start", "name=ForgeAnalysis", "settings=profile", "duration=60s", "filename=" + recording.toAbsolutePath.normalize()))
-        case JvmProbe.JfrStop => Right(Seq(jcmd.toString, pid.trim, "JFR.stop", "name=ForgeAnalysis"))
-        case JvmProbe.JfrSummary =>
-          if !Files.isExecutable(jfr) then Left("jfr was not found in the current JDK: " + jfr)
-          else Right(Seq(jfr.toString, "summary", recording.toAbsolutePath.normalize().toString))
+      else
+        probe match
+          case JvmProbe.HeapInfo       => Right(Seq(jcmd.toString, pid.trim, "GC.heap_info"))
+          case JvmProbe.ClassHistogram => Right(Seq(jcmd.toString, pid.trim, "GC.class_histogram"))
+          case JvmProbe.JfrStart       => Right(Seq(
+              jcmd.toString,
+              pid.trim,
+              "JFR.start",
+              "name=ForgeAnalysis",
+              "settings=profile",
+              "duration=60s",
+              "filename=" + recording.toAbsolutePath.normalize()
+            ))
+          case JvmProbe.JfrStop    => Right(Seq(jcmd.toString, pid.trim, "JFR.stop", "name=ForgeAnalysis"))
+          case JvmProbe.JfrSummary =>
+            if !Files.isExecutable(jfr) then Left("jfr was not found in the current JDK: " + jfr)
+            else Right(Seq(jfr.toString, "summary", recording.toAbsolutePath.normalize().toString))

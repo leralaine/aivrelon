@@ -2,8 +2,24 @@ package forge
 
 import scala.collection.mutable
 
-case class Completion(label: String, insert: String, detail: String, fields: Vector[SnippetField] = Vector.empty, path: Option[String] = None, exact: Option[ServerCompletion] = None)
-case class Diagnostic(line: Int, column: Int, message: String, suggestion: String, fixedCode: Option[String], source: String = "", warning: Boolean = false, file: Option[String] = None)
+case class Completion(
+  label: String,
+  insert: String,
+  detail: String,
+  fields: Vector[SnippetField] = Vector.empty,
+  path: Option[String] = None,
+  exact: Option[ServerCompletion] = None
+)
+case class Diagnostic(
+  line: Int,
+  column: Int,
+  message: String,
+  suggestion: String,
+  fixedCode: Option[String],
+  source: String = "",
+  warning: Boolean = false,
+  file: Option[String] = None
+)
 
 object CompletionEngine:
   private val common = Vector(
@@ -18,12 +34,27 @@ object CompletionEngine:
     snippet("arrow", "const $name$ = ($input$) => {\n    $END$\n};", "Arrow function", "name" -> "name", "input" -> ""),
     snippet("class", "class $Name$ {\n    constructor() {\n        $END$\n    }\n}", "Class", "Name" -> "Name"),
     snippet("if", "if ($condition$) {\n    $END$\n}", "Conditional block", "condition" -> "condition"),
-    snippet("for", "for (const $item$ of $items$) {\n    $END$\n}", "Every item of a list", "item" -> "item", "items" -> "items"),
+    snippet(
+      "for",
+      "for (const $item$ of $items$) {\n    $END$\n}",
+      "Every item of a list",
+      "item" -> "item",
+      "items" -> "items"
+    ),
     snippet("try", "try {\n    $END$\n} catch (error) {\n    console.error(error);\n}", "Catch an error"),
     snippet("clog", "console.log($value$);", "Print a value", "value" -> "value"),
     snippet("import", "import { $name$ } from \"$module$\";", "Import", "name" -> "name", "module" -> "./module"),
-    snippet("fetch", "const response = await fetch(\"$address$\");\nconst $data$ = await response.json();", "Load JSON", "address" -> "/api", "data" -> "data"))
-  private val own = Set(Language.JavaScript, Language.TypeScript, Language.Html, Language.Css, Language.Json, Language.CSharp)
+    snippet(
+      "fetch",
+      "const response = await fetch(\"$address$\");\nconst $data$ = await response.json();",
+      "Load JSON",
+      "address" -> "/api",
+      "data" -> "data"
+    )
+  )
+  private val own =
+    Set(Language.JavaScript, Language.TypeScript, Language.Html, Language.Css, Language.Json, Language.CSharp)
+
   /** Kotlin and Scala print the same way. */
   private val println = Completion("println", "println(\"\")", "Standard output")
   private val sout = snippet("sout", "println($END$)", "println")
@@ -70,35 +101,114 @@ object CompletionEngine:
     ),
     Language.CSharp -> Vector(
       snippet("class", "public class $Name$\n{\n    $END$\n}", "Class", "Name" -> "Name"),
-      snippet("record", "public record $Name$($Type$ $Value$);", "Record", "Name" -> "Name", "Type" -> "string", "Value" -> "Value"),
+      snippet(
+        "record",
+        "public record $Name$($Type$ $Value$);",
+        "Record",
+        "Name" -> "Name",
+        "Type" -> "string",
+        "Value" -> "Value"
+      ),
       snippet("interface", "public interface I$Name$\n{\n    $END$\n}", "Interface", "Name" -> "Name"),
       snippet("enum", "public enum $Name$\n{\n    $END$\n}", "Enum", "Name" -> "Name"),
       snippet("prop", "public $type$ $Name$ { get; set; }", "Property", "type" -> "string", "Name" -> "Name"),
       snippet("ctor", "public $Name$($input$)\n{\n    $END$\n}", "Constructor", "Name" -> "Name", "input" -> ""),
-      snippet("method", "public $void$ $Name$($input$)\n{\n    $END$\n}", "Method", "void" -> "void", "Name" -> "Name", "input" -> ""),
+      snippet(
+        "method",
+        "public $void$ $Name$($input$)\n{\n    $END$\n}",
+        "Method",
+        "void" -> "void",
+        "Name" -> "Name",
+        "input" -> ""
+      ),
       snippet("main", "public static void Main(string[] args)\n{\n    $END$\n}", "Entry point"),
       snippet("cw", "Console.WriteLine($value$);", "Print a value", "value" -> "value"),
       snippet("if", "if ($condition$)\n{\n    $END$\n}", "Conditional block", "condition" -> "condition"),
-      snippet("for", "for (var $i$ = 0; $i$ < $count$; $i$++)\n{\n    $END$\n}", "Loop with a counter", "i" -> "i", "count" -> "count"),
-      snippet("foreach", "foreach (var $item$ in $items$)\n{\n    $END$\n}", "Every item of a list", "item" -> "item", "items" -> "items"),
-      snippet("try", "try\n{\n    $END$\n}\ncatch (Exception error)\n{\n    Console.Error.WriteLine(error);\n}", "Catch an error"),
-      snippet("using", "using var $file$ = $open$;", "Closes at the end of the block", "file" -> "file", "open" -> "File.OpenRead(path)"),
-      snippet("switch", "$value$ switch\n{\n    $case$ => $result$,\n    _ => $other$\n}", "Switch expression", "value" -> "value", "case" -> "1", "result" -> "\"one\"", "other" -> "\"other\""),
-      snippet("fact", "[Fact]\npublic void $Works$()\n{\n    Assert.Equal($expected$, $actual$);\n}", "xUnit test", "Works" -> "Works", "expected" -> "expected", "actual" -> "actual"),
-      snippet("mapget", "app.MapGet(\"$path$\", () => $result$);", "Answer to GET", "path" -> "/users", "result" -> "Results.Ok()")),
+      snippet(
+        "for",
+        "for (var $i$ = 0; $i$ < $count$; $i$++)\n{\n    $END$\n}",
+        "Loop with a counter",
+        "i" -> "i",
+        "count" -> "count"
+      ),
+      snippet(
+        "foreach",
+        "foreach (var $item$ in $items$)\n{\n    $END$\n}",
+        "Every item of a list",
+        "item" -> "item",
+        "items" -> "items"
+      ),
+      snippet(
+        "try",
+        "try\n{\n    $END$\n}\ncatch (Exception error)\n{\n    Console.Error.WriteLine(error);\n}",
+        "Catch an error"
+      ),
+      snippet(
+        "using",
+        "using var $file$ = $open$;",
+        "Closes at the end of the block",
+        "file" -> "file",
+        "open" -> "File.OpenRead(path)"
+      ),
+      snippet(
+        "switch",
+        "$value$ switch\n{\n    $case$ => $result$,\n    _ => $other$\n}",
+        "Switch expression",
+        "value" -> "value",
+        "case" -> "1",
+        "result" -> "\"one\"",
+        "other" -> "\"other\""
+      ),
+      snippet(
+        "fact",
+        "[Fact]\npublic void $Works$()\n{\n    Assert.Equal($expected$, $actual$);\n}",
+        "xUnit test",
+        "Works" -> "Works",
+        "expected" -> "expected",
+        "actual" -> "actual"
+      ),
+      snippet(
+        "mapget",
+        "app.MapGet(\"$path$\", () => $result$);",
+        "Answer to GET",
+        "path" -> "/users",
+        "result" -> "Results.Ok()"
+      )
+    ),
     Language.JavaScript -> script,
-    Language.TypeScript -> (script ++ Vector(
-      snippet("interface", "interface $Name$ {\n    $END$\n}", "TypeScript interface", "Name" -> "Name"),
-      snippet("type", "type $Name$ = $value$;", "TypeScript type", "Name" -> "Name", "value" -> "string"),
-      snippet("enum", "enum $Name$ {\n    $END$\n}", "TypeScript enum", "Name" -> "Name"))),
+    Language.TypeScript ->
+      (script ++ Vector(
+        snippet("interface", "interface $Name$ {\n    $END$\n}", "TypeScript interface", "Name" -> "Name"),
+        snippet("type", "type $Name$ = $value$;", "TypeScript type", "Name" -> "Name", "value" -> "string"),
+        snippet("enum", "enum $Name$ {\n    $END$\n}", "TypeScript enum", "Name" -> "Name")
+      )),
     Language.Html -> Vector(
-      snippet("html5", "<!doctype html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>$Title$</title>\n</head>\n<body>\n    $END$\n</body>\n</html>", "New page", "Title" -> "Title"),
+      snippet(
+        "html5",
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <title>$Title$</title>\n</head>\n<body>\n    $END$\n</body>\n</html>",
+        "New page",
+        "Title" -> "Title"
+      ),
       snippet("link", "<link rel=\"stylesheet\" href=\"$file$\">", "Style sheet", "file" -> "style.css"),
-      snippet("script", "<script type=\"module\" src=\"$file$\"></script>", "Script", "file" -> "main.js")),
+      snippet("script", "<script type=\"module\" src=\"$file$\"></script>", "Script", "file" -> "main.js")
+    ),
     Language.Css -> Vector(
       snippet("media", "@media (max-width: $width$) {\n    $END$\n}", "For small screens", "width" -> "600px"),
-      snippet("flex", "display: flex;\nalign-items: $items$;\ngap: $gap$;", "Row of elements", "items" -> "center", "gap" -> "8px"),
-      snippet("grid", "display: grid;\ngrid-template-columns: repeat($columns$, 1fr);\ngap: $gap$;", "Grid", "columns" -> "3", "gap" -> "8px")),
+      snippet(
+        "flex",
+        "display: flex;\nalign-items: $items$;\ngap: $gap$;",
+        "Row of elements",
+        "items" -> "center",
+        "gap" -> "8px"
+      ),
+      snippet(
+        "grid",
+        "display: grid;\ngrid-template-columns: repeat($columns$, 1fr);\ngap: $gap$;",
+        "Grid",
+        "columns" -> "3",
+        "gap" -> "8px"
+      )
+    ),
     Language.Json -> Vector.empty,
     Language.Python -> Vector(
       Completion("def", "def name():\n    ", "Python function"),
@@ -113,17 +223,45 @@ object CompletionEngine:
   /** Short names that unfold into code, the ones IntelliJ IDEA has. */
   private val java = Vector(
     snippet("sout", "System.out.println($END$);", "System.out.println"),
-    snippet("soutv", "System.out.println(\"$name$ = \" + $name$);$END$", "Print a name and its value", "name" -> "value"),
-    snippet("souf", "System.out.printf(\"$format$\\n\", $value$);$END$", "System.out.printf", "format" -> "%s", "value" -> "value"),
+    snippet(
+      "soutv",
+      "System.out.println(\"$name$ = \" + $name$);$END$",
+      "Print a name and its value",
+      "name" -> "value"
+    ),
+    snippet(
+      "souf",
+      "System.out.printf(\"$format$\\n\", $value$);$END$",
+      "System.out.printf",
+      "format" -> "%s",
+      "value" -> "value"
+    ),
     snippet("serr", "System.err.println($END$);", "System.err.println"),
     snippet("psvm", "public static void main(String[] args) {\n    $END$\n}", "public static void main"),
     snippet("main", "public static void main(String[] args) {\n    $END$\n}", "public static void main"),
-    snippet("psfs", "public static final String $NAME$ = \"$value$\";$END$", "public static final String", "NAME" -> "NAME", "value" -> ""),
-    snippet("fori", "for (int $i$ = 0; $i$ < $count$; $i$++) {\n    $END$\n}", "Loop with a counter", "i" -> "i", "count" -> "count"),
+    snippet(
+      "psfs",
+      "public static final String $NAME$ = \"$value$\";$END$",
+      "public static final String",
+      "NAME" -> "NAME",
+      "value" -> ""
+    ),
+    snippet(
+      "fori",
+      "for (int $i$ = 0; $i$ < $count$; $i$++) {\n    $END$\n}",
+      "Loop with a counter",
+      "i" -> "i",
+      "count" -> "count"
+    ),
     snippet("iter", "for (var $item$ : $items$) {\n    $END$\n}", "Every item", "item" -> "item", "items" -> "items"),
     snippet("ifn", "if ($value$ == null) {\n    $END$\n}", "If null", "value" -> "value"),
     snippet("inn", "if ($value$ != null) {\n    $END$\n}", "If not null", "value" -> "value"),
-    snippet("trycatch", "try {\n    $END$\n} catch (Exception e) {\n    throw new RuntimeException(e);\n}", "Catch an error"))
+    snippet(
+      "trycatch",
+      "try {\n    $END$\n} catch (Exception e) {\n    throw new RuntimeException(e);\n}",
+      "Catch an error"
+    )
+  )
   private val templates: Map[Language, Vector[Completion]] = Map(
     Language.Java -> java,
     Language.Kotlin -> Vector(
@@ -131,18 +269,27 @@ object CompletionEngine:
       snippet("soutv", "println(\"$name$ = \" + $name$)$END$", "Print a name and its value", "name" -> "value"),
       snippet("serr", "System.err.println($END$)", "System.err.println"),
       snippet("main", "fun main() {\n    $END$\n}", "fun main"),
-      snippet("fori", "for ($i$ in 0 until $count$) {\n    $END$\n}", "Loop with a counter", "i" -> "i", "count" -> "count"),
+      snippet(
+        "fori",
+        "for ($i$ in 0 until $count$) {\n    $END$\n}",
+        "Loop with a counter",
+        "i" -> "i",
+        "count" -> "count"
+      ),
       snippet("iter", "for ($item$ in $items$) {\n    $END$\n}", "Every item", "item" -> "item", "items" -> "items"),
-      snippet("ifn", "if ($value$ == null) {\n    $END$\n}", "If null", "value" -> "value")),
+      snippet("ifn", "if ($value$ == null) {\n    $END$\n}", "If null", "value" -> "value")
+    ),
     Language.Scala -> Vector(
       sout,
       snippet("main", "@main def $run$(): Unit =\n  $END$", "Start of a program", "run" -> "run"),
-      snippet("iter", "for $item$ <- $items$ do\n  $END$", "Every item", "item" -> "item", "items" -> "items")),
+      snippet("iter", "for $item$ <- $items$ do\n  $END$", "Every item", "item" -> "item", "items" -> "items")
+    ),
     Language.Python -> Vector(snippet("main", "if __name__ == \"__main__\":\n    $END$", "Start of a program")),
-    Language.Go -> Vector(snippet("main", "func main() {\n    $END$\n}", "func main")))
+    Language.Go -> Vector(snippet("main", "func main() {\n    $END$\n}", "func main"))
+  )
 
-  /** How well a name fits what was typed, the lower the better: its beginning, the first letters of its parts
-    * ("CV" for ContentView), or a piece from the middle. None when it does not fit.
+  /** How well a name fits what was typed, the lower the better: its beginning, the first letters of its parts ("CV" for
+    * ContentView), or a piece from the middle. None when it does not fit.
     */
   def rank(name: String, typed: String): Option[Int] =
     if typed.isEmpty then Some(1)
@@ -157,11 +304,18 @@ object CompletionEngine:
     done == typed.length || {
       def starts(i: Int) = i == 0 || name(i).isUpper && !name(i - 1).isUpper || name(i - 1) == '_' || name(i - 1) == ' '
       // Either the next letter of this part, or the first letter of a later one. The first letter typed begins the name.
-      (at until name.length).exists(i => name(i).toLower == typed(done).toLower && (if done == 0 then i == 0 else i == at || starts(i)) && humps(name, typed, i + 1, done + 1))
+      (at until name.length).exists(i =>
+        name(i).toLower == typed(done).toLower && (if done == 0 then i == 0 else i == at || starts(i)) &&
+          humps(name, typed, i + 1, done + 1)
+      )
     }
+
   /** The fit of a name that is only found by forgiving a typo. */
   val guess = 5
-  /** One wrong, missing, extra or swapped letter; two in a long word. The first letter is right, or swapped with the second. */
+
+  /** One wrong, missing, extra or swapped letter; two in a long word. The first letter is right, or swapped with the
+    * second.
+    */
   private def near(name: String, typed: String): Boolean =
     val t = typed.toLowerCase
     val n = name.toLowerCase
@@ -175,21 +329,28 @@ object CompletionEngine:
         val row = new Array[Int](beginning.length + 1)
         row(0) = i
         for j <- 1 to beginning.length do
-          var best = math.min(last(j) + 1, row(j - 1) + 1).min(last(j - 1) + (if t(i - 1) == beginning(j - 1) then 0 else 1))
-          if i > 1 && j > 1 && t(i - 1) == beginning(j - 2) && t(i - 2) == beginning(j - 1) then best = best.min(before(j - 2) + 1)
+          var best =
+            math.min(last(j) + 1, row(j - 1) + 1).min(last(j - 1) + (if t(i - 1) == beginning(j - 1) then 0 else 1))
+          if i > 1 && j > 1 && t(i - 1) == beginning(j - 2) && t(i - 2) == beginning(j - 1) then
+            best = best.min(before(j - 2) + 1)
           row(j) = best
         before = last
         last = row
       last.drop((t.length - allowed).max(1)).exists(_ <= allowed)
     }
   private val identifier = "[A-Za-z_][A-Za-z0-9_]{2,}".r
+
   /** Names that the file already uses and that fit what is being typed, the word under the cursor left out. */
   def words(code: String, typed: String, caret: Int): Vector[Completion] =
     if typed.length < 2 then Vector.empty
-    else identifier.findAllMatchIn(code).filterNot(found => found.start < caret && found.end >= caret).map(_.matched).filter(word => word != typed && rank(word, typed).nonEmpty)
-      .take(2000).toVector.distinct.take(30).map(word => Completion(word, word, "in this file"))
+    else
+      identifier.findAllMatchIn(code).filterNot(found => found.start < caret && found.end >= caret).map(
+        _.matched
+      ).filter(word => word != typed && rank(word, typed).nonEmpty)
+        .take(2000).toVector.distinct.take(30).map(word => Completion(word, word, "in this file"))
 
-  private val declaring = "(^|[^\\w.])(class|object|trait|def|val|var|enum|fun|record|interface|struct|type|given|fn|func)\\s+$".r
+  private val declaring =
+    "(^|[^\\w.])(class|object|trait|def|val|var|enum|fun|record|interface|struct|type|given|fn|func)\\s+$".r
 
   /** A new name is being made up, so there is nothing to offer. `before` is the line up to where the word starts. */
   def naming(before: String): Boolean = declaring.findFirstIn(before).nonEmpty
@@ -204,21 +365,27 @@ object CompletionEngine:
       if quote != 0 then
         if char == '\\' then i += 1 else if char == quote then quote = 0
       else if char == '"' || char == '\'' && language != Language.Rust then quote = char
-      else comment = before.startsWith("//", i) || before.startsWith("/*", i) || char == '#' && language == Language.Python
+      else
+        comment = before.startsWith("//", i) || before.startsWith("/*", i) || char == '#' && language == Language.Python
       i += 1
     comment || quote != 0 || before.trim.startsWith("*")
 
   def completions(language: Language, prefix: String): Vector[Completion] =
     val normalized = prefix.trim.toLowerCase
-    val short = templates.getOrElse(language,Vector.empty)
-    (short ++ byLanguage.getOrElse(language,Vector.empty).filterNot(c => short.exists(_.label == c.label)) ++ (if own(language) then Vector.empty else common)).filter(c => normalized.isEmpty || c.label.toLowerCase.startsWith(normalized) || rank(c.label, prefix.trim).contains(guess))
+    val short = templates.getOrElse(language, Vector.empty)
+    (short ++ byLanguage.getOrElse(language, Vector.empty).filterNot(c => short.exists(_.label == c.label)) ++
+      (if own(language) then Vector.empty else common)).filter(c =>
+      normalized.isEmpty || c.label.toLowerCase.startsWith(normalized) || rank(c.label, prefix.trim).contains(guess)
+    )
       .distinctBy(_.label).sortBy(_.label)
 
   def predict(language: Language, beforeCaret: String): Option[String] =
     val line = beforeCaret.linesIterator.toSeq.lastOption.getOrElse("")
     val trimmed = line.trim
     if trimmed.isEmpty then None
-    else if own(language) then Option.when((language == Language.JavaScript || language == Language.TypeScript) && trimmed.startsWith("if ") && trimmed.endsWith(")"))(" {\n    \n}")
+    else if own(language) then
+      Option.when((language == Language.JavaScript || language == Language.TypeScript) && trimmed.startsWith("if ") &&
+        trimmed.endsWith(")"))(" {\n    \n}")
     else if trimmed.endsWith("{") then Some("\n    ")
     else if trimmed == "if" then Some(" condition {\n    \n}")
     else if trimmed.endsWith("System.out.") then Some("println(\"\");")
@@ -239,7 +406,8 @@ object DiagnosticsEngine:
     val strings = lexemes.filter(found => found.open && !found.comment).map { found =>
       val line = code.take(found.from).count(_ == '\n') + 1
       // What closes a string of many lines goes to the end of the text, any other to the end of its line.
-      val fixed = if found.mark.length == 3 || found.mark == "`" then code + found.mark else insertAtLineEnd(code, line, found.mark)
+      val fixed = if found.mark.length == 3 || found.mark == "`" then code + found.mark
+      else insertAtLineEnd(code, line, found.mark)
       Diagnostic(line, 1, "Unclosed string", "Add a closing quote", Some(fixed))
     }
     (strings ++ analyze(code, read)).distinctBy(d => (d.line, d.column, d.message))
@@ -261,11 +429,24 @@ object DiagnosticsEngine:
       else if char == '(' || char == '{' || char == '[' then stack.push((char, line, column))
       else if pairs.contains(char) then
         if stack.nonEmpty && stack.head._1 == pairs(char) then stack.pop()
-        else diagnostics += Diagnostic(line, column, s"Unexpected closing bracket '$char'", "Remove the character", Some(removeAt(code, i)))
+        else
+          diagnostics += Diagnostic(
+            line,
+            column,
+            s"Unexpected closing bracket '$char'",
+            "Remove the character",
+            Some(removeAt(code, i))
+          )
       i += 1
     stack.toVector.reverse.foreach((char, errorLine, errorColumn) =>
       val closing = pairs.find(_._2 == char).map(_._1).get
-      diagnostics += Diagnostic(errorLine, errorColumn, s"Unclosed bracket '$char'", s"Add '$closing' at the end of the line", Some(insertAtLineEnd(code, errorLine, closing.toString)))
+      diagnostics += Diagnostic(
+        errorLine,
+        errorColumn,
+        s"Unclosed bracket '$char'",
+        s"Add '$closing' at the end of the line",
+        Some(insertAtLineEnd(code, errorLine, closing.toString))
+      )
     )
     diagnostics.toVector.distinctBy(d => (d.line, d.column, d.message))
 

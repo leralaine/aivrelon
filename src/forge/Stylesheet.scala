@@ -11,4 +11,8 @@ object Stylesheet:
     if PlatformTools.mac then found.toExternalForm
     else
       val css = scala.util.Using.resource(found.openStream())(stream => String(stream.readAllBytes(), "UTF-8"))
-      "data:text/css;charset=UTF-8;base64," + java.util.Base64.getEncoder.encodeToString(forSystem(css, PlatformTools.mac, PlatformTools.windows).getBytes("UTF-8"))
+      "data:text/css;charset=UTF-8;base64," + java.util.Base64.getEncoder.encodeToString(forSystem(
+        css,
+        PlatformTools.mac,
+        PlatformTools.windows
+      ).getBytes("UTF-8"))
