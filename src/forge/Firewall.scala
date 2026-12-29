@@ -120,6 +120,12 @@ object Firewall:
   private def plain(code: String): String =
     code.split("\n", -1).map(row => escaped.replaceAllIn(row, "$1").padTo(row.length, ' ')).mkString("\n")
 
+  private val dotted = """(?<!\w)\w+(?:\s*\.\s*(?:[A-Za-z_]\w*|\*))+""".r
+
+  /** `shop . data.Dao` is `shop.data.Dao`. The space taken out goes after the name, so lines stay where they were. */
+  private def joined(code: String): String = dotted.replaceAllIn(code, found =>
+    scala.util.matching.Regex.quoteReplacement(found.matched.filterNot(_.isWhitespace) + found.matched.filter(_.isWhitespace)))
+
   private val packaged = """(?m)^\s*package\s+([\w.]+)""".r
   private val imported = """(?<![\w.])import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
   private val full = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Z]\w*""".r
@@ -178,7 +184,7 @@ object Firewall:
       var broken = Vector.empty[Diagnostic]
       files.foreach { (name, text) =>
         val kotlin = name.endsWith(".kt") || name.endsWith(".kts")
-        val written = if kotlin then plain(bare(text, kotlin)) else bare(text, kotlin)
+        val written = joined(if kotlin then plain(bare(text, kotlin)) else bare(text, kotlin))
         val declared = packaged.findFirstMatchIn(written)
         val own = declared.map(_.group(1)).getOrElse("")
         // Only the declaration is not a use; what stands after it on the same line is read.

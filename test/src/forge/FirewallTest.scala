@@ -101,3 +101,8 @@ no cycles
     val page = "shop/web/Page.kt" -> "package shop.`web`\nfun a() = shop.`data`.Dao()\n"
     assertEquals(found(rules, page, dao).map(_.line), Vector(2))
   }
+
+  test("a name with space around its dots is the same name") {
+    val page = "shop/web/Page.java" -> "package shop . web;\nimport shop /* the old one */ . data.Dao;\nclass Page {\n  shop\n    .data.Dao a;\n}\n"
+    assertEquals(found(rules, page, dao).map(_.line), Vector(2, 4))
+  }
