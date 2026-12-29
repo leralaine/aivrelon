@@ -19,7 +19,8 @@ object TraceWindow:
     """Nothing has arrived yet.
       |
       |Start the program with OpenTelemetry and send its traces here. For Java, with the OpenTelemetry agent you have:
-      |  java -javaagent:opentelemetry-javaagent.jar -Dotel.exporter.otlp.endpoint=ADDRESS -jar app.jar
+      |  java -javaagent:opentelemetry-javaagent.jar -Dotel.service.name=shop -Dotel.exporter.otlp.endpoint=ADDRESS -jar app.jar
+      |A program started from its .java file needs -Dotel.javaagent.enabled=true too: the agent takes it for a tool of the JDK.
       |Or set OTEL_EXPORTER_OTLP_ENDPOINT=ADDRESS for any OpenTelemetry library that sends protobuf or JSON over HTTP.
       |
       |Only what the program sends is shown.""".stripMargin

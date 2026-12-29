@@ -21,7 +21,7 @@ Marked here when it is done and checked.
 - [ ] Workflows: steps drawn with the mouse, steps for agents
 - [x] Feature Passport: history of the assistant's decisions, a mark of drift inside one file (only the part a mark names counts; the window lists proposals made, applied, rejected and taken back for its files)
 - [x] Architecture rules: public API changes, blocking calls in reactive chains, new dependencies, marks in the diff (against the base of the branch in Git; marks above the diff of proposals and of Source Control)
-- [ ] Live backend map checked with a real program
+- [x] Live backend map checked with a real program (`TracesRealTest`: a Java server with the OpenTelemetry agent 2.34.0; `tools/FetchOtel.scala` gets the agent)
 
 ## The plan for the code (docs/architecture-plan.md)
 - [x] 0.2 the remaining unused-code warnings (`-Wunused` for everything but parameters; value-discard goes with 1.3)
