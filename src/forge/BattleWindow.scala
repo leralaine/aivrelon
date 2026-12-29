@@ -45,11 +45,14 @@ object BattleWindow:
         list.getItems.set(at, change(list.getItems.get(at)))
         list.getSelectionModel.select(chosen)
     def busy = list.getItems.asScala.exists(_.result.isEmpty)
+    // The project as it was when the task was sent: every answer is made for these files, not for what was saved since.
+    var baseline = Option.empty[Path]
     // The copies are for comparing only: they go with the results, or they would pile up by gigabytes.
     var closed = false
     Thread.ofVirtual().start(() => Copies.forgetBattles(into))
     def discard(): Unit =
-      val copies = list.getItems.asScala.flatMap(_.result).flatMap(_.copy).toVector
+      val copies = list.getItems.asScala.flatMap(_.result).flatMap(_.copy).toVector ++ baseline
+      baseline = None
       if copies.nonEmpty then
         Thread.ofVirtual().start(() => copies.foreach(copy => scala.util.Try(Copies.delete(copy, into))))
         ()
@@ -60,18 +63,19 @@ object BattleWindow:
       else
         val found = project()
         val files = shared.getText.linesIterator.map(_.trim).filter(name => found.files.exists(_.name == name)).toVector
-        val prompt = Battle.prompt(root, task.getText.trim, files, found.files.map(_.name))
+        val words = task.getText.trim
         val allowed = runTests.isSelected
         diff.clear()
         discard()
-        list.getItems.setAll(chosen.map(one => Running(one.name, "asking…", None, None)).asJava)
+        list.getItems.setAll(chosen.map(one => Running(one.name, "copying the project…", None, None)).asJava)
         FlightRecorder.record(root, "battle", s"started with ${chosen.map(_.name).mkString(", ")}")
-        chosen.foreach { one =>
+        def ask(from: Path): Unit = chosen.foreach { one =>
+          val prompt = Battle.prompt(from, words, files, found.files.map(_.name))
           val begun = System.nanoTime
           def finish(answer: Either[String, String]): Unit =
             val seconds = (System.nanoTime - begun) / 1_000_000_000L
             update(one.name, _.copy(state = "trying the answer…", request = None))
-            InBackground(Battle.attempt(root, one.name, answer, allowed, seconds, into)) {
+            InBackground(Battle.attempt(from, one.name, answer, allowed, seconds, into)) {
               case Success(result) =>
                 if closed then result.copy.foreach(Copies.delete(_, into))
                 FlightRecorder.record(root, "battle", result.summary)
@@ -80,7 +84,7 @@ object BattleWindow:
             }
           try
             val request = one.ask(prompt)
-            update(one.name, _.copy(request = Some(request)))
+            update(one.name, _.copy(state = "asking…", request = Some(request)))
             request.result.whenComplete((result, problem) => Platform.runLater(() => finish(
               if problem != null then Left(Problems.text(problem))
               else if result.cancelled then Left("Stopped")
@@ -88,6 +92,18 @@ object BattleWindow:
               else if result.exitCode != 0 then Left(result.combinedOutput.takeRight(500))
               else Right(result.stdout))))
           catch case scala.util.control.NonFatal(problem) => finish(Left(Problems.text(problem)))
+        }
+        InBackground(Copies.make(root, "battle-base", into)) { made =>
+          made.fold(problem => Left(Problems.text(problem)), identity) match
+            case Left(problem) =>
+              list.getItems.clear()
+              said.setText(problem)
+            case Right(copy) =>
+              if closed then Copies.delete(copy, into)
+              else
+                baseline = Some(copy)
+                said.setText("The project is not changed until you accept a proposal.")
+                ask(copy)
         }
     list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).flatMap(_.result).foreach { result =>
       diff.setText(result.answer.fold(result.problem)(answer => (result.problem +: answer.changes.map((file, text) => s"--- $file\n" + text.getOrElse("(deleted)"))).mkString("\n")))

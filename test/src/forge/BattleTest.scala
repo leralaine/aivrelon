@@ -39,6 +39,15 @@ class BattleTest extends munit.FunSuite:
     assertEquals(Battle.verdict(Vector(one(TestState.Passed), one(TestState.Skipped)), false), "1 of 2 passed, 1 skipped" -> Some(true))
   }
 
+  test("edits saved while the assistants were answering are not overwritten") {
+    val root = project()
+    val into = Files.createTempDirectory("aivrelon-copies")
+    val base = Copies.make(root, "battle-base", into).toOption.get
+    Files.writeString(root.resolve("a.txt"), "edited while asking\n")
+    val result = Battle.attempt(base, "A", Right("""{"changes": [{"file": "a.txt", "content": "x\n"}]}"""), false, 0, into)
+    assert(Battle.choose(root, result).left.exists(_.contains("a.txt")))
+  }
+
   test("a wrong answer and a file outside the project are refused") {
     val root = project()
     val into = Files.createTempDirectory("aivrelon-copies")
