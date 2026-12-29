@@ -113,7 +113,15 @@ object ChangeSets:
       require(read(path).map(hash) == after, "Changed since, so it stays: " + one.get("file").getAsString)
       path -> text(one, "old").map(_.getBytes(UTF_8))
     }
-    files.foreach(put)
+    // All back or none: a half undone change could not be undone again.
+    var done = Vector.empty[(Path, Option[Array[Byte]])]
+    try files.foreach { (path, old) =>
+      done :+= (path -> read(path))
+      put(path, old)
+    }
+    catch case problem: Throwable =>
+      done.reverse.foreach((path, now) => Try(put(path, now)))
+      throw problem
     Files.delete(entry)
   }
 
