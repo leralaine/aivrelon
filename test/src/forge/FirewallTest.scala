@@ -96,3 +96,8 @@ no cycles
     val marked = "shop/web/Report.java" -> "package shop.web;\nclass Report {}\n@shop.data.Dao(name = \"x\", of = {})\npublic final class Other {}\n"
     assertEquals(found(excepted, marked, dao).map(_.line), Vector(3))
   }
+
+  test("a name in backticks is the same name") {
+    val page = "shop/web/Page.kt" -> "package shop.`web`\nfun a() = shop.`data`.Dao()\n"
+    assertEquals(found(rules, page, dao).map(_.line), Vector(2))
+  }

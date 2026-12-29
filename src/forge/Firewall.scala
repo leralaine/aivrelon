@@ -114,6 +114,12 @@ object Firewall:
     while at < code.length do step()
     String(out)
 
+  private val escaped = """`([A-Za-z_]\w*)`""".r
+
+  /** `shop.`in`` is the package `shop.in`. The spaces that replace the marks go to the end of the line. */
+  private def plain(code: String): String =
+    code.split("\n", -1).map(row => escaped.replaceAllIn(row, "$1").padTo(row.length, ' ')).mkString("\n")
+
   private val packaged = """(?m)^\s*package\s+([\w.]+)""".r
   private val imported = """(?<![\w.])import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
   private val full = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Z]\w*""".r
@@ -172,7 +178,7 @@ object Firewall:
       var broken = Vector.empty[Diagnostic]
       files.foreach { (name, text) =>
         val kotlin = name.endsWith(".kt") || name.endsWith(".kts")
-        val written = bare(text, kotlin)
+        val written = if kotlin then plain(bare(text, kotlin)) else bare(text, kotlin)
         val declared = packaged.findFirstMatchIn(written)
         val own = declared.map(_.group(1)).getOrElse("")
         // Only the declaration is not a use; what stands after it on the same line is read.
