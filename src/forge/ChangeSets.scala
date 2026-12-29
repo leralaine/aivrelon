@@ -77,25 +77,26 @@ object ChangeSets:
         val path = inside(root, change.file)
         val now = read(path)
         require(now.map(hash) == change.before, "Changed since the proposal was written: " + change.file)
-        (path, now)
+        (path, now, rights(path))
       }
       // The old texts are written down before anything is touched.
       val entry = folder(root, "journal").resolve(id + ".json")
       val old = json(proposal)
       old.addProperty("applied", java.lang.Long.valueOf(made(root).lastOption.fold(1L)(last => applied(root, last.id) + 1)))
-      old.getAsJsonArray("changes").asScala.zip(before).foreach { case (one, (_, now)) =>
+      old.getAsJsonArray("changes").asScala.zip(before).foreach { case (one, (_, now, mode)) =>
         now.foreach(bytes => one.getAsJsonObject.addProperty("old", String(bytes, UTF_8)))
+        mode.foreach(one.getAsJsonObject.addProperty("mode", _))
       }
       require(before.flatMap(_._2).forall(bytes => String(bytes, UTF_8).getBytes(UTF_8).sameElements(bytes)), "Only text in UTF-8 can be changed")
       save(entry, old)
-      var done = Vector.empty[(Path, Option[Array[Byte]])]
-      try proposal.changes.zip(before).foreach { case (change, (path, now)) =>
+      var done = Vector.empty[(Path, Option[Array[Byte]], Option[String])]
+      try proposal.changes.zip(before).foreach { case (change, (path, now, mode)) =>
         require(read(path).map(hash) == change.before, "Changed while the others were written: " + change.file)
-        done :+= (path -> now)
-        put(path, change.after.map(_.getBytes(UTF_8)))
+        done :+= ((path, now, mode))
+        put(path, change.after.map(_.getBytes(UTF_8)), mode)
       }
       catch case problem: Throwable =>
-        done.reverse.foreach((path, now) => Try(put(path, now)))
+        done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
         Files.deleteIfExists(entry)
         throw problem
       Files.delete(folder(root, "proposals").resolve(id + ".json"))
@@ -111,16 +112,16 @@ object ChangeSets:
       val path = inside(root, one.get("file").getAsString)
       val after = text(one, "after").map(value => hash(value.getBytes(UTF_8)))
       require(read(path).map(hash) == after, "Changed since, so it stays: " + one.get("file").getAsString)
-      path -> text(one, "old").map(_.getBytes(UTF_8))
+      (path, text(one, "old").map(_.getBytes(UTF_8)), text(one, "mode"))
     }
     // All back or none: a half undone change could not be undone again.
-    var done = Vector.empty[(Path, Option[Array[Byte]])]
-    try files.foreach { (path, old) =>
-      done :+= (path -> read(path))
-      put(path, old)
+    var done = Vector.empty[(Path, Option[Array[Byte]], Option[String])]
+    try files.foreach { (path, old, mode) =>
+      done :+= ((path, read(path), rights(path)))
+      put(path, old, mode)
     }
     catch case problem: Throwable =>
-      done.reverse.foreach((path, now) => Try(put(path, now)))
+      done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
       throw problem
     Files.delete(entry)
   }
@@ -144,14 +145,19 @@ object ChangeSets:
       Files.readAllBytes(path)
     }
 
-  private def put(path: Path, bytes: Option[Array[Byte]]): Unit = bytes match
+  private def rights(path: Path): Option[String] =
+    Option.when(!PlatformTools.windows && Files.exists(path, LinkOption.NOFOLLOW_LINKS))(
+      java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(path, LinkOption.NOFOLLOW_LINKS)))
+
+  /** `mode` are the rights a file gets when it has to be made again. */
+  private def put(path: Path, bytes: Option[Array[Byte]], mode: Option[String] = None): Unit = bytes match
     case None => Files.deleteIfExists(path)
     case Some(content) =>
       Files.createDirectories(path.getParent)
       val temp = Files.createTempFile(path.getParent, ".aivrelon-", ".tmp")
       try
         if Files.exists(path) && !PlatformTools.windows then Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(path))
-        else if !PlatformTools.windows then Files.setPosixFilePermissions(temp, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
+        else if !PlatformTools.windows then Files.setPosixFilePermissions(temp, java.nio.file.attribute.PosixFilePermissions.fromString(mode.getOrElse("rw-r--r--")))
         Files.write(temp, content)
         Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
       finally Files.deleteIfExists(temp)
@@ -193,5 +199,11 @@ object ChangeSets:
     all
 
   private def save(file: Path, content: JsonObject): Unit =
-    Files.writeString(file, GsonBuilder().serializeNulls().disableHtmlEscaping().create().toJson(content))
+    require(!Files.isSymbolicLink(file), "A link stands where aivrelon keeps its files: " + file)
+    // Written beside and moved over, so that nothing is ever written through a link.
+    val temp = Files.createTempFile(file.getParent, ".aivrelon-", ".tmp")
+    try
+      Files.writeString(temp, GsonBuilder().serializeNulls().disableHtmlEscaping().create().toJson(content))
+      Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    finally Files.deleteIfExists(temp)
     ()
