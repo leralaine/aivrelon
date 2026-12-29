@@ -25,6 +25,9 @@ object Main:
     if args.headOption.contains("--check-plugin") then System.exit(PluginCheck.main(args.toVector.tail))
     else if args.headOption.contains("--cli") then System.exit(Cli.main(args.toVector.tail))
     else if args.headOption.contains("--mcp") then System.exit(Mcp.main(args.toVector.tail))
+    else if args.headOption.contains("--train") then
+      Training.prepare()
+      Application.launch(classOf[ForgeIde])
     else Application.launch(classOf[ForgeIde], args*)
 
 final class ForgeIde extends Application,
@@ -123,7 +126,17 @@ final class ForgeIde extends Application,
     )
     systemDark = dark.join()
     applyTheme()
+    if Training.running then stage.setOpacity(0)
     stage.show()
+    if Training.running then
+      // Long enough for the file of the project to be coloured and analysed.
+      val enough = javafx.animation.PauseTransition(javafx.util.Duration.seconds(5))
+      enough.setOnFinished { _ =>
+        Training.finish()
+        System.exit(0)
+      }
+      enough.play()
+      println("Window shown after " + java.lang.management.ManagementFactory.getRuntimeMXBean.getUptime + " ms")
     docks.settle()
     // Without it macOS takes every button for disabled.
     Try(MacAccessibility.install()).failed.foreach(Problems.note("Accessibility", _))
