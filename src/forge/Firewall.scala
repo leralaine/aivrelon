@@ -53,8 +53,13 @@ object Firewall:
     }
     rules
 
-  /** The code with comments and the insides of strings blanked, lines and columns kept. */
-  def bare(code: String): String =
+  /** Kotlin also names functions and properties of a package in full. */
+  private val fullKotlin = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Za-z_]\w*""".r
+
+  /** The code with comments and the insides of strings blanked, lines and columns kept. With `nests`, as in Kotlin, a
+    * block comment may hold another.
+    */
+  def bare(code: String, nests: Boolean = false): String =
     val out = code.toCharArray
     var at = 0
     def blank(end: Int): Unit =
@@ -67,9 +72,21 @@ object Firewall:
       var i = at + 1
       while i < code.length && code(i) != quote && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
       i + 1
+    def comment(): Int =
+      var depth = 1
+      var i = at + 2
+      while i < code.length && depth > 0 do
+        if code.startsWith("*/", i) then
+          depth -= 1
+          i += 2
+        else if nests && code.startsWith("/*", i) then
+          depth += 1
+          i += 2
+        else i += 1
+      i
     while at < code.length do
       if code.startsWith("//", at) then blank(code.indexOf('\n', at) match { case -1 => code.length; case found => found })
-      else if code.startsWith("/*", at) then blank(after("*/", at + 2))
+      else if code.startsWith("/*", at) then blank(comment())
       else if code.startsWith("\"\"\"", at) then blank(after("\"\"\"", at + 3))
       else if code(at) == '"' || code(at) == '\'' then blank(quoted(code(at)))
       else at += 1
@@ -89,7 +106,8 @@ object Firewall:
       var uses = Vector.empty[Use]
       var broken = Vector.empty[Diagnostic]
       files.foreach { (name, text) =>
-        val code = bare(text)
+        val kotlin = name.endsWith(".kt") || name.endsWith(".kts")
+        val code = bare(text, nests = kotlin)
         val own = packaged.findFirstMatchIn(code).map(_.group(1)).getOrElse("")
         val kind = own + (if own.isEmpty then "" else ".") + name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.')
         layerOf(kind).foreach { from =>
@@ -97,7 +115,7 @@ object Firewall:
             if !row.trim.startsWith("package ") then
               val named = imported.findFirstMatchIn(row) match
                 case Some(found) => Vector(found.start(1) -> found.group(1))
-                case None => full.findAllMatchIn(row).map(found => found.start -> found.matched).toVector
+                case None => (if kotlin then fullKotlin else full).findAllMatchIn(row).map(found => found.start -> found.matched).toVector
               named.foreach { (column, target) =>
                 def report(message: String, rule: Int) =
                   if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then
@@ -135,9 +153,18 @@ object Firewall:
         "Take one of the directions away", None, "architecture", warning = false, file = Some(first.file))
     }.sortBy(_.message)
 
-  /** The rules of the project against its files; nothing when it has none. `text` gives the code of a file. */
-  def of(root: Path, files: Vector[SourceFile], text: SourceFile => String): Vector[Diagnostic] =
+  /** The rules of the project against its files; nothing when it has none. `text` gives the code of a file. What could
+    * not be read is told as broken: a check that skipped something must not pass for a clean one.
+    */
+  def of(root: Path, files: Vector[SourceFile], text: SourceFile => String, truncated: Boolean = false): Vector[Diagnostic] =
     val rules = root.resolve(file)
     if !Files.isRegularFile(rules, LinkOption.NOFOLLOW_LINKS) then Vector.empty
-    else Try(Files.readString(rules)).toOption.toVector.flatMap(written => check(parse(written),
-      files.filter(one => one.language == Language.Java || one.language == Language.Kotlin).flatMap(one => Try(one.name -> text(one)).toOption)))
+    else Try(Files.readString(rules)).fold(
+      error => Vector(problem(1, "The rules cannot be read: " + Problems.text(error), "Save them as UTF-8 text")),
+      written =>
+        val read = files.filter(one => one.language == Language.Java || one.language == Language.Kotlin).map(one => one -> Try(one.name -> text(one)))
+        val skipped = read.collect { case (one, result) if result.isFailure =>
+          problem(1, "Not checked: " + Problems.text(result.failed.get), "Make the file readable, or smaller than 1 MiB", one.name)
+        }
+        val cut = Option.when(truncated)(problem(1, "The project has more files than are read, so not all of it is checked", "Check its parts one by one"))
+        check(parse(written), read.flatMap(_._2.toOption)) ++ skipped ++ cut)

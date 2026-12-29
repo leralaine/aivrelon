@@ -45,3 +45,13 @@ class PassportTest extends munit.FunSuite:
     assert(report.contains("3 criteria: 2 not run, 1 no test."), report)
     assert(report.contains("`src/main/java/Pay.java:1`"), report)
   }
+
+  test("a broken build and a linked file of tests that did not run prove nothing") {
+    val root = project()
+    def result(file: String, state: TestState) = TestResult(Some(root.resolve(file)), "pays", state, 1, "", None)
+    val passed = result("src/test/java/PayTest.java", TestState.Passed)
+    assert(Passport.proof(Vector(Vector(passed) -> ToolRun.Result(2, "broken", ""))).isLeft)
+    Files.writeString(root.resolve("src/test/java/RefusalTest.java"), "// spec: pay/AC-1.2\nclass RefusalTest {}\n")
+    val after = Passport.verify(Project.scan(root), "pay", tests = _ => Right(Vector(passed)))
+    assertEquals(after.map(_.items.map(_.state).take(2)), Right(Vector(Passport.State.Verified, Passport.State.NotRun)))
+  }

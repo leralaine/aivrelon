@@ -19,6 +19,17 @@ final class Ignore private (rules: Vector[Ignore.Rule]):
 
 object Ignore:
   val none: Ignore = Ignore(Vector.empty)
+
+  /** Whether the rules on the way down from `root` leave out this file, given by its path in the project. */
+  def leftOut(root: Path, path: String): Boolean =
+    val names = path.split('/').toVector
+    var rules = none.with_(root, "")
+    names.indices.drop(1).exists { depth =>
+      val folder = names.take(depth).mkString("/")
+      val left = rules(folder, folder = true)
+      if !left then rules = rules.with_(root.resolve(folder), folder)
+      left
+    } || rules(path, folder = false)
   private final case class Rule(base: String, pattern: Pattern, anchored: Boolean, folderOnly: Boolean, negated: Boolean):
     def matches(path: String): Boolean =
       path.startsWith(base) && {

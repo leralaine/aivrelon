@@ -24,7 +24,6 @@ object ChangeSets:
   def propose(root: Path, title: String, wanted: Vector[(String, Option[String])]): Either[String, Proposal] = attempt {
     require(wanted.nonEmpty, "No changes")
     require(wanted.map(_._1).distinct.size == wanted.size, "A file is named twice")
-    require(wanted.flatMap(_._2).map(_.length.toLong).sum <= most, "The changes are larger than 8 MiB")
     val changes = wanted.map { (file, after) =>
       val path = inside(root, file)
       val now = read(path)
@@ -33,6 +32,8 @@ object ChangeSets:
       val windows = now.exists(bytes => String(bytes, UTF_8).contains("\r\n"))
       Change(file, now.map(hash), after.map(text => if windows && !text.contains("\r\n") then text.replace("\n", "\r\n") else text))
     }
+    // Measured as it will lie on the disk, or it could not be read back to be undone.
+    require(changes.flatMap(_.after).map(_.getBytes(UTF_8).length.toLong).sum <= most, "The changes are larger than 8 MiB")
     val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID.toString.take(4)
     val proposal = Proposal(id, title.trim.take(200), changes)
     save(folder(root, "proposals").resolve(id + ".json"), json(proposal))
@@ -40,8 +41,12 @@ object ChangeSets:
   }
 
   def proposals(root: Path): Vector[Proposal] = stored(root, "proposals")
-  /** What was made and can be taken back, the newest last. */
-  def made(root: Path): Vector[Proposal] = stored(root, "journal").map(entry => Proposal(entry.id, entry.title, entry.changes))
+  /** What was made and can be taken back, the one applied last at the end. */
+  def made(root: Path): Vector[Proposal] = stored(root, "journal").sortBy(one => applied(root, one.id))
+
+  /** The place of an entry of the journal in the order of applying. */
+  private def applied(root: Path, id: String): Long =
+    Try(JsonParser.parseString(Files.readString(root.resolve(".aivrelon").resolve("journal").resolve(id + ".json"))).getAsJsonObject.get("applied").getAsLong).getOrElse(0L)
 
   def find(root: Path, id: String): Either[String, Proposal] = proposals(root).find(_.id == id).toRight("No proposal " + id)
 
@@ -77,6 +82,7 @@ object ChangeSets:
       // The old texts are written down before anything is touched.
       val entry = folder(root, "journal").resolve(id + ".json")
       val old = json(proposal)
+      old.addProperty("applied", java.lang.Long.valueOf(made(root).lastOption.fold(1L)(last => applied(root, last.id) + 1)))
       old.getAsJsonArray("changes").asScala.zip(before).foreach { case (one, (_, now)) =>
         now.foreach(bytes => one.getAsJsonObject.addProperty("old", String(bytes, UTF_8)))
       }

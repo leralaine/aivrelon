@@ -71,9 +71,7 @@ object Passport:
       val files = feature.items.flatMap(_.tests.map(_.file)).distinct
       if files.isEmpty then Left("No test names a criterion of " + name)
       else
-        val run = Option(tests).getOrElse((chosen: Vector[String]) => AffectedTests.run(project.root, Some(chosen), job).flatMap { (results, program) =>
-          Either.cond(results.nonEmpty, results, "The tests did not run:\n" + program.all.takeRight(2000))
-        })
+        val run = Option(tests).getOrElse((chosen: Vector[String]) => AffectedTests.run(project.root, Some(chosen), job).flatMap(proof))
         // The state of the files is taken before the run: a change during it makes the proof out of date.
         val before = feature.items.flatMap(item => (item.code ++ item.tests).map(_.file)).distinct.map(file => file -> checksum(project.root, file)).toMap
         run(files).map { results =>
@@ -81,15 +79,24 @@ object Passport:
           val runs = feature.items.filter(_.tests.nonEmpty).flatMap { item =>
             val wanted = item.tests.map(link => project.root.resolve(link.file).normalize()).toSet
             val own = results.filter(_.file.exists(file => wanted(file.normalize())))
-            Option.when(own.nonEmpty)(Run(item.criterion.id, ChangeSets.hash(item.criterion.text.getBytes(UTF_8)),
+            // A linked file of tests that gave nothing was not run, so the criterion is not proved.
+            Option.when(wanted.forall(file => own.exists(_.file.exists(_.normalize() == file))))(Run(item.criterion.id, ChangeSets.hash(item.criterion.text.getBytes(UTF_8)),
               (item.code ++ item.tests).map(link => link.file -> before(link.file)).toMap, revision, Instant.now.toString,
               own.count(_.state == TestState.Passed), own.count(_.state == TestState.Failed), own.count(_.state == TestState.Skipped)))
           }
-          val kept = stored(feature.file.getParent).filterNot(old => runs.exists(_.criterion == old.criterion))
+          // An earlier proof of a criterion that could not be proved now does not stay.
+          val tried = feature.items.filter(_.tests.nonEmpty).map(_.criterion.id).toSet
+          val kept = stored(feature.file.getParent).filterNot(old => tried(old.criterion))
           save(feature.file.getParent, (kept ++ runs).sortBy(_.criterion))
           read(project).find(_.name == name).get
         }
     }
+
+  /** The results of the builds, when each of them ran its tests to an end. A broken one proves nothing. */
+  private[forge] def proof(runs: Vector[(Vector[TestResult], ToolRun.Result)]): Either[String, Vector[TestResult]] =
+    runs.find((results, program) => results.isEmpty || program.exit != 0 && !results.exists(_.state == TestState.Failed)) match
+      case Some((_, program)) => Left("The tests did not run to the end:\n" + program.all.takeRight(2000))
+      case None => Right(runs.flatMap(_._1))
 
   def markdown(feature: Feature): String =
     val rows = feature.items.map { item =>

@@ -48,3 +48,15 @@ no cycles
     assertEquals(Cli.main(Vector(folder.toString, "architecture"), java.io.PrintStream(out)), 3)
     assert(out.toString.contains("a/A.java:2:8: a must not use b: b.B"), out.toString)
   }
+
+  test("Kotlin functions in full and nested comments are understood, and what cannot be read fails the check") {
+    val call = "shop/web/Page.kt" -> "package shop.web\nfun page() = shop.data.load()\n"
+    val quiet = "shop/web/Quiet.kt" -> "package shop.web\n/* outer /* inner */ shop.data.Dao */\nclass Quiet\n"
+    assertEquals(found(rules, call, quiet, dao).map(one => (one.file, one.line)), Vector(Some("shop/web/Page.kt") -> 2))
+    val folder = java.nio.file.Files.createTempDirectory("aivrelon-firewall").toRealPath()
+    java.nio.file.Files.writeString(folder.resolve("architecture.rules"), "layer a = a\n")
+    java.nio.file.Files.writeString(folder.resolve("Big.java"), "// big\n" * 200000)
+    assertEquals(Cli.main(Vector(folder.toString, "architecture"), java.io.PrintStream(java.io.ByteArrayOutputStream())), 3)
+    java.nio.file.Files.write(folder.resolve("architecture.rules"), Array[Byte](-1, -2, 0))
+    assert(Firewall.of(folder, Vector.empty, _ => "").head.message.startsWith("The rules cannot be read"))
+  }

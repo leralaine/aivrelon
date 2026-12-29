@@ -10,7 +10,7 @@ object PassportWindow:
   private case class Row(feature: Passport.Feature, item: Passport.Item)
 
   /** `scan` reads the project afresh, so that the states are those of the files now. */
-  def content(scan: () => Project, open: (String, Int) => Unit, say: String => Unit): VBox =
+  def content(scan: () => Project, open: (String, Int) => Unit, say: String => Unit, saved: () => Boolean): VBox =
     val list = ListView[Row]()
     list.setCellFactory(_ => new ListCell[Row]:
       override def updateItem(row: Row, empty: Boolean): Unit =
@@ -45,7 +45,8 @@ object PassportWindow:
     val buttons = Ui.row(
       Ui.button("Open Code")(show(_.code)),
       Ui.button("Open Test")(show(_.tests)),
-      Ui.button("Run Its Tests", "primary-button")(selected.foreach { row =>
+      // The tests read the disk, so the edits go there first.
+      Ui.button("Run Its Tests", "primary-button")(selected.filter(_ => saved()).foreach { row =>
         said.setText("Running the tests of " + row.feature.name + "…")
         InBackground(Passport.verify(scan(), row.feature.name)) { done =>
           said.setText(done.fold(InBackground.message, _.fold(identity, _ => "The run is written down.")))
