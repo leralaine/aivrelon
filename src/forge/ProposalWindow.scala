@@ -30,7 +30,7 @@ object ProposalWindow:
       refresh()
     list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).foreach(one => diff.setText(ChangeSets.diff(root, one))))
     val buttons = Ui.row(
-      Ui.button("Apply", "primary-button")(selected.foreach(one => done(ChangeSets.apply(root, one.id, unsaved()), "Applied: " + one.title))),
+      Ui.button("Apply", "primary-button")(selected.foreach(one => done(ChangeSets.apply(root, one.id, unsaved(), Some(one)), "Applied: " + one.title))),
       Ui.button("Reject")(selected.foreach(one => done(ChangeSets.reject(root, one.id), "Rejected: " + one.title))),
       Ui.space(),
       Ui.button("Undo Last Applied")(ChangeSets.made(root).lastOption match

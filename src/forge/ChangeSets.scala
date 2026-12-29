@@ -68,9 +68,12 @@ object ChangeSets:
         old.slice(old.size - tail, old.size - tail + 3).map(" " + _)).mkString("\n")
     }.mkString("\n\n")
 
-  /** Makes every change of the proposal, or none. `unsaved` are files with edits that are not on the disk yet. */
-  def apply(root: Path, id: String, unsaved: Set[String] = Set.empty): Either[String, Unit] = find(root, id).flatMap { proposal =>
+  /** Makes every change of the proposal, or none. `unsaved` are files with edits that are not on the disk yet.
+    * `reviewed` is what a person read before saying yes: nothing else is made under that yes.
+    */
+  def apply(root: Path, id: String, unsaved: Set[String] = Set.empty, reviewed: Option[Proposal] = None): Either[String, Unit] = find(root, id).flatMap { proposal =>
     attempt {
+      require(reviewed.forall(_ == proposal), "The proposal was changed after it was shown. Read it again")
       val busy = proposal.changes.map(_.file).filter(unsaved)
       require(busy.isEmpty, "Save or close first, there are unsaved edits in: " + busy.mkString(", "))
       val before = proposal.changes.map { change =>

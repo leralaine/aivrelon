@@ -141,3 +141,12 @@ class ChangeSetsTest extends munit.FunSuite:
     val choice = AffectedTests.choose(Vector("src/A.java"), Vector("src/A.java", "test/BTest.java"), _ => throw IllegalStateException("too large"))
     assertEquals(choice.files, None)
   }
+
+  test("a proposal rewritten after it was shown is not made") {
+    val root = project()
+    val shown = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("seen\n"))).toOption.get
+    val file = root.resolve(".aivrelon/proposals/" + shown.id + ".json")
+    Files.writeString(file, Files.readString(file).replace("seen", "other"))
+    assert(ChangeSets.apply(root, shown.id, reviewed = Some(shown)).isLeft)
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+  }
