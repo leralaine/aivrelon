@@ -187,3 +187,8 @@ class ChangeSetsTest extends munit.FunSuite:
     val one = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("one\r\ntwo\r\n"))).toOption.get
     assert(ChangeSets.diff(root, one).contains("+two [CRLF]"), ChangeSets.diff(root, one))
   }
+
+  test("a note among the tests is not picked as one") {
+    val files = Vector("src/widget.py", "tests/README.md", "tests/test_widget.py")
+    assertEquals(AffectedTests.choose(Vector("src/widget.py"), files, _ => "widget").files, Some(Vector("tests/test_widget.py")))
+  }
