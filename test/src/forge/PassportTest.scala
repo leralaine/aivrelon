@@ -55,3 +55,15 @@ class PassportTest extends munit.FunSuite:
     val after = Passport.verify(Project.scan(root), "pay", tests = _ => Right(Vector(passed)))
     assertEquals(after.map(_.items.map(_.state).take(2)), Right(Vector(Passport.State.Verified, Passport.State.NotRun)))
   }
+
+  test("the command line does not tell specifications that the project leaves out") {
+    val root = project()
+    Files.writeString(root.resolve(".gitignore"), "specs/pay/\n")
+    def ask(words: String*) =
+      val out = java.io.ByteArrayOutputStream()
+      val code = Cli.main(root.toString +: words.toVector, java.io.PrintStream(out), java.io.PrintStream(java.io.ByteArrayOutputStream()))
+      code -> out.toString
+    assertEquals(ask("passport"), 0 -> "")
+    assertEquals(ask("report", "pay")._1, 1)
+    assertEquals(ask("verify", "pay", "--allow-run")._1, 1)
+  }

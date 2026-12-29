@@ -148,20 +148,25 @@ object Cli:
         val found = ChangeSets.find(project.root, id).fold(problem => throw IllegalArgumentException(problem), identity)
         Some(Found(ChangeSets.diff(project.root, found).linesIterator.toVector.map(line => Row(line, Vector("line" -> line)))))
       case ("passport", _) if rest.size <= 1 =>
-        val found = Passport.read(project).filter(feature => rest.headOption.forall(_ == feature.name))
+        val found = features(project).filter(feature => rest.headOption.forall(_ == feature.name))
         require(rest.isEmpty || found.nonEmpty, "No feature " + rest.mkString)
         Some(Found(found.flatMap(feature => feature.items.map(item => passportRow(feature, item))), project.truncated))
       case ("report", Vector(name)) =>
-        val feature = Passport.read(project).find(_.name == name).getOrElse(throw IllegalArgumentException("No feature " + name))
+        val feature = features(project).find(_.name == name).getOrElse(throw IllegalArgumentException("No feature " + name))
         Some(Found(Passport.markdown(feature).linesIterator.toVector.map(line => Row(line, Vector("line" -> line))), project.truncated))
       case ("verify", name +: options) =>
         require(options == Vector("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
+        require(features(project).exists(_.name == name), "No feature " + name)
         val feature = Passport.verify(project, name).fold(problem => throw IllegalArgumentException(problem), identity)
         Some(Found(feature.items.map(item => passportRow(feature, item))))
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(Found(tests(project, options.contains("--changed"))))
       case _ => None
+
+  /** Specifications that are hidden or left out of the project are not told, like other such files. */
+  private def features(project: Project): Vector[Passport.Feature] =
+    Passport.read(project).filterNot(feature => hidden(project.root, project.root.relativize(feature.file).toString.replace('\\', '/')))
 
   private def passportRow(feature: Passport.Feature, item: Passport.Item): Row =
     Row(s"${feature.name} ${item.criterion.id}  ${item.state.title}: ${item.why}  ${item.criterion.text}",
