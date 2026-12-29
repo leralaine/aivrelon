@@ -27,6 +27,13 @@ private[forge] trait IdeViews:
     case Some(open) =>
       ui.window("Flight Recorder", FlightWindow.content(open.root, Option(System.getProperty("jpackage.app-version")).getOrElse("development build"), copy => openProject(copy)), 820, 640).show()
 
+  /** Tools → Agents and Battle: one task for several assistants, each answer tried in its own copy. */
+  private[forge] def showBattle(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      ui.window("Agents and Battle", BattleWindow.content(open.root, () => Project.scan(open.root), Option(currentFile.name).filter(name => open.files.exists(_.name == name)).getOrElse(""),
+        contenders(), () => showProposals()), 860, 720).show()
+
   /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
   private[forge] def showPassport(): Unit = project match
     case None => setStatus("Open a project first")

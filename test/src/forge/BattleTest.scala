@@ -1,0 +1,43 @@
+package forge
+
+import java.nio.file.{Files, Path}
+
+class BattleTest extends munit.FunSuite:
+  private def project(): Path =
+    val root = Files.createTempDirectory("aivrelon-battle").toRealPath()
+    Files.writeString(root.resolve("a.txt"), "one\ntwo\n")
+    root
+
+  test("answers are tried in copies and only the chosen one is proposed") {
+    val root = project()
+    val into = Files.createTempDirectory("aivrelon-copies")
+    val said = """Here it is:
+      |```json
+      |{"title": "Change", "changes": [{"file": "a.txt", "content": "one\nthree\nfour\n"}]}
+      |```""".stripMargin
+    val result = Battle.attempt(root, "A", Right(said), runTests = false, 3, into)
+    assertEquals(result.problem, "")
+    assertEquals((result.added, result.removed), (2, 1))
+    assertEquals(Files.readString(result.copy.get.resolve("a.txt")), "one\nthree\nfour\n")
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+    assert(Battle.choose(root, result).isRight)
+    assertEquals(ChangeSets.proposals(root).size, 1)
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+  }
+
+  test("a wrong answer and a file outside the project are refused") {
+    val root = project()
+    val into = Files.createTempDirectory("aivrelon-copies")
+    assert(Battle.attempt(root, "A", Right("I cannot"), false, 0, into).answer.isEmpty)
+    val outside = Battle.attempt(root, "B", Right("""{"changes": [{"file": "../x", "content": "1"}]}"""), false, 0, into)
+    assert(outside.problem.nonEmpty)
+    assertEquals(Copies.list(into), Vector.empty)
+    assert(Battle.choose(root, outside).isLeft)
+  }
+
+  test("the question holds the task and the chosen files only") {
+    val root = project()
+    Files.writeString(root.resolve("secret.txt"), "hidden-words")
+    val asked = Battle.prompt(root, "Do it", Vector("a.txt"), Vector("a.txt", "secret.txt"))
+    assert(asked.contains("Task: Do it") && asked.contains("--- a.txt") && !asked.contains("hidden-words"))
+  }

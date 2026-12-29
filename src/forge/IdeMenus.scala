@@ -174,7 +174,8 @@ private[forge] trait IdeMenus:
       "Tools" -> Vector(
         item("Proposed Changes…")(showProposals()),
         item("Feature Passport…")(showPassport()),
-        item("Flight Recorder…")(showFlight()), Line,
+        item("Flight Recorder…")(showFlight()),
+        item("Agents and Battle…")(showBattle()), Line,
         item("Install Java Code Help…")(if !offerJvmHelp(Language.Java) then setStatus("Java code help is installed")),
         item("Install Kotlin Code Help…")(if !offerJvmHelp(Language.Kotlin) then setStatus("Kotlin code help is installed")),
         Sub("Plugin Commands", if pluginItems.isEmpty then nothing("No Plugin Commands") else pluginItems),

@@ -128,6 +128,15 @@ private[forge] trait IdeAssistant:
       )
     }
 
+  /** Everyone who can be given a task now. Claude stands there once for each of its usual models. */
+  private[forge] def contenders(): Vector[BattleWindow.Contender] =
+    localModels.map(model => BattleWindow.Contender(model.name, text => LocalAI.prompt(model, text))).toVector ++
+      CliKind.values.toVector.flatMap(kind => CliLocator.locate(kind, refresh = true).toVector.flatMap { path =>
+        val models = if kind == CliKind.Claude then Vector(None, Some("opus"), Some("sonnet")) else Vector(None)
+        models.map(model => BattleWindow.Contender(kind.displayName + model.fold("")(" · " + _), text =>
+          CliRunner.prompt(kind, path, text, timeout = scala.concurrent.duration.DurationInt(5).minutes, model = model)))
+      })
+
   /** The model the person chose for this program; none leaves the choice to the program. */
   private[forge] def chosenModel(kind: CliKind): Option[String] =
     Option.when(kind == CliKind.Claude)(preferences.get("ai.model." + kind.executableName, "")).filter(AiModels.valid)
