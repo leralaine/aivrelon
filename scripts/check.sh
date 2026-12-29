@@ -72,6 +72,12 @@ else
 fi
 rc=$?
 set -e
+# A warning that -Werror makes an error stops the compilation, yet scala-cli still runs the tests it compiled before:
+# their result says nothing about this code.
+if grep -q 'Error compiling project' "$LOG"; then
+  rc=1
+  echo "compilation failed: the tests below ran on the classes of an earlier compilation"
+fi
 # Compile errors, then each failed test with the lines that explain it. JavaFX CSS warnings and the like stay in the log.
 sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | grep -E '^\[error\]' | head -40 || true
 sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | grep -E -A8 '^==> X' | grep -vE '^(WARNING|[A-Z][a-z]{2} [0-9]+, [0-9]{4} |Test run |==> i |forge\.[A-Za-z0-9_]+: finished|--$)' | head -80 || true
