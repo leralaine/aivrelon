@@ -32,7 +32,7 @@ enum CliKind(val displayName: String, val executableName: String):
 
   def versionCommand(executable: String): Seq[String] = Seq(executable, "--version")
   /** Answers one text from standard input, without tools: the text may contain code that somebody else wrote. */
-  def promptCommand(executable: String, live: Boolean = false): Seq[String] = this match
+  def promptCommand(executable: String, live: Boolean = false, model: Option[String] = None): Seq[String] = this match
     case CliKind.ChatGPT =>
       Seq(executable, "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check",
         "--sandbox", "read-only", "--no-subagents", "--no-read-memories", "--web-search", "disabled",
@@ -42,7 +42,8 @@ enum CliKind(val displayName: String, val executableName: String):
       Seq(executable, "--agent-file", CliRunner.agentFile, "--prompt", "--stdin", "--output-format", "stream-json")
     // Not the plan mode: in it Claude answers with a plan instead of what was asked. It gets no tools and no servers, so it cannot act.
     case CliKind.Claude => Seq(executable, "--print", "--output-format") ++
-      (if live then Seq("stream-json", "--verbose", "--include-partial-messages") else Seq("text")) ++ Seq("--permission-mode", "default", "--strict-mcp-config", "--tools", "")
+      (if live then Seq("stream-json", "--verbose", "--include-partial-messages") else Seq("text")) ++ Seq("--permission-mode", "default", "--strict-mcp-config", "--tools", "") ++
+      model.toSeq.flatMap(Seq("--model", _))
 
 object CliLocator:
   private val cache = new ConcurrentHashMap[CliKind, Option[String]]()
@@ -130,7 +131,7 @@ object CliRunner:
 
   /** With `watch` the program is asked to say what it does while it works. `silence` ends one that says nothing for so long. */
   def prompt(kind: CliKind, executable: String, text: String, timeout: Duration = 120.seconds, environment: Map[String, String] = Map.empty,
-      silence: Option[Duration] = None, watch: Option[(String, Boolean) => Unit] = None): CliExecution =
+      silence: Option[Duration] = None, watch: Option[(String, Boolean) => Unit] = None, model: Option[String] = None): CliExecution =
     val directory = Files.createTempDirectory("aivrelon-chat-")
     def clean(): Unit =
       Try(Files.deleteIfExists(directory.resolve(agentFile)))
@@ -140,7 +141,7 @@ object CliRunner:
       if kind == CliKind.Kimi then Files.writeString(directory.resolve(agentFile), agent)
       // Live output of Claude repeats the answer piece by piece: the pieces are watched but not kept, or a long answer would not fit.
       val pieces = kind == CliKind.Claude && watch.nonEmpty
-      val task = start(kind.promptCommand(executable, watch.nonEmpty), directory, timeout, environment, Some(text), read = kind.answer, silence = silence, watch = watch,
+      val task = start(kind.promptCommand(executable, watch.nonEmpty, model), directory, timeout, environment, Some(text), read = kind.answer, silence = silence, watch = watch,
         onLine = Option.when(pieces)((_: String) => ()), keep = line => !pieces || !line.startsWith("{\"type\":\"stream_event\""))
       task.result.whenComplete((_, _) => clean())
       task

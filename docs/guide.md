@@ -298,6 +298,9 @@ Codex uses the local Codex login through ephemeral read-only codex exec requests
 
 The specification and acceptance criteria are in [SPEC.md](../SPEC.md).
 
+In the assistant, `/model` lists the models Claude Code offers; a click or `/model <name>` makes the next questions go to
+one of them, and `/model default` returns to the usual one.
+
 ## Command line without the window
 
 `aivrelon --cli <folder> <command> [--json]` answers from what is on the disk and changes nothing: `files`,
