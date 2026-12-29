@@ -24,6 +24,7 @@ object ChangeSets:
   def propose(root: Path, title: String, wanted: Vector[(String, Option[String])]): Either[String, Proposal] = attempt {
     require(wanted.nonEmpty, "No changes")
     require(wanted.map(_._1).distinct.size == wanted.size, "A file is named twice")
+    apart(root, wanted.map(_._1))
     val changes = wanted.map { (file, after) =>
       val path = inside(root, file)
       val now = read(path)
@@ -40,7 +41,7 @@ object ChangeSets:
     proposal
   }
 
-  def proposals(root: Path): Vector[Proposal] = stored(root, "proposals")
+  def proposals(root: Path): Vector[Proposal] = stored(root, "proposals").filterNot(done(root, _))
   /** What was made and can be taken back, the one applied last at the end. */
   def made(root: Path): Vector[Proposal] = stored(root, "journal").sortBy(one => applied(root, one.id))
 
@@ -76,6 +77,7 @@ object ChangeSets:
       require(reviewed.forall(_ == proposal), "The proposal was changed after it was shown. Read it again")
       val busy = proposal.changes.map(_.file).filter(unsaved)
       require(busy.isEmpty, "Save or close first, there are unsaved edits in: " + busy.mkString(", "))
+      apart(root, proposal.changes.map(_.file))
       val before = proposal.changes.map { change =>
         val path = inside(root, change.file)
         val now = read(path)
@@ -102,9 +104,21 @@ object ChangeSets:
         done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
         Files.deleteIfExists(entry)
         throw problem
-      Files.delete(folder(root, "proposals").resolve(id + ".json"))
+      // The changes are made: a proposal that cannot be removed must not turn that into a failure.
+      Try(Files.delete(folder(root, "proposals").resolve(id + ".json")))
+      ()
     }
   }
+
+  /** A file cannot become a folder in the same change: taking it back would not be possible. */
+  private def apart(root: Path, files: Vector[String]): Unit =
+    val paths = files.map(inside(root, _))
+    require(!paths.exists(one => paths.exists(other => one != other && other.startsWith(one))), "A file is named both as a file and as a folder")
+
+  /** Whether the proposal was already made and only its file could not be removed. */
+  private def done(root: Path, proposal: Proposal): Boolean =
+    Files.exists(root.resolve(".aivrelon").resolve("journal").resolve(proposal.id + ".json")) && Try(proposal.changes.forall(change =>
+      read(inside(root, change.file)).map(hash) == change.after.map(text => hash(text.getBytes(UTF_8))))).getOrElse(false)
 
   /** Takes a made change back, only if every file is still as the change left it. */
   def undo(root: Path, id: String): Either[String, Unit] = attempt {
