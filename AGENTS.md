@@ -21,6 +21,8 @@ Read this before any work in the repository. Each rule saves time or prevents a 
 - `./build.sh`, `./setup.sh` and `installer.sh` are not checks: they run every test without the compile server and
   replace the app. Run them only when the person asks for a new app.
 - Run long commands in the background and let them report back; do not wait with `sleep`.
+- `scripts/format.sh` brings the Scala code into the shape of `.scalafmt.conf`; CI fails when a file is out of shape
+  (`scripts/format.sh --test`).
 - Java is `.tools/jdk25` of the main checkout (`scripts/check.sh` finds it from a worktree too). Without it
   `/usr/libexec/java_home -v 25` quietly answers with Java 24 and the build fails later with `UnsupportedClassVersionError`.
 - There is no Mac CI for branches: GitHub checks Linux on every push of `aivrelon-*` and Windows once a week. A green

@@ -11,6 +11,23 @@ concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 permissions:
   contents: write
 jobs:
+  # The code keeps one shape (.scalafmt.conf); a minute, apart from the long build.
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        run: |
+          curl -fsSL -o cli.gz https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-linux.gz
+          echo "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29  cli.gz" | sha256sum -c
+          gunzip -c cli.gz > /usr/local/bin/scala-cli && chmod +x /usr/local/bin/scala-cli && rm cli.gz
+      - name: Check the shape of the code
+        run: scripts/format.sh --test
+
   # A fresh Arch every time, because Arch changes every day.
   arch:
     # Branches of this repository are checked when they are pushed.
