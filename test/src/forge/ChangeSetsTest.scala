@@ -168,3 +168,16 @@ class ChangeSetsTest extends munit.FunSuite:
       assertEquals(ChangeSets.proposals(root), Vector.empty)
     finally folder.toFile.setWritable(true)
   }
+
+  test("a change stays whole when its entry cannot be removed") {
+    val root = project()
+    val one = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("new\n"))).toOption.get
+    assertEquals(ChangeSets.apply(root, one.id), Right(()))
+    val folder = root.resolve(".aivrelon/journal")
+    assume(folder.toFile.setWritable(false))
+    try
+      assert(ChangeSets.undo(root, one.id).isLeft)
+      assertEquals(Files.readString(root.resolve("a.txt")), "new\n")
+    finally folder.toFile.setWritable(true)
+    assertEquals(ChangeSets.undo(root, one.id), Right(()))
+  }
