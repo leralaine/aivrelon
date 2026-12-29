@@ -30,15 +30,7 @@ object Imports:
     case line(static, path, alias) if path.contains('.') => Some(ClassImport(path, static != null, Option(alias)))
     case _                                               => None
 
-  private def starts(language: Language, text: String): Boolean = language match
-    case Language.Java | Language.Kotlin | Language.Scala | Language.Swift => text.matches("(@\\w+\\s+)?import\\s.*")
-    case Language.Go                                                       => text.matches("import\\s*[(\"\\w._].*")
-    case Language.Rust   => text.matches("(pub(\\([a-z]+\\))?\\s+)?(use|extern crate)\\s.*")
-    case Language.Python => text.matches("(import|from)\\s.*")
-    case Language.Cpp    => text.matches("#\\s*(include|import)\\b.*") || text.matches("import\\s+[<\"\\w].*;")
-    case Language.JavaScript | Language.TypeScript                    => text.matches("import\\b\\s*[\\w$*{\"'].*")
-    case Language.CSharp                                              => CSharp.isUsing(text)
-    case Language.Text | Language.Html | Language.Css | Language.Json => false
+  private def starts(language: Language, text: String): Boolean = LanguageSupport.of(language).imports(text)
 
   /** The imports at the top. An import further down, inside of a function for example, does not belong to them. */
   def block(language: Language, code: String): Option[ImportBlock] =

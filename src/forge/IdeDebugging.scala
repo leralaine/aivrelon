@@ -10,14 +10,8 @@ private[forge] trait IdeDebugging:
   app: ForgeIde =>
 
   /** Node.js or Java can hold these files at a line. */
-  private[forge] def debuggable(file: SourceFile): Boolean = project.nonEmpty && Set(
-    Language.JavaScript,
-    Language.TypeScript,
-    Language.Java,
-    Language.Kotlin,
-    Language.Scala,
-    Language.Python
-  )(file.language)
+  private[forge] def debuggable(file: SourceFile): Boolean =
+    project.nonEmpty && LanguageSupport.of(file.language).debugger
   private[forge] val debugArea = StackPane()
   private[forge] lazy val debugger: DebugPanel = DebugPanel(new DebugPanel.Ide:
     def points: Map[Path, Set[Int]] = project.fold(Map.empty)(open =>

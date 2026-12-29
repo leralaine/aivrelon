@@ -7,10 +7,9 @@ final case class Lexeme(from: Int, to: Int, mark: String, comment: Boolean, open
 
 /** The one reader of comments and strings of the languages that are not for the web. Everything outside its lexemes is code. */
 object Lexer:
-  private val slash = Set(Language.Swift, Language.Cpp, Language.Java, Language.Kotlin, Language.Scala, Language.Go,
-    Language.Rust, Language.CSharp, Language.JavaScript, Language.TypeScript)
+  private def slash(language: Language) = LanguageSupport.of(language).slashComments
   /** Where a comment may hold another one. */
-  private val nesting = Set(Language.Swift, Language.Kotlin, Language.Scala, Language.Rust)
+  private def nesting(language: Language) = LanguageSupport.of(language).nestedComments
   private val character = "'(\\\\u[0-9a-fA-F]{4}|\\\\.|[^\\\\'\n])'".r.pattern
   private val cppRaw = "R\"([^\\s()\\\\]{0,16})\\(".r.pattern
 
