@@ -97,40 +97,73 @@ object BattleWindow:
         stopped = false
         list.getItems.setAll(chosen.map(one => Running(one.name, "copying the project…", None, None)).asJava)
         FlightRecorder.record(root, "battle", s"started with ${chosen.map(_.name).mkString(", ")}")
+        val known = found.files.map(_.name)
         def ask(from: Path): Unit = chosen.foreach { one =>
-          val prompt = Battle.prompt(from, words, files, found.files.map(_.name))
           val begun = System.nanoTime
-          def finish(answer: Either[String, String]): Unit =
-            val seconds = (System.nanoTime - begun) / 1_000_000_000L
-            val testing = Jobs.Job("battle-" + one.name, one.name)
-            update(one.name, _.copy(state = "trying the answer…", request = None, tests = Some(testing)))
-            InBackground(Battle.attempt(from, one.name, answer, allowed, seconds, into, Some(testing))) {
-              case Success(result) =>
-                if closed then result.copy.foreach(Copies.delete(_, into))
-                FlightRecorder.record(root, "battle", result.journal)
-                update(one.name, _.copy(result = Some(result)))
-              case Failure(problem) => update(
-                  one.name,
-                  _.copy(result =
-                    Some(Battle.Result(one.name, None, None, 0, 0, "not run", None, seconds, Problems.text(problem)))
+
+          /** One conversation: asked-for files are added, and an answer that cannot be used goes back once with why. */
+          def round(seen: Vector[String], read: Int, repaired: Int, why: Option[String]): Unit =
+            val prompt = Battle.prompt(from, words, seen, known, more = read < Battle.reads, repair = why)
+            def finish(answer: Either[String, String]): Unit =
+              val seconds = (System.nanoTime - begun) / 1_000_000_000L
+              val testing = Jobs.Job("battle-" + one.name, one.name)
+              update(one.name, _.copy(state = "trying the answer…", request = None, tests = Some(testing)))
+              InBackground(Battle.attempt(from, one.name, answer, allowed, seconds, into, Some(testing))) {
+                case Success(result) =>
+                  val broken = result.answer.nonEmpty && result.problem.nonEmpty
+                  val failing = result.passed.contains(false)
+                  if !closed && !stopped && repaired < Battle.repairs && (broken || failing) then
+                    result.copy.foreach(copy => Threads.io(() => Copies.delete(copy, into)))
+                    update(one.name, _.copy(state = "repairing its answer…", tests = None))
+                    round(
+                      seen,
+                      read,
+                      repaired + 1,
+                      Some(if broken then result.problem
+                      else "the tests failed in a copy with your changes: " + result.tests)
+                    )
+                  else
+                    if closed then result.copy.foreach(Copies.delete(_, into))
+                    val told = result.copy(read = seen.size - files.size, repaired = repaired)
+                    FlightRecorder.record(root, "battle", told.journal)
+                    update(one.name, _.copy(result = Some(told)))
+                case Failure(problem) => update(
+                    one.name,
+                    _.copy(result =
+                      Some(Battle.Result(one.name, None, None, 0, 0, "not run", None, seconds, Problems.text(problem)))
+                    )
+                  )
+              }
+            def heard(answer: Either[String, String]): Unit = answer match
+              case Right(text) if !closed && !stopped =>
+                Battle.reply(text, known) match
+                  case Battle.Reply.Read(more) if read < Battle.reads =>
+                    update(one.name, _.copy(state = s"reading ${more.size} more files…", request = None))
+                    round((seen ++ more).distinct, read + 1, repaired, None)
+                  case Battle.Reply.Broken(problem) if repaired < Battle.repairs =>
+                    update(one.name, _.copy(state = "repairing its answer…", request = None))
+                    round(seen, read, repaired + 1, Some(problem))
+                  case _ => finish(answer)
+              case _ => finish(answer)
+            try
+              val request = one.ask(prompt)
+              update(
+                one.name,
+                _.copy(state = if read + repaired == 0 then "asking…" else "asking again…", request = Some(request))
+              )
+              request.result.whenComplete((result, problem) =>
+                Platform.runLater(() =>
+                  heard(
+                    if problem != null then Left(Problems.text(problem))
+                    else if result.cancelled then Left("Stopped")
+                    else if result.timedOut then Left("No answer in time")
+                    else if result.exitCode != 0 then Left(result.combinedOutput.takeRight(500))
+                    else Right(result.stdout)
                   )
                 )
-            }
-          try
-            val request = one.ask(prompt)
-            update(one.name, _.copy(state = "asking…", request = Some(request)))
-            request.result.whenComplete((result, problem) =>
-              Platform.runLater(() =>
-                finish(
-                  if problem != null then Left(Problems.text(problem))
-                  else if result.cancelled then Left("Stopped")
-                  else if result.timedOut then Left("No answer in time")
-                  else if result.exitCode != 0 then Left(result.combinedOutput.takeRight(500))
-                  else Right(result.stdout)
-                )
               )
-            )
-          catch case scala.util.control.NonFatal(problem) => finish(Left(Problems.text(problem)))
+            catch case scala.util.control.NonFatal(problem) => finish(Left(Problems.text(problem)))
+          round(files, 0, 0, None)
         }
         InBackground(Copies.make(root, "battle-base", into, stopped = () => stopped || closed)) { made =>
           made.fold(problem => Left(Problems.text(problem)), identity) match

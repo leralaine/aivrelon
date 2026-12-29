@@ -17,7 +17,7 @@ Marked here when it is done and checked.
 ## New features
 - [ ] The new design on every screen
 - [x] The task queue shown in the window (the Tasks panel: builds, answers of an AI, downloads, a generated theme and voice, with their time and Stop)
-- [ ] Battle: an assistant may read more files and repair its answer
+- [x] Battle: an assistant may read more files and repair its answer (up to two reads of files of the project; an answer that cannot be used or whose tests fail goes back once with the reason)
 - [ ] Workflows: steps drawn with the mouse, steps for agents
 - [ ] Feature Passport: history of the assistant's decisions, a mark of drift inside one file
 - [ ] Architecture rules: public API changes, blocking calls in reactive chains, new dependencies, marks in the diff

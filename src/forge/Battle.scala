@@ -25,34 +25,84 @@ object Battle:
     passed: Option[Boolean],
     seconds: Long,
     problem: String,
-    base: Map[String, Option[String]] = Map.empty
+    base: Map[String, Option[String]] = Map.empty,
+    read: Int = 0,
+    repaired: Int = 0
   ):
     /** What is written into the journal: what an assistant's program printed may hold the question and the answer. */
     def journal: String = if answer.isEmpty || problem.nonEmpty then s"$name: no answer that could be used" else summary
     def summary: String =
       if answer.isEmpty || problem.nonEmpty then s"$name: $problem"
-      else s"$name: ${answer.get.changes.size} files, +$added −$removed, tests: $tests, ${seconds}s"
+      else
+        val asked = (if read > 0 then Vector(s"read $read more files") else Vector.empty) ++
+          (if repaired > 0 then Vector("repaired its answer") else Vector.empty)
+        s"$name: ${answer.get.changes.size} files, +$added −$removed, tests: $tests, ${seconds}s" +
+          (if asked.isEmpty then "" else ", " + asked.mkString(", "))
 
   private val mostContext = 200_000
 
-  /** The task with the files the person chose. The assistant gets no tools, so it can only answer. */
-  def prompt(root: Path, task: String, files: Vector[String], all: Vector[String]): String =
+  /** Times an assistant may ask for more files, and times a broken answer goes back to it with the reason. */
+  val reads = 2
+  val repairs = 1
+  private val mostAsked = 20
+
+  /** The task with the files the person chose and those the assistant asked for. The assistant gets no tools, so it can
+    * only answer: with the changes, or with the names of files it needs to see first. `repair` says what was wrong with
+    * its last answer.
+    */
+  def prompt(
+    root: Path,
+    task: String,
+    files: Vector[String],
+    all: Vector[String],
+    more: Boolean = true,
+    repair: Option[String] = None
+  ): String =
     var room = mostContext
-    val shown = files.flatMap { name =>
+    val shown = files.distinct.flatMap { name =>
       Try(Files.readString(root.resolve(name), UTF_8)).toOption.filter(_.length <= room).map { text =>
         room -= text.length
         s"--- $name\n$text"
       }
     }
+    val asking =
+      if more then
+        s"""
+           |If you must see other files of the project first, answer with only {"read": ["path/from/the/root", ...]}, at most $mostAsked files.""".stripMargin
+      else ""
+    val again = repair.fold("")(why => s"\n\nYour last answer could not be used: $why\nAnswer again, the whole answer.")
     s"""Do the task below in this project. Answer with JSON only, without other words:
-       |{"title": "what was done", "changes": [{"file": "path/from/the/root", "content": "the whole new text of the file, or null to delete it"}]}
+       |{"title": "what was done", "changes": [{"file": "path/from/the/root", "content": "the whole new text of the file, or null to delete it"}]}$asking
        |
-       |Task: $task
+       |Task: $task$again
        |
        |Files of the project:
        |${all.take(500).mkString("\n")}
        |
        |${shown.mkString("\n")}""".stripMargin
+
+  /** What an assistant said: the changes, files it wants to read first, or something that cannot be used. */
+  enum Reply:
+    case Changes(answer: Answer)
+    case Read(files: Vector[String])
+    case Broken(problem: String)
+
+  /** Only files that the project has can be asked for: a name outside it is not read. */
+  def reply(said: String, known: Vector[String]): Reply =
+    val from = said.indexOf('{')
+    val until = said.lastIndexOf('}')
+    val read = Try {
+      val json = JsonParser.parseString(said.substring(from, until + 1)).getAsJsonObject
+      require(json.has("read") && !json.has("changes"))
+      json.getAsJsonArray("read").asScala.toVector.map(_.getAsString)
+    }.toOption
+    read match
+      case Some(names) =>
+        val wanted = names.filter(known.contains).distinct.take(mostAsked)
+        if wanted.isEmpty then
+          Reply.Broken("None of the files it asked for is in the project: " + names.take(5).mkString(", "))
+        else Reply.Read(wanted)
+      case None => parse(said).fold(Reply.Broken(_), Reply.Changes(_))
 
   /** The JSON of an answer, also when words or a code fence stand around it. */
   def parse(said: String): Either[String, Answer] =
