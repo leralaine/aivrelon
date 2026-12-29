@@ -1,6 +1,6 @@
 package forge
 
-import java.nio.file.{Files, Path}
+import java.nio.file.Path
 import java.util.concurrent.{CompletableFuture, TimeUnit}
 import javafx.application.Platform
 import javafx.scene.control.{CheckBox, ScrollPane, TextArea, Tooltip}
@@ -66,10 +66,7 @@ object WorkflowWindow:
     val buttons = Ui.row(
       Ui.button("Run", "primary-button")(start()),
       Ui.button("Save") {
-        val target = root.resolve(file)
-        Files.createDirectories(target.getParent)
-        Files.writeString(target, text.getText)
-        note.setText("Saved: " + file)
+        note.setText(OwnFiles.write(root, file, text.getText).fold(identity, _ => "Saved: " + file))
       },
       Ui.space(), allow)
     draw()

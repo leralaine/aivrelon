@@ -15,11 +15,14 @@ object Copies:
   private val built = Set(".git", ".hg", ".aivrelon", ".scala-build", ".bsp", ".gradle", "node_modules", "target", "build", "out", "dist", "__pycache__", ".venv")
 
   /** Copies what the project is made of: links, what builds make and what `.gitignore` leaves out stay behind. */
-  def make(root: Path, name: String, into: Path = usual): Either[String, Path] = Try {
+  def make(root: Path, name: String, into: Path = usual, limit: Long = most): Either[String, Path] =
+    var started = Option.empty[Path]
+    val result = Try {
     val from = root.toRealPath()
     Files.createDirectories(into)
     require(!into.toRealPath().startsWith(from), "Copies cannot be kept inside the project")
     val target = Files.createTempDirectory(into, name.replaceAll("[^A-Za-z0-9._-]", "-").take(40) + "-")
+    started = Some(target)
     var size = 0L
     Files.walkFileTree(from, new SimpleFileVisitor[Path]:
       override def preVisitDirectory(folder: Path, attributes: BasicFileAttributes): FileVisitResult =
@@ -31,11 +34,14 @@ object Copies:
         val inside = from.relativize(file).toString.replace('\\', '/')
         if attributes.isRegularFile && !Ignore.leftOut(from, inside) then
           size += attributes.size
-          require(size <= most, "The project is larger than 2 GiB, so no copy is made")
+          require(size <= limit, "The project is larger than 2 GiB, so no copy is made")
           Files.copy(file, target.resolve(from.relativize(file).toString), StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS)
         FileVisitResult.CONTINUE)
     target
-  }.toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
+    }.toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
+    // Half a copy is of no use, and nobody would know where it is.
+    if result.isLeft then started.foreach(delete(_, into))
+    result
 
   /** The project as it was before a change that was applied: a copy in which that change and all after it are taken back. */
   def before(root: Path, change: String, into: Path = usual): Either[String, Path] =

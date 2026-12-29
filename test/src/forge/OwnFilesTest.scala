@@ -1,0 +1,26 @@
+package forge
+
+import java.nio.file.Files
+
+class OwnFilesTest extends munit.FunSuite:
+  test("a file of the project is written, never through a link that leads outside") {
+    val root = Files.createTempDirectory("aivrelon-own").toRealPath()
+    val outside = Files.createTempDirectory("aivrelon-outside").toRealPath()
+    Files.writeString(outside.resolve("keep.txt"), "keep")
+    assert(OwnFiles.write(root, "workflows/a.workflow", "a: report").isRight)
+    assert(OwnFiles.write(root, "../x", "x").isLeft)
+    assume(!PlatformTools.windows, "Making a link needs a right of its own on Windows")
+    Files.createSymbolicLink(root.resolve("linked"), outside)
+    Files.createSymbolicLink(root.resolve("workflows/b"), outside.resolve("keep.txt"))
+    assert(OwnFiles.write(root, "linked/keep.txt", "gone").isLeft)
+    assert(OwnFiles.write(root, "workflows/b", "gone").isLeft)
+    assertEquals(Files.readString(outside.resolve("keep.txt")), "keep")
+  }
+
+  test("a copy that could not be finished leaves nothing behind") {
+    val root = Files.createTempDirectory("aivrelon-big").toRealPath()
+    val into = Files.createTempDirectory("aivrelon-copies").toRealPath()
+    Files.writeString(root.resolve("a.txt"), "more than four bytes")
+    assert(Copies.make(root, "c", into, limit = 4).isLeft)
+    assertEquals(Copies.list(into), Vector.empty)
+  }

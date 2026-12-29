@@ -1,6 +1,6 @@
 package forge
 
-import java.nio.file.{Files, Path}
+import java.nio.file.Path
 import javafx.scene.control.{ListCell, ListView, TextArea, TextField}
 import javafx.scene.layout.{Priority, VBox}
 import scala.jdk.CollectionConverters.*
@@ -44,9 +44,6 @@ object FlightWindow:
       Ui.space(),
       Ui.button("Bug Report…")(details.setText(FlightRecorder.report(root, version))),
       Ui.button("Save Text")(if details.getText.nonEmpty then
-        val target = root.resolve(".aivrelon").resolve("flight").resolve("report.md")
-        Files.createDirectories(target.getParent)
-        Files.writeString(target, details.getText)
-        said.setText("Saved: " + target)))
+        said.setText(OwnFiles.write(root, ".aivrelon/flight/report.md", details.getText).fold(identity, target => "Saved: " + target))))
     refresh()
     VBox(10, filter, list, details, said, buttons)
