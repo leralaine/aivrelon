@@ -38,6 +38,7 @@ object ChangeSets:
     val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID.toString.take(4)
     val proposal = Proposal(id, title.trim.take(200), changes)
     save(folder(root, "proposals").resolve(id + ".json"), json(proposal))
+    FlightRecorder.record(root, "proposed", told(proposal))
     proposal
   }
 
@@ -51,9 +52,12 @@ object ChangeSets:
 
   def find(root: Path, id: String): Either[String, Proposal] = proposals(root).find(_.id == id).toRight("No proposal " + id)
 
-  def reject(root: Path, id: String): Either[String, Unit] = find(root, id).map { _ =>
+  def reject(root: Path, id: String): Either[String, Unit] = find(root, id).map { proposal =>
     Files.delete(folder(root, "proposals").resolve(id + ".json"))
+    FlightRecorder.record(root, "rejected", told(proposal))
   }
+
+  private def told(proposal: Proposal) = s"${proposal.title}: ${proposal.changes.map(_.file).mkString(", ")}"
 
   /** The lines that go and the lines that come, for each file. */
   def diff(root: Path, proposal: Proposal): String =
@@ -118,7 +122,7 @@ object ChangeSets:
         throw problem
       // The changes are made: a proposal that cannot be removed must not turn that into a failure.
       Try(Files.delete(folder(root, "proposals").resolve(id + ".json")))
-      ()
+      FlightRecorder.record(root, "applied", told(proposal), Some(id))
     }
   }
 
@@ -158,6 +162,7 @@ object ChangeSets:
       }
       // An entry that stays means the change stays: the files go back to what it says.
       Files.delete(entry)
+      FlightRecorder.record(root, "taken back", stored.get("title").getAsString)
       // Only folders above the files of this change are removed, whatever else the entry names.
       val named = Option(stored.getAsJsonArray("folders")).fold(Set.empty[String])(_.asScala.map(_.getAsString).toSet)
       prune(files.flatMap((path, _, _, _) => Iterator.iterate(path.getParent)(_.getParent).takeWhile(_ != root.toRealPath()))

@@ -414,6 +414,7 @@ private[forge] trait IdeProjects:
     def runAll(): Unit = runTests(None, None)
     def runFile(): Unit = runTests(None, project.flatMap(_.paths.get(currentFile)))
     def runCoverage(): Unit = runTests(None, None, coverage = true)
+    override def tested(words: String): Unit = project.foreach(open => FlightRecorder.record(open.root, "tests", words))
     def covered(files: Map[Path, FileCoverage]): Unit = project.foreach { open =>
       InBackground(Coverage.texts(open.root, files)) { read =>
         if project.exists(_.root == open.root) then

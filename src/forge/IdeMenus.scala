@@ -173,7 +173,8 @@ private[forge] trait IdeMenus:
         item("Breakpoint Condition…", "Shortcut+Shift+F8")(inEditor(if project.nonEmpty then imports.editCondition(codeArea.getCurrentParagraph)))),
       "Tools" -> Vector(
         item("Proposed Changes…")(showProposals()),
-        item("Feature Passport…")(showPassport()), Line,
+        item("Feature Passport…")(showPassport()),
+        item("Flight Recorder…")(showFlight()), Line,
         item("Install Java Code Help…")(if !offerJvmHelp(Language.Java) then setStatus("Java code help is installed")),
         item("Install Kotlin Code Help…")(if !offerJvmHelp(Language.Kotlin) then setStatus("Kotlin code help is installed")),
         Sub("Plugin Commands", if pluginItems.isEmpty then nothing("No Plugin Commands") else pluginItems),

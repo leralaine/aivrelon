@@ -1,0 +1,53 @@
+package forge
+
+import java.nio.file.{Files, Path}
+import javafx.scene.control.{ListCell, ListView, TextArea, TextField}
+import javafx.scene.layout.{Priority, VBox}
+import scala.jdk.CollectionConverters.*
+
+/** Tools → Flight Recorder: what happened, the project as it was before a change, and a report for a bug. */
+object FlightWindow:
+  def content(root: Path, version: String, open: Path => Unit, into: Path = Copies.usual): VBox =
+    val list = ListView[FlightRecorder.Event]()
+    list.setCellFactory(_ => new ListCell[FlightRecorder.Event]:
+      override def updateItem(item: FlightRecorder.Event, empty: Boolean): Unit =
+        super.updateItem(item, empty)
+        setText(if empty then null else s"${FlightRecorder.when(item)}   ${item.kind}   ${item.text}")
+    )
+    VBox.setVgrow(list, Priority.ALWAYS)
+    val filter = TextField()
+    filter.setPromptText("Filter")
+    val details = TextArea()
+    details.setEditable(false)
+    details.setPrefRowCount(10)
+    details.getStyleClass.add("code-output")
+    val said = Ui.label("Names and results are kept, never the text of files, questions or answers.", "muted wrap")
+    def selected = Option(list.getSelectionModel.getSelectedItem)
+    def refresh(): Unit =
+      val wanted = filter.getText.toLowerCase
+      list.getItems.setAll(FlightRecorder.events(root).reverse.filter(event => (event.kind + " " + event.text).toLowerCase.contains(wanted)).asJava)
+      ()
+    filter.textProperty.addListener((_, _, _) => refresh())
+    list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).foreach { event =>
+      details.setText(event.change.flatMap(id => ChangeSets.made(root).find(_.id == id))
+        .fold(event.text)(change => ChangeSets.diff(root, change.copy(changes = change.changes.filterNot(one => Ignore.leftOut(root, one.file))))))
+    })
+    def copied(result: Either[String, Path]): Unit = result.fold(said.setText, copy => {
+      said.setText("A separate copy was made: " + copy)
+      open(copy)
+    })
+    val buttons = Ui.row(
+      Ui.button("Refresh")(refresh()),
+      Ui.button("Open a Copy of Now")(copied(Copies.make(root, "copy", into))),
+      Ui.button("Open as It Was Before This")(selected.flatMap(_.change) match
+        case Some(id) => copied(Copies.before(root, id, into))
+        case None => said.setText("Choose an applied change in the list.")),
+      Ui.space(),
+      Ui.button("Bug Report…")(details.setText(FlightRecorder.report(root, version))),
+      Ui.button("Save Text")(if details.getText.nonEmpty then
+        val target = root.resolve(".aivrelon").resolve("flight").resolve("report.md")
+        Files.createDirectories(target.getParent)
+        Files.writeString(target, details.getText)
+        said.setText("Saved: " + target)))
+    refresh()
+    VBox(10, filter, list, details, said, buttons)

@@ -267,6 +267,8 @@ final class VersionControl(val root: Path,val kind: Vcs):
   def commit(message: String): Unit =
     require(message.trim.nonEmpty,"Enter a commit message")
     invoke("commit","-m",message.trim)
+    // The first line of the message is enough to find the commit again.
+    FlightRecorder.record(root, "commit", message.trim.linesIterator.next())
     ()
 
   /** Puts what is staged into the last commit. An empty message keeps its words. */

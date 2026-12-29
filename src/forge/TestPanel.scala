@@ -111,6 +111,7 @@ final class TestPanel(ide: TestPanel.Ide):
                     summary.setText(summary.getText + "  ·  the run failed, exit " + result.exit)
                     details.setText(result.all.takeRight(20000))
                   ide.status("Tests: " + summary.getText)
+                  ide.tested(summary.getText)
                 counted.foreach {
                   case Left(reason) =>
                     summary.setText(summary.getText + "  ·  no coverage")
@@ -168,3 +169,5 @@ object TestPanel:
     def open(file: Path, line: Option[Int]): Unit
     def shown(file: Path): String
     def status(text: String): Unit
+    /** A run that had tests is over. */
+    def tested(words: String): Unit = ()

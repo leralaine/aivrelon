@@ -55,6 +55,7 @@ object AffectedTests:
         val program = ToolRun(plan.command, plan.folder, minutes = 30, environment = plan.environment)
         job.foreach(_.onCancel(() => program.stop()))
         val result = program.result()
+        FlightRecorder.record(root, "tests", s"$kind in ${root.relativize(folder)}: exit ${result.exit}")
         runs :+ (plan.read(result) -> result)
       })
     })

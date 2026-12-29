@@ -21,6 +21,12 @@ private[forge] trait IdeViews:
       val unsaved = () => project.fold(Set.empty[String])(_.modified.map(_.name).toSet)
       ui.window("Proposed Changes", ProposalWindow.content(open.root, unsaved, () => reloadProject()), 760, 620).show()
 
+  /** Tools → Flight Recorder: what happened, and separate copies of the project. */
+  private[forge] def showFlight(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      ui.window("Flight Recorder", FlightWindow.content(open.root, Option(System.getProperty("jpackage.app-version")).getOrElse("development build"), copy => openProject(copy)), 820, 640).show()
+
   /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
   private[forge] def showPassport(): Unit = project match
     case None => setStatus("Open a project first")

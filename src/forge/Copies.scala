@@ -1,0 +1,66 @@
+package forge
+
+import java.nio.file.{FileVisitResult, Files, LinkOption, Path, SimpleFileVisitor, StandardCopyOption}
+import java.nio.file.attribute.BasicFileAttributes
+import scala.util.Try
+
+/** Separate copies of a project, to try something without touching it. They are plain folders: no branch, no worktree and
+  * nothing written into the repository of the project.
+  */
+object Copies:
+  def usual: Path = Path.of(sys.props("user.home"), ".aivrelon", "copies")
+
+  private val most = 2L * 1024 * 1024 * 1024
+  /** Folders a build makes again. */
+  private val built = Set(".git", ".hg", ".aivrelon", ".scala-build", ".bsp", ".gradle", "node_modules", "target", "build", "out", "dist", "__pycache__", ".venv")
+
+  /** Copies what the project is made of: links, what builds make and what `.gitignore` leaves out stay behind. */
+  def make(root: Path, name: String, into: Path = usual): Either[String, Path] = Try {
+    val from = root.toRealPath()
+    Files.createDirectories(into)
+    require(!into.toRealPath().startsWith(from), "Copies cannot be kept inside the project")
+    val target = Files.createTempDirectory(into, name.replaceAll("[^A-Za-z0-9._-]", "-").take(40) + "-")
+    var size = 0L
+    Files.walkFileTree(from, new SimpleFileVisitor[Path]:
+      override def preVisitDirectory(folder: Path, attributes: BasicFileAttributes): FileVisitResult =
+        if folder != from && (built(folder.getFileName.toString) || Ignore.leftOut(from, from.relativize(folder).toString.replace('\\', '/') + "/")) then FileVisitResult.SKIP_SUBTREE
+        else
+          Files.createDirectories(target.resolve(from.relativize(folder).toString))
+          FileVisitResult.CONTINUE
+      override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult =
+        val inside = from.relativize(file).toString.replace('\\', '/')
+        if attributes.isRegularFile && !Ignore.leftOut(from, inside) then
+          size += attributes.size
+          require(size <= most, "The project is larger than 2 GiB, so no copy is made")
+          Files.copy(file, target.resolve(from.relativize(file).toString), StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS)
+        FileVisitResult.CONTINUE)
+    target
+  }.toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
+
+  /** The project as it was before a change that was applied: a copy in which that change and all after it are taken back. */
+  def before(root: Path, change: String, into: Path = usual): Either[String, Path] =
+    val made = ChangeSets.made(root)
+    val from = made.indexWhere(_.id == change)
+    if from < 0 then Left("That change is not in the journal of changes any more")
+    else make(root, "before-" + change, into).flatMap { copy =>
+      val journal = copy.resolve(".aivrelon").resolve("journal")
+      Try {
+        Files.createDirectories(journal)
+        made.drop(from).foreach(one => Files.copy(root.resolve(".aivrelon").resolve("journal").resolve(one.id + ".json"), journal.resolve(one.id + ".json")))
+      }.toEither.left.map(Problems.text).flatMap { _ =>
+        made.drop(from).reverse.foldLeft[Either[String, Unit]](Right(()))((done, one) => done.flatMap(_ => ChangeSets.undo(copy, one.id))).map(_ => copy)
+          .left.map { problem => delete(copy, into); "The files were changed since, so that state cannot be rebuilt: " + problem }
+      }
+    }
+
+  def list(into: Path = usual): Vector[Path] =
+    Try(scala.util.Using.resource(Files.list(into))(found => scala.jdk.CollectionConverters.IteratorHasAsScala(found.iterator).asScala.toVector))
+      .getOrElse(Vector.empty).filter(Files.isDirectory(_, LinkOption.NOFOLLOW_LINKS)).sortBy(_.getFileName.toString)
+
+  /** Removes a copy, and only a folder that stands among the copies. Links in it are removed, never followed. */
+  def delete(copy: Path, into: Path = usual): Unit =
+    if copy.toAbsolutePath.normalize.getParent == into.toAbsolutePath.normalize && Files.isDirectory(copy, LinkOption.NOFOLLOW_LINKS) then
+      Files.walkFileTree(copy, new SimpleFileVisitor[Path]:
+        override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult = { Files.delete(file); FileVisitResult.CONTINUE }
+        override def postVisitDirectory(folder: Path, problem: java.io.IOException): FileVisitResult = { Files.delete(folder); FileVisitResult.CONTINUE })
+      ()
