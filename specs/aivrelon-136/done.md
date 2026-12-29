@@ -27,3 +27,31 @@ Limits, so that nothing is taken for more than it is:
   is locked between programs and hides more kinds of keys, long logs are read from their end.
 - Words of other people from GitHub could steer an agent: `--mcp` reads them only with `--allow pulls`; what a page hides
   and what cannot be seen is removed (also for the AI buttons of the Pull Requests tab); the rest is marked as theirs.
+
+## Second review: safety and speed (29.12.2026)
+
+Safety and correctness:
+
+- Looking at a folder runs none of its programs; hooks of a repository and of its submodules are told of.
+- Proposals and the journal that came with a folder are not listed.
+- Skipped and neutral checks do not count as tested before a merge. Stop ends a copy that is being made; a copy that is
+  open in a window is not deleted; the memory of traces is bounded. Changes from forks are built on a Mac too.
+
+Speed:
+
+- Reading the whole project, the colours, the brackets and the analyzer run beside the window; an older answer is dropped.
+- The text of the editor is put together once for a change; only the part with other colours is recoloured.
+- The compiler reads files in batches on all processors; Git is asked with fewer programs.
+- A search index and the symbols are kept in `~/.aivrelon/index`; the open folder is watched (FSEvents on a Mac).
+- Files over 8 MiB open read only, line by line.
+- The history of saves is written beside the window and kept within 500 MB.
+- A watchdog reports freezes; a test keeps slow work out of the window; speed is measured weekly on a Mac.
+- The start is prepared during the build (about 1.7 s to 1.1 s to the window on the computer where it was written).
+
+Left out of the speed plan:
+
+- tree-sitter: it needs new native libraries for three systems; the owner decides.
+- A text model of its own (rope) instead of that of the editor, and a GraalVM native image: each rebuilds the base of
+  the program and does not belong in a long-term release.
+- Kotlin files are still parsed one after another; plugins are still read on the window's thread at start.
+- Nothing of this was tried by eye in a window, and the watcher and the prepared start were measured on a Mac only.

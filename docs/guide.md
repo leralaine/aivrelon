@@ -315,6 +315,23 @@ one of them, and `/model default` returns to the usual one.
 - **Tools → Workflows** — steps of checks in `workflows/check.workflow`, also `--cli <folder> workflow <file>`.
 - **View → Start Page** — open, create or clone a project.
 
+## Speed, large projects and freezes
+
+- What reads the whole project runs beside the window; typing does not wait for it.
+- A search and the symbols of a project are remembered in `~/.aivrelon/index`, so later ones open only the files that
+  changed or can hold the text. The folder can be deleted; what was not used for a month goes by itself.
+- Changes that other programs make in the open folder are seen as they happen.
+- A window that does not answer is written into the Logs and the Flight Recorder, with the place where it was.
+  **Save Recording** there writes what Java recorded in the last five minutes (memory and waiting, no contents).
+- The build starts the program once, unseen, to prepare its next starts. The window comes about a third sooner; the
+  program is some 75 MB larger for it.
+
+## What is not taken from a folder
+
+Looking at a folder runs none of its programs: Git is read without its hooks and file watchers, and a repository that
+names programs of its own is told of. Proposals and the journal of changes are listed only when aivrelon on this
+computer wrote them; those a downloaded folder brings along are not shown.
+
 ## Command line without the window
 
 `aivrelon --cli <folder> <command> [--json]` answers from what is on the disk: `files`,
@@ -325,7 +342,7 @@ programs of its own is refused. On Windows the installed program has no console 
 Pull requests on github.com are there too, with the sign-in made in the Pull Requests tab: `pulls`, `pull <number>`,
 `checks <number>`, `log <number> <check> [text]`, `comment <number> <text> --allow-post`,
 `rerun <number> <check> --allow-post` and `merge <number> --allow-merge`. A merge is refused while a check failed or
-runs; one with no checks at all also needs `--allow-unchecked`. An owner who may pass the rules of a branch passes them here as well. The tab itself shows the checks, their logs,
+runs; one that no check tested (none at all, or all of them skipped) also needs `--allow-unchecked`. An owner who may pass the rules of a branch passes them here as well. The tab itself shows the checks, their logs,
 runs them again and merges.
 
 ## MCP server
