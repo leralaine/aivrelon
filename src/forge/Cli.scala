@@ -34,13 +34,17 @@ object Cli:
           problem => { errors.println(Problems.text(problem)); 1 },
           {
             case None => errors.println(usage); 2
-            case Some(rows) =>
-              print(rows, json, out, errors)
-              if rows.exists(_.fields.contains("failed" -> true)) then 3 else 0
+            case Some(found) =>
+              print(found, json, out, errors)
+              if found.rows.exists(_.fields.contains("failed" -> true)) then 3 else 0
           })
       case _ => errors.println(usage); 2
 
-  private def print(rows: Vector[Row], json: Boolean, out: PrintStream, errors: PrintStream): Unit =
+  /** `partial` says that not the whole project was read, so there may be more than these rows. */
+  private case class Found(rows: Vector[Row], partial: Boolean = false)
+
+  private def print(found: Found, json: Boolean, out: PrintStream, errors: PrintStream): Unit =
+    val rows = found.rows
     val shown = rows.take(most)
     if json then
       val answer = JsonObject()
@@ -55,11 +59,12 @@ object Cli:
         list.add(one)
       }
       answer.add("results", list)
-      answer.addProperty("truncated", java.lang.Boolean.valueOf(rows.size > most))
+      answer.addProperty("truncated", java.lang.Boolean.valueOf(rows.size > most || found.partial))
       out.println(GsonBuilder().disableHtmlEscaping().create().toJson(answer))
     else
       shown.foreach(row => out.println(row.text))
-      if rows.size > most then errors.println(s"Only the first $most of ${rows.size} are shown.")
+      if rows.size > most then errors.println(s"Only the first $most are shown.")
+      if found.partial then errors.println("The project has more files than are read, so the answer may be incomplete.")
 
   /** Changes as JSON: `{"title": "...", "changes": [{"file": "a/B.java", "content": "..."}]}`, `content` null deletes. */
   private[forge] def propose(root: Path, request: com.google.gson.JsonObject): Vector[Row] =
@@ -78,67 +83,69 @@ object Cli:
       if !changed then AffectedTests.Choice(None, "All tests")
       else
         val state = repository(project.root).snapshot()
-        val names = state.changes.map(_.path).filterNot(hidden)
+        val names = state.changes.map(_.path).filterNot(hidden(project.root, _))
         val texts = project.files.map(file => file.name -> file).toMap
         AffectedTests.choose(names, project.files.map(_.name), name => project.peek(texts(name)))
     val said = Row(choice.why + choice.files.fold("")(found => ": " + found.mkString(", ")), Vector("chosen" -> choice.why))
     if choice.files.exists(_.isEmpty) then Vector(said)
     else
-      AffectedTests.run(project.root, choice.files, job).fold(problem => throw IllegalArgumentException(problem), (results, run) =>
-        val rows = results.map(result => Row(s"${result.state}  ${result.name}" + (if result.state == TestState.Failed then "\n" + result.message.take(2000) else ""),
+      AffectedTests.run(project.root, choice.files, job).fold(problem => throw IllegalArgumentException(problem), runs =>
+        val rows = runs.flatMap(_._1).map(result => Row(s"${result.state}  ${result.name}" + (if result.state == TestState.Failed then "\n" + result.message.take(2000) else ""),
           Vector("test" -> result.name, "state" -> result.state.toString, "failed" -> (result.state == TestState.Failed))))
         // A run that ran nothing, or a build that broke, must not look like success.
-        val broken = run.exit != 0 && !results.exists(_.state == TestState.Failed)
-        val end = if broken || results.isEmpty then Vector(Row(run.all.takeRight(4000), Vector("failed" -> true, "output" -> run.all.takeRight(4000)))) else Vector.empty
-        said +: (rows ++ end))
+        val broken = runs.collect { case (results, run) if results.isEmpty || run.exit != 0 && !results.exists(_.state == TestState.Failed) =>
+          Row(run.all.takeRight(4000), Vector("failed" -> true, "output" -> run.all.takeRight(4000)))
+        }
+        said +: (rows ++ broken))
 
-  private def answer(project: Project, command: String, rest: Vector[String]): Option[Vector[Row]] =
+  private def answer(project: Project, command: String, rest: Vector[String]): Option[Found] =
     def texts = project.files.iterator.flatMap(file => Try(file -> project.peek(file)).toOption)
     command -> rest match
       case ("files", Vector()) =>
-        if project.truncated then System.err.println("The project has more files than are read.")
-        Some(project.files.map(file => Row(file.name, Vector("file" -> file.name, "language" -> file.language.title))))
+        Some(Found(project.files.map(file => Row(file.name, Vector("file" -> file.name, "language" -> file.language.title))), project.truncated))
       case ("search", Vector(wanted)) if wanted.nonEmpty =>
-        Some(FindInFiles.search(texts.map((file, text) => file.name -> text), wanted, false).map(hit =>
-          Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))))
+        // One hit more than is shown tells whether something was left out.
+        Some(Found(FindInFiles.search(texts.map((file, text) => file.name -> text), wanted, false, most + 1).map(hit =>
+          Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated))
       case ("symbols", _) if rest.size <= 1 =>
         val wanted = rest.headOption.getOrElse("").toLowerCase
         val found = SymbolIndex().read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
-        Some(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
+        Some(Found(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
           val line = symbol.line + 1
           Row(s"${symbol.file}:$line: ${symbol.label}", Vector("file" -> symbol.file, "line" -> line, "name" -> symbol.label, "class" -> symbol.isClass))
-        })
+        }, project.truncated))
       case ("problems", Vector()) =>
         val read = texts.toVector
         val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
         val found = Analyzer.find(read.collect { case (file, text) if wanted(file.language) || OpenInView.isSettings(file.name) => Analyzer.Source(file.name, file.language, text) }) ++
           read.flatMap((file, text) => Specs.problems(file.name, text))
-        Some(found.sortBy(one => (one.file.getOrElse(""), one.line, one.column)).map { one =>
+        Some(Found(found.sortBy(one => (one.file.getOrElse(""), one.line, one.column)).map { one =>
           val file = one.file.getOrElse("")
           Row(s"$file:${one.line}:${one.column}: ${one.message}", Vector("file" -> file, "line" -> one.line, "column" -> one.column, "message" -> one.message, "warning" -> one.warning))
-        })
+        }, project.truncated))
       case ("status", Vector()) =>
         val state = repository(project.root).snapshot()
-        Some(Row("branch " + state.branch, Vector("branch" -> state.branch)) +: state.changes.filterNot(change => hidden(change.path)).map(change =>
-          Row(s"${change.code}${if change.staged then " staged" else ""}  ${change.path}", Vector("file" -> change.path, "code" -> change.code, "staged" -> change.staged))))
+        Some(Found(Row("branch " + state.branch, Vector("branch" -> state.branch)) +: state.changes.filterNot(change => hidden(project.root, change.path)).map(change =>
+          Row(s"${change.code}${if change.staged then " staged" else ""}  ${change.path}", Vector("file" -> change.path, "code" -> change.code, "staged" -> change.staged)))))
       case ("diff", Vector(file)) =>
         val vcs = repository(project.root)
-        val changes = vcs.snapshot().changes.filter(change => change.path == file && !hidden(change.path))
+        val changes = vcs.snapshot().changes.filter(change => change.path == file && !hidden(project.root, change.path))
         require(changes.nonEmpty, "No change in " + file)
-        Some(changes.flatMap(vcs.diff(_).linesIterator).map(line => Row(line, Vector("line" -> line))))
+        Some(Found(changes.flatMap(vcs.diff(_).linesIterator).map(line => Row(line, Vector("line" -> line)))))
       case ("propose", Vector(file)) =>
-        Some(propose(project.root, com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(Paths.get(file))).getAsJsonObject))
+        Some(Found(propose(project.root, com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(Paths.get(file))).getAsJsonObject)))
       case ("proposals", Vector()) =>
-        Some(ChangeSets.proposals(project.root).map(one => Row(s"${one.id}  ${one.title}  (${one.changes.size} files)", Vector("id" -> one.id, "title" -> one.title))))
+        Some(Found(ChangeSets.proposals(project.root).map(one => Row(s"${one.id}  ${one.title}  (${one.changes.size} files)", Vector("id" -> one.id, "title" -> one.title)))))
       case ("show", Vector(id)) =>
         val found = ChangeSets.find(project.root, id).fold(problem => throw IllegalArgumentException(problem), identity)
-        Some(ChangeSets.diff(project.root, found).linesIterator.toVector.map(line => Row(line, Vector("line" -> line))))
+        Some(Found(ChangeSets.diff(project.root, found).linesIterator.toVector.map(line => Row(line, Vector("line" -> line)))))
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
-        Some(tests(project, options.contains("--changed")))
+        Some(Found(tests(project, options.contains("--changed"))))
       case _ => None
 
-  private def hidden(path: String): Boolean = path.split('/').exists(_.startsWith("."))
+  /** Git still follows a file that was added before a rule left it out, so the rules are asked here too. */
+  private def hidden(root: Path, path: String): Boolean = path.split('/').exists(_.startsWith(".")) || Ignore.leftOut(root, path)
 
   /** The repository of the folder. One that names programs to run is refused: nobody is here to be asked about it. */
   private def repository(folder: Path): VersionControl =
