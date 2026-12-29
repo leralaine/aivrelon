@@ -34,6 +34,26 @@ private[forge] trait IdeViews:
       ui.window("Agents and Battle", BattleWindow.content(open.root, () => Project.scan(open.root), Option(currentFile.name).filter(name => open.files.exists(_.name == name)).getOrElse(""),
         contenders(), () => showProposals()), 860, 720).show()
 
+  /** Kept while the program runs, so that closing the window of the map does not lose what arrived. */
+  private[forge] lazy val traces: Traces.Store = Traces.Store()
+
+  /** Tools → Live Backend Map: requests of a running program, with the way to the code the traces name. */
+  private[forge] def showTraces(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      def jump(name: String, method: Option[String]): Boolean =
+        val path = name.takeWhile(_ != '$').replace('.', '/')
+        open.files.find(file => Vector(".java", ".kt", ".scala", ".py").exists(end => ("/" + file.name).endsWith("/" + path + end))).exists { file =>
+          val line = method.flatMap(wanted => Try(open.peek(file)).toOption.flatMap(_.linesIterator.zipWithIndex.collectFirst {
+            case (text, index) if text.matches(".*\\b" + java.util.regex.Pattern.quote(wanted) + "\\s*[\\(\\[].*") => index + 1
+          }))
+          bridge.openAt(open.root.resolve(file.name), Some(line.getOrElse(1)))
+        }
+      val (content, close) = TraceWindow.content(jump, traces)
+      val window = ui.window("Live Backend Map", content, 860, 640)
+      window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => close())
+      window.show()
+
   /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
   private[forge] def showPassport(): Unit = project match
     case None => setStatus("Open a project first")
