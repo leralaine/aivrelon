@@ -30,9 +30,14 @@ class ProcessesTest extends munit.FunSuite:
     assert(children.nonEmpty)
     Processes.end(process, 200)
     assert(process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS))
+    // In a container without an init the stopped child stays a zombie that nobody collects, and Java calls it alive.
+    def ended(child: ProcessHandle) =
+      !child.isAlive ||
+        scala.util.Try(Files.readString(Path.of(s"/proc/${child.pid}/stat"))).toOption
+          .exists(stat => stat.substring(stat.lastIndexOf(')') + 1).trim.startsWith("Z"))
     val gone = System.nanoTime() + 5_000_000_000L
-    while children.exists(_.isAlive) && System.nanoTime() < gone do Thread.sleep(20)
-    assert(children.forall(!_.isAlive))
+    while !children.forall(ended) && System.nanoTime() < gone do Thread.sleep(20)
+    assert(children.forall(ended), children.map(child => child.pid -> child.info().command()).toString)
   }
 
   test("no thread or pool is made past Threads") {
