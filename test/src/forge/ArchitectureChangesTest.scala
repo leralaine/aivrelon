@@ -4,13 +4,15 @@ import java.nio.file.Files
 
 /** Rules about a change: the public API, new libraries and waiting inside reactive code. */
 class ArchitectureChangesTest extends munit.FunSuite:
+  // Git may give this file to Windows with CRLF, and the texts below would take it.
+  extension (text: String) private def lf: String = text.replace("\r\n", "\n")
   private val rules = ArchitectureChanges.parse("""public api = shop.api
 api changes need a reason
 allow api shop.api.Pay.legacy : kept for the old app until March
 new dependencies need a reason
 allow dependency org.slf4j:slf4j-api : logging of the whole team
 no blocking calls in reactive code
-""")
+""".lf)
 
   private val pay = """package shop.api;
 public class Pay {
@@ -19,7 +21,7 @@ public class Pay {
   public void legacy() {}
   void hidden() {}
 }
-"""
+""".lf
 
   test("a public declaration that is taken away or changed is told; a new one, a hidden one and an exception are not") {
     val now = pay.replace("public void refund(int cents)", "public void refund(long cents)")
@@ -68,7 +70,7 @@ public class Pay {
     val pom = """<project><dependencies>
   <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId></dependency>
   <dependency><groupId>junit</groupId><artifactId>junit</artifactId></dependency>
-</dependencies></project>"""
+</dependencies></project>""".lf
     val more = pom.replace(
       "</dependencies>",
       "  <dependency>\n    <groupId>com.squareup.okhttp3</groupId>\n    <artifactId>okhttp</artifactId>\n  </dependency>\n</dependencies>"
@@ -103,7 +105,7 @@ class Orders {
   // Mono.just("b").block() in a comment
   void pause() throws Exception { Thread.sleep(10); }
 }
-"""
+""".lf
     val said = ArchitectureChanges.blockingCalls(rules, "src/shop/Orders.java", flux)
     assertEquals(said.map(_.line), Vector(4, 6))
     assert(said.head.message.startsWith("A call that waits, in reactive code: .block"), said.head.message)

@@ -3,6 +3,8 @@ package forge
 import java.nio.file.{Files, Path}
 
 class LtsReviewTest extends munit.FunSuite:
+  // Fifty thousand files take half a minute to make on the Windows machines of GitHub.
+  override val munitTimeout = scala.concurrent.duration.Duration(120, "s")
   private def temp() = Files.createTempDirectory("aivrelon-lts").toRealPath()
   private def write(root: Path, name: String, text: String): Path =
     val file = root.resolve(name)
