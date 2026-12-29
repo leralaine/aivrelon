@@ -70,3 +70,14 @@ class CliTest extends munit.FunSuite:
     assertEquals(json.get("truncated").getAsBoolean, true)
     assertEquals(json.getAsJsonArray("results").size, Cli.most)
   }
+
+  test("pictures are listed, and a file too large to read makes the answer not whole") {
+    val folder = project()
+    Files.write(folder.resolve("logo.png"), Array[Byte](1, 2, 3))
+    assert(ask(folder, "files")._2.contains("logo.png"))
+    Files.writeString(folder.resolve("Big.java"), "// needle\n" * 200000)
+    Vector("search needle", "problems", "symbols").foreach { question =>
+      val said = ask(folder, (question.split(" ").toVector :+ "--json")*)._2
+      assert(said.contains("\"truncated\":true"), question + " " + said)
+    }
+  }
