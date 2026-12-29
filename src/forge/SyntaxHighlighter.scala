@@ -92,6 +92,22 @@ object SyntaxHighlighter:
   def spans(file: String, language: Language, code: String, rules: Option[Vector[(Pattern, String)]]): StyleSpans[Collection[String]] =
     rules.fold(compute(file, language, code))(compute(code, _))
 
+  /** The part of a text of `length` whose colours differ, as from and to. None when nothing does. */
+  def changed(old: StyleSpans[Collection[String]], made: StyleSpans[Collection[String]]): Option[(Int, Int)] =
+    def same(fromEnd: Boolean, most: Int): Int =
+      def span(spans: StyleSpans[Collection[String]], i: Int) = spans.getStyleSpan(if fromEnd then spans.getSpanCount - 1 - i else i)
+      var (count, i, going) = (0, 0, true)
+      while going && i < old.getSpanCount && i < made.getSpanCount do
+        val (one, two) = (span(old, i), span(made, i))
+        if one.getStyle != two.getStyle then going = false
+        else
+          count += one.getLength.min(two.getLength)
+          going = one.getLength == two.getLength
+        i += 1
+      count.min(most)
+    val before = same(false, made.length)
+    Option.when(before < made.length)(before -> (made.length - same(true, made.length - before)))
+
   def applyAsync(file: String, language: Language, code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit, rules: Option[Vector[(Pattern, String)]] = None): Unit =
     CompletableFuture.supplyAsync(() => spans(file, language, code, rules)).thenAccept(spans =>
       Platform.runLater(() => if generation == current() then apply(spans))

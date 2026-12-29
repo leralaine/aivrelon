@@ -334,7 +334,11 @@ private[forge] trait IdeEditor:
         made.foreach { spans =>
           if ticket == generation then
             coloured = true
-            codeArea.setStyleSpans(0, spans)
+            // Only the part that got other colours is given to the editor: the rest is not laid out again.
+            if spans.length == codeArea.getLength then
+              SyntaxHighlighter.changed(codeArea.getStyleSpans(0, spans.length), spans)
+                .foreach((from, to) => codeArea.setStyleSpans(from, spans.subView(from, to)))
+            else codeArea.setStyleSpans(0, spans)
         }
       }
 
