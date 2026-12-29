@@ -91,6 +91,10 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
   private val connect = Ui.button("Sign in…","primary-button")(load(true))
   connect.managedProperty().bind(connect.visibleProperty())
 
+  private val verdict = VBox(4)
+  verdict.managedProperty().bind(verdict.visibleProperty())
+  verdict.setVisible(false)
+
   private def selected = Option(pulls.getSelectionModel.getSelectedItem)
   private def thread = Option(threads.getSelectionModel.getSelectedItem)
 
@@ -142,7 +146,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     VBox.setVgrow(split,Priority.ALWAYS)
     val bar = row(iconButton("Refresh pull requests","refresh")(load(true)),create,open,connect,grow(state))
     state.setMaxWidth(Double.MaxValue)
-    val box = VBox(bar,notice,split)
+    val box = VBox(bar,notice,verdict,split)
     box.getStyleClass.add("tool-view")
     box
   buttons()
@@ -172,6 +176,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     talk.getChildren.clear()
     reply.clear()
     notice.setVisible(false)
+    verdict.setVisible(false)
     state.setText("")
     connect.setVisible(false)
     buttons()
@@ -214,6 +219,8 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     threads.getItems.clear()
     talk.getChildren.clear()
     buttons()
+    verdict.setVisible(false)
+    loadChecks(p)
     if p == null then notice.setVisible(false)
     else for s <- session; repo <- shown do
       val local = git.current.map(_.branch).getOrElse("")
@@ -229,6 +236,73 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
               .foreach(t => threads.getSelectionModel.select(t))
             buttons()
           case Failure(e) => state.setText(InBackground.message(e))
+      }
+
+  private def loadChecks(p: PullRequest): Unit =
+    if p != null then for s <- session if s.api.checking; repo <- shown do
+      val mine = ticket
+      InBackground(s.api.checks(repo.path,p)) { r =>
+        if mine == ticket && selected.contains(p) then r match
+          case Success(rows) => showChecks(s,repo,p,rows)
+          case Failure(e) => state.setText(InBackground.message(e))
+      }
+
+  private[forge] def showChecks(s: Session, repo: RemoteRepo, p: PullRequest, checks: Vector[Check]): Unit =
+    val blocker = Check.blocker(p,checks)
+    val merge = Ui.button("Merge…")(mergePull(s,repo,p,checks))
+    merge.setDisable(blocker.nonEmpty)
+    val again = iconButton("Read the checks again","refresh")(loadChecks(p))
+    val head = row(grow(Ui.label(Check.summary(checks) + blocker.filter(_ => p.draft).fold("")(" · " + _),"small wrap")),again,merge)
+    // What passed is only counted: the others are what one has to look at.
+    val lines = checks.filter(_.state != CheckState.Passed).map { c =>
+      val name = Ui.label(c.name,"small")
+      val tag = Ui.label(c.state.title,"status-pill " + (if c.state == CheckState.Failed then "danger" else "warning"))
+      val log = Ui.button("Log","link-button")(showLog(s,repo,c))
+      val rerun = Ui.button("Run again","link-button")(runAgain(s,repo,p,c))
+      log.setDisable(c.id.isEmpty || c.state == CheckState.Running)
+      rerun.setDisable(c.id.isEmpty || c.state == CheckState.Running)
+      row(tag,grow(name),log,rerun)
+    }
+    verdict.getChildren.setAll((head +: lines)*)
+    verdict.setVisible(true)
+
+  private def showLog(s: Session, repo: RemoteRepo, c: Check): Unit =
+    state.setText("Reading the log of " + c.name + "…")
+    InBackground(s.api.log(repo.path,c)) {
+      case Failure(e) => state.setText(InBackground.message(e))
+      case Success(text) =>
+        state.setText("")
+        val area = TextArea(text.linesIterator.toVector.takeRight(3000).mkString("\n"))
+        area.setEditable(false)
+        area.getStyleClass.add("code-output")
+        ui.window("Log of " + c.name,VBox(area),900,640).show()
+        VBox.setVgrow(area,Priority.ALWAYS)
+        area.positionCaret(area.getLength)
+    }
+
+  private def runAgain(s: Session, repo: RemoteRepo, p: PullRequest, c: Check): Unit =
+    InBackground(s.api.rerun(repo.path,c)) {
+      case Failure(e) => ui.error("The check was not started",InBackground.message(e))
+      case Success(_) =>
+        bridge.status(c.name + " runs again")
+        if selected.contains(p) then loadChecks(p)
+    }
+
+  private def mergePull(s: Session, repo: RemoteRepo, p: PullRequest, checks: Vector[Check]): Unit =
+    val text = s"#${p.number} ${p.title}\n${p.head} → ${p.base} at ${p.sha.take(9)}\n${Check.summary(checks)}\n\nThis changes ${p.base} on the server for everybody."
+    if ui.confirm("Merge into " + p.base + "?",text,"Merge",danger = true) then
+      state.setText("Merging…")
+      InBackground {
+        // Checks may have changed while the question was open.
+        Check.blocker(p,s.api.checks(repo.path,p)).foreach(why => throw IllegalStateException(why))
+        s.api.merge(repo.path,p)
+      } {
+        case Failure(e) =>
+          state.setText("")
+          ui.error("Not merged",InBackground.message(e))
+        case Success(method) =>
+          bridge.status(s"Merged #${p.number} into ${p.base} ($method)")
+          load(false)
       }
 
   private def showThread(t: ReviewThread): Unit =

@@ -93,3 +93,38 @@ class CliTest extends munit.FunSuite:
     Files.writeString(folder.resolve("ideas.txt"), "class Ghost\n")
     assertEquals(ask(folder, "symbols", "Ghost")._2, "")
   }
+
+  test("pull requests are read, and written to and merged only when permitted") {
+    val folder = project()
+    def git(words: String*) = assertEquals(ProcessBuilder(("git" +: words)*).directory(folder.toFile).inheritIO().start().waitFor(), 0)
+    git("init", "-q", "-b", "main")
+    git("remote", "add", "origin", "https://github.com/o/r.git")
+    var state = "failure"
+    val sent = scala.collection.mutable.ArrayBuffer.empty[String]
+    val http: HttpCall = (method, url, _) =>
+      if method != "GET" then
+        sent += method + " " + url.stripPrefix("https://api.github.com/repos/o/r/")
+        HttpReply(200, "{}")
+      else if url.contains("/check-runs") then HttpReply(200, s"""{"check_runs":[{"id":5,"app":{"slug":"github-actions"},"name":"test","status":"completed","conclusion":"$state","html_url":"u"}]}""")
+      else if url.contains("/status") then HttpReply(200, """{"statuses":[]}""")
+      else HttpReply(200, """{"number":3,"title":"Add it","head":{"ref":"f","sha":"abc1234"},"base":{"ref":"main"}}""")
+    val (saved, connect) = (PullCli.saved, PullCli.connect)
+    PullCli.saved = _ => Some("me" -> "secret-token")
+    PullCli.connect = (host, _) => CodeHost(HostKind.GitHub, host, http)
+    try
+      val (code, out, errors) = ask(folder, "checks", "3")
+      assertEquals(code, 3, out + errors)
+      assertEquals(ask(folder, "merge", "3")._1, 1)
+      assertEquals(ask(folder, "merge", "3", "--allow-merge")._1, 1)
+      assertEquals(ask(folder, "comment", "3", "hello")._1, 1)
+      assertEquals(sent.toVector, Vector.empty)
+      assertEquals(ask(folder, "rerun", "3", "test", "--allow-post")._1, 0)
+      state = "success"
+      val merged = ask(folder, "merge", "3", "--allow-merge")
+      assertEquals(merged._1, 0, merged._3)
+      assert(!merged._2.contains("secret-token"))
+      assertEquals(sent.toVector, Vector("POST actions/jobs/5/rerun", "PUT pulls/3/merge"))
+    finally
+      PullCli.saved = saved
+      PullCli.connect = connect
+  }

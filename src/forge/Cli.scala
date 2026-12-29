@@ -5,8 +5,8 @@ import java.io.PrintStream
 import java.nio.file.{Path, Paths}
 import scala.util.Try
 
-/** Questions about a project without the window, for scripts and agents. It only reads, and answers from what is on the
-  * disk. Hidden files and what `.gitignore` leaves out are never shown.
+/** Questions about a project without the window, for scripts and agents. It answers from what is on the disk; hidden
+  * files and what `.gitignore` leaves out are never shown. Beyond the project it goes only for pull requests.
   */
 object Cli:
   val usage: String = """aivrelon --cli <folder> <command> [--json]
@@ -23,7 +23,8 @@ object Cli:
     |  passport [feature]   criteria of features, what is linked to them and what is proved
     |  report <feature>     the passport of a feature as Markdown
     |  verify <feature> --allow-run   run the tests that name its criteria and write down the result
-    |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need""".stripMargin
+    |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need
+    |""".stripMargin + PullCli.usage
 
   /** Lines of one answer at most, so that a huge project does not flood whoever asks. */
   val most = 2000
@@ -170,6 +171,7 @@ object Cli:
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(Found(tests(project, options.contains("--changed"))))
+      case _ if PullCli.commands(command) => PullCli.answer(repository(project.root), command, rest).map(Found(_))
       case _ => None
 
   /** Specifications that are hidden or left out of the project are not told, like other such files. */
