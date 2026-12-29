@@ -98,6 +98,12 @@ object ChangeSets:
         mode.foreach(one.getAsJsonObject.addProperty("mode", _))
       }
       require(before.flatMap(_._2).forall(bytes => String(bytes, UTF_8).getBytes(UTF_8).sameElements(bytes)), "Only text in UTF-8 can be changed")
+      // The folders that are not there yet are written down too: taking the change back removes them.
+      val folders = proposal.changes.zip(before).filter(_._1.after.nonEmpty)
+        .flatMap((_, now) => Iterator.iterate(now._1.getParent)(_.getParent).takeWhile(!Files.exists(_, LinkOption.NOFOLLOW_LINKS))).distinct
+      val created = JsonArray()
+      folders.foreach(one => created.add(root.toRealPath().relativize(one).toString.replace('\\', '/')))
+      old.add("folders", created)
       save(entry, old)
       var done = Vector.empty[(Path, Option[Array[Byte]], Option[String])]
       try proposal.changes.zip(before).foreach { case (change, (path, now, mode)) =>
@@ -107,6 +113,7 @@ object ChangeSets:
       }
       catch case problem: Throwable =>
         done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
+        prune(folders)
         Files.deleteIfExists(entry)
         throw problem
       // The changes are made: a proposal that cannot be removed must not turn that into a failure.
@@ -114,6 +121,9 @@ object ChangeSets:
       ()
     }
   }
+
+  /** Removes those of the folders that are empty, the deepest first. */
+  private def prune(folders: Vector[Path]): Unit = folders.sortBy(-_.getNameCount).foreach(one => Try(Files.delete(one)))
 
   /** A file cannot become a folder in the same change: taking it back would not be possible. */
   private def apart(root: Path, files: Vector[String]): Unit =
@@ -148,6 +158,10 @@ object ChangeSets:
       }
       // An entry that stays means the change stays: the files go back to what it says.
       Files.delete(entry)
+      // Only folders above the files of this change are removed, whatever else the entry names.
+      val named = Option(stored.getAsJsonArray("folders")).fold(Set.empty[String])(_.asScala.map(_.getAsString).toSet)
+      prune(files.flatMap((path, _, _, _) => Iterator.iterate(path.getParent)(_.getParent).takeWhile(_ != root.toRealPath()))
+        .distinct.filter(one => named(root.toRealPath().relativize(one).toString.replace('\\', '/'))))
     catch case problem: Throwable =>
       done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
       throw problem
