@@ -48,7 +48,7 @@ private[forge] trait IdeViews:
     case Some(open) =>
       def show(file: String, line: Int): Unit =
         if !bridge.openAt(open.root.resolve(file), Some(line)) then setStatus("The file is not open to the editor: " + file)
-      ui.window("Feature Passport", PassportWindow.content(() => Project.scan(open.root), show, setStatus), 860, 640).show()
+      ui.window("Feature Passport", PassportWindow.content(() => Project.scan(open.root), show, setStatus, () => saveOpened()), 860, 640).show()
 
   private[forge] def goToLine(): Unit = ui.prompt("Go to line", s"1–${codeArea.getParagraphs.size()}", "Go").foreach { text =>
     text.toIntOption match
