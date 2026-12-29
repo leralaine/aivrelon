@@ -117,6 +117,24 @@ object Firewall:
   private val imported = """(?<![\w.])import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
   private val full = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Z]\w*""".r
 
+  /** What opens a declaration at the top of a file. */
+  private val declaration = """(?<![\w.:])(class|interface|object|record|enum|fun|val|var|typealias)(?!\w)(?:\s+(?:class|interface)(?!\w))?(?:\s+([A-Za-z_]\w*))?""".r
+  private val types = Set("class", "interface", "object", "record", "enum")
+
+  /** Where each declaration of the top level begins and what it is called: a type by its own name, a function or a
+    * value by the name of the file, under which it is compiled.
+    */
+  private def declarations(code: String, pack: String, file: String): Vector[(Int, String)] =
+    var depth = 0
+    var at = 0
+    declaration.findAllMatchIn(code).flatMap { found =>
+      while at < found.start do
+        if code(at) == '{' || code(at) == '(' then depth += 1
+        else if code(at) == '}' || code(at) == ')' then depth -= 1
+        at += 1
+      Option.when(depth == 0)(found.start -> Option(found.group(2)).filter(_ => types(found.group(1))).fold(file)(pack + _))
+    }.toVector
+
   private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")
 
   /** `files` are names and texts of the Java and Kotlin files. */
@@ -135,7 +153,17 @@ object Firewall:
         val code = declared.fold(written)(found => written.patch(found.start, found.matched.map(c => if c == '\n' then c else ' '), found.matched.length))
         val kind = own + (if own.isEmpty then "" else ".") + name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.')
         layerOf(kind).foreach { from =>
-          code.linesIterator.zipWithIndex.foreach { (row, index) =>
+          val parts = declarations(code, if own.isEmpty then "" else own + ".", kind)
+          // What stands above every declaration, like an import, serves all of them.
+          val all = Option(parts.map(_._2).distinct).filter(_.nonEmpty).getOrElse(Vector(kind))
+          var start = 0
+          code.linesWithSeparators.zipWithIndex.foreach { (raw, index) =>
+            val row = raw.stripLineEnd
+            val offset = start
+            start += raw.length
+            def allowed(target: String, column: Int): Boolean =
+              val owners = parts.takeWhile(_._1 <= offset + column).lastOption.fold(all)(part => Vector(part._2))
+              owners.forall(owner => rules.allowed.exists(one => within(owner, one.from) && within(target, one.to)))
             // Every import of the line, and the full names in what stands beside them.
             val imports = imported.findAllMatchIn(row).toVector
             val rest = imports.foldLeft(row)((left, found) => left.patch(found.start, " " * found.matched.length, found.matched.length))
@@ -143,14 +171,14 @@ object Firewall:
               (if kotlin then fullKotlin else full).findAllMatchIn(rest).map(found => found.start -> found.matched)
             named.foreach { (column, target) =>
               def report(message: String, rule: Int) =
-                if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then
+                if !allowed(target, column) then
                   broken :+= Diagnostic(index + 1, column + 1, s"$message: $target (${Firewall.file} line $rule)",
                     "Go through an allowed part, or write an exception with its reason", None, "architecture", warning = false, file = Some(name))
               val to = layerOf(target)
               rules.forbidden.filter(_.from == from).filter(rule => to.contains(rule.to) || rule.to.contains('.') && within(target, rule.to))
                 .foreach(rule => report(s"$from must not use ${rule.to}", rule.line))
               to.filter(_ != from).foreach(other =>
-                if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then uses :+= Use(name, index + 1, column + 1, from, other))
+                if !allowed(target, column) then uses :+= Use(name, index + 1, column + 1, from, other))
             }
           }
         }

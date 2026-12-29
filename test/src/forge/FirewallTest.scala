@@ -84,3 +84,11 @@ no cycles
       s"fun b() = $q\n  $${shop.data.load()} shop.data.Dao\n$q\n")
     assertEquals(found(rules, page, dao).map(_.line), Vector(2, 4))
   }
+
+  test("an exception for a class is for that class, whatever the file is called") {
+    val excepted = rules + "allow shop.web.Report -> shop.data.Dao : reads only\n"
+    val page = "shop/web/Reports.kt" -> "package shop.web\nimport shop.data.Dao\nclass Report(val a: Int) {\n  val d = shop.data.Dao()\n}\n"
+    assertEquals(found(excepted, page, dao), Vector.empty)
+    val other = "shop/web/Report.java" -> "package shop.web;\nclass Report { shop.data.Dao a; }\nclass Other { shop.data.Dao b; }\n"
+    assertEquals(found(excepted, other, dao).map(_.line), Vector(3))
+  }
