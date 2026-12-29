@@ -331,9 +331,12 @@ runs them again and merges.
 `aivrelon --mcp <folder>` gives an agent the project over the Model Context Protocol (standard input and output; nothing
 listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
 rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
-of the project. Pull requests and their checks can be read; `--allow post` lets the agent comment and run a check again.
-It does not merge. Note that reading pull requests uses your sign-in to GitHub, and that their comments are written by
-other people: an agent may take them for instructions.
+of the project. `--allow pulls` lets it read pull requests and their checks with your sign-in to GitHub; `--allow post`
+lets it comment and run a check again. It does not merge.
+
+What others wrote on GitHub is cleaned before an agent sees it: characters that cannot be seen and text the page hides
+are removed, and the rest is marked as theirs, not as instructions. This lowers the risk and does not remove it: an
+agent can still be talked into something, so allow `pulls` only where you would let it read a stranger's letter.
 
 ## Feature Passport
 

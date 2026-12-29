@@ -28,7 +28,11 @@ object PullCli:
       .getOrElse(throw IllegalArgumentException("Sign in first: open the Pull Requests tab of aivrelon"))
     connect(remote.host, token) -> remote.path
 
-  private def row(text: String, fields: (String, Any)*) = Cli.Row(text, fields.toVector)
+  /** Nothing that cannot be seen is told: names, titles and logs are written by other people too. */
+  private def row(text: String, fields: (String, Any)*) = Cli.Row(Foreign.plain(text), fields.toVector.map {
+    case (name, value: String) => name -> Foreign.plain(value)
+    case other => other
+  })
 
   private def checkRow(check: Check) =
     row(s"${check.state.title.padTo(8, ' ')}${check.name}  ${check.url}", "name" -> check.name, "state" -> check.state.title,
@@ -43,7 +47,7 @@ object PullCli:
       val pull = api.pull(repo, number(n))
       pull -> api.checks(repo, pull)
     def check(n: String, name: String) =
-      checked(n)._2.filter(one => one.name == name || one.id == name) match
+      checked(n)._2.filter(one => Foreign.plain(one.name) == name || one.id == name) match
         case Vector(one) => one
         case Vector() => throw IllegalArgumentException("No check " + name)
         case several => several.find(_.state == CheckState.Failed).getOrElse(several.head)
@@ -55,8 +59,11 @@ object PullCli:
         val (pull, checks) = checked(n)
         val talk = api.threads(repo, pull.number).flatMap { thread =>
           val place = thread.path.fold("")(path => s" $path${thread.line.fold("")(":" + _)}")
-          thread.comments.map(c => row(s"${c.at} ${c.author}$place${if thread.resolved then " (resolved)" else ""}:\n${c.body}",
-            "author" -> c.author, "at" -> c.at, "file" -> thread.path.getOrElse(""), "line" -> thread.line.getOrElse(0), "text" -> c.body))
+          thread.comments.map { c =>
+            val body = Foreign.shown(c.body)
+            row(s"${c.at} ${c.author}$place${if thread.resolved then " (resolved)" else ""}:\n$body",
+              "author" -> c.author, "at" -> c.at, "file" -> thread.path.getOrElse(""), "line" -> thread.line.getOrElse(0), "text" -> body)
+          }
         }
         val head = row(s"${pull.number}  ${pull.title}  (${pull.head} → ${pull.base}) at ${pull.sha.take(9)}\n${Check.summary(checks)}",
           "number" -> pull.number, "title" -> pull.title, "head" -> pull.head, "base" -> pull.base, "commit" -> pull.sha)

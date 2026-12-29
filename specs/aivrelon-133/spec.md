@@ -15,7 +15,7 @@ again and to merge. An agent that drives aivrelon from the command line could no
 - AC-133.5 The window has this in the Pull Requests tab.
 - AC-133.6 `aivrelon --cli` has `pulls`, `pull`, `checks`, `log`, `comment`, `rerun` and `merge`. Writing needs
   `--allow-post`, merging needs `--allow-merge`.
-- AC-133.7 `aivrelon --mcp` reads pull requests and checks; `--allow post` lets it comment and run a check again. It does
+- AC-133.7 `aivrelon --mcp` reads pull requests and checks only with `--allow pulls`; `--allow post` lets it comment and run a check again. It does
   not merge.
 - AC-133.8 The sign-in is the one the person made in aivrelon (Git's credential store). No command prints it.
 

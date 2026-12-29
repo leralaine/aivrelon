@@ -134,7 +134,9 @@ class CliTest extends munit.FunSuite:
         try server.answer(s"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}""").get
         finally server.close()
       sent.clear()
-      assert(mcp(Set.empty, "pull_request", """{"number":"3"}""").contains("Add it"))
+      assert(!mcp(Set.empty, "pull_request", """{"number":"3"}""").contains("Add it"))
+      val read = mcp(Set("pulls"), "pull_request", """{"number":"3"}""")
+      assert(read.contains("Add it") && read.contains("--- begin ") && read.contains("Other people wrote it"), read)
       assert(mcp(Set.empty, "comment_pull_request", """{"number":"3","text":"hi"}""").contains("error"))
       assert(mcp(Set("post"), "merge", """{"number":"3"}""").contains("error"))
       assertEquals(sent.toVector, Vector.empty)

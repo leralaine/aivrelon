@@ -25,3 +25,5 @@ Limits, so that nothing is taken for more than it is:
   merged; a workflow could not be stopped, and its report step wrote nothing. Also: the map of traces no longer blocks the
   editor and is closed with the program, the start page opens when there is no project, copies can be deleted, the journal
   is locked between programs and hides more kinds of keys, long logs are read from their end.
+- Words of other people from GitHub could steer an agent: `--mcp` reads them only with `--allow pulls`; what a page hides
+  and what cannot be seen is removed (also for the AI buttons of the Pull Requests tab); the rest is marked as theirs.
