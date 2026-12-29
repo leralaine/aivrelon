@@ -42,6 +42,25 @@ class AppEditingTest extends AppSuite:
     assertEquals(text, code)
   }
 
+  test("a window that stays open beside the editor does not take Undo from it") {
+    open("src/shop/Shop.java")
+    val beside = on {
+      val other = javafx.stage.Stage()
+      other.setOpacity(0)
+      other.setScene(javafx.scene.Scene(javafx.scene.layout.StackPane(), 100, 100))
+      other.show()
+      stage.requestFocus()
+      other
+    }
+    try
+      waitFor("the main window is in front again")(!beside.isFocused)
+      put(5)
+      menu("Duplicate Line")
+      menu("Undo")
+      assertEquals(text, code)
+    finally on(beside.close())
+  }
+
   test("saving writes what is in the editor to the disk") {
     open("notes.py")
     on(ide.codeArea.appendText("# saved\n"))

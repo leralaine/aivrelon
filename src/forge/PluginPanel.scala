@@ -91,7 +91,8 @@ final class PluginPanelView(event: (String, Option[JsonPrimitive], JsonObject) =
   /** Keeps what the user is typing: a new value from the script wins only when the script really changed it. */
   def show(panel: PluginPanel): Unit = if !shown.contains(panel) then
     val before = controls
-    val focused = parts.find(_._2.isFocused)
+    // Asked of the scene: `isFocused` is false while another program is in front, and the place would be lost then.
+    val focused = parts.find((_, control) => Option(control.getScene).exists(_.getFocusOwner == control))
     parts = Map.empty
     val position = scroll.getVvalue
     controls = Map.empty

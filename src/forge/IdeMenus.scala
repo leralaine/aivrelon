@@ -26,8 +26,9 @@ private[forge] trait IdeMenus:
       while change.next() do change.getAddedSubList.forEach(watch(_)))
     gate
   /** A window of aivrelon in front of the main one: settings, a dialog or a question. */
+  // Only a window in front: one that merely stays open beside must not take Undo, Copy and Close from the editor.
   private[forge] def otherWindow: Option[Stage] =
-    javafx.stage.Window.getWindows.asScala.collect { case stage: Stage if stage.isShowing && (stage ne root.getScene.getWindow) => stage }.lastOption
+    javafx.stage.Window.getWindows.asScala.collect { case stage: Stage if stage.isShowing && stage.isFocused && (stage ne root.getScene.getWindow) => stage }.lastOption
 
   private[forge] def keymap: Keymap = Keymap.of(state.keymap.get())
   /** The menus with the keys of the chosen set. */
