@@ -66,3 +66,13 @@ no cycles
     val two = "shop/web/Other.java" -> "package shop.web; import shop.data.*;\n"
     assertEquals(found(rules, one, two, dao).map(d => (d.file, d.line)).sortBy(_._1), Vector(Some("shop/web/Other.java") -> 1, Some("shop/web/Page.java") -> 1))
   }
+
+  test("every dependency of a line is read, and rules behind a link fail the check") {
+    val page = "shop/web/Page.java" -> "package shop.web;\nimport java.util.List; import shop.data.Dao; class Page { java.sql.Connection c; }\n"
+    assertEquals(found(rules, page, dao).map(_.line), Vector(2, 2))
+    assume(!PlatformTools.windows)
+    val folder = java.nio.file.Files.createTempDirectory("aivrelon-firewall").toRealPath()
+    val elsewhere = java.nio.file.Files.createTempFile("aivrelon-rules", ".txt")
+    java.nio.file.Files.createSymbolicLink(folder.resolve("architecture.rules"), elsewhere)
+    assert(Firewall.of(folder, Vector.empty, _ => "").head.message.startsWith("The rules cannot be read"))
+  }

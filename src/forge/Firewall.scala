@@ -93,7 +93,7 @@ object Firewall:
     String(out)
 
   private val packaged = """(?m)^\s*package\s+([\w.]+)""".r
-  private val imported = """^[\s;]*import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
+  private val imported = """(?<![\w.])import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
   private val full = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Z]\w*""".r
 
   private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")
@@ -115,9 +115,11 @@ object Firewall:
         val kind = own + (if own.isEmpty then "" else ".") + name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.')
         layerOf(kind).foreach { from =>
           code.linesIterator.zipWithIndex.foreach { (row, index) =>
-            val named = imported.findFirstMatchIn(row) match
-              case Some(found) => Vector(found.start(1) -> found.group(1))
-              case None => (if kotlin then fullKotlin else full).findAllMatchIn(row).map(found => found.start -> found.matched).toVector
+            // Every import of the line, and the full names in what stands beside them.
+            val imports = imported.findAllMatchIn(row).toVector
+            val rest = imports.foldLeft(row)((left, found) => left.patch(found.start, " " * found.matched.length, found.matched.length))
+            val named = imports.map(found => found.start(1) -> found.group(1)) ++
+              (if kotlin then fullKotlin else full).findAllMatchIn(rest).map(found => found.start -> found.matched)
             named.foreach { (column, target) =>
               def report(message: String, rule: Int) =
                 if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then
@@ -160,7 +162,9 @@ object Firewall:
     */
   def of(root: Path, files: Vector[SourceFile], text: SourceFile => String, truncated: Boolean = false): Vector[Diagnostic] =
     val rules = root.resolve(file)
-    if !Files.isRegularFile(rules, LinkOption.NOFOLLOW_LINKS) then Vector.empty
+    if !Files.exists(rules, LinkOption.NOFOLLOW_LINKS) then Vector.empty
+    else if !Files.isRegularFile(rules, LinkOption.NOFOLLOW_LINKS) then
+      Vector(problem(1, "The rules cannot be read: a link or a folder stands in their place", "Put the file itself there"))
     else Try(Files.readString(rules)).fold(
       error => Vector(problem(1, "The rules cannot be read: " + Problems.text(error), "Save them as UTF-8 text")),
       written =>
