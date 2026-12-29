@@ -33,6 +33,12 @@ class BattleTest extends munit.FunSuite:
     assertEquals(ChangeSets.proposals(root), Vector.empty)
   }
 
+  test("skipped tests are not passed tests") {
+    def one(state: TestState) = TestResult(None, "t", state, 0, "", None)
+    assertEquals(Battle.verdict(Vector(one(TestState.Skipped)), false)._2, Some(false))
+    assertEquals(Battle.verdict(Vector(one(TestState.Passed), one(TestState.Skipped)), false), "1 of 2 passed, 1 skipped" -> Some(true))
+  }
+
   test("a wrong answer and a file outside the project are refused") {
     val root = project()
     val into = Files.createTempDirectory("aivrelon-copies")

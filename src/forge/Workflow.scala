@@ -112,6 +112,8 @@ object Workflow:
           Some(passed.contains(true)) -> words
       case kind =>
         val open = project()
+        // What was not read may hold the errors, so it cannot be said that there are none.
+        if open.truncated then return Some(false) -> "the project has more files than are read, so this cannot be checked"
         def texts = open.files.map(file => file -> open.peek(file))
         kind match
           case "architecture" =>

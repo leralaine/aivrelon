@@ -66,10 +66,15 @@ object Battle:
   /** Runs the tests of a copy. Passed means that tests ran and none failed. */
   def tests(copy: Path): (String, Option[Boolean]) =
     AffectedTests.run(copy, None).fold(problem => problem -> None, runs =>
-      val found = runs.flatMap(_._1)
-      val failed = found.count(_.state == TestState.Failed)
-      val broken = found.isEmpty || runs.exists(_._2.exit != 0) && failed == 0
-      if broken then "the run broke" -> Some(false) else s"${found.size - failed} of ${found.size} passed" -> Some(failed == 0))
+      verdict(runs.flatMap(_._1), runs.exists(_._2.exit != 0)))
+
+  /** A skipped test proved nothing: it is counted apart, and a run of only skipped tests has not passed. */
+  def verdict(found: Vector[TestResult], broke: Boolean): (String, Option[Boolean]) =
+    val failed = found.count(_.state == TestState.Failed)
+    val passed = found.count(_.state == TestState.Passed)
+    val skipped = found.count(_.state == TestState.Skipped)
+    if found.isEmpty || broke && failed == 0 then "the run broke" -> Some(false)
+    else (s"$passed of ${found.size} passed" + (if skipped > 0 then s", $skipped skipped" else "")) -> Some(failed == 0 && passed > 0)
 
   /** Makes the answer in a copy of its own and, when allowed, runs the tests there. */
   def attempt(root: Path, name: String, said: Either[String, String], runTests: Boolean, seconds: Long, into: Path = Copies.usual): Result =

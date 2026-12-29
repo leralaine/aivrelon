@@ -31,10 +31,18 @@ object FlightWindow:
     list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).foreach { event =>
       details.setText(event.change.flatMap(id => ChangeSets.madeDiff(root, id, file => !Ignore.leftOut(root, file))).getOrElse(event.text))
     })
-    def copied(result: Either[String, Path]): Unit = result.fold(said.setText, copy => {
-      said.setText("A separate copy was made: " + copy)
-      open(copy)
-    })
+    var copying = false
+    // A large project takes long to copy, so the window goes on meanwhile.
+    def copied(make: => Either[String, Path]): Unit = if !copying then
+      copying = true
+      said.setText("Copying…")
+      InBackground(make) { result =>
+        copying = false
+        result.fold(problem => Left(Problems.text(problem)), identity).fold(said.setText, copy => {
+          said.setText("A separate copy was made: " + copy)
+          open(copy)
+        })
+      }
     val buttons = Ui.row(
       Ui.button("Refresh")(refresh()),
       Ui.button("Open a Copy of Now")(copied(Copies.make(root, "copy", into))),
