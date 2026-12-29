@@ -100,7 +100,7 @@ final class ForgeIde extends Application,
   private[forge] def projectName =
     project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
   private[forge] def onSave(action: String): Set[String] =
-    preferences.get("onSave." + action, "").split(",").filter(_.nonEmpty).toSet
+    Settings.onSave(action)(preferences).split(",").filter(_.nonEmpty).toSet
   private[forge] val fileFormat = label("", "small")
 
   override def start(stage: Stage): Unit =
@@ -211,8 +211,8 @@ final class ForgeIde extends Application,
     startPause.setOnFinished(_ => startGuard.done())
     updates.start()
     // The window was closed by force while this plugin held it.
-    Option(preferences.get("hungPlugin", null)).foreach { id =>
-      preferences.remove("hungPlugin")
+    Option(Settings.hungPlugin(preferences)).foreach { id =>
+      Settings.hungPlugin.remove(preferences)
       pluginStore.turn(id, false)
       appendLog("PLUGIN", id + " · switched off · it held the window until aivrelon was closed")
     }
@@ -264,7 +264,7 @@ final class ForgeIde extends Application,
       InBackground { LocalHistory.usual.tidy(); ProjectIndex.tidy() }(_ => ())
       InBackground(Recording.start())(_ => ())
       watchdog.start()
-      if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
+      if Settings.setupAsked(preferences) == "no" then setup.welcome()
       Option(
         getParameters
       ).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
@@ -284,7 +284,7 @@ final class ForgeIde extends Application,
     analyzeOpenFile()
   }
   private[forge] val hintLayer = Pane(hintLabel)
-  private[forge] var lineHints = preferences.getBoolean("lineHints", true)
+  private[forge] var lineHints = Settings.lineHints(preferences)
   completionPause.setOnFinished(_ =>
     if codeArea.getScene.getFocusOwner == codeArea && !completionList.showing then showCompletions(typed = true)
   )

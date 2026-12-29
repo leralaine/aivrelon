@@ -3,7 +3,6 @@ import javafx.application.Platform
 import javafx.geometry.Pos
 import javafx.scene.control.*
 import javafx.scene.layout.*
-import java.util.prefs.Preferences
 import scala.util.Try
 
 /** Themes, preferences that are kept and the look of the window. A part of the main window. */
@@ -90,8 +89,8 @@ private[forge] trait IdeAppearance:
                 AppIcon.keepInMenu(look, !first)
               // An untouched app is left as it was installed. After an update the chosen icon is put back.
               AppIcon.bundle.foreach(app =>
-                if !first || preferences.getBoolean("icon.kept", false) && !AppIcon.hasCustomIcon(app) then
-                  if AppIcon.keep(app, look) then preferences.putBoolean("icon.kept", true)
+                if !first || Settings.iconKept(preferences) && !AppIcon.hasCustomIcon(app) then
+                  if AppIcon.keep(app, look) then Settings.iconKept(preferences) = true
               )
             }
           )
@@ -100,10 +99,10 @@ private[forge] trait IdeAppearance:
 
   /** The theme that the Darkness slider belongs to now: its name and its original colours. */
   private[forge] var shaded: (String, Palette) = ("", null)
-  private[forge] def darknessKey: String = ("darkness." + shaded._1).take(Preferences.MAX_KEY_LENGTH)
+  private def darkness(made: Palette): Setting[Int] = Settings.darkness(shaded._1, Shade.original(made))
   private[forge] def keepDarkness(): Unit = if shaded._2 != null then
-    if state.darkness.get() == Shade.original(shaded._2) then preferences.remove(darknessKey)
-    else preferences.putInt(darknessKey, state.darkness.get())
+    if state.darkness.get() == Shade.original(shaded._2) then darkness(shaded._2).remove(preferences)
+    else darkness(shaded._2)(preferences) = state.darkness.get()
   private[forge] def changeDarkness(by: Int): Unit =
     if shaded._2.flat then setStatus("Contrast stays as it is, to keep text sharp")
     else state.darkness.set((state.darkness.get() + by).max(0).min(100))
@@ -121,13 +120,13 @@ private[forge] trait IdeAppearance:
     val made = custom.map(Theme.custom).getOrElse(Theme.palettes.getOrElse(name, Theme.palettes("Graphite")))
     if shaded._1 != name || shaded._2 != made then
       shaded = (name, made)
-      state.darkness.set(preferences.getInt(darknessKey, Shade.original(made)).max(0).min(100))
+      state.darkness.set(darkness(made)(preferences).max(0).min(100))
     val palette = Shade(made, state.darkness.get())
     // A theme with a colour of its own keeps it until another accent is chosen.
     val accent = custom.map(_.accent).getOrElse(made.accent.filter(_ => state.accent.get() == "Violet")
       .getOrElse(Theme.accents.toMap.getOrElse(state.accent.get(), "#9b8afb")))
     val glass = if state.mode == PerformanceMode.Notepad then 0.0 else state.glass.get() / 100.0
-    val colours = CodeColours.of(preferences.get("codeColours", ""), palette.light)
+    val colours = CodeColours.of(Settings.codeColours(preferences), palette.light)
     val tokens =
       Theme.Tokens(palette.copy(syntax = palette.syntax ++ colours), accent, glass, state.strength.get() / 100.0)
     themeTokens = tokens.variables
@@ -152,39 +151,39 @@ private[forge] trait IdeAppearance:
 
   private[forge] def loadPreferences(): Unit =
     Language.values.foreach(language =>
-      state.languages(language).set(preferences.getBoolean("lang." + language.title, true))
+      state.languages(language).set(Settings.language(language.title)(preferences))
     )
-    state.databaseEnabled.set(preferences.getBoolean("database", true))
-    state.dockerEnabled.set(preferences.getBoolean("docker", true))
-    state.aiEnabled.set(preferences.getBoolean("ai", true))
-    state.aiCodeAccess.set(preferences.getBoolean("ai.code", true))
-    state.aiDatabaseAccess.set(preferences.getBoolean("ai.database", true))
-    state.aiTerminalAccess.set(preferences.getBoolean("ai.terminal", true))
-    state.aiDebugAccess.set(preferences.getBoolean("ai.debug", true))
-    state.provider.set(if preferences.getBoolean("codexAdapter", false) then preferences.get("provider", "Codex")
+    state.databaseEnabled.set(Settings.database(preferences))
+    state.dockerEnabled.set(Settings.docker(preferences))
+    state.aiEnabled.set(Settings.ai(preferences))
+    state.aiCodeAccess.set(Settings.aiCode(preferences))
+    state.aiDatabaseAccess.set(Settings.aiDatabase(preferences))
+    state.aiTerminalAccess.set(Settings.aiTerminal(preferences))
+    state.aiDebugAccess.set(Settings.aiDebug(preferences))
+    state.provider.set(if Settings.codexAdapter(preferences) then Settings.provider(preferences)
     else "Codex")
-    state.performance.set(preferences.get("performance", PerformanceMode.Balanced.title))
-    state.theme.set(preferences.get("theme", "System"))
-    customTheme = ThemeContract.parse(preferences.get("customTheme", "")).toOption
+    state.performance.set(Settings.performance(preferences))
+    state.theme.set(Settings.theme(preferences))
+    customTheme = ThemeContract.parse(Settings.customTheme(preferences)).toOption
     if state.theme.get() == "Custom" && customTheme.isEmpty then state.theme.set("Graphite")
     if state.theme.get() == "Luma" then state.theme.set("aivrelon")
-    if !preferences.getBoolean("aivrelonDesign", preferences.getBoolean("lumaDesign", false)) &&
+    if !Settings.aivrelonDesign(preferences) &&
       state.theme.get() != "Custom"
     then state.theme.set("aivrelon")
-    state.accent.set(preferences.get("accent", "Violet"))
-    state.fontSize.set(preferences.get("fontSize", "13"))
-    state.glass.set(preferences.getInt("glass", 75).max(0).min(100))
-    state.strength.set(preferences.getInt("strength", 100).max(0).min(100))
-    state.iconVivid.set(preferences.getInt("icon.vivid", 100).max(0).min(100))
-    state.iconDepth.set(preferences.getInt("icon.depth", 0).max(0).min(100))
-    state.iconMatchesTheme.set(preferences.getBoolean("icon.theme", true))
-    state.autoComplete.set(preferences.getBoolean("complete.auto", true))
-    state.analyzeBeforeRun.set(preferences.getBoolean("analyze.run", false))
-    state.keymap.set(Keymap.of(preferences.get("keys.set", "")).title)
-    state.autoImports.set(preferences.getBoolean("imports.auto", true))
-    state.foldImports.set(preferences.getBoolean("imports.fold", true))
-    state.starClasses.set(preferences.getInt("imports.star", StarLimits.usual).max(1))
-    state.starStatics.set(preferences.getInt("imports.star.static", StarLimits.usual).max(1))
+    state.accent.set(Settings.accent(preferences))
+    state.fontSize.set(Settings.fontSize(preferences))
+    state.glass.set(Settings.glass(preferences).max(0).min(100))
+    state.strength.set(Settings.strength(preferences).max(0).min(100))
+    state.iconVivid.set(Settings.iconVivid(preferences).max(0).min(100))
+    state.iconDepth.set(Settings.iconDepth(preferences).max(0).min(100))
+    state.iconMatchesTheme.set(Settings.iconTheme(preferences))
+    state.autoComplete.set(Settings.completeAuto(preferences))
+    state.analyzeBeforeRun.set(Settings.analyzeRun(preferences))
+    state.keymap.set(Keymap.of(Settings.keysSet(preferences)).title)
+    state.autoImports.set(Settings.importsAuto(preferences))
+    state.foldImports.set(Settings.importsFold(preferences))
+    state.starClasses.set(Settings.importsStar(preferences).max(1))
+    state.starStatics.set(Settings.importsStarStatic(preferences).max(1))
     // Only somebody who never used aivrelon gets the simple view. Everybody else keeps what they had.
     val fresh =
       Vector("performance", "aivrelonDesign", "lumaDesign", "setup.asked").forall(preferences.get(_, null) == null)
@@ -197,8 +196,8 @@ private[forge] trait IdeAppearance:
         state.aiTerminalAccess,
         state.aiDebugAccess
       ).foreach(_.set(false))
-      preferences.put("setup.asked", "no")
-    else Setup.read(preferences.get("setup", "")).foreach(state.kept)
+      Settings.setupAsked(preferences) = "no"
+    else Setup.read(Settings.setup(preferences)).foreach(state.kept)
     state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
     Seq(state.gitPanel, state.buildPanel).foreach(_.addListener((_, _, _) => refreshNavigation()))
     state.tabs.addListener((_, _, _) =>
@@ -234,35 +233,35 @@ private[forge] trait IdeAppearance:
     state.iconMatchesTheme.addListener((_, _, _) => applyTheme())
 
   private[forge] def savePreferences(): Unit =
-    preferences.put("setup", state.setup.json)
+    Settings.setup(preferences) = state.setup.json
     Language.values.foreach(language =>
-      preferences.putBoolean("lang." + language.title, state.languageEnabled(language))
+      Settings.language(language.title)(preferences) = (state.languageEnabled(language))
     )
-    preferences.putBoolean("database", state.databaseEnabled.get())
-    preferences.putBoolean("docker", state.dockerEnabled.get())
-    preferences.putBoolean("ai", state.aiEnabled.get())
-    preferences.putBoolean("ai.code", state.aiCodeAccess.get())
-    preferences.putBoolean("ai.database", state.aiDatabaseAccess.get())
-    preferences.putBoolean("ai.terminal", state.aiTerminalAccess.get())
-    preferences.putBoolean("ai.debug", state.aiDebugAccess.get())
-    preferences.putBoolean("codexAdapter", true)
-    preferences.put("provider", state.provider.get())
-    preferences.putBoolean("aivrelonDesign", true)
-    preferences.put("performance", state.performance.get())
-    preferences.put("theme", state.theme.get())
-    customTheme.foreach(theme => preferences.put("customTheme", theme.serialized))
-    preferences.put("accent", state.accent.get())
-    preferences.put("fontSize", state.fontSize.get())
-    preferences.putInt("glass", state.glass.get())
-    preferences.putInt("strength", state.strength.get())
-    preferences.putInt("icon.vivid", state.iconVivid.get())
-    preferences.putInt("icon.depth", state.iconDepth.get())
-    preferences.putBoolean("icon.theme", state.iconMatchesTheme.get())
-    preferences.putBoolean("complete.auto", state.autoComplete.get())
-    preferences.putBoolean("analyze.run", state.analyzeBeforeRun.get())
-    preferences.put("keys.set", state.keymap.get())
-    preferences.putBoolean("imports.auto", state.autoImports.get())
-    preferences.putBoolean("imports.fold", state.foldImports.get())
-    preferences.putInt("imports.star", state.starClasses.get())
-    preferences.putInt("imports.star.static", state.starStatics.get())
+    Settings.database(preferences) = state.databaseEnabled.get()
+    Settings.docker(preferences) = state.dockerEnabled.get()
+    Settings.ai(preferences) = state.aiEnabled.get()
+    Settings.aiCode(preferences) = state.aiCodeAccess.get()
+    Settings.aiDatabase(preferences) = state.aiDatabaseAccess.get()
+    Settings.aiTerminal(preferences) = state.aiTerminalAccess.get()
+    Settings.aiDebug(preferences) = state.aiDebugAccess.get()
+    Settings.codexAdapter(preferences) = true
+    Settings.provider(preferences) = state.provider.get()
+    Settings.aivrelonDesign(preferences) = true
+    Settings.performance(preferences) = state.performance.get()
+    Settings.theme(preferences) = state.theme.get()
+    customTheme.foreach(theme => Settings.customTheme(preferences) = theme.serialized)
+    Settings.accent(preferences) = state.accent.get()
+    Settings.fontSize(preferences) = state.fontSize.get()
+    Settings.glass(preferences) = state.glass.get()
+    Settings.strength(preferences) = state.strength.get()
+    Settings.iconVivid(preferences) = state.iconVivid.get()
+    Settings.iconDepth(preferences) = state.iconDepth.get()
+    Settings.iconTheme(preferences) = state.iconMatchesTheme.get()
+    Settings.completeAuto(preferences) = state.autoComplete.get()
+    Settings.analyzeRun(preferences) = state.analyzeBeforeRun.get()
+    Settings.keysSet(preferences) = state.keymap.get()
+    Settings.importsAuto(preferences) = state.autoImports.get()
+    Settings.importsFold(preferences) = state.foldImports.get()
+    Settings.importsStar(preferences) = state.starClasses.get()
+    Settings.importsStarStatic(preferences) = state.starStatics.get()
     preferences.flush()

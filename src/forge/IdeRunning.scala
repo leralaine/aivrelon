@@ -220,8 +220,8 @@ private[forge] trait IdeRunning:
     case Some(_) => programs(choose(_, ask))
 
   private def choose(found: Vector[SourceFile], ask: Boolean): Unit = project.foreach { open =>
-    val key = "main." + Integer.toHexString(open.root.toString.hashCode)
-    val remembered = found.find(_.name == preferences.get(key, ""))
+    val chosen = Settings.main(open.root)
+    val remembered = found.find(_.name == chosen(preferences))
     if found.isEmpty then setStatus("No main entry point in this project")
     else if found.size == 1 then run(found.head)
     else if !ask && remembered.nonEmpty then run(remembered.get)
@@ -239,7 +239,7 @@ private[forge] trait IdeRunning:
       )
       if dialog.showAndWait().filter(_ == start).isPresent then
         found.find(_.name == list.getSelectionModel.getSelectedItem).foreach { file =>
-          preferences.put(key, file.name)
+          chosen(preferences) = file.name
           run(file)
         }
   }

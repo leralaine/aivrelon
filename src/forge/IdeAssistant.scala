@@ -174,7 +174,7 @@ private[forge] trait IdeAssistant:
 
   /** The model the person chose for this program; none leaves the choice to the program. */
   private[forge] def chosenModel(kind: CliKind): Option[String] =
-    Option.when(kind == CliKind.Claude)(preferences.get("ai.model." + kind.executableName, "")).filter(AiModels.valid)
+    Option.when(kind == CliKind.Claude)(Settings.aiModel(kind.executableName)(preferences)).filter(AiModels.valid)
 
   /** `/model` is answered here: sent on, it would only make the model talk about itself. */
   private[forge] def modelCommand(wanted: String): Unit =
@@ -209,12 +209,12 @@ private[forge] trait IdeAssistant:
     Platform.runLater(() => chatScroll.setVvalue(1.0))
 
   private def chooseModel(name: String): Unit =
-    val key = "ai.model." + CliKind.Claude.executableName
+    val chosen = Settings.aiModel(CliKind.Claude.executableName)
     if name == "default" then
-      preferences.remove(key)
+      chosen.remove(preferences)
       appendChat("system", "Claude answers with the model set in Claude Code.")
     else if AiModels.valid(name) then
-      preferences.put(key, name)
+      chosen(preferences) = name
       appendChat("system", s"The next questions go to the model $name. /model default returns to the usual one.")
     else appendChat("error", "Not a name of a model: " + name)
 
@@ -268,8 +268,8 @@ private[forge] trait IdeAssistant:
       localModels ++= updated
       choices.setAll((CliKind.values.map(_.displayName).toVector ++ updated.map(_.name))*)
       state.provider.set(chosen)
-      preferences.put("provider", chosen)
-      preferences.putBoolean("codexAdapter", true)
+      Settings.provider(preferences) = chosen
+      Settings.codexAdapter(preferences) = true
       dialog.close()
     val save = button(
       "Save & use",
@@ -322,7 +322,7 @@ private[forge] trait IdeAssistant:
     providerCombo.valueProperty().bindBidirectional(state.provider)
     state.provider.addListener((_, _, value) =>
       cliStatus.setText("")
-      if value != null then preferences.put("provider", value)
+      if value != null then Settings.provider(preferences) = value
     )
     providerCombo.setTooltip(Tooltip("Choose an AI provider · Configure models under Local AI"))
     providerCombo.getStyleClass.add("provider-select")
@@ -408,7 +408,7 @@ private[forge] trait IdeAssistant:
   private[forge] def toggleAi(): Unit =
     rightPanel.setVisible(!rightPanel.isVisible)
     rightPanel.setManaged(rightPanel.isVisible)
-    preferences.putBoolean("assistantHidden", !rightPanel.isVisible)
+    Settings.assistantHidden(preferences) = !rightPanel.isVisible
     refreshNavigation()
 
   private[forge] def showAi(): Unit =
@@ -416,7 +416,7 @@ private[forge] trait IdeAssistant:
     if state.mode == PerformanceMode.Notepad then state.performance.set(PerformanceMode.Balanced.title)
     rightPanel.setVisible(true)
     rightPanel.setManaged(true)
-    preferences.putBoolean("assistantHidden", false)
+    Settings.assistantHidden(preferences) = false
 
   /** What the editor focus hid, so that the same comes back: the side panel, the assistant and the console. */
   private[forge] var beforeFocus = Option.empty[(Boolean, Boolean, Boolean)]
@@ -444,7 +444,7 @@ private[forge] trait IdeAssistant:
 
   private[forge] def refreshAiVisibility(): Unit =
     val allowed = state.aiEnabled.get() && state.mode != PerformanceMode.Notepad
-    val visible = allowed && !preferences.getBoolean("assistantHidden", false)
+    val visible = allowed && !Settings.assistantHidden(preferences)
     rightPanel.setVisible(visible)
     rightPanel.setManaged(visible)
     if !allowed then cancelAi()
@@ -572,7 +572,7 @@ private[forge] trait IdeAssistant:
     chatMessages.getChildren.add(button("Set up AI…", "primary-button", () => openConstructor("AI Setup")))
 
   private[forge] def chosenAi(kind: CliKind): Option[String] =
-    Option(preferences.get("ai.path." + kind.executableName, "")).filter(_.nonEmpty)
+    Option(Settings.aiPath(kind.executableName)(preferences)).filter(_.nonEmpty)
 
   private[forge] def constructorAiSetup(): ScrollPane =
     val rows = VBox(14)
@@ -626,7 +626,7 @@ private[forge] trait IdeAssistant:
           val chooser = javafx.stage.FileChooser()
           chooser.setTitle("The program " + kind.executableName)
           Option(chooser.showOpenDialog(settingsStage)).foreach { found =>
-            preferences.put("ai.path." + kind.executableName, found.getAbsolutePath)
+            Settings.aiPath(kind.executableName)(preferences) = (found.getAbsolutePath)
             look()
           }
       )

@@ -176,7 +176,7 @@ private[forge] trait IdeCodeNavigation:
       }
   private[forge] def toggleLineHints(): Unit =
     lineHints = !lineHints
-    preferences.putBoolean("lineHints", lineHints)
+    Settings.lineHints(preferences) = lineHints
     refreshHint()
     setStatus(if lineHints then "Line hints are on" else "Line hints are off")
 

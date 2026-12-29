@@ -85,7 +85,7 @@ private[forge] trait IdePlugins:
       setStatus(plugin.name + " " + words)
     // Not on the thread of the window, which the plugin holds: only the preferences are touched.
     override def hung(plugin: PluginManifest, still: Boolean): Unit =
-      if still then preferences.put("hungPlugin", plugin.id) else preferences.remove("hungPlugin")
+      if still then Settings.hungPlugin(preferences) = plugin.id else Settings.hungPlugin.remove(preferences)
       Problems.ignore("Settings are written again with the next change")(preferences.flush()))
 
   /** What a plugin with full access gets. */

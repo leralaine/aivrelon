@@ -28,8 +28,9 @@ Marked here when it is done and checked.
 - [x] 0.3 one formatter (scalafmt, same bytecode, checked in CI)
 - [x] 0.4 repository hygiene (aivrelon-102 brought in, old documents fixed, `UiText` removed; merged branches: see done.md)
 - [x] 0.1 a fast test job apart from packaging (Linux `tests` and `format` jobs; write access only for the job that publishes)
-- [ ] 1.1 one way to run background work  - [ ] 1.2 one way to start programs  - [ ] 1.3 no dropped errors
-- [ ] 1.4 typed settings
+- [ ] 1.1 one way to run background work  - [ ] 1.2 one way to start programs
+- [x] 1.3 no dropped errors (every bare Try has a reason, `Problems.ignore`; a failed put-back keeps the journal entry)
+- [x] 1.4 typed settings (`Setting[A]` and the registry `Settings`; the keys stay, a renamed key keeps its old name)
 - [ ] 2.1 components instead of mixins  - [ ] 2.2 packages with one direction  - [ ] 2.3 one contract per language
 - [ ] 2.4 one contract for AI providers
 - [ ] 3.1 plugins off the window thread  - [ ] 3.2 a versioned plugin API

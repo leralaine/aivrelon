@@ -67,7 +67,7 @@ private[forge] trait IdeSettings:
       item.setSelected(onSave(action)(language.title))
       item.setOnAction(_ =>
         val next = if item.isSelected then onSave(action) + language.title else onSave(action) - language.title
-        preferences.put("onSave." + action, next.mkString(","))
+        Settings.onSave(action)(preferences) = (next.mkString(","))
         choice.setText(title)
       )
       choice.getItems.add(item)
@@ -168,7 +168,7 @@ private[forge] trait IdeSettings:
       radio.setToggleGroup(group)
       radio.setSelected(channel == chosen)
       radio.setOnAction { _ =>
-        preferences.put("update.channel", channel.id)
+        Settings.updateChannel(preferences) = channel.id
         updates.channelChanged()
       }
       val row = VBox(6, radio, label(channel.hint, "muted small wrap"))
@@ -305,7 +305,7 @@ private[forge] trait IdeSettings:
     )).filter(CodeColours.names.contains).getOrElse(CodeColours.fromTheme))
     choice.setAccessibleText("Colours of the code")
     choice.setOnAction(_ =>
-      preferences.put("codeColours", choice.getValue)
+      Settings.codeColours(preferences) = choice.getValue
       applyTheme()
     )
     choice

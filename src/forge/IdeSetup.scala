@@ -21,11 +21,11 @@ private[forge] trait IdeSetup:
         savePreferences()
         setStatus(words)
       def take(next: Setup): Unit =
-        preferences.put("setup.before", state.setup.json)
+        Settings.setupBefore(preferences) = state.setup.json
         settle(next, "Your setup is ready. Undo is in Configure → My setup")
-      def before: Option[Setup] = Setup.read(preferences.get("setup.before", ""))
+      def before: Option[Setup] = Setup.read(Settings.setupBefore(preferences))
       def undo(): Unit = before.foreach { old =>
-        preferences.remove("setup.before")
+        Settings.setupBefore.remove(preferences)
         settle(old, "The setup is as it was before the preset")
       }
       def aiOn: Boolean = state.aiEnabled.get()
@@ -42,7 +42,7 @@ private[forge] trait IdeSetup:
           state.aiEnabled
         )
       def browse(url: String): Unit = getHostServices.showDocument(url)
-      def seen(): Unit = preferences.put("setup.asked", "yes")
+      def seen(): Unit = Settings.setupAsked(preferences) = "yes"
   )
   private[forge] def sideShown(mode: String): Boolean = mode match
     case "vcs"      => state.gitPanel.get()

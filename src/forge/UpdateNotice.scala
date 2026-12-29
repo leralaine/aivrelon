@@ -20,10 +20,10 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
   private val file = SimpleObjectProperty[Option[Path]](None)
   private val words = SimpleStringProperty("")
   private val busy = SimpleBooleanProperty(false)
-  private val hidden = SimpleStringProperty(preferences.get("update.dismissed", ""))
+  private val hidden = SimpleStringProperty(Settings.updateDismissed(preferences))
 
-  def channel: UpdateChannel = UpdateChannel.of(preferences.get("update.channel", ""))
-  private def automatic = preferences.getBoolean("update.check", true)
+  def channel: UpdateChannel = UpdateChannel.of(Settings.updateChannel(preferences))
+  private def automatic = Settings.updateCheck(preferences)
 
   /** Soon after the start, so it does not slow it down, and then a few times a day. */
   def start(): Unit = if current.nonEmpty then
@@ -153,7 +153,7 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
     val text = Label()
     text.textProperty.bind(words)
     val later = Ui.button("Not now", "link-button")(found.get.foreach { update =>
-      preferences.put("update.dismissed", update.release.tag)
+      Settings.updateDismissed(preferences) = update.release.tag
       hidden.set(update.release.tag)
     })
     val box = HBox(8, text, action(), later)
@@ -165,7 +165,7 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
   def pane(): VBox =
     val auto = CheckBox("Look for new versions by itself")
     auto.setSelected(automatic)
-    auto.setOnAction(_ => preferences.putBoolean("update.check", auto.isSelected))
+    auto.setOnAction(_ => Settings.updateCheck(preferences) = auto.isSelected)
     val look = Ui.button("Check now")(check(asked = true))
     look.disableProperty.bind(busy)
     val download = action()
