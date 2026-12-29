@@ -140,5 +140,3 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-133](aivrelon-133/spec.md) | GitHub without the browser: checks, logs, merging | Done, not merged |
 | [aivrelon-134](aivrelon-134/spec.md) | Choose the model of Claude in the assistant | Done, not merged |
 | [aivrelon-136](aivrelon-136/spec.md) | The rest of the Prism plan: flight recorder, agents and battle, backend map, workflows, screens | Done, not merged |
-
-Queue: 4 → 6 → 10 → 8 and 7 → 9 → 5. The order of JavaScript and .NET between themselves does not matter. Linux is done last.

@@ -1,7 +1,7 @@
 # aivrelon — prototype specification
 
-Status: accepted baseline
-Platform: macOS arm64, Scala 3, JDK 25, JavaFX 25
+Status: the first prototype, 25.12.2026. Out of date in places (the terminal, the Claude command, versions): what the program does now is in the code, `docs/guide.md` and `specs/`.
+Platform: macOS arm64, Scala 3, JDK 25, JavaFX 27
 Principle: a native JVM desktop application, without Electron, Chromium or Node.js at runtime.
 
 ## 1. Goal and boundaries

@@ -1,0 +1,45 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(scripts/check.sh:*)",
+      "Bash(scripts/new-task.sh:*)",
+      "Bash(git show:*)",
+      "Bash(git grep:*)",
+      "Bash(git fetch:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git rev-list:*)",
+      "Bash(git merge-base:*)",
+      "Bash(git ls-files:*)",
+      "Bash(git ls-tree:*)",
+      "Bash(git worktree list:*)",
+      "Bash(head:*)",
+      "Bash(tail:*)",
+      "Bash(wc:*)",
+      "Bash(sort:*)",
+      "Bash(diff:*)",
+      "Bash(ps:*)",
+      "Bash(pgrep:*)"
+    ],
+    "ask": [
+      "Bash(./build.sh:*)",
+      "Bash(./build-mac.sh:*)",
+      "Bash(./setup.sh:*)",
+      "Bash(./setup-mac.sh:*)",
+      "Bash(./installer.sh:*)",
+      "Bash(git push:*)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && echo \"Checkout: $(git rev-parse --abbrev-ref HEAD), $(git rev-list --count HEAD..origin/main 2>/dev/null || echo '?') commits behind origin/main as of the last fetch, $(git status --porcelain | wc -l | tr -d ' ') changed files. New task: scripts/new-task.sh. Check: scripts/check.sh.\""
+          }
+        ]
+      }
+    ]
+  }
+}
