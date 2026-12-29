@@ -22,7 +22,7 @@ The user picks a file of a supported language, edits code with line numbers and 
 With the database module on, the user sees demo tables and runs a limited SQL-like query. With Docker on, they see containers, start and stop them and read logs. A module that is off disappears from the navigation and from the AI context.
 
 ### US-04. Use the real Kimi and Claude CLIs
-The user chooses Kimi, Claude or Codex, checks that the CLI is available and sends a prompt. Kimi is called as `kimi --prompt <prompt> --output-format text`; Claude as `claude --print <prompt> --output-format text --permission-mode plan`. The answer and errors are shown in the chat. The call does not block the UI and can be cancelled.
+The user chooses Kimi, Claude or Codex, checks that the CLI is available and sends a prompt. The prompt goes to the program on its standard input, never on its command line. Claude is called as `claude --print --permission-mode default --tools ""`, Kimi as `kimi` with an agent file without tools and `--prompt --stdin --output-format stream-json`. The answer and errors are shown in the chat. The call does not block the UI and can be cancelled.
 
 In the first slice Codex has no local adapter and is marked "not configured". Presenting a local template answer as an answer of a real model is forbidden.
 
