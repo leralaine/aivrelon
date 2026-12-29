@@ -231,7 +231,7 @@ private[forge] trait IdeProjects:
           stopAiButton.setDisable(false)
           setStatus(provider + " · request running")
           try
-            val running = request(prompt)
+            val running = taskQueue.track(provider + " · " + title.take(60), "ai", request(prompt))
             activeAi = Some(running)
             running.result.whenComplete((result, error) =>
               Platform.runLater(() =>
@@ -793,6 +793,9 @@ private[forge] trait IdeProjects:
   private[forge] var selectedCode = Option.empty[String]
   private[forge] var sideMode = "project"
   private[forge] var activeAi: Option[AiRequest] = None
+
+  /** What runs for the person now, shown in the Tasks panel. */
+  private[forge] val taskQueue = TaskQueue()
   private[forge] var activeVoice: Option[CliExecution] = None
   private[forge] var debugTimeline: Timeline = scala.compiletime.uninitialized
   private[forge] lazy val docks = Docks(root, sideContent, rightPanel, bottomTabs, preferences)

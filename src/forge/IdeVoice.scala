@@ -51,6 +51,7 @@ private[forge] trait IdeVoice:
               )
             )
           )
+          taskQueue.track("Voice · listening", "voice", execution)
           activeVoice = Some(execution)
           aiInput.setEditable(false)
           sendButton.setDisable(true)
@@ -123,6 +124,7 @@ private[forge] trait IdeVoice:
             folder,
             5.minutes
           )
+          taskQueue.track("Voice · writing down", "voice", execution)
           activeVoice = Some(execution)
           execution.result.whenComplete((result, error) =>
             Platform.runLater(() =>

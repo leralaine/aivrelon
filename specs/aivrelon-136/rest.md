@@ -16,7 +16,7 @@ Marked here when it is done and checked.
 
 ## New features
 - [ ] The new design on every screen
-- [ ] The task queue shown in the window
+- [x] The task queue shown in the window (the Tasks panel: builds, answers of an AI, downloads, a generated theme and voice, with their time and Stop)
 - [ ] Battle: an assistant may read more files and repair its answer
 - [ ] Workflows: steps drawn with the mouse, steps for agents
 - [ ] Feature Passport: history of the assistant's decisions, a mark of drift inside one file

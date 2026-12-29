@@ -96,6 +96,7 @@ private[forge] trait IdeDownloads:
       return
     try
       val execution = CliRunner.start(steps(index), workingDirectory, 30.minutes, environment)
+      taskQueue.track("Download · step " + (index + 1) + " of " + steps.size, "download", execution)
       activeDownload = Some(execution)
       appendTerminal("❯ " + steps(index).head + " [step " + (index + 1) + "/" + steps.size + "]")
       execution.result.whenComplete((result, error) =>
@@ -148,7 +149,8 @@ private[forge] trait IdeDownloads:
       case Some(requestModel) =>
         setStatus("Generating a validated theme…")
         try
-          val execution = requestModel(ThemeContract.generatorPrompt(mood))
+          val execution =
+            taskQueue.track("Theme · " + mood.take(40), "ai", requestModel(ThemeContract.generatorPrompt(mood)))
           themeGeneration = Some(execution)
           execution.result.whenComplete((result, error) =>
             Platform.runLater(() =>

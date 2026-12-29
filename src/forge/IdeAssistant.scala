@@ -70,7 +70,7 @@ private[forge] trait IdeAssistant:
           inspectOnly
         )
         try
-          val execution = requestModel(prompt)
+          val execution = taskQueue.track(provider + " · debugger", "ai", requestModel(prompt))
           activeAi = Some(execution)
           execution.result.whenComplete((result, error) =>
             Platform.runLater(() =>
@@ -472,7 +472,11 @@ private[forge] trait IdeAssistant:
         setStatus(provider + " · request running")
         appendLog("AI", provider + " · prompt started")
         try
-          val execution = requestModel(fullPrompt)
+          val execution = taskQueue.track(
+            provider + " · " + userPrompt.linesIterator.nextOption().getOrElse("").take(60),
+            "ai",
+            requestModel(fullPrompt)
+          )
           activeAi = Some(execution)
           execution.result.whenComplete((result, throwable) =>
             Platform.runLater(() =>

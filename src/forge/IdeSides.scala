@@ -103,6 +103,7 @@ private[forge] trait IdeSides:
       sideButton(".NET", "dotnet")
     if state.buildPanel.get() && state.mode != PerformanceMode.Notepad then
       sideButton("Build", "build")
+    if state.mode != PerformanceMode.Notepad then sideButton("Tasks", "tasks")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
       navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
     // The tools of a task, beside the panels: each opens a window of its own.
@@ -138,6 +139,9 @@ private[forge] trait IdeSides:
     // Moving the panel out and back would take the cursor out of its fields.
     else if !sideMode.startsWith(panelPrefix) then showSide(sideMode)
     else sideButtons.get(sideMode).foreach(_.getStyleClass.add("selected"))
+
+  /** The Tasks panel: what runs for the person now and what ended a moment ago, with a way to stop it. */
+  private[forge] lazy val taskView: TaskView = TaskView(taskQueue)
 
   private[forge] val sideButtons = mutable.Map.empty[String, Button]
   private[forge] def sideButton(tooltip: String, key: String): Unit =
@@ -176,6 +180,7 @@ private[forge] trait IdeSides:
       case "docker"                           => sideContent.getChildren.add(containers.view())
       case key if key.startsWith(panelPrefix) => panelNode(key).foreach(sideContent.getChildren.add(_))
       case "build"                            => sideContent.getChildren.add(buildView())
+      case "tasks"                            => sideContent.getChildren.add(taskView.node)
       case "node"                             =>
         nodePanel.show(nodes)
         sideContent.getChildren.add(nodePanel.pane)
@@ -377,6 +382,7 @@ private[forge] trait IdeSides:
           appendTerminal(s"$tool $task in $project")
           try
             val execution = CliRunner.start(command, project, 600.seconds)
+            taskQueue.track(s"$tool $task", "build", execution)
             activeBuild = Some(execution)
             execution.result.whenComplete((result, error) =>
               Platform.runLater(() =>

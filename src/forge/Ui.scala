@@ -89,6 +89,7 @@ object Ui:
       case "flight" => "M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 M12 6 V12 L16 15"
       case "map"    => "M8 4 H2 V10 H8 Z M22 14 H16 V20 H22 Z M8 14 H2 V20 H8 Z M8 7 H19 V14 M5 10 V14"
       case "workflow" => "M2 9 H7 V15 H2 Z M17 2 H22 V8 H17 Z M17 16 H22 V22 H17 Z M7 12 H12 V5 H17 M12 12 V19 H17"
+      case "tasks"    => "M2 5 L4 7 L8 3 M11 5 H22 M2 12 L4 14 L8 10 M11 12 H22 M3 19 H7 M11 19 H22"
       case "plus"     => "M8 2 V14 M2 8 H14"
       case "minus"    => "M2 8 H14"
       case _          =>

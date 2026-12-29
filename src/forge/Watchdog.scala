@@ -18,7 +18,10 @@ final class Watchdog(said: String => Unit, late: Long = 200, apart: Long = 30_00
     going = false
     thread.interrupt()
 
-  private def watch(): Unit = Try {
+  // Being told to stop while it sleeps is the usual end, not an error.
+  private def watch(): Unit = try watching()
+  catch case _: InterruptedException => ()
+  private def watching(): Unit = Try {
     var window: Thread = null
     Platform.runLater(() => window = Thread.currentThread())
     while going do
