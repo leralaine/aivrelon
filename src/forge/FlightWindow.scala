@@ -57,6 +57,8 @@ object FlightWindow:
       },
       Ui.space(),
       Ui.button("Bug Report…")(details.setText(FlightRecorder.report(root, version))),
+      Ui.button("Save Recording")(said.setText(OwnFiles.write(root, ".aivrelon/flight/recording.txt", "The recording is in recording.jfr beside this file.\n")
+        .fold(identity, note => if Recording.save(note.resolveSibling("recording.jfr")) then "Saved: " + note.resolveSibling("recording.jfr") else "This Java cannot record"))),
       Ui.button("Save Text")(if details.getText.nonEmpty then
         said.setText(OwnFiles.write(root, ".aivrelon/flight/report.md", details.getText).fold(identity, target => "Saved: " + target))))
     refresh()

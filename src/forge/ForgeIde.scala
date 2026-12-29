@@ -208,6 +208,8 @@ final class ForgeIde extends Application,
       setStatus("Ready · " + currentFile.name)
       if project.isEmpty && fromArgs.isEmpty && last.isEmpty then showStartPage()
       InBackground(LocalHistory.usual.tidy())(_ => ())
+      InBackground(Recording.start())(_ => ())
+      watchdog.start()
       if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
       Option(getParameters).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
         .filter(Files.isRegularFile(_)).foreach(plugins.offer)
@@ -228,7 +230,12 @@ final class ForgeIde extends Application,
   completionPause.setOnFinished(_ => if codeArea.getScene.getFocusOwner == codeArea && !completionList.showing then showCompletions(typed = true))
   sidePause.setOnFinished(_ => side.foreach((view, _) => view.file.filter(_ == currentFile).foreach(view.show(_))))
 
+  private lazy val watchdog = Watchdog(words => Platform.runLater { () =>
+    appendLog("WARN", words)
+    project.foreach(open => FlightRecorder.record(open.root, "slow", words))
+  })
   private[forge] def shutdown(): Unit =
+    watchdog.close()
     rememberSession()
     closeTraces()
     LocalHistory.usual.finish()
