@@ -42,7 +42,7 @@ final class DatabasePanel(ide: DatabasePanel.Ide):
   sources.setOnAction(_ => connect())
   tables.setOnAction(_ =>
     Option(tables.getValue).foreach { table =>
-      query.setText(Database.select(table))
+      query.setText(Database.select(table, Option(sources.getValue).exists(_.isMysql)))
       run()
     }
   )
@@ -75,13 +75,13 @@ final class DatabasePanel(ide: DatabasePanel.Ide):
   private def refresh(): Unit =
     val root = ide.root
     val names = ide.names
-    val kept = addresses.map(DbSource.Postgres(_))
+    val kept = addresses.map(Database.source)
     status.setText("Looking for databases…")
     InBackground {
       val files = root.fold(Vector.empty)(Database.files(_, names))
       val containers = Docker.containers().getOrElse(Vector.empty).filter(item =>
-        item.running && item.image.contains("postgres")
-      ).map(item => DbSource.Container(item.name))
+        item.running && Vector("postgres", "mysql", "mariadb").exists(item.image.contains)
+      ).map(item => DbSource.Container(item.name, !item.image.contains("postgres")))
       files ++ kept ++ containers
     } { found =>
       val all = found.getOrElse(Vector.empty)
@@ -93,23 +93,24 @@ final class DatabasePanel(ide: DatabasePanel.Ide):
         tables.getItems.clear()
         show(Vector.empty, Vector.empty)
         status.setText(
-          "No database found. A SQLite file of the project and a running PostgreSQL container appear here by themselves."
+          "No database found. A SQLite file of the project and a running PostgreSQL or MySQL container appear here by themselves."
         )
       else connect()
     }
 
   private def add(): Unit =
     ide.ui.prompt(
-      "Add a PostgreSQL database",
+      "Add a PostgreSQL or MySQL database",
       "postgresql://user@localhost:5432/shop",
       "Add",
-      note = "Without a password: psql reads it from ~/.pgpass."
+      note =
+        "Without a password: psql reads it from ~/.pgpass, mysql from ~/.my.cnf. For MySQL write mysql://user@host:3306/name."
     ).foreach { text =>
       Database.address(text) match
         case Left(problem) => status.setText(problem)
         case Right(url)    =>
           ide.memory.put(key, (addresses :+ url).distinct.mkString("\n"))
-          sources.setValue(DbSource.Postgres(url))
+          sources.setValue(Database.source(url))
           refresh()
     }
 
