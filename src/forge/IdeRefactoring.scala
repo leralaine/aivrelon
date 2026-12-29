@@ -36,18 +36,26 @@ private[forge] trait IdeRefactoring:
   }
 
   /** What is declared by this name and where the name stands, so the person sees it before deciding. */
-  private[forge] def renameContext(word: String): String =
-    val here = Analyzer.Source(currentFile.name, currentFile.language, codeArea.getText)
+  private[forge] def renameContext(word: String)(done: String => Unit): Unit =
+    val (opened, text) = (currentFile, codeArea.getText)
+    val here = Analyzer.Source(opened.name, opened.language, text)
+    val (some, texts) = (files.take(1000), textsBeside)
+    contexts(_ => context(word, opened, here, some, texts)) { found =>
+      if currentFile == opened && editorText == text then done(found.getOrElse(""))
+      else setStatus("The text changed meanwhile. Try again")
+    }
+  private lazy val contexts = Tasks.Latest()
+  private def context(word: String, opened: SourceFile, here: Analyzer.Source, some: Vector[SourceFile], texts: SourceFile => String): String =
     val declared = if here.language == Language.Java then JavaCode.symbols(Vector(here)).filter(_.name == word).map(symbol => symbol.label + "  ·  line " + (symbol.line + 1)) else Vector.empty
     val pattern = ("(?<![\\w$])" + java.util.regex.Pattern.quote(word) + "(?![\\w$])").r
-    val places = files.take(1000).map(file => file.name -> pattern.findAllIn(Analyzer.blank(if file == currentFile then here.text else textOf(file))).size).filter(_._2 > 0)
+    val places = some.map(file => file.name -> pattern.findAllIn(Analyzer.blank(if file == opened then here.text else texts(file))).size).filter(_._2 > 0)
     val total = places.map(_._2).sum
     (declared.take(3) :+ s"The name stands $total time${if total == 1 then "" else "s"} in ${places.size} file${if places.size == 1 then "" else "s"}:") .mkString("\n") +
       "\n" + places.take(8).map((name, count) => s"  $name ($count)").mkString("\n") + (if places.size > 8 then s"\n  and ${places.size - 8} more" else "")
   /** The program of the language finds every place, also in other files. */
   private[forge] def renameEverywhere(word: String): Unit =
     val (file, text, at) = (currentFile, codeArea.getText, codeArea.getCaretPosition)
-    ui.prompt(s"Rename $word", word, "Rename", word, renameContext(word)).filter(_ != word).foreach { name =>
+    renameContext(word)(context => ui.prompt(s"Rename $word", word, "Rename", word, context).filter(_ != word).foreach { name =>
       if !TextTools.isName(name) then setStatus(s"\"$name\" cannot be a name")
       else help.rename(at, name) {
         case Left(reason) => setStatus(reason)
@@ -73,7 +81,7 @@ private[forge] trait IdeRefactoring:
             catch case error: Exception => ui.error("Cannot rename in every file", Problems.text(error))
         }
       }
-    }
+    })
   private[forge] def changed(result: (String, Int), what: String): Unit =
     if result._2 > 0 then replaceEditorText(result._1)
     codeArea.requestFocus()

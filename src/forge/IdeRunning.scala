@@ -68,8 +68,21 @@ private[forge] trait IdeRunning:
     */
   private[forge] def analyze(done: Vector[Diagnostic] => Unit): Unit =
     val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
-    analyzerProblems = Analyzer.find(files.filter(file => wanted(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)).map(file => Analyzer.Source(file.name, file.language, textOf(file)))) ++
-      project.toVector.flatMap(open => Firewall.of(open.root, files, textOf, open.truncated))
+    val (opened, shown) = (project, files)
+    val read = shown.filter(file => wanted(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name))
+    val text = textsBeside
+    setStatus("Analyzing…")
+    analysis { _ =>
+      Analyzer.find(read.map(file => Analyzer.Source(file.name, file.language, text(file)))) ++
+        opened.toVector.flatMap(open => Firewall.of(open.root, shown, text, open.truncated))
+    } { found =>
+      if project == opened then
+        found.failed.foreach(error => setStatus("The project was not analyzed: " + InBackground.message(error)))
+        found.foreach(analyzed(_, done))
+    }
+  private lazy val analysis = Tasks.Latest()
+  private def analyzed(found: Vector[Diagnostic], done: Vector[Diagnostic] => Unit): Unit =
+    analyzerProblems = found
     showProblems()
     val python = project.filter(_ => state.languageEnabled(Language.Python) && files.exists(_.language == Language.Python) && PythonHelp.installed)
     python match
@@ -133,14 +146,26 @@ private[forge] trait IdeRunning:
     val dotnetHere = currentFile.language == Language.CSharp && dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty)
     if dotnetHere then runDotnet()
     else if EntryPoint.runnable(currentFile) then run(currentFile)
-    else if programs.nonEmpty then withMain(ask = false)
-    else if dotnet.exists(_.projects.exists(_.runs)) then runDotnet()
-    else if !runScript() then setStatus("No main entry point in this project")
+    else programs { found =>
+      if found.nonEmpty then choose(found, ask = false)
+      else if dotnet.exists(_.projects.exists(_.runs)) then runDotnet()
+      else if !runScript() then setStatus("No main entry point in this project")
+    }
 
-  private[forge] def programs: Vector[SourceFile] =
-    FindMain.in(files.filter(file => state.languageEnabled(file.language)), Some(currentFile.language), textOf)
+  /** The programs of the project; the files are read beside the window. */
+  private[forge] def programs(done: Vector[SourceFile] => Unit): Unit =
+    val (opened, first) = (project, Some(currentFile.language))
+    val read = files.filter(file => state.languageEnabled(file.language))
+    val text = textsBeside
+    mains(_ => FindMain.in(read, first, text))(found => if project == opened then done(found.getOrElse(Vector.empty)))
+  private lazy val mains = Tasks.Latest()
   /** The text of a file, also of one that was never opened. */
   private[forge] def textOf(file: SourceFile): String = textOrNone(file).getOrElse("")
+  /** Texts for work beside the window: what the editor holds is taken now, the rest is read from the disk when asked. */
+  private[forge] def textsBeside: SourceFile => String =
+    val opened = project
+    val memory = files.map(file => file -> opened.fold(Some(file.code))(_.loaded(file))).toMap
+    file => memory.getOrElse(file, None).orElse(opened.flatMap(open => Try(open.peek(file)).toOption)).getOrElse("")
   /** None when the file cannot be read: too large, not text or gone. */
   private[forge] def textOrNone(file: SourceFile): Option[String] =
     project.fold(Some(file.code))(open => open.loaded(file).orElse(Try(open.peek(file)).toOption))
@@ -148,8 +173,9 @@ private[forge] trait IdeRunning:
   /** Runs a program of the project. With several the person chooses once, and it is remembered. */
   private[forge] def withMain(ask: Boolean): Unit = project match
     case None => setStatus("Open a project folder first")
-    case Some(open) =>
-      val found = programs
+    case Some(_) => programs(choose(_, ask))
+
+  private def choose(found: Vector[SourceFile], ask: Boolean): Unit = project.foreach { open =>
       val key = "main." + Integer.toHexString(open.root.toString.hashCode)
       val remembered = found.find(_.name == preferences.get(key, ""))
       if found.isEmpty then setStatus("No main entry point in this project")
@@ -170,6 +196,7 @@ private[forge] trait IdeRunning:
             preferences.put(key, file.name)
             run(file)
           }
+  }
 
   /** A web project without a single main has its scripts. */
   private[forge] def runScript(): Boolean =
@@ -197,12 +224,21 @@ private[forge] trait IdeRunning:
         val folder = path.flatMap(NodeProject.of(nodes, _)).map(_.folder).getOrElse(project.get.root)
         runs.runTool("node " + file.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
     else
-      def neighbours = files.filter(_.language == file.language).flatMap(other => project.flatMap(_.paths.get(other)).map(SourceFile(other.name, other.language, textOf(other)) -> _))
-      path.flatMap(at => InPlace.of(file, at, project.get.root, neighbours)) match
-        case Some((folder, commands)) =>
-          whenSaved:
-            runs.runTool(file.name, folder, commands)(_ => ())
+      val opened = project
+      val others = files.filter(_.language == file.language).flatMap(other => opened.flatMap(_.paths.get(other)).map(other -> _))
+      val text = textsBeside
+      path match
         case None => runs.runFile(file)
+        case Some(at) =>
+          placing(_ => InPlace.of(file, at, opened.get.root, others.map((other, path) => SourceFile(other.name, other.language, text(other)) -> path))) { placed =>
+            if project == opened then placed.toOption.flatten match
+              case Some((folder, commands)) =>
+                whenSaved:
+                  runs.runTool(file.name, folder, commands)(_ => ())
+              case None => runs.runFile(file)
+          }
+
+  private lazy val placing = Tasks.Latest()
 
   /** A page of the project in Chrome, held at the breakpoints of its scripts. */
   private[forge] def debugInBrowser(): Unit = project match

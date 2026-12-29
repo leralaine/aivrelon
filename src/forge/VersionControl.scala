@@ -109,7 +109,10 @@ object VersionControl:
       val inner = submoduleSettings(root).flatMap(file => Try(VersionControl(root, kind)
         .execute(Vector("config", "--file", file.toString, "--includes", "--list", "--show-scope", "-z"), "", 20)).toOption
         .toVector.flatMap(risky(_, Set("command"))))
-      val found = risky(listed, Set("local", "worktree")) ++ inner
+      // A folder of hooks with nothing in it, or none at all, starts nothing.
+      val own = risky(listed, Set("local", "worktree")).filter(_ != "core.hookspath")
+      val hooks = Option.when(listedHooks(root, listed))("core.hookspath")
+      val found = own ++ hooks ++ inner
       val hook = Option.when(java.nio.file.Files.isRegularFile(root.resolve(".git/hooks/post-index-change")))("hooks/post-index-change")
       (found ++ hook).distinct
     else
@@ -117,6 +120,13 @@ object VersionControl:
       Try(java.nio.file.Files.readString(settings)).toOption.toVector.flatMap(_.linesIterator.map(_.trim))
         // An included file may hold any of these sections.
         .filter(line => line.startsWith("%include") || Set("[hooks]", "[extensions]", "[alias]", "[defaults]", "[merge-tools]", "[diff-tools]", "[ui]")(line))
+
+  private def listedHooks(root: Path, listing: String): Boolean =
+    listing.split("\u0000").grouped(2).collect { case Array(scope, entry) if (scope == "local" || scope == "worktree") &&
+      entry.toLowerCase.startsWith("core.hookspath\n") => entry.dropWhile(_ != '\n').drop(1) }.toVector.lastOption.exists { value =>
+      value.startsWith("~") || value.nonEmpty && value != "/dev/null" &&
+        Try(Using.resource(Files.list(root.resolve(value)))(_.iterator.asScala.exists(file => !file.toString.endsWith(".sample")))).getOrElse(false)
+    }
 
   private def submoduleSettings(root: Path): Vector[Path] =
     val modules = root.resolve(".git").resolve("modules")

@@ -4,6 +4,7 @@ import javafx.scene.control.*
 import javafx.scene.layout.*
 import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
+import scala.util.Try
 import scala.util.chaining.*
 
 /** The file tree, new files, tabs, find and replace. A part of the main window. */
@@ -139,9 +140,11 @@ private[forge] trait IdeFiles:
     }
     if !TextTools.isName(word) then setStatus("Put the cursor on a name first")
     else if help.active then renameEverywhere(word)
-    else ui.prompt(s"Rename $word in this file", word, "Rename", word, renameContext(word)).filter(_ != word).foreach { name =>
-      if TextTools.isName(name) then changed(TextTools.rename(codeArea.getText, word, name), "Renamed")
-      else setStatus(s"\"$name\" cannot be a name")
+    else renameContext(word) { context =>
+      ui.prompt(s"Rename $word in this file", word, "Rename", word, context).filter(_ != word).foreach { name =>
+        if TextTools.isName(name) then changed(TextTools.rename(codeArea.getText, word, name), "Renamed")
+        else setStatus(s"\"$name\" cannot be a name")
+      }
     }
   /** Takes a Java method away only when nothing in the project names it. */
   private[forge] def safeDelete(): Unit =
@@ -153,11 +156,25 @@ private[forge] trait IdeFiles:
       case Some((name, from, to)) =>
         val word = ("(?<![\\w$])" + java.util.regex.Pattern.quote(name) + "(?![\\w$])").r
         val rest = text.substring(0, from) + text.substring(to)
-        var unread = Vector.empty[String]
-        val places = files.map(file => file.name -> word.findAllIn(Analyzer.blank(if file == currentFile then rest else textOrNone(file).getOrElse {
-          unread :+= file.name
-          ""
-        })).size).filter(_._2 > 0)
+        val (opened, open, all) = (currentFile, project, files)
+        val memory = all.map(file => file -> open.fold(Some(file.code))(_.loaded(file))).toMap
+        setStatus("Looking for " + name + " in the project…")
+        searching { _ =>
+          var unread = Vector.empty[String]
+          val places = all.map(file => file.name -> word.findAllIn(Analyzer.blank(
+            if file == opened then rest
+            else memory(file).orElse(open.flatMap(found => Try(found.peek(file)).toOption)).getOrElse {
+              unread :+= file.name
+              ""
+            })).size).filter(_._2 > 0)
+          places -> unread
+        } { found =>
+          if currentFile == opened && editorText == text then found.foreach((places, unread) => delete(name, places, unread, rest, text))
+          else setStatus("The text changed meanwhile. Try again")
+        }
+
+  private lazy val searching = Tasks.Latest()
+  private def delete(name: String, places: Vector[(String, Int)], unread: Vector[String], rest: String, text: String): Unit =
         if places.isEmpty && project.exists(_.truncated) then
           ui.error(s"Cannot tell whether $name is used", "The project is very large and not all of its files are searched.")
         else if places.isEmpty && unread.nonEmpty then
@@ -178,10 +195,17 @@ private[forge] trait IdeFiles:
         ui.prompt("Change signature of " + found.name, "int count, String name = \"x\"", "Preview", found.parameters.mkString(", "),
           "Parameters in their new order. A new one needs a value for the existing calls after =. Comments are not changed.").foreach { wanted =>
           val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
-          val read = others.map(file => file -> textOf(file)).toMap
-          JavaCode.change(here +: others.map(file => Analyzer.Source(file.name, file.language, read(file))), opened.name, line, wanted) match
+          val texts = textsBeside
+          setStatus("Reading the calls of " + found.name + "…")
+          searching { _ =>
+            val read = others.map(file => file -> texts(file)).toMap
+            read -> JavaCode.change(here +: others.map(file => Analyzer.Source(file.name, file.language, read(file))), opened.name, line, wanted)
+          } { answer =>
+           if currentFile != opened || editorText != text then setStatus("The text changed meanwhile. Try again")
+           else answer.fold(error => Left(InBackground.message(error)), (_, result) => result) match
             case Left(reason) => ui.error("The signature cannot be changed", reason)
             case Right(result) =>
+              val read = answer.get._1
               val changedOthers = others.filter(file => result.texts.contains(file.name))
               val shown = result.calls.take(15).mkString("\n") + (if result.calls.size > 15 then s"\nand ${result.calls.size - 15} more" else "")
               val words = (if result.calls.isEmpty then "No calls were found." else "The calls become:\n" + shown) +
@@ -194,6 +218,7 @@ private[forge] trait IdeFiles:
                   if changedOthers.nonEmpty then vcs.refresh()
                   setStatus("Changed " + found.name)
                 catch case error: Exception => ui.error("Cannot change every file", Problems.text(error))
+          }
         }
   /** The same lines in several places of the project. */
   private[forge] def findDuplicates(): Unit =
