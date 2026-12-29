@@ -7,9 +7,9 @@ import java.util.function.Consumer
 import scala.concurrent.duration.*
 import scala.util.Try
 
-/** A plugin with full access runs on the thread of the window, so while it works the window does not answer. It cannot
-  * be taken off that thread (it builds parts of the window there) or stopped from outside. So it is watched: a slow
-  * call is told about, and one that hangs is written down at once, to switch the plugin off at the next start.
+/** A plugin with full access that keeps to the thread of the window holds the window while it works, and it cannot be
+  * stopped from outside. So it is watched: a slow call is told about, and one that hangs is written down at once, to
+  * switch the plugin off at the next start. A plugin with "thread": "background" runs on a `PluginWorker` instead.
   */
 final class PluginWatch(
   slow: (PluginManifest, Long) => Unit,
@@ -42,12 +42,28 @@ final class PluginWatch(
         if marked then hung(plugin, false)
         if millis >= noticed then slow(plugin, millis)
 
+/** The thread of one plugin with "thread": "background". Its calls come one after another, in order, as on the window's
+  * thread, so the plugin needs no locks of its own; the window never waits for them.
+  */
+final class PluginWorker(plugin: PluginManifest):
+  private val executor = java.util.concurrent.Executors.newSingleThreadExecutor(
+    Thread.ofPlatform().daemon().name("plugin-" + plugin.id).factory()
+  )
+  @volatile private var thread: Thread = scala.compiletime.uninitialized
+  locally { executor.execute(() => thread = Thread.currentThread()) }
+  def apply(work: => Unit): Unit = if !executor.isShutdown then executor.execute(() => work)
+  def here: Boolean = Thread.currentThread() eq thread
+
+  /** Lets the calls that are waiting run, then ends the thread. */
+  def close(): Unit = executor.shutdown()
+
 /** Remembers what a plugin added, so that nothing stays behind when it stops. */
 final class PluginLifetime(
   val plugin: PluginManifest,
   val dir: Path,
   broke: Throwable => Unit,
-  val watch: PluginWatch = PluginWatch((_, _) => (), (_, _) => ())
+  val watch: PluginWatch = PluginWatch((_, _) => (), (_, _) => ()),
+  val worker: Option[PluginWorker] = None
 ):
   private var removals = List.empty[Runnable]
   private var commands = Map.empty[String, Runnable]
@@ -69,6 +85,9 @@ final class PluginLifetime(
   def guard(work: => Unit): Unit = try watch(plugin)(work)
   catch case error: Throwable if PluginModules.survivable(error) => broke(error)
 
+  /** Runs code of the plugin where it belongs: on its own thread, or here on the thread of the window. */
+  def dispatch(work: => Unit): Unit = worker.fold(guard(work))(thread => thread(guard(work)))
+
   def onCommand(id: String, action: Runnable): Runnable =
     if !plugin.commands.exists(command => command.id == id && command.action == PluginAction.Script) then
       throw IllegalArgumentException(s"plugin.json has no command \"$id\" without \"ask\", \"insert\" or \"run\".")
@@ -84,8 +103,8 @@ final class PluginLifetime(
   def tell(name: String, state: => PluginEditorState): Unit =
     if hears(name) then
       val now = state
-      listeners.filter(_._1 == name).foreach((_, action) => guard(action.accept(now)))
-  def command(id: String): Boolean = commands.get(id).map(action => guard(action.run())).isDefined
+      listeners.filter(_._1 == name).foreach((_, action) => dispatch(action.accept(now)))
+  def command(id: String): Boolean = commands.get(id).map(action => dispatch(action.run())).isDefined
 
   def end(): Unit =
     ended = true
@@ -104,6 +123,14 @@ trait ModuleHost:
 
   /** Called from another thread: true when a call does not end, false when it ended after all. */
   def hung(plugin: PluginManifest, still: Boolean): Unit = ()
+
+  /** Runs on the thread of the window; there already, at once. A plugin on its own thread comes back through it. */
+  def onWindow(work: => Unit): Unit = work
+
+  /** Runs on the thread of the window after a while. */
+  def later(millis: Long)(work: => Unit): Unit =
+    PluginModules.timer.schedule((() => onWindow(work)): Runnable, millis, java.util.concurrent.TimeUnit.MILLISECONDS)
+    ()
 
 /** Runs plugins with full access inside aivrelon. Everything here happens on the interface thread. */
 final class PluginModules(host: ModuleHost):
@@ -141,29 +168,53 @@ final class PluginModules(host: ModuleHost):
   private def launch(manifest: PluginManifest, dir: Path, stamp: Long): Unit =
     host.starting()
     val loader = PluginLoader(manifest.id, dir.resolve(manifest.jar.get))
-    val life = PluginLifetime(manifest, dir, error => stumble(manifest.id, error), watch)
+    val worker = Option.when(manifest.background)(PluginWorker(manifest))
+    // A plugin on its own thread has its own watch: a hang there holds only the plugin, and is still written down.
+    val own = worker.fold(watch)(_ => PluginWatch((_, _) => (), host.hung))
+    val life = PluginLifetime(manifest, dir, error => host.onWindow(stumble(manifest.id, error)), own, worker)
+    def failed(error: Throwable): Unit =
+      if running.contains(manifest.id) then stop(manifest.id)
+      else
+        life.end()
+        worker.foreach(_.close())
+        Problems.ignore("The jar is freed when the plugin is gone")(loader.close())
+      giveUp(manifest, "It could not start. " + explain(error))
     try
       val module = PluginLoader.create(loader, manifest.entryClass.get)
       running += manifest.id -> Running(life, stamp, loader, module)
-      watch(manifest)(module.start(host.context(life)))
-    catch
-      case error: Throwable if survivable(error) =>
-        if running.contains(manifest.id) then stop(manifest.id)
-        else
-          life.end()
-          Try(loader.close())
-        giveUp(manifest, "It could not start. " + explain(error))
+      val context = host.context(life)
+      worker match
+        case None         => watch(manifest)(module.start(context))
+        case Some(thread) =>
+          thread {
+            try own(manifest)(module.start(context))
+            catch case error: Throwable if survivable(error) => host.onWindow(failed(error))
+          }
+    catch case error: Throwable if survivable(error) => failed(error)
 
   /** Closing the loader also frees the jar, which Windows needs before the folder can be replaced. */
   @nowarn("id=E235")
   def stop(id: String): Unit = running.get(id).foreach { item =>
     running -= id
-    try item.module.stop()
-    catch
-      case error: Throwable if survivable(error) =>
-        host.stumbled(item.life.plugin, "Problem while stopping. " + explain(error))
-    item.life.end()
-    Try(item.loader.close())
+    def problem(error: Throwable): Unit = host.stumbled(item.life.plugin, "Problem while stopping. " + explain(error))
+    val ended = java.util.concurrent.atomic.AtomicBoolean(false)
+    def finish(): Unit = if ended.compareAndSet(false, true) then
+      item.life.end()
+      Problems.ignore("The jar is freed when the plugin is gone")(item.loader.close())
+    item.life.worker match
+      case None =>
+        try item.module.stop()
+        catch case error: Throwable if survivable(error) => problem(error)
+        finish()
+      case Some(thread) =>
+        thread {
+          try item.module.stop()
+          catch case error: Throwable if survivable(error) => host.onWindow(problem(error))
+          host.onWindow(finish())
+        }
+        thread.close()
+        // A plugin that does not stop in time still loses what it added to the window.
+        host.later(5000)(finish())
   }
   def close(): Unit = running.keys.toVector.foreach(stop)
 
@@ -191,6 +242,11 @@ final class PluginModules(host: ModuleHost):
     host.gaveUp(plugin, reason)
 
 object PluginModules:
+  /** The clock of `ModuleHost.later`. */
+  private[forge] lazy val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+    Thread.ofPlatform().daemon().name("plugin-timer").factory()
+  )
+
   /** A missing class or a stack overflow in a plugin must not take aivrelon down. */
   def survivable(error: Throwable): Boolean = error match
     case _: OutOfMemoryError | _: InterruptedException => false

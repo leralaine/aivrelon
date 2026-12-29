@@ -66,7 +66,13 @@ object PluginDocs:
     val root = shape(
       PluginFormat.manifest,
       "dependencies" ->
-        json("runtime" -> Seq("main"), "events" -> Seq("main"), "jar" -> Seq("class"), "class" -> Seq("jar")),
+        json(
+          "runtime" -> Seq("main"),
+          "events" -> Seq("main"),
+          "jar" -> Seq("class"),
+          "class" -> Seq("jar"),
+          "thread" -> Seq("jar")
+        ),
       "not" -> required("main", "jar"),
       "anyOf" -> does,
       "if" -> json("not" -> json("anyOf" -> Vector(required("main"), required("jar")))),
@@ -265,8 +271,8 @@ class PluginDocsTest extends munit.FunSuite:
         tried += 1
         assertEquals(both(json), (false, false), s"${shape.name}: $what")
       refused("unknown field")(_.addProperty("surprise", 1))
-      // jar and class cannot stand beside main, they have a test of their own.
-      shape.fields.filterNot(f => f.name == "jar" || f.name == "class").foreach { field =>
+      // jar, class and thread cannot stand beside main, they have a test of their own.
+      shape.fields.filterNot(f => Set("jar", "class", "thread").contains(f.name)).foreach { field =>
         assert(find(full()).has(field.name) || Set("insert", "run").contains(field.name), field.name)
         if field.required then refused("without " + field.name)(_.remove(field.name))
         if find(full()).has(field.name) then
@@ -314,7 +320,11 @@ class PluginDocsTest extends munit.FunSuite:
       """"jar":"a.jar"""" -> false,
       """"class":"A","main":"a.py"""" -> false,
       """"jar":"a.jar","class":"A"""" -> true,
-      """"jar":"a.jar","class":"A","commands":[{"id":"a","title":"A"}]""" -> true
+      """"jar":"a.jar","class":"A","commands":[{"id":"a","title":"A"}]""" -> true,
+      """"jar":"a.jar","class":"A","thread":"background"""" -> true,
+      """"jar":"a.jar","class":"A","thread":"window"""" -> true,
+      """"jar":"a.jar","class":"A","thread":"other"""" -> false,
+      """"main":"a.py","thread":"background"""" -> false
     ).foreach { (more, good) =>
       val json = JsonParser.parseString("{" + head + (if more.isEmpty then "" else "," + more) + "}").getAsJsonObject
       assertEquals(both(json), (good, good), more)

@@ -267,6 +267,12 @@ object PluginFormat:
         "Полный доступ: класс, который реализует `aivrelon.plugin.Plugin`, например `example.MyPlugin`."
       ),
       may(
+        "thread",
+        Text(20, values = Vector("window", "background")),
+        "Full access: \"background\" runs the code of the plugin on a thread of its own, so the window never waits for it; what it asks of the window runs on the window's thread. \"window\", as before, runs it on the thread of the window.",
+        "Полный доступ: `background` запускает код плагина в его собственном потоке, и окно никогда его не ждёт; то, что он просит у окна, выполняется в потоке окна. `window`, как раньше, запускает его в потоке окна."
+      ),
+      may(
         "source",
         Single(source),
         "Where the plugin comes from, to install it from a repository.",

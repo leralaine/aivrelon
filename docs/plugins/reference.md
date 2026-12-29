@@ -24,6 +24,7 @@ The tables below are made from the same format description by which aivrelon che
 | `icon` | text |  | Picture for the buttons, PNG or JPG in the plugin folder. |
 | `jar` | text |  | Full access: the jar with the plugin. With Java files in "src" aivrelon builds it by itself. |
 | `class` | text |  | Full access: the class that implements aivrelon.plugin.Plugin, for example "example.MyPlugin". |
+| `thread` | one of `window`, `background` |  | Full access: "background" runs the code of the plugin on a thread of its own, so the window never waits for it; what it asks of the window runs on the window's thread. "window", as before, runs it on the thread of the window. |
 | `source` | object |  | Where the plugin comes from, to install it from a repository. |
 
 ### Commands

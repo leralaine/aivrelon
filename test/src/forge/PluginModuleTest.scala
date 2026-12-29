@@ -10,7 +10,7 @@ import scala.util.{Try, Using}
 /** What a test plugin writes down. It is loaded by aivrelon, so both sides see the same list. */
 object PluginModuleTest:
   val notes: mutable.ArrayBuffer[String] = mutable.ArrayBuffer.empty
-  def note(text: String): Unit = notes += text
+  def note(text: String): Unit = notes.synchronized { notes += text; () }
 
 class PluginModuleTest extends munit.FunSuite:
   import PluginModuleTest.notes
@@ -42,8 +42,8 @@ class PluginModuleTest extends munit.FunSuite:
     Files.writeString(result.resolve("plugin.json"), if manifest.isEmpty then json(id) else manifest)
     Files.writeString(result.resolve("src/example/Main.java"), java)
     result
-  private def ready(root: Path, id: String, java: String): InstalledPlugin =
-    val made = folder(root, id, java)
+  private def ready(root: Path, id: String, java: String, manifest: String = ""): InstalledPlugin =
+    val made = folder(root, id, java, manifest)
     PluginBuild.update(made, "plugin.jar", true).left.foreach(problems => fail(problems.mkString("\n")))
     InstalledPlugin(id, made, PluginManifest.read(made).toOption, PluginState.On)
 
@@ -95,6 +95,61 @@ class PluginModuleTest extends munit.FunSuite:
     assert(!modules.isRunning("one") && !modules.wants("changed") && !modules.command("one", "go"))
     // The jar is free again, which matters on Windows.
     Files.delete(plugin.dir.resolve("plugin.jar"))
+  }
+  dir.test("A plugin on its own thread never holds the caller, keeps its order, and still leaves nothing behind") {
+    dir =>
+      def seen(text: String) = notes.synchronized(notes.contains(text))
+      def waitFor(text: String): Unit =
+        val end = System.nanoTime() + 10_000_000_000L
+        while !seen(text) && System.nanoTime() < end do Thread.sleep(20)
+        assert(seen(text), notes.synchronized(notes.toVector).toString)
+      val plugin = ready(
+        dir,
+        "own",
+        source(
+          """note("start on " + Thread.currentThread().getName());
+      context.onCommand("go", () -> { try { Thread.sleep(1500); } catch (InterruptedException e) { } note("slow go done"); });
+      context.onEvent("changed", state -> note("changed after go " + state.text()));
+      context.onStop(() -> note("cleaned"));""",
+          """note("stop on " + Thread.currentThread().getName());"""
+        ),
+        json("own", ",\"thread\":\"background\"")
+      )
+      assert(plugin.manifest.exists(_.background))
+      val modules = PluginModules(Host())
+      modules.sync(Vector(plugin), true)
+      waitFor("start on plugin-own")
+      val started = System.nanoTime()
+      assert(modules.command("own", "go"))
+      modules.notify("changed", now)
+      // The caller, the window in aivrelon, went on at once while the plugin was still busy.
+      assert((System.nanoTime() - started) / 1_000_000 < 1000)
+      assert(!seen("slow go done"))
+      waitFor("changed after go # Hi")
+      val order = notes.synchronized(notes.toVector)
+      assert(order.indexOf("slow go done") < order.indexOf("changed after go # Hi"), order)
+      modules.sync(Vector(plugin), false)
+      waitFor("cleaned")
+      assert(seen("stop on plugin-own"))
+      assert(!modules.isRunning("own") && !modules.wants("changed"))
+  }
+  dir.test("A plugin on its own thread that cannot start is switched off and explained") { dir =>
+    val modules = PluginModules(Host())
+    val plugin = ready(
+      dir,
+      "late",
+      source("""String nothing = null; nothing.length();"""),
+      json("late", ",\"thread\":\"background\"")
+    )
+    modules.sync(Vector(plugin), true)
+    val end = System.nanoTime() + 10_000_000_000L
+    while !notes.synchronized(notes.exists(_.startsWith("off It could not start"))) && System.nanoTime() < end do
+      Thread.sleep(20)
+    assert(
+      notes.synchronized(notes.exists(_.startsWith("off It could not start. java.lang.NullPointerException"))),
+      notes.toString
+    )
+    assert(!modules.isRunning("late"))
   }
   dir.test("Two plugins with classes of the same name do not meet") { dir =>
     def count = source("""counter++; note("counter " + counter);""", more = "static int counter = 0;")

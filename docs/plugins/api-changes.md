@@ -10,6 +10,15 @@ traits of `aivrelon.plugin` for full access. Its version is `aivrelon.plugin.Api
 - Every change of the API adds a line to this page in the same commit. `PluginApiTest` compiles the examples with full
   access against the API, so a change that breaks them is seen at once.
 
+## 1.6 (aivrelon-136, 30.12.2026)
+
+- Full access: `"thread": "background"` in `plugin.json` runs `start`, `stop` and the actions of commands and events on
+  a thread of the plugin's own, one after another; the window never waits for them. Every method of `PluginContext`
+  does its work on the thread of the window by itself, and the answer of `ask` comes on the plugin's thread.
+- Full access: `PluginContext.ui(work)` runs the plugin's own changes of the window on its thread.
+- Without the field, or with `"window"`, nothing changes: such a plugin still runs on the thread of the window, and the
+  check of a plugin suggests the new way.
+
 ## 1.5 (aivrelon-98 – aivrelon-101, 27.12.2026)
 
 - Script plugins: a file that is not text (a database, a picture) does not come through `read`; with `files.read` the

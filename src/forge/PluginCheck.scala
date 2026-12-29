@@ -50,7 +50,10 @@ object PluginCheck:
       }.map(_ =>
         Vector(
           if built then "The sources compile." else "The jar was found.",
-          s"${manifest.entryClass.get} is a plugin.",
+          s"${manifest.entryClass.get} is a plugin."
+        ) ++ Option.when(!manifest.background)(
+          "NOTE: it runs on the thread of the window, which waits for every call. Add \"thread\": \"background\" to plugin.json, and use context.ui(...) for your own parts of the window (API 1.6)."
+        ) ++ Vector(
           "What it does shows only in aivrelon: install it or press Try in Plugin Studio.",
           "OK"
         )

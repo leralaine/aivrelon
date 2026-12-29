@@ -15,11 +15,13 @@ import org.fxmisc.richtext.CodeArea
   */
 object Api:
   val major: Int = 1
-  val minor: Int = 5
+  val minor: Int = 6
   def version: String = s"$major.$minor.0"
 
 /** A plugin with full access. The class named in plugin.json implements it and has a constructor without parameters.
-  * Both methods run on the JavaFX thread, so they must be quick: long work belongs in a thread of its own.
+  * Both methods, and the actions of commands and events, run on the JavaFX thread, so they must be quick. With
+  * "thread": "background" in plugin.json they run on a thread of the plugin's own, one after another, and the window
+  * never waits.
   */
 trait Plugin:
   def start(context: PluginContext): Unit
@@ -41,10 +43,16 @@ trait EditorState:
   /** Folder of the project, or null when none is open. */
   def project: Path
 
-/** The way into aivrelon. Use it on the JavaFX thread. Every method that adds something returns a Runnable that removes
-  * it again.
+/** The way into aivrelon, from the JavaFX thread or from the plugin's own thread. Every method that adds something
+  * returns a Runnable that removes it again.
   */
 trait PluginContext:
+  /** Runs `work` on the thread of the window and returns when it is done (at once when called there). A plugin with
+    * "thread": "background" needs it only for its own parts of the window: the other methods here go there by
+    * themselves. Since API 1.6.
+    */
+  def ui(work: Runnable): Unit
+
   // Add to the window
 
   /** A panel at the left with a button of its own. */
@@ -105,7 +113,7 @@ trait PluginContext:
   /** Starts a program in the project folder. Its output is in Services. */
   def run(command: java.util.List[String]): Unit
 
-  /** Asks the user's AI. The answer arrives on the JavaFX thread. */
+  /** Asks the user's AI. The answer arrives where the plugin's code runs: its own thread, or the JavaFX thread. */
   def ask(text: String): CompletableFuture[String]
 
   /** Folder of the installed plugin. It is replaced with every update, so keep nothing of your own there. */

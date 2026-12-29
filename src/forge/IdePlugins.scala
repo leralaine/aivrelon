@@ -79,6 +79,8 @@ private[forge] trait IdePlugins:
       pluginHost.log(plugin, reason)
       pluginHost.message(plugin, reason.linesIterator.nextOption().getOrElse("") + " · see Logs")
     def gaveUp(plugin: PluginManifest, reason: String): Unit = pluginHost.gaveUp(plugin, reason)
+    override def onWindow(work: => Unit): Unit =
+      if Platform.isFxApplicationThread then work else Platform.runLater(() => work)
     override def slow(plugin: PluginManifest, millis: Long): Unit =
       val words = s"held the window for ${(millis + 500) / 1000} s"
       appendLog("PLUGIN", plugin.name + " · " + words)
@@ -88,16 +90,31 @@ private[forge] trait IdePlugins:
       if still then Settings.hungPlugin(preferences) = plugin.id else Settings.hungPlugin.remove(preferences)
       Problems.ignore("Settings are written again with the next change")(preferences.flush()))
 
-  /** What a plugin with full access gets. */
+  /** What a plugin with full access gets. Every method does its work on the thread of the window: a plugin on its own
+    * thread waits for it there, and the window never waits for the plugin.
+    */
   private[forge] final class ModuleContext(life: PluginLifetime) extends aivrelon.plugin.PluginContext:
     private val plugin = life.plugin
     private def key(id: String) = panelKey(plugin.id) + "/" + id
     private def done[A](result: Either[String, A]): A =
       result.fold(reason => throw IllegalStateException(reason), identity)
-    private def add[A](list: java.util.List[A], item: A): Runnable =
+    private def fx[A](work: => A): A =
+      if Platform.isFxApplicationThread then work
+      else
+        val result = CompletableFuture[A]()
+        Platform.runLater(() =>
+          try result.complete(work)
+          catch case scala.util.control.NonFatal(error) => result.completeExceptionally(error)
+          ()
+        )
+        try result.get()
+        catch case error: java.util.concurrent.ExecutionException => throw error.getCause
+    private def add[A](list: java.util.List[A], item: A): Runnable = fx {
       list.add(item)
       life.keep { list.remove(item); () }
-    def addPanel(id: String, title: String, content: javafx.scene.Node): Runnable =
+    }
+    def ui(work: Runnable): Unit = fx(work.run())
+    def addPanel(id: String, title: String, content: javafx.scene.Node): Runnable = fx {
       require(!modulePanels.contains(key(id)), s"There is a panel \"$id\" already.")
       VBox.setVgrow(content, Priority.ALWAYS)
       modulePanels(key(id)) = (plugin, life.dir, title, content)
@@ -107,55 +124,62 @@ private[forge] trait IdePlugins:
         sideContent.getChildren.remove(content)
         refreshNavigation()
       }
-    def showPanel(id: String): Unit = if modulePanels.contains(key(id)) then showSide(key(id))
-    def showInEditor(content: javafx.scene.Node): Runnable =
+    }
+    def showPanel(id: String): Unit = fx(if modulePanels.contains(key(id)) then showSide(key(id)))
+    def showInEditor(content: javafx.scene.Node): Runnable = fx {
       val cover = StackPane(content)
       cover.getStyleClass.add("editor-shell")
       add(editorArea.getChildren, cover)
+    }
     def addToolbarItem(item: javafx.scene.Node): Runnable = add(moduleTools.getChildren, item)
     def addStatusItem(item: javafx.scene.Node): Runnable = add(moduleStatus.getChildren, item)
     def addMenuItem(item: MenuItem): Runnable = add(codeArea.getContextMenu.getItems, item)
-    def addStyle(css: String): Runnable =
+    def addStyle(css: String): Runnable = fx(
       add(
         app.root.getScene.getStylesheets,
         "data:text/css;charset=UTF-8;base64," + java.util.Base64.getEncoder.encodeToString(css.getBytes("UTF-8"))
       )
+    )
     def addSyntax(extension: String, rules: java.util.LinkedHashMap[String, String]): Runnable =
       val name = extension.stripPrefix(".").toLowerCase
       val compiled = rules.asScala.toVector.map((pattern, style) =>
         java.util.regex.Pattern.compile(pattern, java.util.regex.Pattern.MULTILINE) -> style
       )
-      moduleSyntax += name -> compiled
-      Project.added += name
-      scheduleHighlight()
-      life.keep {
-        if moduleSyntax.get(name).exists(_ eq compiled) then
-          moduleSyntax -= name
-          Project.added -= name
-          scheduleHighlight()
+      fx {
+        moduleSyntax += name -> compiled
+        Project.added += name
+        scheduleHighlight()
+        life.keep {
+          if moduleSyntax.get(name).exists(_ eq compiled) then
+            moduleSyntax -= name
+            Project.added -= name
+            scheduleHighlight()
+        }
       }
-    def onCommand(id: String, action: Runnable): Runnable = life.onCommand(id, action)
+    def onCommand(id: String, action: Runnable): Runnable = fx(life.onCommand(id, action))
     def onEvent(name: String, action: java.util.function.Consumer[aivrelon.plugin.EditorState]): Runnable =
-      life.onEvent(name, action)
-    def onStop(action: Runnable): Unit = life.keep(action.run())
-    def current: aivrelon.plugin.EditorState = moduleState
-    def files: java.util.List[String] = pluginHost.files.asJava
-    def read(file: String): String = done(pluginHost.read(file))
-    def open(file: String, line: Int): Unit = done(pluginHost.open(file, Some(line)))
-    def replaceText(text: String): Unit = done(pluginHost.replaceText(plugin, text))
-    def replaceSelection(text: String): Unit = done(pluginHost.replaceSelection(plugin, text))
-    def saveAll(): Boolean = confirmChanges(project.toVector.flatMap(_.modified))
-    def filesChanged(): Unit = reloadProject()
-    def message(text: String): Unit = pluginHost.message(plugin, text)
-    def log(text: String): Unit = pluginHost.log(plugin, text)
-    def run(command: java.util.List[String]): Unit = done(pluginHost.run(plugin, command.asScala.toVector))
-    def ask(text: String): CompletableFuture[String] =
+      fx(life.onEvent(name, action))
+    def onStop(action: Runnable): Unit = fx(life.keep(action.run())): Unit
+    def current: aivrelon.plugin.EditorState = fx(moduleState)
+    def files: java.util.List[String] = fx(pluginHost.files.asJava)
+    def read(file: String): String = fx(done(pluginHost.read(file)))
+    def open(file: String, line: Int): Unit = fx(done(pluginHost.open(file, Some(line))))
+    def replaceText(text: String): Unit = fx(done(pluginHost.replaceText(plugin, text)))
+    def replaceSelection(text: String): Unit = fx(done(pluginHost.replaceSelection(plugin, text)))
+    def saveAll(): Boolean = fx(confirmChanges(project.toVector.flatMap(_.modified)))
+    def filesChanged(): Unit = fx(reloadProject())
+    def message(text: String): Unit = fx(pluginHost.message(plugin, text))
+    def log(text: String): Unit = fx(pluginHost.log(plugin, text))
+    def run(command: java.util.List[String]): Unit = fx(done(pluginHost.run(plugin, command.asScala.toVector)))
+
+    /** The answer comes where the plugin's code runs: on its own thread, or on the thread of the window. */
+    def ask(text: String): CompletableFuture[String] = fx {
       val answer = CompletableFuture[String]()
       val started = if !pluginHost.aiReadsCode then
         Left("The AI may not see code. Allow code access in AI Access first.")
       else
         pluginHost.ask(plugin, text)(result =>
-          life.guard {
+          life.dispatch {
             result.fold(reason => answer.completeExceptionally(IllegalStateException(reason)), answer.complete); ()
           }
         )
@@ -163,8 +187,9 @@ private[forge] trait IdePlugins:
         case Left(reason)   => answer.completeExceptionally(IllegalStateException(reason))
         case Right(request) => life.keep(request.cancel())
       answer
+    }
     def folder: Path = life.dir
-    def stage: Stage = app.root.getScene.getWindow.asInstanceOf[Stage]
+    def stage: Stage = fx(app.root.getScene.getWindow.asInstanceOf[Stage])
     def root: BorderPane = app.root
     def editor: CodeArea = codeArea
 

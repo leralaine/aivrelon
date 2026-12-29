@@ -54,7 +54,9 @@ case class PluginManifest(
   entryClass: Option[String],
   icon: Option[String],
   declared: Set[PluginPermission],
-  source: Option[PluginSource] = None
+  source: Option[PluginSource] = None,
+  /** Full access: the code of the plugin runs on a thread of its own, and the window never waits for it. */
+  background: Boolean = false
 ):
   val level: PluginLevel =
     if jar.nonEmpty then PluginLevel.FullAccess else if main.nonEmpty then PluginLevel.Script else PluginLevel.Simple
@@ -128,6 +130,9 @@ object PluginManifest:
       if jar.nonEmpty && entry.isEmpty then
         reader.fail("class", "Add the class to start, for example \"example.MyPlugin\".")
       if entry.nonEmpty && jar.isEmpty then reader.fail("jar", "Add the .jar file that contains the class.")
+      val thread = reader.optional("thread", 20)
+      thread.foreach(value => reader.oneOf("thread", value, Vector("window", "background")))
+      if thread.nonEmpty && jar.isEmpty then reader.fail("thread", "It is only for plugins with a \"jar\".")
       if main.nonEmpty && jar.nonEmpty then
         reader.fail("main", "Use either \"main\" for a script or \"jar\" for full access, not both.")
       val runtime = reader.texts("runtime")
@@ -169,7 +174,8 @@ object PluginManifest:
         entry,
         file("icon"),
         permissions,
-        source
+        source,
+        thread.contains("background")
       )
       def unique(field: String, ids: Vector[String]): Unit =
         ids.filter(_.nonEmpty).diff(ids.distinct).distinct.foreach(id =>

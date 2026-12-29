@@ -402,6 +402,16 @@
       "pattern": "\\S",
       "description": "Full access: the class that implements aivrelon.plugin.Plugin, for example \"example.MyPlugin\"."
     },
+    "thread": {
+      "type": "string",
+      "maxLength": 20,
+      "pattern": "\\S",
+      "enum": [
+        "window",
+        "background"
+      ],
+      "description": "Full access: \"background\" runs the code of the plugin on a thread of its own, so the window never waits for it; what it asks of the window runs on the window's thread. \"window\", as before, runs it on the thread of the window."
+    },
     "source": {
       "type": "object",
       "additionalProperties": false,
@@ -460,6 +470,9 @@
       "class"
     ],
     "class": [
+      "jar"
+    ],
+    "thread": [
       "jar"
     ]
   },
