@@ -50,7 +50,7 @@ private[forge] trait IdeCodeNavigation:
       case many => choosePlace("Where to?", many)) then noHelp()
   /** From a tag of an Angular page to the class that draws it. */
   private[forge] def goToTag(): Unit =
-    val (text, at) = (codeArea.getText, codeArea.getCaretPosition)
+    val (text, at) = (editorText, codeArea.getCaretPosition)
     def part(char: Char) = char.isLetterOrDigit || char == '-'
     val tag = text.take(at).reverseIterator.takeWhile(part).mkString.reverse + text.drop(at).takeWhile(part)
     if !tag.contains('-') then setStatus("Put the cursor on the tag of a component")
@@ -111,9 +111,9 @@ private[forge] trait IdeCodeNavigation:
     hintPause.playFromStart()
   /** Names of parameters and types of the current line, after its end. */
   private[forge] def showHint(): Unit =
-    val (row, text) = (codeArea.getCurrentParagraph, codeArea.getText)
+    val (row, text) = (codeArea.getCurrentParagraph, editorText)
     if lineHints && row < codeArea.getParagraphs.size && codeArea.getParagraphLength(row) > 0 then help.hints(row) { found =>
-      if codeArea.getText == text && codeArea.getCurrentParagraph == row then
+      if editorText == text && codeArea.getCurrentParagraph == row then
         val words = LineHints.text(codeArea.getParagraph(row).getText, found.filter(_._1.line == row).map((at, hint) => at.column -> hint))
         val end = codeArea.getAbsolutePosition(row, codeArea.getParagraphLength(row))
         val bounds = codeArea.getCharacterBoundsOnScreen(end - 1, end)
@@ -132,13 +132,13 @@ private[forge] trait IdeCodeNavigation:
     setStatus(if lineHints then "Line hints are on" else "Line hints are off")
 
   private[forge] def refactorThis(): Unit =
-    val (text, selection) = (codeArea.getText, codeArea.getSelection)
+    val (text, selection) = (editorText, codeArea.getSelection)
     if !help.refactors(selection.getStart, selection.getEnd) { found =>
-      if codeArea.getText == text then
+      if editorText == text then
         if found.isEmpty then setStatus("Nothing to rewrite here: select an expression or put the cursor on a name")
         else
           imports.choose("Refactor", found.map(_.title))(index => help.perform(found(index)) {
-            case Some(edits) if codeArea.getText == text =>
+            case Some(edits) if editorText == text =>
               imports.edit(TextEdit(text, edits))
               setStatus(found(index).title)
             case _ => setStatus("This change could not be made")

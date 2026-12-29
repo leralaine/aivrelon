@@ -112,7 +112,7 @@ private[forge] trait IdeFiles:
   private[forge] def findAgain(forward: Boolean): Unit =
     if searched.isEmpty then findInFile()
     else jumpTo(if forward then codeArea.getSelection.getEnd else codeArea.getSelection.getStart, forward)
-  private[forge] def jumpTo(from: Int, forward: Boolean): Unit = TextTools.find(codeArea.getText, searched, from, forward) match
+  private[forge] def jumpTo(from: Int, forward: Boolean): Unit = TextTools.find(editorText, searched, from, forward) match
     case Some(at) =>
       codeArea.selectRange(at, at + searched.length)
       codeArea.showParagraphAtTop((codeArea.getCurrentParagraph - 8).max(0))
@@ -129,11 +129,11 @@ private[forge] trait IdeFiles:
     dialog.setOnShown(_ => (if from.getText.isEmpty then from else to).requestFocus())
     if dialog.showAndWait().orElse(ButtonType.CANCEL) == ok then
       searched = from.getText
-      changed(TextTools.replaceAll(codeArea.getText, from.getText, to.getText), "Replaced")
+      changed(TextTools.replaceAll(editorText, from.getText, to.getText), "Replaced")
   }
   private[forge] def renameInFile(): Unit =
     val word = Some(oneLineSelection).filter(TextTools.isName).getOrElse {
-      val text = codeArea.getText
+      val text = editorText
       val at = codeArea.getCaretPosition
       def part(char: Char) = char.isLetterOrDigit || char == '_' || char == '$'
       text.take(at).reverseIterator.takeWhile(part).mkString.reverse + text.drop(at).takeWhile(part)
@@ -142,13 +142,13 @@ private[forge] trait IdeFiles:
     else if help.active then renameEverywhere(word)
     else renameContext(word) { context =>
       ui.prompt(s"Rename $word in this file", word, "Rename", word, context).filter(_ != word).foreach { name =>
-        if TextTools.isName(name) then changed(TextTools.rename(codeArea.getText, word, name), "Renamed")
+        if TextTools.isName(name) then changed(TextTools.rename(editorText, word, name), "Renamed")
         else setStatus(s"\"$name\" cannot be a name")
       }
     }
   /** Takes a Java method away only when nothing in the project names it. */
   private[forge] def safeDelete(): Unit =
-    val text = codeArea.getText
+    val text = editorText
     val source = Analyzer.Source(currentFile.name, currentFile.language, text)
     JavaCode.method(source, codeArea.getCurrentParagraph) match
       case _ if currentFile.language != Language.Java => setStatus("Safe Delete works for Java methods")
@@ -181,13 +181,13 @@ private[forge] trait IdeFiles:
           ui.error(s"Cannot tell whether $name is used", "These files cannot be read:\n" + unread.take(12).mkString("\n"))
         else if places.nonEmpty then
           ui.error(s"$name is still used", places.take(12).map((file, count) => s"$file ($count)").mkString("\n"))
-        else if ui.confirm(s"Delete the method $name?", "Nothing in the project names it. Undo brings it back.", "Delete", danger = true) && codeArea.getText == text then
+        else if ui.confirm(s"Delete the method $name?", "Nothing in the project names it. Undo brings it back.", "Delete", danger = true) && editorText == text then
           imports.edit(rest)
           setStatus("Deleted " + name)
 
   /** New parameters for a Java method; the calls in the whole project follow. */
   private[forge] def changeSignature(): Unit =
-    val (opened, text, line) = (currentFile, codeArea.getText, codeArea.getCurrentParagraph)
+    val (opened, text, line) = (currentFile, editorText, codeArea.getCurrentParagraph)
     val here = Analyzer.Source(opened.name, opened.language, text)
     JavaCode.signature(here, line).filter(_ => opened.language == Language.Java) match
       case None => setStatus("Put the cursor in a Java method")
@@ -210,7 +210,7 @@ private[forge] trait IdeFiles:
               val shown = result.calls.take(15).mkString("\n") + (if result.calls.size > 15 then s"\nand ${result.calls.size - 15} more" else "")
               val words = (if result.calls.isEmpty then "No calls were found." else "The calls become:\n" + shown) +
                 (if changedOthers.isEmpty then "" else "\n\nOther files are saved at once.")
-              if result.texts.nonEmpty && ui.confirm(s"Change ${found.name}?", words, "Change") && currentFile == opened && codeArea.getText == text then
+              if result.texts.nonEmpty && ui.confirm(s"Change ${found.name}?", words, "Change") && currentFile == opened && editorText == text then
                 try
                   rewrite(changedOthers.map(file => (file, read(file), result.texts(file.name))))
                   result.texts.get(opened.name).foreach(imports.edit)
@@ -223,7 +223,7 @@ private[forge] trait IdeFiles:
   /** The same lines in several places of the project. */
   private[forge] def findDuplicates(): Unit =
     val code = files.filter(file => state.languageEnabled(file.language) && file.language != Language.Text).take(2000)
-    val read = code.map(file => file.name -> (if file == currentFile then codeArea.getText else textOf(file)))
+    val read = code.map(file => file.name -> (if file == currentFile then editorText else textOf(file)))
     val open = project
     setStatus("Looking for repeated code…")
     Thread.ofVirtual().start { () =>

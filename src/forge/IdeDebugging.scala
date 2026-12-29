@@ -37,7 +37,7 @@ private[forge] trait IdeDebugging:
     else if currentFile.language == Language.Python then for open <- project; file <- path do
       whenSaved:
         showConsole("Debug")
-        debugger.startPython(PythonProgram.of(file, codeArea.getText, open.root), open.root)
+        debugger.startPython(PythonProgram.of(file, editorText, open.root), open.root)
     else if Set(Language.Java, Language.Kotlin, Language.Scala)(currentFile.language) then
       if !EntryPoint.runnable(currentFile) then setStatus("Open the file that has main, then start the debugger")
       else for open <- project; file <- path do

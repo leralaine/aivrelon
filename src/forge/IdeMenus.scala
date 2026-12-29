@@ -36,7 +36,7 @@ private[forge] trait IdeMenus:
   /** Commands on the lines at the cursor. */
   private[forge] def onLines(change: (String, Int, Int) => Option[LineEdit.Change]): Unit = inEditor {
     val selection = codeArea.getSelection
-    change(codeArea.getText, selection.getStart, selection.getEnd).foreach { edit =>
+    change(editorText, selection.getStart, selection.getEnd).foreach { edit =>
       codeArea.replaceText(edit.start, edit.end, edit.text)
       codeArea.selectRange(edit.from, edit.to)
       codeArea.requestFollowCaret()

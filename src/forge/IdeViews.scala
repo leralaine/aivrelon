@@ -137,10 +137,10 @@ private[forge] trait IdeViews:
     project.flatMap(_.paths.get(opened)) match
       case None => setStatus("Open a project folder first")
       case Some(path) =>
-        val text = codeArea.getText
+        val text = editorText
         InBackground(Blame.of(path, text, trust.trusted)) {
           case scala.util.Success(lines) =>
-            if annotating && currentFile == opened && codeArea.getText == text then
+            if annotating && currentFile == opened && editorText == text then
               authors = (Some(opened), lines)
               drawGutter()
           case scala.util.Failure(error) =>
@@ -221,7 +221,7 @@ private[forge] trait IdeViews:
   /** Run → Send HTTP Request: the request of a `.http` file around the cursor, and what the server answered. */
   private[forge] def sendHttpRequest(): Unit =
     if !HttpRequests.isFile(currentFile.name) then setStatus("Open a .http file and put the cursor on a request")
-    else HttpRequests.at(codeArea.getText, codeArea.getCurrentParagraph) match
+    else HttpRequests.at(editorText, codeArea.getCurrentParagraph) match
       case Left(problem) => setStatus(problem)
       case Right(request) =>
         val (window, view) = answer.filter(_._1.isShowing).getOrElse {

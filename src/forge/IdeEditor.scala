@@ -106,7 +106,7 @@ private[forge] trait IdeEditor:
       if event.getCode == KeyCode.ENTER && !event.isConsumed && !event.isShiftDown && !event.isShortcutDown && !event.isAltDown && !event.isControlDown && !completionList.showing && !cursors.active && codeArea.isEditable then
         val selection = codeArea.getSelection
         val unit = project.flatMap(_.paths.get(currentFile)).flatMap(EditorConfig.of(_).indent).getOrElse("    ")
-        val (inserted, caret) = LineEdit.newline(codeArea.getText, selection.getStart, selection.getEnd, unit, currentFile.language == Language.Python)
+        val (inserted, caret) = LineEdit.newline(editorText, selection.getStart, selection.getEnd, unit, currentFile.language == Language.Python)
         codeArea.replaceText(selection.getStart, selection.getEnd, inserted)
         codeArea.moveTo(selection.getStart + caret)
         codeArea.requestFollowCaret()
@@ -260,7 +260,7 @@ private[forge] trait IdeEditor:
       showOutline(Vector.empty)
     if plain then showOutline(Vector.empty)
     else
-      val (text, ticket) = (codeArea.getText, generation)
+      val (text, ticket) = (editorText, generation)
       InBackground(Outline.of(opened.name, text)) { found =>
         // An answer about an older text is dropped: the newer one is on its way.
         if ticket == generation && currentFile == opened then showOutline(found.getOrElse(Vector.empty))
@@ -408,23 +408,23 @@ private[forge] trait IdeEditor:
     val node = file.flatMap(NodeProject.of(nodes, _)).filter(found => Checks.linted(found.folder) && project.exists(open => trust.trusted(open.root)))
     val program = node.flatMap(_.tool("eslint", "eslint"))
     if !plain && currentFile.language == Language.Python && project.nonEmpty && PythonHelp.tool("ruff").nonEmpty && file.nonEmpty then
-      val (text, opened, root) = (codeArea.getText, currentFile, project.get.root)
+      val (text, opened, root) = (editorText, currentFile, project.get.root)
       InBackground(PythonHelp.lint(root, file.get, text)) { found =>
         // An answer about an older text is dropped: the newer one is on its way.
-        if currentFile == opened && codeArea.getText == text then
+        if currentFile == opened && editorText == text then
           lintProblems = found.getOrElse(Vector.empty)
           showProblems()
       }
     else if !plain && program.nonEmpty && (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript) then
       if linting.nonEmpty then lintPause.playFromStart()
       else
-        val (text, opened) = (codeArea.getText, currentFile)
+        val (text, opened) = (editorText, currentFile)
         Try(ToolRun(Vector("node", program.get.toString, "--stdin", "--stdin-filename", file.get.toString, "--format", "json", "--no-warn-ignored"), node.get.folder, Some(text), minutes = 1)).foreach { tool =>
           linting = Some(tool)
           InBackground(Checks.eslint(node.get.folder, tool.result().output)) { found =>
             linting = None
             if currentFile == opened then
-              if codeArea.getText != text then lintPause.playFromStart()
+              if editorText != text then lintPause.playFromStart()
               else
                 lintProblems = found.getOrElse(Vector.empty).map(_.copy(file = None))
                 showProblems()

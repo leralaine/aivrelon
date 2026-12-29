@@ -29,7 +29,7 @@ private[forge] trait IdeCompletion:
   private[forge] def completeSpring(typed: Boolean): Unit = project.foreach { open =>
     spring.filter(_._1 == open.root) match
       case Some((_, settings)) =>
-        SpringSettings.complete(settings, currentFile.name, codeArea.getText, codeArea.getCaretPosition) match
+        SpringSettings.complete(settings, currentFile.name, editorText, codeArea.getCaretPosition) match
           case Some((from, words)) if words.nonEmpty =>
             completionList.show(words, from, char => char.isLetterOrDigit || "_.-[]".contains(char))
           case _ =>
@@ -47,7 +47,7 @@ private[forge] trait IdeCompletion:
   }
 
   private[forge] def showCompletions(typed: Boolean = false): Unit = if codeArea.isEditable then if springFile then completeSpring(typed) else
-    val text = codeArea.getText
+    val text = editorText
     val caret = codeArea.getCaretPosition
     val word = text.substring(0, caret).reverseIterator.takeWhile(wordPart).mkString.reverse
     val member = caret > word.length && text(caret - word.length - 1) == '.'
@@ -59,7 +59,7 @@ private[forge] trait IdeCompletion:
         names.filterNot(name => classes.exists(_.label == name.label)) ++ classes
       }
     val asked = help.complete(text, caret) { found =>
-      if codeArea.getText == text && codeArea.getCaretPosition == caret then
+      if editorText == text && codeArea.getCaretPosition == caret then
         // Ready pieces of code stand above words only when their whole name is typed.
         val exact = found.map(item => Completion(item.label, item.insert, Vector(item.kind, item.detail).filter(_.nonEmpty).mkString("  "), exact = Some(item)))
         val (first, rest) = known.partition(_.label == word)
@@ -92,13 +92,13 @@ private[forge] trait IdeCompletion:
 
   private[forge] def insertCompletion(completion: Completion, from: Int): Unit =
     val end = codeArea.getCaretPosition
-    val text = codeArea.getText
+    val text = editorText
     completion.exact match
       case Some(item) =>
         val file = currentFile
         help.extra(text, end, item) { edits =>
           // Typing below the imports is fine. Another file or other lines above them are not.
-          if edits.nonEmpty && (currentFile eq file) && TextEdit.sameAbove(text, codeArea.getText, edits) then imports.edit(TextEdit(codeArea.getText, edits))
+          if edits.nonEmpty && (currentFile eq file) && TextEdit.sameAbove(text, editorText, edits) then imports.edit(TextEdit(editorText, edits))
         }
         val start = item.replaces.map(place => TextEdit.offset(text, place._1)).filter(at => at <= end && end - at < 200).getOrElse(from)
         codeArea.replaceText(start, end, item.insert)
@@ -112,7 +112,7 @@ private[forge] trait IdeCompletion:
   private[forge] var snippet = Option.empty[SnippetSession]
   private[forge] var fillingSnippet = false
   private[forge] def insertSnippet(start: Int, end: Int, completion: Completion): Unit =
-    val line = codeArea.getText.substring(0, start).reverseIterator.takeWhile(_ != '\n').mkString.reverse
+    val line = editorText.substring(0, start).reverseIterator.takeWhile(_ != '\n').mkString.reverse
     val ready = SnippetText(completion.insert, completion.fields, line.takeWhile(_.isWhitespace))
     fillSnippet(codeArea.replaceText(start, end, ready.text))
     val session = SnippetSession(start, ready, completion.fields.map(_.name))
@@ -144,14 +144,14 @@ private[forge] trait IdeCompletion:
     if !imports.answer() && !imports.askAtCaret(() => fixProblem()) then fixProblem()
   /** The fixes of the language's program, made only in the text they were offered for. */
   private def offered(problem: ServerProblem): Boolean =
-    val text = codeArea.getText
+    val text = editorText
     def late() = setStatus("The text changed meanwhile, try again")
     help.fixes(problem) { fixes =>
-      if codeArea.getText != text then late()
+      if editorText != text then late()
       else if fixes.isEmpty then setStatus("There is no ready fix for this problem")
       else
         imports.choose("Fix", fixes.map(_.title)) { index =>
-          if codeArea.getText != text then late()
+          if editorText != text then late()
           else
             imports.edit(TextEdit(text, fixes(index).edits.values.head))
             setStatus(fixes(index).title)

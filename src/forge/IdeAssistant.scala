@@ -34,7 +34,7 @@ private[forge] trait IdeAssistant:
     diagnostics.headOption match
       case None => setStatus("No errors found")
       case Some(error) =>
-        selectedCode = Some(codeArea.getText)
+        selectedCode = Some(editorText)
         aiInput.setText(s"How can I fix the error on line ${error.line}: ${error.message}? Explain and provide a patch without changing unrelated code.")
         showAi()
         sendAiPrompt()
@@ -375,7 +375,7 @@ private[forge] trait IdeAssistant:
     if !allowed then cancelAi()
 
   private[forge] def buildAiPrompt(userPrompt: String): String =
-    val code = if state.aiCodeAccess.get() then selectedCode.orElse(Some(codeArea.getText)) else None
+    val code = if state.aiCodeAccess.get() then selectedCode.orElse(Some(editorText)) else None
     val database = if state.aiDatabaseAccess.get() && state.databaseEnabled.get() then databases.described else None
     val terminal = if state.aiTerminalAccess.get() then Some((terminalOutput.getText + "\n" + terminalView.text).takeRight(12000)) else None
     val debug = if state.aiDebugAccess.get() then Some(formatDebugSnapshot()) else None

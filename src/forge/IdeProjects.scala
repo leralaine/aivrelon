@@ -159,11 +159,11 @@ private[forge] trait IdeProjects:
       }
       opened
     }
-    def buffer(path: Path): Option[String] = source(path).filter(_ == currentFile).map(_ => codeArea.getText)
+    def buffer(path: Path): Option[String] = source(path).filter(_ == currentFile).map(_ => editorText)
     def replace(path: Path, before: String, after: String): Either[String,Unit] =
       if !openAt(path,None) then Left("The file is no longer available.")
       else
-        val text = codeArea.getText
+        val text = editorText
         val start = text.indexOf(before)
         if start < 0 then Left("The code changed since the answer was written. Ask again.")
         else if text.indexOf(before,start + 1) >= 0 then Left("The fragment appears more than once in this file. Ask again.")
@@ -236,8 +236,8 @@ private[forge] trait IdeProjects:
         unsaved.foreach { (name, path, before, text) => again(name) match
           case Some(file) =>
             openFile(file)
-            if currentFile.name == name && codeArea.getText != text then
-              val both = before.exists(_ != codeArea.getText)
+            if currentFile.name == name && editorText != text then
+              val both = before.exists(_ != editorText)
               codeArea.replaceText(text)
               if both then ui.error("Changed in two places", name + " was changed on disk while you were editing it. The editor keeps your text; the other one is in Local History once you save.")
           case None =>
@@ -262,7 +262,7 @@ private[forge] trait IdeProjects:
   private[forge] lazy val help: CodeHelp = CodeHelp(new CodeHelp.Ide:
     def root: Option[Path] = project.map(_.root)
     def path: Option[Path] = project.flatMap(_.paths.get(currentFile))
-    def text: String = codeArea.getText
+    def text: String = editorText
     def program(file: Path): Option[HelpProgram] =
       if state.mode == PerformanceMode.Notepad || !state.languageEnabled(currentFile.language) then None
       else if currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript then
@@ -449,7 +449,7 @@ private[forge] trait IdeProjects:
   private[forge] def real(file: Path): Path = Try(file.toRealPath()).getOrElse(file)
   /** Nothing for a file that was changed after the run: its line numbers mean other lines now. */
   private[forge] def coverageHere: Option[FileCoverage] = if coverage.isEmpty then None else
-    project.flatMap(_.paths.get(currentFile)).flatMap(path => coverage.get(real(path))).filter(_._2 == codeArea.getText).map(_._1)
+    project.flatMap(_.paths.get(currentFile)).flatMap(path => coverage.get(real(path))).filter(_._2 == editorText).map(_._1)
   /** pytest counts lines with coverage.py, which the project may not have yet. */
   private[forge] def withCoveragePy(folder: Path)(then_ : () => Unit): Unit =
     val python = PythonHome.of(folder)

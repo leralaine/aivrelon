@@ -37,7 +37,7 @@ private[forge] trait IdeRefactoring:
 
   /** What is declared by this name and where the name stands, so the person sees it before deciding. */
   private[forge] def renameContext(word: String)(done: String => Unit): Unit =
-    val (opened, text) = (currentFile, codeArea.getText)
+    val (opened, text) = (currentFile, editorText)
     val here = Analyzer.Source(opened.name, opened.language, text)
     val (some, texts) = (files.take(1000), textsBeside)
     contexts(_ => context(word, opened, here, some, texts)) { found =>
@@ -54,12 +54,12 @@ private[forge] trait IdeRefactoring:
       "\n" + places.take(8).map((name, count) => s"  $name ($count)").mkString("\n") + (if places.size > 8 then s"\n  and ${places.size - 8} more" else "")
   /** The program of the language finds every place, also in other files. */
   private[forge] def renameEverywhere(word: String): Unit =
-    val (file, text, at) = (currentFile, codeArea.getText, codeArea.getCaretPosition)
+    val (file, text, at) = (currentFile, editorText, codeArea.getCaretPosition)
     renameContext(word)(context => ui.prompt(s"Rename $word", word, "Rename", word, context).filter(_ != word).foreach { name =>
       if !TextTools.isName(name) then setStatus(s"\"$name\" cannot be a name")
       else help.rename(at, name) {
         case Left(reason) => setStatus(reason)
-        case Right(_) if currentFile != file || codeArea.getText != text => setStatus("The text changed meanwhile. Try again")
+        case Right(_) if currentFile != file || editorText != text => setStatus("The text changed meanwhile. Try again")
         case Right(edits) => project.foreach { open =>
           val places = open.paths.map(_.swap)
           val (known, unknown) = edits.toVector.partition((path, _) => places.contains(path))
@@ -88,7 +88,7 @@ private[forge] trait IdeRefactoring:
     setStatus(if result._2 == 0 then "Nothing to change" else s"$what ${result._2} place${if result._2 == 1 then "" else "s"}, Undo brings them back")
   /** Names, indents, line breaks and imports of the open file; a rename also changes the other files. */
   private[forge] def reformat(): Unit =
-    val (opened, text) = (currentFile, codeArea.getText)
+    val (opened, text) = (currentFile, editorText)
     val others = if project.isEmpty then Vector.empty else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
     val read = others.map(file => file -> textOf(file)).toMap
     Reformat(Analyzer.Source(opened.name, opened.language, text), others.map(file => Analyzer.Source(file.name, file.language, read(file)))) match
@@ -113,7 +113,7 @@ private[forge] trait IdeRefactoring:
     if mark.isEmpty && pair.isEmpty then setStatus("This kind of file has no line comments")
     else
       val selection = codeArea.getSelection
-      val lines = codeArea.getText.split("\n", -1).toVector
+      val lines = editorText.split("\n", -1).toVector
       val first = codeArea.offsetToPosition(selection.getStart, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
       // A selection that ends at the start of a line does not mean that line.
       val last = codeArea.offsetToPosition((selection.getEnd - (if selection.getLength > 0 then 1 else 0)).max(selection.getStart), org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor
@@ -122,7 +122,7 @@ private[forge] trait IdeRefactoring:
 
   /** Only the part that differs is replaced, so the cursor stays and one Undo brings everything back. */
   private[forge] def replaceEditorText(after: String): Unit =
-    val before = codeArea.getText
+    val before = editorText
     if before != after then
       val start = before.lazyZip(after).takeWhile(_ == _).size
       val end = before.drop(start).reverseIterator.zip(after.drop(start).reverseIterator).takeWhile(_ == _).size
