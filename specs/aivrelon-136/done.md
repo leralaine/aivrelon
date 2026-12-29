@@ -54,4 +54,5 @@ Left out of the speed plan:
 - A text model of its own (rope) instead of that of the editor, and a GraalVM native image: each rebuilds the base of
   the program and does not belong in a long-term release.
 - Kotlin files are still parsed one after another; plugins are still read on the window's thread at start.
+- Proposals and journal entries made by 1.5.0 or earlier are not listed any more: their origin cannot be told.
 - Nothing of this was tried by eye in a window, and the watcher and the prepared start were measured on a Mac only.
