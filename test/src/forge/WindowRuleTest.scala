@@ -30,3 +30,16 @@ class WindowRuleTest extends munit.FunSuite:
     }
     assert(more.isEmpty, "Move this work beside the window: " + more.mkString(", "))
   }
+
+  test("every window and question is made through Ui, so it has the colours of the theme") {
+    val sources = scala.util.Using.resource(Files.list(Path.of("src/forge")))(_.iterator.asScala.toVector)
+      .filter(file => file.toString.endsWith(".scala") && file.getFileName.toString != "Ui.scala")
+    val made = raw"(?<![\w.])(new\s+)?(Alert|Stage|Dialog\[[^\]]*\]|TextInputDialog|ChoiceDialog\[[^\]]*\])\(".r
+    val past = sources.flatMap(file =>
+      Files.readAllLines(file).asScala.zipWithIndex.collect {
+        case (line, at) if made.findFirstIn(line).nonEmpty && !line.trim.startsWith("\"") =>
+          s"${file.getFileName}:${at + 1}"
+      }
+    )
+    assertEquals(past, Vector.empty)
+  }

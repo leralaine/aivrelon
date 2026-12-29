@@ -25,7 +25,9 @@ object WorkflowWindow:
     val text = TextArea(Workflow.read(root, file).getOrElse(Workflow.example))
     text.setPrefRowCount(8)
     text.getStyleClass.add("code-output")
-    val graph = HBox(24)
+    val graph = HBox(14)
+    graph.setAlignment(javafx.geometry.Pos.CENTER_LEFT)
+    graph.setPadding(javafx.geometry.Insets(8))
     val scroll = ScrollPane(graph)
     scroll.setPrefHeight(150)
     val said = TextArea()
@@ -43,50 +45,53 @@ object WorkflowWindow:
       Workflow.parse(text.getText) match
         case Left(problem) => graph.getChildren.setAll(Ui.label(problem, "muted wrap"))
         case Right(steps)  =>
-          graph.getChildren.setAll(Workflow.levels(steps).map { column =>
-            VBox(
-              8,
-              column.map { step =>
-                val state = states.get(step.name)
-                val box = Ui.label(
-                  step.name + "\n" + step.kind + state.fold("")(found => "\n" + found.state.toString.toLowerCase),
-                  "status-pill"
-                )
-                state.foreach(found => if found.state == Workflow.State.Failed then box.getStyleClass.add("danger"))
-                val about =
-                  (Option.when(step.task.nonEmpty)(step.task) ++
-                    Option.when(step.after.nonEmpty)("after " + step.after.mkString(", "))).mkString("\n")
-                if about.nonEmpty then box.setTooltip(Tooltip(about))
-                box.setAccessibleText(s"Step ${step.name}, ${step.kind}" +
-                  (if step.after.isEmpty then "" else ", after " + step.after.mkString(", ")))
-                // Dragged onto another step, this one comes first and the other waits for it.
-                box.setOnDragDetected(event => if !running then { box.startFullDrag(); event.consume() })
-                box.addEventHandler(
-                  MouseDragEvent.MOUSE_DRAG_RELEASED,
-                  (event: MouseDragEvent) =>
-                    Option(event.getGestureSource).collect { case from: javafx.scene.control.Label =>
-                      from.getUserData
-                    }.foreach {
-                      case first: String if first != step.name =>
-                        text.setText(Workflow.Edit.link(text.getText, first, step.name))
-                      case _ => ()
-                    }
-                )
-                box.setUserData(step.name)
-                val menu = ContextMenu(
-                  (Ui.item("Remove step " + step.name)(text.setText(Workflow.Edit.remove(text.getText, step.name))) +:
-                    step.after.map(first =>
-                      Ui.item(s"Do not wait for $first")(text.setText(Workflow.Edit.unlink(
-                        text.getText,
-                        first,
-                        step.name
-                      )))
-                    ))*
-                )
-                box.setOnContextMenuRequested(event => menu.show(box, event.getScreenX, event.getScreenY))
-                box
-              }*
-            ): javafx.scene.Node
+          val columns = Workflow.levels(steps)
+          graph.getChildren.setAll(columns.zipWithIndex.flatMap { (column, index) =>
+            // An arrow between columns: those on the right wait for those on the left.
+            Option.when(index > 0)(Ui.label("→", "workflow-arrow"): javafx.scene.Node).toVector :+
+              (VBox(
+                8,
+                column.map { step =>
+                  val state = states.get(step.name)
+                  val box = Ui.label(
+                    step.name + "\n" + step.kind + state.fold("")(found => "\n" + found.state.toString.toLowerCase),
+                    "workflow-step"
+                  )
+                  state.foreach(found => box.getStyleClass.add("workflow-" + found.state.toString.toLowerCase))
+                  val about =
+                    (Option.when(step.task.nonEmpty)(step.task) ++
+                      Option.when(step.after.nonEmpty)("after " + step.after.mkString(", "))).mkString("\n")
+                  if about.nonEmpty then box.setTooltip(Tooltip(about))
+                  box.setAccessibleText(s"Step ${step.name}, ${step.kind}" +
+                    (if step.after.isEmpty then "" else ", after " + step.after.mkString(", ")))
+                  // Dragged onto another step, this one comes first and the other waits for it.
+                  box.setOnDragDetected(event => if !running then { box.startFullDrag(); event.consume() })
+                  box.addEventHandler(
+                    MouseDragEvent.MOUSE_DRAG_RELEASED,
+                    (event: MouseDragEvent) =>
+                      Option(event.getGestureSource).collect { case from: javafx.scene.control.Label =>
+                        from.getUserData
+                      }.foreach {
+                        case first: String if first != step.name =>
+                          text.setText(Workflow.Edit.link(text.getText, first, step.name))
+                        case _ => ()
+                      }
+                  )
+                  box.setUserData(step.name)
+                  val menu = ContextMenu(
+                    (Ui.item("Remove step " + step.name)(text.setText(Workflow.Edit.remove(text.getText, step.name))) +:
+                      step.after.map(first =>
+                        Ui.item(s"Do not wait for $first")(text.setText(Workflow.Edit.unlink(
+                          text.getText,
+                          first,
+                          step.name
+                        )))
+                      ))*
+                  )
+                  box.setOnContextMenuRequested(event => menu.show(box, event.getScreenX, event.getScreenY))
+                  box
+                }*
+              ): javafx.scene.Node)
           }.asJava)
       ()
     text.textProperty.addListener((_, _, _) => { states = Map.empty; draw() })

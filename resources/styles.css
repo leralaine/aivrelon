@@ -354,3 +354,18 @@
 .start-page { -fx-padding: 48 56 32 56; -fx-background-color: -forge-code-bg; }
 .start-title { -fx-font-size: 24px; -fx-font-weight: bold; }
 .start-card { -fx-alignment: top-left; -fx-text-alignment: left; -fx-padding: 14; -fx-background-radius: 12; -fx-border-radius: 12; }
+/* The start page stands on the colour of the code, which is dark in light themes too: its words take the colour of code. */
+.start-page .label, .start-page .start-title, .start-page .field-label { -fx-text-fill: -forge-code-text; }
+.start-page .muted { -fx-text-fill: -forge-code-text; -fx-opacity: 0.72; }
+.start-page .button { -fx-background-color: derive(-forge-code-bg, 16%); -fx-text-fill: -forge-code-text; -fx-border-color: derive(-forge-code-bg, 34%); }
+.start-page .button:hover { -fx-border-color: -forge-accent; }
+.start-page .link-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -forge-accent; }
+
+/* Workflows: a step is a card, an arrow stands between columns, the colour says how the step ended. */
+.workflow-step { -fx-background-color: -forge-control; -fx-background-radius: 10px; -fx-border-color: -forge-border; -fx-border-radius: 10px; -fx-padding: 8px 14px; -fx-min-width: 110px; -fx-text-fill: -forge-text; -fx-cursor: hand; }
+.workflow-step:hover { -fx-border-color: -forge-accent; }
+.workflow-passed { -fx-border-color: -forge-success; -fx-border-width: 2px; }
+.workflow-failed { -fx-border-color: -forge-danger; -fx-border-width: 2px; }
+.workflow-waiting { -fx-border-color: -forge-warning; -fx-border-width: 2px; }
+.workflow-skipped { -fx-opacity: 0.6; }
+.workflow-arrow { -fx-text-fill: -forge-muted; -fx-font-size: 18px; }

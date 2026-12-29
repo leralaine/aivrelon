@@ -588,15 +588,14 @@ private[forge] trait IdeProjects:
       case _ if !Files.isExecutable(PythonHome.inside(folder)) =>
         setStatus("Coverage needs the package coverage. Make .venv in the project and install it there")
       case _ =>
-        val ask = Alert(
-          Alert.AlertType.CONFIRMATION,
-          "Coverage of Python needs the package coverage. Install it into .venv of this project (pip install coverage)?",
-          ButtonType.OK,
-          ButtonType.CANCEL
-        )
-        ask.setHeaderText("Install coverage?")
-        ask.initOwner(root.getScene.getWindow)
-        if ask.showAndWait().filter(_ == ButtonType.OK).isPresent then
+        // Through the questions of the window, so that it has the colours of the theme like every other one.
+        if ui.confirm(
+            "Install coverage?",
+            "Coverage of Python needs the package coverage. Install it into .venv of this project (pip install coverage)?",
+            "Install",
+            root.getScene.getWindow
+          )
+        then
           runs.runTool("Install coverage", folder, Vector(Vector(python, "-m", "pip", "install", "coverage")))(ok =>
             if ok then
               // The installation showed Services; the tests show in their own tab.
@@ -725,6 +724,8 @@ private[forge] trait IdeProjects:
     codeArea.getUndoManager.forgetHistory()
     updatingEditor = false
     search.clear()
+    // The tools of a project (Battle, Flight Recorder, the map, Workflows) stand on the rail only while one is open.
+    refreshNavigation()
     showSide("project")
     refreshFileTree()
     switching = false

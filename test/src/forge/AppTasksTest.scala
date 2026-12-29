@@ -28,3 +28,11 @@ class AppTasksTest extends AppSuite:
     })
     assert(on(ide.sideButtons.contains("tasks")))
   }
+
+  test("the tools of a project stand on the rail as soon as the project is open") {
+    val tips = on(nodes(ide.navRail).collect { case button: javafx.scene.control.Button => button.getAccessibleText })
+    assert(
+      Vector("Agents and Battle", "Flight Recorder", "Live Backend Map", "Workflows", "Tasks").forall(tips.contains),
+      tips
+    )
+  }
