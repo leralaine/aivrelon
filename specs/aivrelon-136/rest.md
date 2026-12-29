@@ -33,7 +33,7 @@ Marked here when it is done and checked.
 - [x] 1.3 no dropped errors (every bare Try has a reason, `Problems.ignore`; a failed put-back keeps the journal entry)
 - [x] 1.4 typed settings (`Setting[A]` and the registry `Settings`; the keys stay, a renamed key keeps its old name)
 - [ ] 2.1 components instead of mixins  - [ ] 2.2 packages with one direction  - [ ] 2.3 one contract per language
-- [ ] 2.4 one contract for AI providers
+- [x] 2.4 one contract for AI providers (`AiProvider`: programs of makers and local models, found in one place for the assistant, Battle and plugins; the switches of AI Access stay at each kind of request)
 - [x] 3.1 plugins off the window thread (`"thread": "background"`, API 1.6; old plugins unchanged and told about it by the check)
 - [x] 3.2 a versioned plugin API (`aivrelon.plugin.Api`, `docs/plugins/api-changes.md`, `PluginApiTest` compiles the examples)
 - [x] 3.3 the two open security remarks (checked: a secret in an allowed command is named before it is saved, `SecretLook`; every installer shows its command and asks first)

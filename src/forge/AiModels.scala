@@ -11,6 +11,9 @@ object AiModels:
   /** What may be given to `--model`: nothing that could be read as another switch. */
   def valid(name: String): Boolean = name.matches("[A-Za-z0-9][A-Za-z0-9._:\\[\\]-]{0,99}")
 
+  /** The names Claude Code knows for its usual models, besides the one it chooses itself. */
+  val usual: Vector[String] = Vector("opus", "sonnet")
+
   /** The question of the control protocol of Claude Code that is answered with its models. No model is asked. */
   private val question = """{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}""" +
     "\n"
