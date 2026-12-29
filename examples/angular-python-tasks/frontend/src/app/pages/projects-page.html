@@ -1,0 +1,23 @@
+<div class="card">
+  <h2>New project</h2>
+  <div class="row">
+    <input placeholder="Name" [(ngModel)]="newName" />
+    <input placeholder="Description" [(ngModel)]="newDescription" size="40" />
+    <button (click)="create()">Create</button>
+  </div>
+</div>
+
+@if (error()) {
+  <p class="err">{{ error() }}</p>
+}
+
+@for (p of projects(); track p.id) {
+  <div class="card row">
+    <a [routerLink]="['/projects', p.id]"><strong>{{ p.name }}</strong></a>
+    <span class="muted">{{ p.description }}</span>
+    <span style="flex:1"></span>
+    <button class="danger" (click)="remove(p)">Delete</button>
+  </div>
+} @empty {
+  <p class="muted">No projects yet.</p>
+}

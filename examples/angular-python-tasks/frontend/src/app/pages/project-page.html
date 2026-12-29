@@ -1,0 +1,70 @@
+<p><a routerLink="/">← All projects</a></p>
+
+@if (project(); as p) {
+  <h1>{{ p.name }}</h1>
+  <p class="muted">{{ p.description }}</p>
+} @else {
+  <p class="err">{{ error() }}</p>
+}
+
+@if (stats(); as s) {
+  <div class="card row">
+    <span>Tasks in all: <strong>{{ s.total }}</strong></span>
+    @for (c of columns; track c.status) {
+      <span class="pill">{{ c.label }}: {{ s.by_status[c.status] }}</span>
+    }
+  </div>
+}
+
+<div class="card row">
+  <input placeholder="New task" [(ngModel)]="newTitle" size="40" />
+  <button (click)="addTask()">Add</button>
+</div>
+
+<div class="grid">
+  @for (col of columns; track col.status) {
+    <section class="card">
+      <h3>{{ col.label }}</h3>
+      @for (t of byStatus()(col.status); track t.id) {
+        <div class="card" style="margin-bottom:8px">
+          <button class="ghost" (click)="open(t)">{{ t.title }}</button>
+          <div class="row" style="margin-top:6px">
+            @for (other of columns; track other.status) {
+              @if (other.status !== t.status) {
+                <button class="ghost" (click)="move(t, other.status)">→ {{ other.label }}</button>
+              }
+            }
+            <button class="danger" (click)="removeTask(t)">×</button>
+          </div>
+        </div>
+      } @empty {
+        <p class="muted">Empty</p>
+      }
+    </section>
+  }
+</div>
+
+@if (selected(); as task) {
+  <section class="card">
+    <h2>{{ task.title }}</h2>
+    <div class="row">
+      <span class="muted">Tags:</span>
+      <input placeholder="New tag" [(ngModel)]="newTagName" />
+      <button (click)="addTag()">Add tag</button>
+      @for (tag of tags(); track tag.id) {
+        <span class="pill">{{ tag.name }}</span>
+      }
+    </div>
+
+    <h3>Comments</h3>
+    @for (c of comments(); track c.id) {
+      <p>{{ c.body }} <span class="muted">{{ c.created_at }}</span></p>
+    } @empty {
+      <p class="muted">No comments.</p>
+    }
+    <div class="row">
+      <input placeholder="Comment" [(ngModel)]="newComment" size="50" />
+      <button (click)="addComment()">Send</button>
+    </div>
+  </section>
+}

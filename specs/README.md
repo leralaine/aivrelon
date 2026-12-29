@@ -107,6 +107,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-99](aivrelon-99/spec.md) | Reading binary files by a plugin | Merged |
 | [aivrelon-100](aivrelon-100/spec.md) | Claude without the plan mode | Merged |
 | [aivrelon-101](aivrelon-101/spec.md) | Cursor column for plugins | Merged |
+| [aivrelon-102](aivrelon-102/spec.md) | An example in Angular and Python with a database | Done in aivrelon-136 |
 | [aivrelon-103](aivrelon-103/spec.md) | False Scala errors | Merged |
 | [aivrelon-104](aivrelon-104/spec.md) | Python comments and strings in the bracket check | Merged |
 | [aivrelon-105](aivrelon-105/spec.md) | Secrets in commands for AI | Merged |
