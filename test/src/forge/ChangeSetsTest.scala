@@ -136,3 +136,8 @@ class ChangeSetsTest extends munit.FunSuite:
     assertEquals(ChangeSets.undo(root, made.id), Right(()))
     assertEquals(Files.getPosixFilePermissions(root.resolve("gone.txt")), wanted)
   }
+
+  test("a test that cannot be read makes all tests run") {
+    val choice = AffectedTests.choose(Vector("src/A.java"), Vector("src/A.java", "test/BTest.java"), _ => throw IllegalStateException("too large"))
+    assertEquals(choice.files, None)
+  }

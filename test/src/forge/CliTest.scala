@@ -86,4 +86,6 @@ class CliTest extends munit.FunSuite:
     val folder = project()
     Files.writeString(folder.resolve("Many.kt"), (1 to 250).map(number => s"fun step$number() = 0").mkString("", "\n", "\n"))
     assert(ask(folder, "symbols", "step250")._2.contains("Many.kt:250"), ask(folder, "symbols", "step250")._2)
+    Files.writeString(folder.resolve("ideas.txt"), "class Ghost\n")
+    assertEquals(ask(folder, "symbols", "Ghost")._2, "")
   }

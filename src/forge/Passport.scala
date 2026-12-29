@@ -79,7 +79,8 @@ object Passport:
         val before = feature.items.flatMap(item => (item.code ++ item.tests).map(_.file)).distinct.map(file => file -> checksum(project.root, file)).toMap
         val tried = feature.items.filter(_.tests.nonEmpty).map(_.criterion.id).toSet
         def others = stored(feature.file.getParent).filterNot(old => tried(old.criterion))
-        run(files).left.map { problem =>
+        // A runner that cannot even start throws instead of answering; that is a failed run too.
+        Try(run(files)).toEither.left.map(Problems.text).flatMap(identity).left.map { problem =>
           // What could not be proved again is not shown as proved.
           if others.size != stored(feature.file.getParent).size then save(feature.file.getParent, others)
           problem

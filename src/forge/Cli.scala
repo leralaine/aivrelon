@@ -85,6 +85,7 @@ object Cli:
   private[forge] def tests(project: Project, changed: Boolean, job: Option[Jobs.Job] = None): Vector[Row] =
     val choice =
       if !changed then AffectedTests.Choice(None, "All tests")
+      else if project.truncated then AffectedTests.Choice(None, "The project has more files than are read, so no test can be left out")
       else
         val state = repository(project.root).snapshot()
         val names = state.changes.map(_.path).filterNot(hidden(project.root, _))
@@ -118,11 +119,13 @@ object Cli:
           Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated || unread))
       case ("symbols", _) if rest.size <= 1 =>
         val wanted = rest.headOption.getOrElse("").toLowerCase
-        val found = SymbolIndex(Int.MaxValue).read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
+        // A class named in a note is not a class of the project.
+        val sources = project.files.filter(file => file.language == Language.Java || file.language == Language.Kotlin)
+        val found = SymbolIndex(Int.MaxValue).read(sources.map(file => (file, None, project.paths.get(file))), project.peek)
         Some(Found(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
           val line = symbol.line + 1
           Row(s"${symbol.file}:$line: ${symbol.label}", Vector("file" -> symbol.file, "line" -> line, "name" -> symbol.label, "class" -> symbol.isClass))
-        }, project.truncated || project.files.exists(file => (file.language == Language.Java || file.language == Language.Kotlin) && Try(project.peek(file)).isFailure)))
+        }, project.truncated || sources.exists(file => Try(project.peek(file)).isFailure)))
       case ("problems", Vector()) =>
         val read = texts.toVector
         val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
