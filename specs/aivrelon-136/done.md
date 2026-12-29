@@ -9,3 +9,13 @@ Limits, so that nothing is taken for more than it is:
 - Workflows have six kinds of steps. Drawing steps with the mouse and steps for agents are not there.
 - Of the redesign: the start page, the way to the file, the tools on the rail and the new windows. The other screens of
   the brief keep their layout with the Prism colours.
+
+## Found by checking it for a long-term release (29.12.2026)
+
+- With a second window open, Undo, Copy and Close from the menu of the editor went to that window. Now only a window in
+  front takes them.
+- A panel of a plugin lost its cursor when it was drawn again while another program was in front.
+- The test of line editing failed only in a full run: the welcome window of a first start stood in front.
+- A test compared the output of Java with `JAVA_TOOL_OPTIONS` set.
+- Four remarks of the review: the task of a battle was written into the journal; a chosen answer could undo edits made
+  after it; a past change was shown against the files of today; old events stayed in a small journal.

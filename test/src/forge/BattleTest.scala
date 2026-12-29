@@ -25,6 +25,14 @@ class BattleTest extends munit.FunSuite:
     assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
   }
 
+  test("an answer is not proposed over files that changed since it was made") {
+    val root = project()
+    val result = Battle.attempt(root, "A", Right("""{"changes": [{"file": "a.txt", "content": "x\n"}]}"""), false, 0, Files.createTempDirectory("aivrelon-copies"))
+    Files.writeString(root.resolve("a.txt"), "edited meanwhile\n")
+    assert(Battle.choose(root, result).left.exists(_.contains("a.txt")))
+    assertEquals(ChangeSets.proposals(root), Vector.empty)
+  }
+
   test("a wrong answer and a file outside the project are refused") {
     val root = project()
     val into = Files.createTempDirectory("aivrelon-copies")

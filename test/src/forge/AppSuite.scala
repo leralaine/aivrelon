@@ -34,6 +34,8 @@ abstract class AppSuite extends UiSuite:
     System.setProperty("aivrelon.prefs", node)
     val prefs = Preferences.userRoot().node(node)
     prefs.node("session").put("project", folder.toString)
+    // Not a first start: its welcome window would stand in front and take the commands of the menu.
+    prefs.put("setup.asked", "yes")
     // No question to the internet about new versions.
     prefs.putBoolean("updates.automatic", false)
     on {

@@ -41,7 +41,8 @@ object FlightRecorder:
       val ignore = own.resolve(".gitignore")
       if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, "*\n")
       Files.writeString(target, line(Event(now, kind, clean(text).take(500), change)) + "\n", UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)
-      if Files.size(target) > large then trim(target, now)
+      if Files.size(target) > large then trim(target, now, most / 2)
+      else if read(target).headOption.exists(_.time < now - age) then trim(target, now, most)
     }.failed.foreach(problem => Problems.note("The journal of the project was not written", problem))
   }
 
@@ -53,8 +54,8 @@ object FlightRecorder:
     event.change.foreach(json.addProperty("change", _))
     json.toString
 
-  private def trim(target: Path, now: Long): Unit =
-    val kept = read(target).filter(_.time >= now - age).takeRight(most / 2)
+  private def trim(target: Path, now: Long, keep: Int): Unit =
+    val kept = read(target).filter(_.time >= now - age).takeRight(keep)
     val temp = Files.createTempFile(target.getParent, "events", ".tmp")
     Files.writeString(temp, kept.map(line(_) + "\n").mkString)
     Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -68,8 +69,8 @@ object FlightRecorder:
         Option(json.get("change")).map(_.getAsString))
     }.toOption)
 
-  /** Oldest first. */
-  def events(root: Path): Vector[Event] = synchronized(read(file(root))).takeRight(most)
+  /** Oldest first; what is older than a month is not told any more. */
+  def events(root: Path, now: Long = System.currentTimeMillis()): Vector[Event] = synchronized(read(file(root))).filter(_.time >= now - age).takeRight(most)
 
   private val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
   def when(event: Event): String = time.format(Instant.ofEpochMilli(event.time).atZone(ZoneId.systemDefault()))

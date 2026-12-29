@@ -12,7 +12,8 @@ import scala.util.Try
 object Battle:
   case class Answer(title: String, changes: Vector[(String, Option[String])])
   /** `added` and `removed` count lines; `tests` says what the run in the copy showed, "not run" when it was not allowed. */
-  case class Result(name: String, answer: Option[Answer], copy: Option[Path], added: Int, removed: Int, tests: String, passed: Option[Boolean], seconds: Long, problem: String):
+  case class Result(name: String, answer: Option[Answer], copy: Option[Path], added: Int, removed: Int, tests: String, passed: Option[Boolean], seconds: Long, problem: String,
+      base: Map[String, Option[String]] = Map.empty):
     def summary: String =
       if answer.isEmpty || problem.nonEmpty then s"$name: $problem"
       else s"$name: ${answer.get.changes.size} files, +$added −$removed, tests: $tests, ${seconds}s"
@@ -77,14 +78,22 @@ object Battle:
       Copies.make(root, "battle-" + name, into).fold(failed(_, Some(answer)), copy =>
         ChangeSets.propose(copy, answer.title, answer.changes).flatMap { proposal =>
           val counted = proposal.changes.map(change => size(Try(Files.readString(copy.resolve(change.file))).getOrElse(""), change.after.getOrElse("")))
-          ChangeSets.apply(copy, proposal.id).map(_ => counted)
-        }.fold(problem => { Copies.delete(copy, into); failed(problem, Some(answer)) }, counted =>
+          ChangeSets.apply(copy, proposal.id).map(_ => counted -> proposal.changes.map(change => change.file -> change.before).toMap)
+        }.fold(problem => { Copies.delete(copy, into); failed(problem, Some(answer)) }, (counted, base) =>
           val (words, passed) = if runTests then tests(copy) else "not run" -> None
-          Result(name, Some(answer), Some(copy), counted.map(_._1).sum, counted.map(_._2).sum, words, passed, seconds, ""))))
+          Result(name, Some(answer), Some(copy), counted.map(_._1).sum, counted.map(_._2).sum, words, passed, seconds, "", base))))
 
   /** The chosen answer as a proposal of the project: it waits to be read and accepted like any other. */
   def choose(root: Path, result: Result): Either[String, ChangeSets.Proposal] =
     result.answer.filter(_ => result.problem.isEmpty).toRight("This answer has no changes").flatMap { answer =>
-      FlightRecorder.record(root, "battle", "chosen " + result.summary)
-      ChangeSets.propose(root, s"${answer.title} (${result.name})", answer.changes)
+      ChangeSets.propose(root, s"${answer.title} (${result.name})", answer.changes).flatMap { proposal =>
+        // The files were changed since the answer was made: it would silently undo that work.
+        val moved = proposal.changes.filter(change => result.base.get(change.file).exists(_ != change.before)).map(_.file)
+        if moved.nonEmpty then
+          ChangeSets.reject(root, proposal.id)
+          Left("Changed since the assistants answered, so run the task again: " + moved.mkString(", "))
+        else
+          FlightRecorder.record(root, "battle", "chosen " + result.summary)
+          Right(proposal)
+      }
     }

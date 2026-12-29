@@ -28,7 +28,10 @@ class FindMainTest extends munit.FunSuite:
     val (folder, commands) = InPlace.of(app, files.head._2, root, files).get
     val outputs = commands.map { command =>
       val home = Path.of(System.getProperty("java.home"), "bin", command.head + (if PlatformTools.windows then ".exe" else ""))
-      val process = ProcessBuilder((home.toString +: command.tail)*).directory(folder.toFile).redirectErrorStream(true).start()
+      val builder = ProcessBuilder((home.toString +: command.tail)*).directory(folder.toFile).redirectErrorStream(true)
+      // With it Java prints a line of its own before the program says anything.
+      builder.environment.remove("JAVA_TOOL_OPTIONS")
+      val process = builder.start()
       val output = String(process.getInputStream.readAllBytes())
       assertEquals(process.waitFor(), 0, output)
       output

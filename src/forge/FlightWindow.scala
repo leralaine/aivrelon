@@ -29,8 +29,7 @@ object FlightWindow:
       ()
     filter.textProperty.addListener((_, _, _) => refresh())
     list.getSelectionModel.selectedItemProperty.addListener((_, _, now) => Option(now).foreach { event =>
-      details.setText(event.change.flatMap(id => ChangeSets.made(root).find(_.id == id))
-        .fold(event.text)(change => ChangeSets.diff(root, change.copy(changes = change.changes.filterNot(one => Ignore.leftOut(root, one.file))))))
+      details.setText(event.change.flatMap(id => ChangeSets.madeDiff(root, id, file => !Ignore.leftOut(root, file))).getOrElse(event.text))
     })
     def copied(result: Either[String, Path]): Unit = result.fold(said.setText, copy => {
       said.setText("A separate copy was made: " + copy)

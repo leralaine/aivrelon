@@ -25,6 +25,24 @@ class FlightRecorderTest extends munit.FunSuite:
     assert(Files.size(root.resolve(".aivrelon/flight/events.jsonl")) <= 1100 * 1024)
   }
 
+  test("what is older than a month is neither told nor kept") {
+    val root = project()
+    val month = 31L * 24 * 60 * 60 * 1000
+    FlightRecorder.record(root, "tests", "old", now = System.currentTimeMillis() - month)
+    assertEquals(FlightRecorder.events(root), Vector.empty)
+    FlightRecorder.record(root, "tests", "new")
+    assertEquals(Files.readAllLines(root.resolve(".aivrelon/flight/events.jsonl")).size, 1)
+  }
+
+  test("an applied change is shown as it was, also after the file changed again") {
+    val root = project()
+    val made = ChangeSets.propose(root, "first", Vector("a.txt" -> Some("two\n"))).toOption.get
+    ChangeSets.apply(root, made.id).fold(fail(_), identity)
+    Files.writeString(root.resolve("a.txt"), "three\n")
+    val shown = ChangeSets.madeDiff(root, made.id, _ => true).get
+    assert(shown.contains("-one") && shown.contains("+two") && !shown.contains("three"), shown)
+  }
+
   test("the project is rebuilt as it was before a change, beside the project") {
     val root = project()
     val into = Files.createTempDirectory("aivrelon-copies")

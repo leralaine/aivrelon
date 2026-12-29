@@ -56,7 +56,7 @@ object BattleWindow:
         val allowed = runTests.isSelected
         diff.clear()
         list.getItems.setAll(chosen.map(one => Running(one.name, "asking…", None, None)).asJava)
-        FlightRecorder.record(root, "battle", s"started with ${chosen.map(_.name).mkString(", ")}: ${task.getText.trim}")
+        FlightRecorder.record(root, "battle", s"started with ${chosen.map(_.name).mkString(", ")}")
         chosen.foreach { one =>
           val begun = System.nanoTime
           def finish(answer: Either[String, String]): Unit =

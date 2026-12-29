@@ -61,8 +61,19 @@ object ChangeSets:
 
   /** The lines that go and the lines that come, for each file. */
   def diff(root: Path, proposal: Proposal): String =
+    differences(proposal, change => Try(read(inside(root, change.file))).toOption.flatten)
+
+  /** What a change that was made did, from the old texts the journal kept, whatever the files hold now. */
+  def madeDiff(root: Path, id: String, shown: String => Boolean): Option[String] =
+    made(root).find(_.id == id).map { change =>
+      val stored = JsonParser.parseString(Files.readString(root.resolve(".aivrelon").resolve("journal").resolve(id + ".json"))).getAsJsonObject
+      val old = stored.getAsJsonArray("changes").asScala.map(_.getAsJsonObject).map(one => one.get("file").getAsString -> text(one, "old")).toMap
+      differences(change.copy(changes = change.changes.filter(one => shown(one.file))), one => old.get(one.file).flatten.map(_.getBytes(UTF_8)))
+    }
+
+  private def differences(proposal: Proposal, before: Change => Option[Array[Byte]]): String =
     proposal.changes.map { change =>
-      val old = Try(read(inside(root, change.file))).toOption.flatten.fold(Vector.empty[String])(lines)
+      val old = before(change).fold(Vector.empty[String])(lines)
       val fresh = change.after.fold(Vector.empty[String])(text => lines(text.getBytes(UTF_8)))
       val head = old.zip(fresh).takeWhile(_ == _).size
       val tail = old.drop(head).reverse.zip(fresh.drop(head).reverse).takeWhile(_ == _).size
