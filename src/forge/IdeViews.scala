@@ -54,6 +54,12 @@ private[forge] trait IdeViews:
       window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => close())
       window.show()
 
+  /** Tools → Workflows: steps of checks with their order, the same as `--cli … workflow`. */
+  private[forge] def showWorkflows(): Unit = project match
+    case None => setStatus("Open a project folder first")
+    case Some(open) =>
+      ui.window("Workflows", WorkflowWindow.content(open.root, words => ui.confirm("Go on?", words, "Approve"), () => saveOpened()), 760, 720).show()
+
   /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
   private[forge] def showPassport(): Unit = project match
     case None => setStatus("Open a project first")

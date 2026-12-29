@@ -24,6 +24,7 @@ object Cli:
     |  report <feature>     the passport of a feature as Markdown
     |  verify <feature> --allow-run   run the tests that name its criteria and write down the result
     |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need
+    |  workflow <file> [--allow-run] [--approve <step>]...   run the steps of a workflow; ends with 3 when one did not pass
     |""".stripMargin + PullCli.usage
 
   /** Lines of one answer at most, so that a huge project does not flood whoever asks. */
@@ -171,6 +172,19 @@ object Cli:
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(Found(tests(project, options.contains("--changed"))))
+      case ("workflow", file +: options) =>
+        // What follows --approve is the name of a step; anything else is a mistake worth saying.
+        def read(left: Vector[String], tests: Boolean, approved: Set[String]): (Boolean, Set[String]) = left match
+          case "--allow-run" +: more => read(more, true, approved)
+          case "--approve" +: step +: more => read(more, tests, approved + step)
+          case Vector() => tests -> approved
+          case other => throw IllegalArgumentException("Unknown option " + other.head)
+        val (tests, approved) = read(options, false, Set.empty)
+        val text = Workflow.read(project.root, file).fold(problem => throw IllegalArgumentException(problem), identity)
+        val outcomes = Workflow.execute(project.root, text, tests, (step, _) => Option.when(approved(step.name))(true))
+          .fold(problem => throw IllegalArgumentException(problem), identity)
+        Some(Found(outcomes.map(one => Row(s"${one.state.toString.toLowerCase}  ${one.step.name}: ${one.words}",
+          Vector("step" -> one.step.name, "state" -> one.state.toString, "why" -> one.words, "failed" -> (one.state != Workflow.State.Passed))))))
       case _ if PullCli.commands(command) => PullCli.answer(repository(project.root), command, rest).map(Found(_))
       case _ => None
 
