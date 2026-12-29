@@ -63,6 +63,13 @@ object Copies:
     Try(scala.util.Using.resource(Files.list(into))(found => scala.jdk.CollectionConverters.IteratorHasAsScala(found.iterator).asScala.toVector))
       .getOrElse(Vector.empty).filter(Files.isDirectory(_, LinkOption.NOFOLLOW_LINKS)).sortBy(_.getFileName.toString)
 
+  /** Removes what battles left behind, for instance when the program was closed while their window was open. A day is
+    * waited, so that a battle of another window keeps its copies.
+    */
+  def forgetBattles(into: Path = usual, now: Long = System.currentTimeMillis()): Unit =
+    list(into).filter(copy => copy.getFileName.toString.startsWith("battle-") && Try(Files.getLastModifiedTime(copy).toMillis < now - 24L * 60 * 60 * 1000).getOrElse(false))
+      .foreach(copy => Try(delete(copy, into)))
+
   /** Removes a copy, and only a folder that stands among the copies. Links in it are removed, never followed. */
   def delete(copy: Path, into: Path = usual): Unit =
     if copy.toAbsolutePath.normalize.getParent == into.toAbsolutePath.normalize && Files.isDirectory(copy, LinkOption.NOFOLLOW_LINKS) then

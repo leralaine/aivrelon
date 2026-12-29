@@ -45,6 +45,14 @@ object BattleWindow:
         list.getItems.set(at, change(list.getItems.get(at)))
         list.getSelectionModel.select(chosen)
     def busy = list.getItems.asScala.exists(_.result.isEmpty)
+    // The copies are for comparing only: they go with the results, or they would pile up by gigabytes.
+    var closed = false
+    Thread.ofVirtual().start(() => Copies.forgetBattles(into))
+    def discard(): Unit =
+      val copies = list.getItems.asScala.flatMap(_.result).flatMap(_.copy).toVector
+      if copies.nonEmpty then
+        Thread.ofVirtual().start(() => copies.foreach(copy => scala.util.Try(Copies.delete(copy, into))))
+        ()
     def begin(): Unit =
       val chosen = boxes.filter(_._2.isSelected).map(_._1)
       if busy then said.setText("The last task is still being worked on.")
@@ -55,6 +63,7 @@ object BattleWindow:
         val prompt = Battle.prompt(root, task.getText.trim, files, found.files.map(_.name))
         val allowed = runTests.isSelected
         diff.clear()
+        discard()
         list.getItems.setAll(chosen.map(one => Running(one.name, "asking…", None, None)).asJava)
         FlightRecorder.record(root, "battle", s"started with ${chosen.map(_.name).mkString(", ")}")
         chosen.foreach { one =>
@@ -64,6 +73,7 @@ object BattleWindow:
             update(one.name, _.copy(state = "trying the answer…", request = None))
             InBackground(Battle.attempt(root, one.name, answer, allowed, seconds, into)) {
               case Success(result) =>
+                if closed then result.copy.foreach(Copies.delete(_, into))
                 FlightRecorder.record(root, "battle", result.summary)
                 update(one.name, _.copy(result = Some(result)))
               case Failure(problem) => update(one.name, _.copy(result = Some(Battle.Result(one.name, None, None, 0, 0, "not run", None, seconds, Problems.text(problem)))))
@@ -89,4 +99,11 @@ object BattleWindow:
       Ui.button("Propose This One to the Project")(selected.flatMap(_.result) match
         case Some(result) => Battle.choose(root, result).fold(said.setText, _ => proposals())
         case None => said.setText("Choose a finished answer in the list.")))
-    VBox(10, task, shared, VBox(4, boxes.map(_._2)*), runTests, buttons, list, diff, said)
+    val whole = VBox(10, task, shared, VBox(4, boxes.map(_._2)*), runTests, buttons, list, diff, said)
+    def close(): Unit =
+      closed = true
+      list.getItems.asScala.flatMap(_.request).foreach(_.cancel())
+      discard()
+    whole.sceneProperty.addListener((_, _, scene) => if scene != null then scene.windowProperty.addListener((_, _, window) =>
+      if window != null then window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => close())))
+    whole
