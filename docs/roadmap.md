@@ -60,7 +60,7 @@ Done in aivrelon-54 – 60 and 67 – 81. Left:
 
 | What | Remark | What is in the way |
 | --- | --- | --- |
-| `ForgeIde.scala` is still about 5,000 lines | A-01 | keep moving parts out |
+| Done: `ForgeIde.scala` is split into `Ide*.scala` parts (aivrelon-109; 381 lines left) | A-01 | — |
 | Plugins run on the window thread (now they are watched) | A-06 | otherwise all plugins break |
 | Buttons look disabled to the accessibility service | UX-02 | a new JavaFX is needed (download) |
 | Checks on GitHub do not run: payment or spending limit | Q-01 | the account owner decides |

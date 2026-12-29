@@ -355,7 +355,7 @@ final class ForgeIde extends Application,
     val updated = (logsOutput.getText + s"$time  $level  $message\n").linesIterator.toSeq.takeRight(300).mkString("\n")
     logsOutput.setText(updated)
 
-  private[forge] def setStatus(text: String): Unit = state.status.set(UiText(text))
+  private[forge] def setStatus(text: String): Unit = state.status.set(text)
 
   private[forge] def sectionHeader(title: String, subtitle: String): VBox =
     VBox(2, label(title, "section-title"), label(subtitle, "muted small wrap"))

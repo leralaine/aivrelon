@@ -157,8 +157,8 @@ private[forge] trait IdeSides:
   private[forge] def navButton(tooltip: String, glyph: String, selected: Boolean, action: () => Unit): Button =
     val result = button("", if selected then "nav-button selected" else "nav-button", action)
     result.setGraphic(icon(glyph))
-    result.setTooltip(Tooltip(UiText(tooltip)))
-    result.setAccessibleText(UiText(tooltip))
+    result.setTooltip(Tooltip(tooltip))
+    result.setAccessibleText(tooltip)
     result
 
   private[forge] def showSide(mode: String): Unit =

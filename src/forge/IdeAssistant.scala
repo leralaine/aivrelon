@@ -676,7 +676,7 @@ private[forge] trait IdeAssistant:
       ,
       "chat-role"
     )
-    val content = Label(UiText(text))
+    val content = Label(text)
     content.setWrapText(true)
     content.getStyleClass.add("chat-text")
     val bubble = VBox(4, title, content)

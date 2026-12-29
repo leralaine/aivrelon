@@ -21,14 +21,14 @@ object Ui:
     )
 
   def label(text: String, classes: String = ""): Label =
-    val l = Label(UiText(text))
+    val l = Label(text)
     l.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)
     if classes.contains("wrap") then
       l.setWrapText(true)
       l.setMinHeight(Region.USE_PREF_SIZE)
     l
   def button(text: String, classes: String = "")(action: => Unit): Button =
-    val b = Button(UiText(text))
+    val b = Button(text)
     // Names of files and methods stand on buttons: an underscore in them is a letter, not a keyboard shortcut.
     b.setMnemonicParsing(false)
     b.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)
