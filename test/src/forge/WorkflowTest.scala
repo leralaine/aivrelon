@@ -81,7 +81,6 @@ class WorkflowTest extends munit.FunSuite:
     assertEquals(Workflow.written(steps.last), "fix: agent \"make the tests pass\" after check retry 1")
     assert(Workflow.parse("fix: agent after check\n").left.exists(_.contains("needs its task in quotes")))
     assertEquals(Workflow.Edit.add("", "agent"), "agent: agent \"describe the task\"\n")
-      Workflow.Edit.add("", "agent").startsWith("agent: agent \""))
     val root = Files.createTempDirectory("aivrelon-workflow-agent").toRealPath()
     Files.writeString(root.resolve("a.txt"), "one\n")
     val (passed, words) = Workflow.perform(() => Project.scan(root), false, (_, _) => None)(steps.last, Vector.empty)
