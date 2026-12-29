@@ -48,9 +48,10 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
     part = of
     all = words
     start = from
+    // Dressed before the rows come: a row takes its colours when it is made, from the theme of the list.
+    dress(list)
     fill()
     if !list.getItems.isEmpty then
-      dress(list)
       val at = area.getCaretBounds
       if at.isPresent then popup.show(area, at.get.getMinX - 8, at.get.getMaxY + 5)
       else
