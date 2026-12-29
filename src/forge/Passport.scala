@@ -70,11 +70,20 @@ object Passport:
     read(project).find(_.name == name).toRight("No feature " + name).flatMap { feature =>
       val files = feature.items.flatMap(_.tests.map(_.file)).distinct
       if files.isEmpty then Left("No test names a criterion of " + name)
+      // A link could stand for the folder, or one above it, and the runs would be written outside the project.
+      else if !Try(feature.file.getParent.toRealPath().startsWith(project.root.toRealPath())).getOrElse(false) then
+        Left("The folder of this specification is a link that leads out of the project")
       else
         val run = Option(tests).getOrElse((chosen: Vector[String]) => AffectedTests.run(project.root, Some(chosen), job).flatMap(proof))
         // The state of the files is taken before the run: a change during it makes the proof out of date.
         val before = feature.items.flatMap(item => (item.code ++ item.tests).map(_.file)).distinct.map(file => file -> checksum(project.root, file)).toMap
-        run(files).map { results =>
+        val tried = feature.items.filter(_.tests.nonEmpty).map(_.criterion.id).toSet
+        def others = stored(feature.file.getParent).filterNot(old => tried(old.criterion))
+        run(files).left.map { problem =>
+          // What could not be proved again is not shown as proved.
+          if others.size != stored(feature.file.getParent).size then save(feature.file.getParent, others)
+          problem
+        }.map { results =>
           val revision = Try(ToolRun(Vector("git", "rev-parse", "HEAD"), project.root).result()).toOption.filter(_.exit == 0).fold("")(_.output.trim)
           val runs = feature.items.filter(_.tests.nonEmpty).flatMap { item =>
             val wanted = item.tests.map(link => project.root.resolve(link.file).normalize()).toSet
@@ -85,9 +94,7 @@ object Passport:
               own.count(_.state == TestState.Passed), own.count(_.state == TestState.Failed), own.count(_.state == TestState.Skipped)))
           }
           // An earlier proof of a criterion that could not be proved now does not stay.
-          val tried = feature.items.filter(_.tests.nonEmpty).map(_.criterion.id).toSet
-          val kept = stored(feature.file.getParent).filterNot(old => tried(old.criterion))
-          save(feature.file.getParent, (kept ++ runs).sortBy(_.criterion))
+          save(feature.file.getParent, (others ++ runs).sortBy(_.criterion))
           read(project).find(_.name == name).get
         }
     }
@@ -137,5 +144,11 @@ object Passport:
     all.add("runs", list)
     val file = folder.resolve("verification.json")
     require(!Files.isSymbolicLink(file), "A link stands where the runs are kept")
-    Files.writeString(file, GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(all) + "\n")
+    val temp = Files.createTempFile(folder, ".aivrelon-", ".tmp")
+    try
+      Files.writeString(temp, GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(all) + "\n")
+      // A new temporary file is for its owner only; this one belongs to the project.
+      if !PlatformTools.windows then Files.setPosixFilePermissions(temp, java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"))
+      Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    finally Files.deleteIfExists(temp)
     ()

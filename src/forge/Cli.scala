@@ -118,7 +118,7 @@ object Cli:
           Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated || unread))
       case ("symbols", _) if rest.size <= 1 =>
         val wanted = rest.headOption.getOrElse("").toLowerCase
-        val found = SymbolIndex().read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
+        val found = SymbolIndex(Int.MaxValue).read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
         Some(Found(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
           val line = symbol.line + 1
           Row(s"${symbol.file}:$line: ${symbol.label}", Vector("file" -> symbol.file, "line" -> line, "name" -> symbol.label, "class" -> symbol.isClass))
