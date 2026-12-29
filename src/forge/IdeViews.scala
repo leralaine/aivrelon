@@ -94,7 +94,13 @@ private[forge] trait IdeViews:
     case Some(open) =>
       ui.window(
         "Workflows",
-        WorkflowWindow.content(open.root, words => ui.confirm("Go on?", words, "Approve"), () => saveOpened()),
+        WorkflowWindow.content(
+          open.root,
+          words => ui.confirm("Go on?", words, "Approve"),
+          () => saveOpened(),
+          question => ui.prompt(question, "Make the failing test pass", "Add"),
+          () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
+        ),
         760,
         720
       ).show()

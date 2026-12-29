@@ -56,3 +56,63 @@ class WorkflowTest extends munit.FunSuite:
     assertEquals(run("--wrong")._1, 1)
     assert(FlightRecorder.events(root).exists(_.kind == "workflow"))
   }
+
+  test("steps drawn with the mouse change only their own lines, and a circle is not made") {
+    val text = "# checks before a release\ncheck: problems\ntest: tests after check  # slow\n"
+    val added = Workflow.Edit.add(text, "report")
+    assertEquals(added, text + "report: report\n")
+    assertEquals(Workflow.Edit.add(added, "report"), added + "report2: report\n")
+    val linked = Workflow.Edit.link(added, "test", "report")
+    assertEquals(linked, text + "report: report after test\n")
+    assertEquals(Workflow.Edit.link(linked, "report", "check"), linked, "check would wait for itself in a circle")
+    assertEquals(
+      Workflow.Edit.unlink(linked, "check", "test"),
+      "# checks before a release\ncheck: problems\ntest: tests  # slow\nreport: report after test\n"
+    )
+    assertEquals(Workflow.Edit.remove(linked, "test"), "# checks before a release\ncheck: problems\nreport: report\n")
+  }
+
+  test("an agent step has its task in quotes, and without an assistant it cannot pass") {
+    val steps = Workflow.parse("check: problems\nfix: agent \"make the tests pass\" after check retry 1\n").fold(
+      fail(_),
+      identity
+    )
+    assertEquals(steps.last, Workflow.Step("fix", "agent", Vector("check"), 1, "make the tests pass"))
+    assertEquals(Workflow.written(steps.last), "fix: agent \"make the tests pass\" after check retry 1")
+    assert(Workflow.parse("fix: agent after check\n").left.exists(_.contains("needs its task in quotes")))
+    assertEquals(Workflow.Edit.add("", "agent"), "agent: agent \"describe the task\"\n")
+      Workflow.Edit.add("", "agent").startsWith("agent: agent \""))
+    val root = Files.createTempDirectory("aivrelon-workflow-agent").toRealPath()
+    Files.writeString(root.resolve("a.txt"), "one\n")
+    val (passed, words) = Workflow.perform(() => Project.scan(root), false, (_, _) => None)(steps.last, Vector.empty)
+    assertEquals(passed, Some(false))
+    assert(words.contains("no assistant"), words)
+  }
+
+  test("an agent step reads what it asks for and leaves its answer as a proposal") {
+    val root = Files.createTempDirectory("aivrelon-workflow-agent").toRealPath()
+    Files.writeString(root.resolve("a.txt"), "one\n")
+    Files.writeString(root.resolve("b.txt"), "bee\n")
+    var asked = Vector.empty[String]
+    val answers = Iterator(
+      """{"read": ["b.txt"]}""",
+      """{"title": "Bee in a", "changes": [{"file": "a.txt", "content": "one\nbee\n"}]}"""
+    )
+    val played = new AiProvider:
+      def name = "Played"
+      def capabilities = AiProvider.Capabilities(false, Vector.empty)
+      def ask(text: String): AiRequest =
+        asked :+= text
+        val answer = answers.next()
+        new AiRequest:
+          val result = java.util.concurrent.CompletableFuture.completedFuture(CliResult(0, answer, "", false, false))
+          def cancel(): Unit = ()
+    val step = Workflow.Step("fix", "agent", Vector.empty, task = "Put b into a")
+    val (passed, words) =
+      Workflow.perform(() => Project.scan(root), false, (_, _) => None, agent = Some(played))(step, Vector.empty)
+    assertEquals(passed, Some(true), words)
+    assert(words.contains("accept it in Proposals"), words)
+    assert(asked(1).contains("--- b.txt\nbee"))
+    assertEquals(ChangeSets.proposals(root).map(_.title), Vector("Bee in a (workflow step fix, Played)"))
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\n")
+  }

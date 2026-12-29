@@ -312,7 +312,10 @@ one of them, and `/model default` returns to the usual one.
   you allow it; the chosen one becomes a proposal.
 - **Tools → Live Backend Map** — press **Listen** and start your program with OpenTelemetry sending to
   `http://127.0.0.1:4318` (protobuf or JSON over HTTP).
-- **Tools → Workflows** — steps of checks in `workflows/check.workflow`, also `--cli <folder> workflow <file>`.
+- **Tools → Workflows** — steps of checks in `workflows/check.workflow`, also `--cli <folder> workflow <file>`. Add
+  steps from the row of kinds and drag one onto another: the second waits for the first; the menu of a step removes it
+  or a link. An `agent` step, `fix: agent "make the tests pass" after test`, gives its task to the assistant of the
+  window, and its answer waits in Proposals until you accept it.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

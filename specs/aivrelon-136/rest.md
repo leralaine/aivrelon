@@ -18,7 +18,7 @@ Marked here when it is done and checked.
 - [ ] The new design on every screen
 - [x] The task queue shown in the window (the Tasks panel: builds, answers of an AI, downloads, a generated theme and voice, with their time and Stop)
 - [x] Battle: an assistant may read more files and repair its answer (up to two reads of files of the project; an answer that cannot be used or whose tests fail goes back once with the reason)
-- [ ] Workflows: steps drawn with the mouse, steps for agents
+- [x] Workflows: steps drawn with the mouse, steps for agents (a row of kinds to add, drag to link, a menu to remove; `agent "task"` makes a proposal)
 - [x] Feature Passport: history of the assistant's decisions, a mark of drift inside one file (only the part a mark names counts; the window lists proposals made, applied, rejected and taken back for its files)
 - [x] Architecture rules: public API changes, blocking calls in reactive chains, new dependencies, marks in the diff (against the base of the branch in Git; marks above the diff of proposals and of Source Control)
 - [x] Live backend map checked with a real program (`TracesRealTest`: a Java server with the OpenTelemetry agent 2.34.0; `tools/FetchOtel.scala` gets the agent)
