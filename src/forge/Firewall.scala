@@ -122,6 +122,30 @@ object Firewall:
   private val declaration = """(?<![\w.:])(class|interface|object|record|enum|fun|val|var|typealias)(?!\w)(?:\s+(?:class|interface)(?!\w))?(?:\s+([A-Za-z_]\w*))?""".r
   private val types = Set("class", "interface", "object", "record", "enum")
 
+  private val modifiers = "public private protected internal abstract final static sealed non-sealed strictfp open data value inline annotation companion external expect actual const lateinit suspend override operator infix tailrec inner".split(' ').toSet
+
+  /** Where the declaration whose keyword stands at `keyword` begins: its annotations and modifiers are part of it. */
+  private def begin(code: String, keyword: Int): Int =
+    var start = keyword
+    var more = true
+    while more do
+      var at = start - 1
+      def space(): Unit = while at >= 0 && code(at).isWhitespace do at -= 1
+      space()
+      val arguments = at >= 0 && code(at) == ')'
+      if arguments then
+        var depth = 0
+        while at >= 0 && (depth > 0 || code(at) == ')') do
+          if code(at) == ')' then depth += 1 else if code(at) == '(' then depth -= 1
+          at -= 1
+        space()
+      val end = at + 1
+      while at >= 0 && (code(at).isLetterOrDigit || "_.:@-".contains(code(at))) do at -= 1
+      val word = code.substring(at + 1, end)
+      more = if word.startsWith("@") then !word.startsWith("@file:") else !arguments && modifiers(word)
+      if more then start = at + 1
+    start
+
   /** Where each declaration of the top level begins and what it is called: a type by its own name, a function or a
     * value by the name of the file, under which it is compiled.
     */
@@ -133,7 +157,8 @@ object Firewall:
         if code(at) == '{' || code(at) == '(' then depth += 1
         else if code(at) == '}' || code(at) == ')' then depth -= 1
         at += 1
-      Option.when(depth == 0)(found.start -> Option(found.group(2)).filter(_ => types(found.group(1))).fold(file)(pack + _))
+      def kind = types(found.group(1)) || found.group(1) == "fun" && found.matched.contains("interface")
+      Option.when(depth == 0)(begin(code, found.start) -> Option(found.group(2)).filter(_ => kind).fold(file)(pack + _))
     }.toVector
 
   private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")

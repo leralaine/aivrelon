@@ -93,4 +93,6 @@ no cycles
     assertEquals(found(excepted, other, dao).map(_.line), Vector(3))
     val after = "shop/web/Report.kt" -> "package shop.web\nclass Report { fun label() = \"${1}\" }\nclass Other : shop.data.Dao()\n"
     assertEquals(found(excepted, after, dao).map(_.line), Vector(3))
+    val marked = "shop/web/Report.java" -> "package shop.web;\nclass Report {}\n@shop.data.Dao(name = \"x\", of = {})\npublic final class Other {}\n"
+    assertEquals(found(excepted, marked, dao).map(_.line), Vector(3))
   }
