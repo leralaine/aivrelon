@@ -48,11 +48,44 @@ Speed:
 - A watchdog reports freezes; a test keeps slow work out of the window; speed is measured weekly on a Mac.
 - The start is prepared during the build (about 1.7 s to 1.1 s to the window on the computer where it was written).
 
-Left out of the speed plan:
+Left out of the speed plan, first (see below what changed on 30.12.2026):
 
-- tree-sitter: it needs new native libraries for three systems; the owner decides.
-- A text model of its own (rope) instead of that of the editor, and a GraalVM native image: each rebuilds the base of
-  the program and does not belong in a long-term release.
-- Kotlin files are still parsed one after another; plugins are still read on the window's thread at start.
 - Proposals and journal entries made by 1.5.0 or earlier are not listed any more: their origin cannot be told.
 - Nothing of this was tried by eye in a window, and the watcher and the prepared start were measured on a Mac only.
+
+## Everything that was left (29–30.12.2026)
+
+Asked on 29.12.2026: all that remained of the plans goes into this release. What was done, each with its tests
+(`scripts/check.sh --all`: 135 suites, none failed, 11 skipped for programs that are not on this Mac):
+
+- Agents: `scripts/check.sh`, `scripts/new-task.sh`, `scripts/format.sh`, a new `AGENTS.md` and `CLAUDE.md`, `.claude/`
+  settings and commands; out-of-date documents fixed; `check.sh` fails when the compilation failed.
+- Code plan: 0.1 a fast Linux test job and a format job; 0.2 `-Wunused` for all but parameters; 0.3 scalafmt (same
+  bytecode, compared class by class); 0.4 aivrelon-102 brought in, `UiText` removed; 1.1 `Threads`; 1.2 `Processes`;
+  1.3 every dropped error has a reason (`Problems.ignore`); 1.4 `Settings`; 2.4 `AiProvider`; 3.1 plugins on a thread of
+  their own (API 1.6); 3.2 the plugin API has a version and a list of changes; 3.3 checked, both remarks were fixed.
+- Speed: Kotlin files are read side by side (100 large files: 960 → 250 ms); plugins are read beside the window.
+- Features: the Tasks panel; Battle reads more files and repairs an answer; the passport marks drift inside one file and
+  lists decisions; architecture rules for the public API, new libraries and waiting in reactive code, with marks in
+  diffs; workflow steps drawn with the mouse and agent steps; the Live Backend Map checked with a real Java program and
+  the OpenTelemetry agent; the vulnerability plugin reads pyproject.toml, yarn and pnpm locks and .NET; MySQL and
+  MariaDB beside PostgreSQL; Code → Check Scala Project.
+- Screens: pictures of every tool window were made invisibly and looked at; the rail missed the tools of an open
+  project, the start page was dark on dark in light themes, the workflow graph was hard to read, Flight Recorder had a
+  button outside its window: all fixed. Every window goes through `Ui`, a test keeps it so.
+- Found on the way: CSS warnings of the list of words, a flaky panel test, a while loop that the first scalafmt broke,
+  fields written and never read, a test that only failed in the Arch container (a zombie child).
+
+Not done, and why:
+
+- tree-sitter: measured first. A key in a Java file of 5,000 lines takes 5 ms (median) and in a huge text 17 ms
+  (`AIVRELON_BENCH=1 scripts/check.sh Speed`), so the reason of the speed plan is not there; native libraries for three
+  systems in a long-term release would be a risk without a gain. The owner decides.
+- A text model of its own (rope) and a GraalVM native image: each rebuilds the base of the program, and the numbers above
+  show no need. The owner decides.
+- 2.1 components instead of mixins and 2.2 packages with one direction: they move most of the code at once; not begun.
+  2.3 is begun (`LanguageSupport`), about 300 places still name languages.
+- A real PostgreSQL, MySQL and Docker: the tests are written and pass the logic; Docker Desktop on this Mac asks for the
+  administrator password at its first start, so they were skipped here.
+- Merged branches on GitHub were not deleted: the deletion was refused by the safety check of the assistant.
+- Not tried by eye beyond the pictures; Windows and Linux only through CI.
