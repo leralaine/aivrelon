@@ -85,3 +85,36 @@ class CodeHostTest extends munit.FunSuite:
     assertEquals(ReviewAi.region("1\n2\n3\n4\n5",Some(3),1),"2\n3\n4")
     assertEquals(ReviewAi.region("",Some(3),1),"")
   }
+
+  private val checked = Vector(
+    "GET https://api.github.com/repos/o/r/commits/abc1234/check-runs" -> """{"check_runs":[
+      {"id":11,"name":"build","status":"completed","conclusion":"success","html_url":"u1"},
+      {"id":12,"name":"test","status":"completed","conclusion":"failure","html_url":"u2"},
+      {"id":13,"name":"lint","status":"queued","conclusion":null,"html_url":"u3"}]}""",
+    "GET https://api.github.com/repos/o/r/commits/abc1234/status" -> """{"statuses":[{"context":"old","state":"success","target_url":"u4"}]}""")
+
+  test("GitHub checks are read, run again and stand in the way of a merge until they pass") {
+    val f = Fake((checked ++ Vector("POST " -> "{}", "PUT " -> "{}"))*)
+    val api = CodeHost(HostKind.GitHub,"github.com",f.http)
+    val pull = PullRequest(7,"T","a","f","main","u",false,false,"abc1234")
+    val checks = api.checks("o/r",pull)
+    assertEquals(checks.map(c => (c.name,c.state)),Vector(("build",CheckState.Passed),("test",CheckState.Failed),("lint",CheckState.Running),("old",CheckState.Passed)))
+    assertEquals(Check.blocker(pull,checks),Some("Failed checks: test"))
+    assertEquals(Check.blocker(pull,checks.filter(_.state == CheckState.Passed)),None)
+    assert(Check.blocker(pull.copy(draft = true),Vector.empty).nonEmpty)
+    api.rerun("o/r",checks(1))
+    api.merge("o/r",pull)
+    assertEquals(f.sent.takeRight(2).toVector,Vector(
+      ("POST","https://api.github.com/repos/o/r/actions/jobs/12/rerun",""),
+      ("PUT","https://api.github.com/repos/o/r/pulls/7/merge","""{"sha":"abc1234","merge_method":"merge"}""")))
+  }
+
+  test("a GitHub log is fetched from where it lies by a call of its own") {
+    val asked = mutable.ArrayBuffer.empty[String]
+    val signed: HttpCall = (_,url,_) => HttpReply(302,"",Some("https://logs.example.com/1?sig=x"))
+    val plain: HttpCall = (_,url,_) => { asked += url; HttpReply(200,"line one\nline two") }
+    val api = GitHubHost("github.com",signed,plain)
+    assertEquals(api.log("o/r",Check("12","test",CheckState.Failed,"u")),"line one\nline two")
+    assertEquals(asked.toVector,Vector("https://logs.example.com/1?sig=x"))
+    intercept[IllegalArgumentException](api.log("o/r",Check("","old",CheckState.Failed,"u")))
+  }

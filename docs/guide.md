@@ -300,17 +300,24 @@ The specification and acceptance criteria are in [SPEC.md](../SPEC.md).
 
 ## Command line without the window
 
-`aivrelon --cli <folder> <command> [--json]` answers from what is on the disk and changes nothing: `files`,
+`aivrelon --cli <folder> <command> [--json]` answers from what is on the disk: `files`,
 `search <text>`, `symbols [name]`, `problems`, `status`, `diff <file>`. On a Mac the program is
 `/Applications/aivrelon.app/Contents/MacOS/aivrelon`. Hidden and ignored files are not shown. A repository that names
 programs of its own is refused. On Windows the installed program has no console to print to.
+
+Pull requests on github.com are there too, with the sign-in made in the Pull Requests tab: `pulls`, `pull <number>`,
+`checks <number>`, `log <number> <check> [text]`, `comment <number> <text> --allow-post`,
+`rerun <number> <check> --allow-post` and `merge <number> --allow-merge`. A merge is refused while a check failed or
+runs. An owner who may pass the rules of a branch passes them here as well. The tab itself shows the checks, their logs,
+runs them again and merges.
 
 ## MCP server
 
 `aivrelon --mcp <folder>` gives an agent the project over the Model Context Protocol (standard input and output; nothing
 listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
 rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
-of the project.
+of the project. Pull requests and their checks can be read; `--allow post` lets the agent comment and run a check again.
+It does not merge.
 
 ## Feature Passport
 

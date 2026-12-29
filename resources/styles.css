@@ -197,6 +197,7 @@
 .status-pill { -fx-padding: 1px 8px; -fx-background-color: -forge-control; -fx-background-radius: 9px; -fx-font-size: 0.85em; -fx-font-weight: bold; -fx-text-fill: -forge-muted; }
 .status-pill.success { -fx-text-fill: -forge-success; }
 .status-pill.warning { -fx-text-fill: -forge-warning; }
+.status-pill.danger { -fx-text-fill: -forge-danger; }
 .status-pill.accent { -fx-text-fill: -forge-accent-text; }
 .live-state { -fx-text-fill: -forge-success; }
 .step-number { -fx-background-color: -forge-accent-strong; -fx-text-fill: -forge-on-accent; -fx-font-weight: bold; -fx-background-radius: 7px; -fx-padding: 4px 9px; }

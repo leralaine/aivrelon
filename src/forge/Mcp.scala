@@ -9,10 +9,10 @@ import scala.util.Try
 
 /** The project for an agent, by the Model Context Protocol over the program's own input and output: nothing listens on
   * the network. Reading is always possible. Proposing changes and running tests only when the person who starts it says
-  * so, and no tool applies a change.
+  * so; no tool applies a change or merges.
   */
 object Mcp:
-  val usage = "aivrelon --mcp <folder> [--allow propose,run]"
+  val usage = "aivrelon --mcp <folder> [--allow propose,run,post]"
   private val version = "2025-06-18"
   private val longest = 16 * 1024 * 1024
 
@@ -28,6 +28,11 @@ object Mcp:
     Tool("git_diff", None, "Change of one file", Vector(("file", "string", true))),
     Tool("passport", None, "Criteria of features: what is linked to them and what is proved", Vector(("feature", "string", false))),
     Tool("proposals", None, "Proposed changes that wait for the person", Vector.empty),
+    Tool("pull_requests", None, "Open pull requests on GitHub", Vector.empty),
+    Tool("pull_request", None, "One pull request: its checks and the conversation", Vector(("number", "number", true))),
+    Tool("check_log", None, "End of the log of a check, or its lines that have a text", Vector(("number", "number", true), ("check", "string", true), ("text", "string", false))),
+    Tool("comment_pull_request", Some("post"), "Writes a comment other people will read", Vector(("number", "number", true), ("text", "string", true))),
+    Tool("rerun_check", Some("post"), "Runs a check of a pull request again", Vector(("number", "number", true), ("check", "string", true))),
     Tool("propose_changes", Some("propose"), "Proposes new texts of several files (content null deletes). Nothing changes until a person accepts it in the window of aivrelon.",
       Vector(("title", "string", true), ("changes", "array", true))),
     Tool("run_tests", Some("run"), "Starts tests in the background; changed_only runs only those the changes need. Returns a job.", Vector(("changed_only", "boolean", false))),
@@ -58,7 +63,7 @@ object Mcp:
           case Vector() => Right(Set.empty[String])
           case Vector("--allow", words) =>
             val wanted = words.split(",").map(_.trim).toSet
-            Either.cond(wanted.subsetOf(Set("propose", "run")), wanted, "Unknown permission in: " + words)
+            Either.cond(wanted.subsetOf(Set("propose", "run", "post")), wanted, "Unknown permission in: " + words)
           case _ => Left("Unknown words: " + rest.mkString(" "))
         allowed.flatMap(found => Try(Paths.get(folder).toRealPath()).toOption.filter(java.nio.file.Files.isDirectory(_)).toRight("No folder " + folder).map(_ -> found))
       case _ => Left("Name the folder of the project")
@@ -114,6 +119,11 @@ final class Mcp(root: Path, allowed: Set[String]) extends AutoCloseable:
       case "git_diff" => command("diff", required("file"))
       case "proposals" => command("proposals")
       case "passport" => command(("passport" +: word("feature").toVector)*)
+      case "pull_requests" => command("pulls")
+      case "pull_request" => command("pull", required("number"))
+      case "check_log" => command((Vector("log", required("number"), required("check")) ++ word("text"))*)
+      case "comment_pull_request" => command("comment", required("number"), required("text"), "--allow-post")
+      case "rerun_check" => command("rerun", required("number"), required("check"), "--allow-post")
       case "propose_changes" => Cli.propose(root, arguments).map(_.text).mkString("\n")
       case "run_tests" =>
         val changed = Option(arguments.get("changed_only")).exists(_.getAsBoolean)

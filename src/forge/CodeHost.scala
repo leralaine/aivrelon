@@ -44,13 +44,30 @@ object RemoteRepo:
     HostKind.values.find(_.domain == host).orElse(Option.when(host.split("[.:]").exists(_.startsWith("gitlab")))(HostKind.GitLab))
 
 case class HostedRepo(path: String, address: String, secret: Boolean)
-case class PullRequest(number: Int, title: String, author: String, head: String, base: String, url: String, draft: Boolean, fork: Boolean)
+case class PullRequest(number: Int, title: String, author: String, head: String, base: String, url: String, draft: Boolean, fork: Boolean, sha: String = "")
+enum CheckState(val title: String):
+  case Passed extends CheckState("passed")
+  case Failed extends CheckState("failed")
+  case Running extends CheckState("running")
+/** One check of a commit. `id` is empty for a check that has no log here and cannot be run again. */
+case class Check(id: String, name: String, state: CheckState, url: String)
+object Check:
+  /** Why the pull request must not be merged yet; None when nothing speaks against it. */
+  def blocker(pull: PullRequest, checks: Vector[Check]): Option[String] =
+    def named(state: CheckState) = checks.filter(_.state == state).map(_.name).distinct.mkString(", ")
+    if pull.draft then Some("It is a draft")
+    else if checks.exists(_.state == CheckState.Failed) then Some("Failed checks: " + named(CheckState.Failed))
+    else if checks.exists(_.state == CheckState.Running) then Some("Checks still run: " + named(CheckState.Running))
+    else None
+  def summary(checks: Vector[Check]): String =
+    if checks.isEmpty then "No checks ran for this commit"
+    else CheckState.values.toVector.flatMap(state => Some(checks.count(_.state == state)).filter(_ > 0).map(n => s"$n ${state.title}")).mkString("Checks: ", ", ", "")
 case class ReviewComment(author: String, body: String, at: String)
 /** A conversation. Comments are oldest first; path and line are set when it is attached to code. */
 case class ReviewThread(id: String, path: Option[String], line: Option[Int], outdated: Boolean, resolved: Boolean,
                         excerpt: String, comments: Vector[ReviewComment], canReply: Boolean = true)
 
-case class HttpReply(status: Int, body: String)
+case class HttpReply(status: Int, body: String, location: Option[String] = None)
 type HttpCall = (String,String,Option[JsonObject]) => HttpReply
 
 final class HostError(val status: Int, message: String) extends java.io.IOException(message)
@@ -68,7 +85,7 @@ object CodeHost:
       c.setRequestMethod(method)
       c.setRequestProperty("Accept","application/json")
       c.setRequestProperty("User-Agent","aivrelon")
-      c.setRequestProperty("Authorization","Bearer " + token)
+      if token.nonEmpty then c.setRequestProperty("Authorization","Bearer " + token)
       body.foreach { json =>
         c.setDoOutput(true)
         c.setRequestProperty("Content-Type","application/json; charset=utf-8")
@@ -78,7 +95,7 @@ object CodeHost:
       val stream = if status >= 400 then c.getErrorStream else c.getInputStream
       val data = if stream == null then Array.emptyByteArray else Using.resource(stream)(_.readNBytes(8388609))
       require(data.length <= 8388608,"Server response too large")
-      HttpReply(status,String(data,UTF_8))
+      HttpReply(status,String(data,UTF_8),Option(c.getHeaderField("Location")))
     catch case _: java.net.UnknownHostException => throw java.io.IOException("Cannot reach " + uri.getHost + ". Check your connection.")
     finally c.disconnect()
 
@@ -154,7 +171,18 @@ abstract class CodeHost(val kind: HostKind, http: HttpCall):
   /** Ref that exposes a fork's branch in the main repository, where the service has one. */
   def forkRef(pull: Int): Option[(String,String)]
 
-final class GitHubHost(host: String, http: HttpCall) extends CodeHost(HostKind.GitHub,http):
+  /** Whether checks and merging are there for this service. */
+  def checking: Boolean = false
+  private def onlyGitHub = throw IllegalArgumentException("Checks and merging are there for GitHub only so far")
+  def pull(repo: String, number: Int): PullRequest =
+    pulls(repo).find(_.number == number).getOrElse(throw IllegalArgumentException("No open " + kind.pullName + " " + number))
+  def checks(repo: String, pull: PullRequest): Vector[Check] = onlyGitHub
+  def log(repo: String, check: Check): String = onlyGitHub
+  def rerun(repo: String, check: Check): Unit = onlyGitHub
+  /** Merges `pull` as it was read: the service refuses when commits were added since. */
+  def merge(repo: String, pull: PullRequest): Unit = onlyGitHub
+
+final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.http("")) extends CodeHost(HostKind.GitHub,http):
   protected val api = if host == "github.com" then "https://api.github.com" else "https://" + host + "/api/v3"
   def login() = get("/user").getAsJsonObject.text("login")
   private def repo(o: JsonObject) = HostedRepo(o.text("full_name"),o.text("clone_url"),o.yes("private"))
@@ -162,7 +190,42 @@ final class GitHubHost(host: String, http: HttpCall) extends CodeHost(HostKind.G
   def defaultBranch(r: String) = get("/repos/" + r).getAsJsonObject.text("default_branch")
   def createRepo(name: String, secret: Boolean) = repo(call("POST","/user/repos",Some(json("name" -> name,"private" -> secret))).getAsJsonObject)
   private def pull(o: JsonObject) = PullRequest(o.int("number").get,o.text("title"),o.at("user/login"),o.at("head/ref"),o.at("base/ref"),
-    o.text("html_url"),o.yes("draft"),o.at("head/repo/full_name") != o.at("base/repo/full_name"))
+    o.text("html_url"),o.yes("draft"),o.at("head/repo/full_name") != o.at("base/repo/full_name"),o.at("head/sha"))
+  override def checking = true
+  override def pull(r: String, n: Int) = pull(get(s"/repos/$r/pulls/$n").getAsJsonObject)
+  private def pagedIn(path: String, name: String) =
+    paged(10)(p => get(s"$path?per_page=100&page=$p").getAsJsonObject.arr(name).map(_.getAsJsonObject))
+  override def checks(r: String, p: PullRequest) =
+    require(p.sha.matches("[0-9a-fA-F]{7,64}"),"The last commit of the pull request is not known")
+    val runs = pagedIn(s"/repos/$r/commits/${p.sha}/check-runs","check_runs").map { o =>
+      val state = if o.text("status") != "completed" then CheckState.Running
+        else if Set("success","neutral","skipped")(o.text("conclusion")) then CheckState.Passed else CheckState.Failed
+      Check(o.text("id"),o.text("name"),state,o.text("html_url"))
+    }
+    // Older services report a status of the commit instead of a check run.
+    val statuses = pagedIn(s"/repos/$r/commits/${p.sha}/status","statuses").map { o =>
+      val state = o.text("state") match
+        case "success" => CheckState.Passed
+        case "pending" => CheckState.Running
+        case _ => CheckState.Failed
+      Check("",o.text("context"),state,o.text("target_url"))
+    }
+    runs ++ statuses
+  private def job(check: Check) =
+    require(check.id.matches("[0-9]+"),check.name + " is not a job of GitHub Actions: see " + check.url)
+    check.id
+  override def log(r: String, check: Check) =
+    val reply = http("GET",api + s"/repos/$r/actions/jobs/${job(check)}/logs",None)
+    // The log lies elsewhere, at an address that carries its own permission: the token stays here.
+    val found = reply.location.filter(_ => reply.status / 100 == 3).fold(reply)(plain("GET",_,None))
+    if found.status != 200 then throw HostError(found.status,"No log for " + check.name + " (HTTP " + found.status + ")")
+    found.body
+  override def rerun(r: String, check: Check) =
+    call("POST",s"/repos/$r/actions/jobs/${job(check)}/rerun")
+    ()
+  override def merge(r: String, p: PullRequest) =
+    call("PUT",s"/repos/$r/pulls/${p.number}/merge",Some(json("sha" -> p.sha,"merge_method" -> "merge")))
+    ()
   def pulls(r: String) = items(get(s"/repos/$r/pulls?state=open&per_page=100")).map(pull)
   def createPull(r: String, title: String, body: String, head: String, base: String) =
     pull(call("POST",s"/repos/$r/pulls",Some(json("title" -> title,"body" -> body,"head" -> head,"base" -> base))).getAsJsonObject)
