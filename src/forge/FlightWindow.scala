@@ -33,21 +33,21 @@ object FlightWindow:
     })
     var copying = false
     // A large project takes long to copy, so the window goes on meanwhile.
-    def copied(make: => Either[String, Path]): Unit = if !copying then
+    def copied(make: => Either[String, Path], note: String = ""): Unit = if !copying then
       copying = true
       said.setText("Copying…")
       InBackground(make) { result =>
         copying = false
         result.fold(problem => Left(Problems.text(problem)), identity).fold(said.setText, copy => {
-          said.setText("A separate copy was made: " + copy)
+          said.setText("A separate copy was made: " + copy + note)
           open(copy)
         })
       }
     val buttons = Ui.row(
       Ui.button("Refresh")(refresh()),
       Ui.button("Open a Copy of Now")(copied(Copies.make(root, "copy", into))),
-      Ui.button("Open as It Was Before This")(selected.flatMap(_.change) match
-        case Some(id) => copied(Copies.before(root, id, into))
+      Ui.button("Open Without This and Later Changes")(selected.flatMap(_.change) match
+        case Some(id) => copied(Copies.before(root, id, into), ". What you edited by hand since then is still in it.")
         case None => said.setText("Choose an applied change in the list.")),
       Ui.space(),
       Ui.button("Bug Report…")(details.setText(FlightRecorder.report(root, version))),

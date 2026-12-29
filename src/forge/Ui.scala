@@ -11,6 +11,11 @@ import scala.jdk.CollectionConverters.*
 
 /** The one place that builds controls and secondary windows, so every screen shares the same look. */
 object Ui:
+  /** Does `action` when the window a part was put into is closed. */
+  def whenClosed(part: javafx.scene.Node)(action: => Unit): Unit =
+    part.sceneProperty.addListener((_, _, scene) => if scene != null then scene.windowProperty.addListener((_, _, window) =>
+      if window != null then window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => action)))
+
   def label(text: String, classes: String = ""): Label =
     val l = Label(UiText(text))
     l.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)

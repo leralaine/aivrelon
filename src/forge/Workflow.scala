@@ -62,17 +62,19 @@ object Workflow:
   /** Runs the steps. Those of one column run together; a step runs only when all it waits for have passed.
     * `perform` does a step and says whether it passed; None means that a person has not said yes yet.
     */
-  def run(steps: Vector[Step], perform: (Step, Vector[Outcome]) => (Option[Boolean], String), told: Outcome => Unit = _ => ()): Vector[Outcome] =
+  def run(steps: Vector[Step], perform: (Step, Vector[Outcome]) => (Option[Boolean], String), told: Outcome => Unit = _ => (),
+      stopped: () => Boolean = () => false): Vector[Outcome] =
     levels(steps).foldLeft(Vector.empty[Outcome]) { (before, column) =>
       val passed = before.filter(_.state == State.Passed).map(_.step.name).toSet
       def one(step: Step): Outcome =
         val outcome =
-          if !step.after.forall(passed) then Outcome(step, State.Skipped, "a step before it did not pass")
+          if stopped() then Outcome(step, State.Skipped, "stopped")
+          else if !step.after.forall(passed) then Outcome(step, State.Skipped, "a step before it did not pass")
           else
             def attempt(left: Int): Outcome =
               val (result, words) = Try(perform(step, before)).fold(problem => Some(false) -> Problems.text(problem), identity)
               result match
-                case Some(false) if left > 0 => attempt(left - 1)
+                case Some(false) if left > 0 && !stopped() => attempt(left - 1)
                 case Some(true) => Outcome(step, State.Passed, words)
                 case Some(false) => Outcome(step, State.Failed, words)
                 case None => Outcome(step, State.Waiting, words)
@@ -99,16 +101,17 @@ object Workflow:
       else errors.take(3).map(one => s"${one.file.getOrElse("")}:${one.line}: ${one.message}").mkString(s"${errors.size} errors: ", "; ", ""))
 
   /** What each kind of step does in a project. */
-  def perform(project: () => Project, allowTests: Boolean, approve: (Step, Vector[Outcome]) => Option[Boolean])(step: Step, before: Vector[Outcome]): (Option[Boolean], String) =
+  def perform(project: () => Project, allowTests: Boolean, approve: (Step, Vector[Outcome]) => Option[Boolean], job: Option[Jobs.Job] = None)(step: Step, before: Vector[Outcome]): (Option[Boolean], String) =
     step.kind match
       case "approval" =>
         val said = approve(step, before)
         said -> said.fold("waits for a person")(yes => if yes then "approved" else "refused")
-      case "report" => Some(true) -> "written"
+      case "report" =>
+        OwnFiles.write(project().root, reportFile, report(before)).fold(problem => Some(false) -> problem, _ => Some(true) -> ("written to " + reportFile))
       case "tests" =>
         if !allowTests then Some(false) -> "tests run the code of the project and were not allowed"
         else
-          val (words, passed) = Battle.tests(project().root)
+          val (words, passed) = Battle.tests(project().root, job)
           Some(passed.contains(true)) -> words
       case kind =>
         val open = project()
@@ -127,13 +130,24 @@ object Workflow:
             val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
             found(Analyzer.find(texts.collect { case (file, text) if wanted(file.language) => Analyzer.Source(file.name, file.language, text) }))
 
-  /** A whole workflow file of a project, written down in its journal. */
-  def execute(root: Path, text: String, allowTests: Boolean, approve: (Step, Vector[Outcome]) => Option[Boolean], told: Outcome => Unit = _ => ()): Either[String, Vector[Outcome]] =
-    parse(text).map { steps =>
-      val outcomes = run(steps, perform(() => Project.scan(root), allowTests, approve), told)
-      FlightRecorder.record(root, "workflow", State.values.toVector.flatMap(state =>
-        Some(outcomes.count(_.state == state)).filter(_ > 0).map(count => s"$count ${state.toString.toLowerCase}")).mkString(", "))
-      outcomes
+  val reportFile = ".aivrelon/flight/workflow.md"
+  private val running = java.util.concurrent.ConcurrentHashMap.newKeySet[Path]()
+
+  /** A whole workflow file of a project, written down in its journal. One at a time for a project; cancelling `job`
+    * stops the tests that run and leaves out the steps not begun.
+    */
+  def execute(root: Path, text: String, allowTests: Boolean, approve: (Step, Vector[Outcome]) => Option[Boolean], told: Outcome => Unit = _ => (),
+      job: Option[Jobs.Job] = None): Either[String, Vector[Outcome]] =
+    parse(text).flatMap(steps => if running.add(root) then Right(steps) else Left("A workflow of this project is still running")).map { steps =>
+      val stopped = () => job.exists(_.state == Jobs.State.Cancelled)
+      try
+        val outcomes = run(steps, perform(() => Project.scan(root), allowTests, approve, job), told, stopped)
+        FlightRecorder.record(root, "workflow", State.values.toVector.flatMap(state =>
+          Some(outcomes.count(_.state == state)).filter(_ > 0).map(count => s"$count ${state.toString.toLowerCase}")).mkString(", "))
+        outcomes
+      finally
+        running.remove(root)
+        ()
     }
 
   def read(root: Path, name: String): Either[String, String] =

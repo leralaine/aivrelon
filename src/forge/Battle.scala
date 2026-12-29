@@ -14,6 +14,8 @@ object Battle:
   /** `added` and `removed` count lines; `tests` says what the run in the copy showed, "not run" when it was not allowed. */
   case class Result(name: String, answer: Option[Answer], copy: Option[Path], added: Int, removed: Int, tests: String, passed: Option[Boolean], seconds: Long, problem: String,
       base: Map[String, Option[String]] = Map.empty):
+    /** What is written into the journal: what an assistant's program printed may hold the question and the answer. */
+    def journal: String = if answer.isEmpty || problem.nonEmpty then s"$name: no answer that could be used" else summary
     def summary: String =
       if answer.isEmpty || problem.nonEmpty then s"$name: $problem"
       else s"$name: ${answer.get.changes.size} files, +$added −$removed, tests: $tests, ${seconds}s"

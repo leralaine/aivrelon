@@ -289,8 +289,9 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     }
 
   private def mergePull(s: Session, repo: RemoteRepo, p: PullRequest, checks: Vector[Check]): Unit =
-    val text = s"#${p.number} ${p.title}\n${p.head} → ${p.base} at ${p.sha.take(9)}\n${Check.summary(checks)}\n\nThis changes ${p.base} on the server for everybody."
-    if ui.confirm("Merge into " + p.base + "?",text,"Merge",danger = true) then
+    val untested = if checks.isEmpty then "\nNothing has tested this commit." else ""
+    val text = s"#${p.number} ${p.title}\n${p.head} → ${p.base} at ${p.sha.take(9)}\n${Check.summary(checks)}$untested\n\nThis changes ${p.base} on the server for everybody."
+    if ui.confirm("Merge into " + p.base + "?",text,if checks.isEmpty then "Merge Without Checks" else "Merge",danger = true) then
       state.setText("Merging…")
       InBackground {
         // Checks may have changed while the question was open.

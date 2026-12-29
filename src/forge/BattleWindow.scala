@@ -50,8 +50,11 @@ object BattleWindow:
     // The copies are for comparing only: they go with the results, or they would pile up by gigabytes.
     var closed = false
     Thread.ofVirtual().start(() => Copies.forgetBattles(into))
-    // Both what is being asked and what is being tested.
-    def stop(): Unit = list.getItems.asScala.foreach { one =>
+    var stopped = false
+    // Both what is being asked and what is being tested, and the copy that is made before anybody is asked.
+    def stop(): Unit =
+      stopped = true
+      list.getItems.asScala.foreach { one =>
       one.request.foreach(_.cancel())
       one.tests.foreach(_.cancel())
     }
@@ -72,6 +75,7 @@ object BattleWindow:
         val allowed = runTests.isSelected
         diff.clear()
         discard()
+        stopped = false
         list.getItems.setAll(chosen.map(one => Running(one.name, "copying the project…", None, None)).asJava)
         FlightRecorder.record(root, "battle", s"started with ${chosen.map(_.name).mkString(", ")}")
         def ask(from: Path): Unit = chosen.foreach { one =>
@@ -84,7 +88,7 @@ object BattleWindow:
             InBackground(Battle.attempt(from, one.name, answer, allowed, seconds, into, Some(testing))) {
               case Success(result) =>
                 if closed then result.copy.foreach(Copies.delete(_, into))
-                FlightRecorder.record(root, "battle", result.summary)
+                FlightRecorder.record(root, "battle", result.journal)
                 update(one.name, _.copy(result = Some(result)))
               case Failure(problem) => update(one.name, _.copy(result = Some(Battle.Result(one.name, None, None, 0, 0, "not run", None, seconds, Problems.text(problem)))))
             }
@@ -105,7 +109,10 @@ object BattleWindow:
               list.getItems.clear()
               said.setText(problem)
             case Right(copy) =>
-              if closed then Copies.delete(copy, into)
+              if closed || stopped then
+                Copies.delete(copy, into)
+                list.getItems.clear()
+                said.setText("Stopped before anybody was asked.")
               else
                 baseline = Some(copy)
                 said.setText("The project is not changed until you accept a proposal.")
@@ -126,6 +133,5 @@ object BattleWindow:
       closed = true
       stop()
       discard()
-    whole.sceneProperty.addListener((_, _, scene) => if scene != null then scene.windowProperty.addListener((_, _, window) =>
-      if window != null then window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => close())))
+    Ui.whenClosed(whole)(close())
     whole

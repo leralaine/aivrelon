@@ -11,8 +11,16 @@ object Copies:
   def usual: Path = Path.of(sys.props("user.home"), ".aivrelon", "copies")
 
   private val most = 2L * 1024 * 1024 * 1024
-  /** Folders a build makes again. */
-  private val built = Set(".git", ".hg", ".aivrelon", ".scala-build", ".bsp", ".gradle", "node_modules", "target", "build", "out", "dist", "__pycache__", ".venv")
+  /** Folders that are never a part of what was written, wherever they stand. */
+  private val never = Set(".git", ".hg", ".aivrelon", ".scala-build", ".bsp", ".gradle", "node_modules", "__pycache__", ".venv")
+  /** Names a build gives its results. Deeper in the sources such a name is an ordinary folder. */
+  private val built = Set("target", "build", "out", "dist")
+  private val builds = Vector("pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "Cargo.toml", "package.json", "project.scala",
+    "build.sbt", "CMakeLists.txt", "pyproject.toml", "setup.py")
+
+  private def leftBehind(root: Path, folder: Path): Boolean =
+    val name = folder.getFileName.toString
+    never(name) || built(name) && (folder.getParent == root || builds.exists(file => Files.isRegularFile(folder.resolveSibling(file))))
 
   /** Copies what the project is made of: links, what builds make and what `.gitignore` leaves out stay behind. */
   def make(root: Path, name: String, into: Path = usual, limit: Long = most): Either[String, Path] =
@@ -26,7 +34,7 @@ object Copies:
     var size = 0L
     Files.walkFileTree(from, new SimpleFileVisitor[Path]:
       override def preVisitDirectory(folder: Path, attributes: BasicFileAttributes): FileVisitResult =
-        if folder != from && (built(folder.getFileName.toString) || Ignore.leftOut(from, from.relativize(folder).toString.replace('\\', '/') + "/")) then FileVisitResult.SKIP_SUBTREE
+        if folder != from && (leftBehind(from, folder) || Ignore.leftOut(from, from.relativize(folder).toString.replace('\\', '/') + "/")) then FileVisitResult.SKIP_SUBTREE
         else
           Files.createDirectories(target.resolve(from.relativize(folder).toString))
           FileVisitResult.CONTINUE
@@ -43,7 +51,9 @@ object Copies:
     if result.isLeft then started.foreach(delete(_, into))
     result
 
-  /** The project as it was before a change that was applied: a copy in which that change and all after it are taken back. */
+  /** A copy in which a change that was applied, and all applied after it, are taken back. What was written by hand
+    * since then stays: only the journal of changes is turned back, not the clock.
+    */
   def before(root: Path, change: String, into: Path = usual): Either[String, Path] =
     val made = ChangeSets.made(root)
     val from = made.indexWhere(_.id == change)
@@ -53,7 +63,7 @@ object Copies:
       Try {
         Files.createDirectories(journal)
         made.drop(from).foreach(one => Files.copy(root.resolve(".aivrelon").resolve("journal").resolve(one.id + ".json"), journal.resolve(one.id + ".json")))
-      }.toEither.left.map(Problems.text).flatMap { _ =>
+      }.toEither.left.map { problem => delete(copy, into); Problems.text(problem) }.flatMap { _ =>
         made.drop(from).reverse.foldLeft[Either[String, Unit]](Right(()))((done, one) => done.flatMap(_ => ChangeSets.undo(copy, one.id))).map(_ => copy)
           .left.map { problem => delete(copy, into); "The files were changed since, so that state cannot be rebuilt: " + problem }
       }

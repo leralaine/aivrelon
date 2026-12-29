@@ -57,7 +57,7 @@ object ChangeSets:
     FlightRecorder.record(root, "rejected", told(proposal))
   }
 
-  private def told(proposal: Proposal) = s"${proposal.title}: ${proposal.changes.map(_.file).mkString(", ")}"
+  private def told(proposal: Proposal) = proposal.changes.map(_.file).mkString(", ")
 
   /** The lines that go and the lines that come, for each file. */
   def diff(root: Path, proposal: Proposal): String =
@@ -121,16 +121,21 @@ object ChangeSets:
       old.add("folders", created)
       save(entry, old)
       var done = Vector.empty[(Path, Option[Array[Byte]], Option[String])]
-      try proposal.changes.zip(before).foreach { case (change, (path, now, mode)) =>
-        require(read(path).map(hash) == change.before, "Changed while the others were written: " + change.file)
-        done :+= ((path, now, mode))
-        put(path, change.after.map(_.getBytes(UTF_8)), mode)
-      }
-      catch case scala.util.control.NonFatal(problem) =>
-        done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
-        prune(folders)
-        Files.deleteIfExists(entry)
-        throw problem
+      var whole = false
+      try
+        proposal.changes.zip(before).foreach { case (change, (path, now, mode)) =>
+          require(read(path).map(hash) == change.before, "Changed while the others were written: " + change.file)
+          done :+= ((path, now, mode))
+          put(path, change.after.map(_.getBytes(UTF_8)), mode)
+        }
+        whole = true
+      // Whatever stopped the writing, also running out of memory, the files go back.
+      finally
+        if !whole then
+          done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
+          prune(folders)
+          Files.deleteIfExists(entry)
+          ()
       // The changes are made: a proposal that cannot be removed must not turn that into a failure.
       Try(Files.delete(folder(root, "proposals").resolve(id + ".json")))
       FlightRecorder.record(root, "applied", told(proposal), Some(id))
@@ -163,6 +168,7 @@ object ChangeSets:
     }
     // All back or none: a half undone change could not be undone again.
     var done = Vector.empty[(Path, Option[Array[Byte]], Option[String])]
+    var whole = false
     try
       files.foreach { (path, old, mode, after) =>
         val now = read(path)
@@ -173,14 +179,14 @@ object ChangeSets:
       }
       // An entry that stays means the change stays: the files go back to what it says.
       Files.delete(entry)
-      FlightRecorder.record(root, "taken back", stored.get("title").getAsString)
+      FlightRecorder.record(root, "taken back", stored.getAsJsonArray("changes").asScala.map(_.getAsJsonObject.get("file").getAsString).mkString(", "))
       // Only folders above the files of this change are removed, whatever else the entry names.
       val named = Option(stored.getAsJsonArray("folders")).fold(Set.empty[String])(_.asScala.map(_.getAsString).toSet)
       prune(files.flatMap((path, _, _, _) => Iterator.iterate(path.getParent)(_.getParent).takeWhile(_ != root.toRealPath()))
         .distinct.filter(one => named(root.toRealPath().relativize(one).toString.replace('\\', '/'))))
-    catch case scala.util.control.NonFatal(problem) =>
-      done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
-      throw problem
+      whole = true
+    finally
+      if !whole then done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
   }
 
   private def attempt[A](work: => A): Either[String, A] = Try(work).toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
