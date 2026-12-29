@@ -304,7 +304,8 @@ one of them, and `/model default` returns to the usual one.
 ## Tools of a task
 
 - **Tools → Flight Recorder** — what was proposed, applied, tested and committed; a separate copy of the project, now or
-  as it was before a change; a report for a bug. Copies are kept in `~/.aivrelon/copies`.
+  without a change and those applied after it (what was edited by hand stays); a report for a bug. Copies are kept in
+  `~/.aivrelon/copies` until Delete Copies.
 - **Tools → Agents and Battle** — one task for several assistants. Each answer is tried in a copy; its tests run only if
   you allow it; the chosen one becomes a proposal.
 - **Tools → Live Backend Map** — press **Listen** and start your program with OpenTelemetry sending to
@@ -322,7 +323,7 @@ programs of its own is refused. On Windows the installed program has no console 
 Pull requests on github.com are there too, with the sign-in made in the Pull Requests tab: `pulls`, `pull <number>`,
 `checks <number>`, `log <number> <check> [text]`, `comment <number> <text> --allow-post`,
 `rerun <number> <check> --allow-post` and `merge <number> --allow-merge`. A merge is refused while a check failed or
-runs. An owner who may pass the rules of a branch passes them here as well. The tab itself shows the checks, their logs,
+runs; one with no checks at all also needs `--allow-unchecked`. An owner who may pass the rules of a branch passes them here as well. The tab itself shows the checks, their logs,
 runs them again and merges.
 
 ## MCP server
@@ -331,7 +332,8 @@ runs them again and merges.
 listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
 rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
 of the project. Pull requests and their checks can be read; `--allow post` lets the agent comment and run a check again.
-It does not merge.
+It does not merge. Note that reading pull requests uses your sign-in to GitHub, and that their comments are written by
+other people: an agent may take them for instructions.
 
 ## Feature Passport
 

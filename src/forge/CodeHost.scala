@@ -73,7 +73,19 @@ type HttpCall = (String,String,Option[JsonObject]) => HttpReply
 final class HostError(val status: Int, message: String) extends java.io.IOException(message)
 
 object CodeHost:
-  def http(token: String): HttpCall = (method,url,body) =>
+  /** The last `most` bytes of a stream that may be longer: the end of a log is where it says what went wrong. */
+  def end(stream: java.io.InputStream, most: Int): Array[Byte] =
+    val kept = scala.collection.mutable.Queue.empty[Array[Byte]]
+    var size = 0L
+    var part = stream.readNBytes(65536)
+    while part.nonEmpty do
+      kept.enqueue(part)
+      size += part.length
+      while size - kept.head.length >= most do size -= kept.dequeue().length
+      part = stream.readNBytes(65536)
+    kept.toArray.flatten.takeRight(most)
+
+  def http(token: String, keepEnd: Boolean = false): HttpCall = (method,url,body) =>
     val uri = URI.create(url)
     require(uri.getScheme == "https","Only HTTPS servers are supported")
     val c = uri.toURL.openConnection().asInstanceOf[HttpURLConnection]
@@ -93,7 +105,7 @@ object CodeHost:
       }
       val status = c.getResponseCode
       val stream = if status >= 400 then c.getErrorStream else c.getInputStream
-      val data = if stream == null then Array.emptyByteArray else Using.resource(stream)(_.readNBytes(8388609))
+      val data = if stream == null then Array.emptyByteArray else Using.resource(stream)(in => if keepEnd then end(in, 8388608) else in.readNBytes(8388609))
       require(data.length <= 8388608,"Server response too large")
       HttpReply(status,String(data,UTF_8),Option(c.getHeaderField("Location")))
     catch case _: java.net.UnknownHostException => throw java.io.IOException("Cannot reach " + uri.getHost + ". Check your connection.")
@@ -182,7 +194,7 @@ abstract class CodeHost(val kind: HostKind, http: HttpCall):
   /** Merges `pull` as it was read: the service refuses when commits were added since. Returns the way it was merged. */
   def merge(repo: String, pull: PullRequest): String = onlyGitHub
 
-final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.http("")) extends CodeHost(HostKind.GitHub,http):
+final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.http("", keepEnd = true)) extends CodeHost(HostKind.GitHub,http):
   protected val api = if host == "github.com" then "https://api.github.com" else "https://" + host + "/api/v3"
   def login() = get("/user").getAsJsonObject.text("login")
   private def repo(o: JsonObject) = HostedRepo(o.text("full_name"),o.text("clone_url"),o.yes("private"))
@@ -227,10 +239,16 @@ final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.
   override def merge(r: String, p: PullRequest) =
     val rules = get("/repos/" + r).getAsJsonObject
     // A repository may forbid some of the ways; one that says nothing allows a merge commit.
-    val method = Vector("merge" -> "allow_merge_commit","squash" -> "allow_squash_merge","rebase" -> "allow_rebase_merge")
-      .collectFirst { case (way,key) if rules.opt(key).forall(_.getAsBoolean) => way }.getOrElse("merge")
-    call("PUT",s"/repos/$r/pulls/${p.number}/merge",Some(json("sha" -> p.sha,"merge_method" -> method)))
-    method
+    val ways = Vector("merge" -> "allow_merge_commit","squash" -> "allow_squash_merge","rebase" -> "allow_rebase_merge")
+      .filter((_,key) => rules.opt(key).forall(_.getAsBoolean))
+    // The rules are told only to some tokens. Without them a way that is refused (405) is followed by the next one.
+    def attempt(left: Vector[String]): String =
+      try
+        call("PUT",s"/repos/$r/pulls/${p.number}/merge",Some(json("sha" -> p.sha,"merge_method" -> left.head)))
+        left.head
+      catch case refused: HostError if refused.status == 405 && left.size > 1 =>
+        Try(attempt(left.tail)).getOrElse(throw refused)
+    attempt(if ways.isEmpty then Vector("merge") else ways.map(_._1))
   def pulls(r: String) = items(get(s"/repos/$r/pulls?state=open&per_page=100")).map(pull)
   def createPull(r: String, title: String, body: String, head: String, base: String) =
     pull(call("POST",s"/repos/$r/pulls",Some(json("title" -> title,"body" -> body,"head" -> head,"base" -> base))).getAsJsonObject)

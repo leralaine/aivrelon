@@ -25,7 +25,7 @@ private[forge] trait IdeViews:
   private[forge] def showFlight(): Unit = project match
     case None => setStatus("Open a project folder first")
     case Some(open) =>
-      ui.window("Flight Recorder", FlightWindow.content(open.root, Option(System.getProperty("jpackage.app-version")).getOrElse("development build"), copy => openProject(copy)), 820, 640).show()
+      ui.window("Flight Recorder", FlightWindow.content(open.root, Option(System.getProperty("jpackage.app-version")).getOrElse("development build"), copy => openProject(copy), confirm = words => ui.confirm("Delete the copies?", words, "Delete", danger = true)), 860, 640).show()
 
   /** Tools → Agents and Battle: one task for several assistants, each answer tried in its own copy. */
   private[forge] def showBattle(): Unit = project match
@@ -38,19 +38,27 @@ private[forge] trait IdeViews:
   private[forge] lazy val traces: Traces.Store = Traces.Store()
 
   /** Tools → Live Backend Map: requests of a running program, with the way to the code the traces name. */
+  private var traceWindow = Option.empty[(javafx.stage.Stage, () => Unit)]
+  private[forge] def closeTraces(): Unit =
+    traceWindow.foreach((window, close) => { close(); window.close() })
+    traceWindow = None
   private[forge] def showTraces(): Unit = project match
     case None => setStatus("Open a project folder first")
-    case Some(open) =>
+    case Some(_) if traceWindow.exists(_._1.isShowing) => traceWindow.foreach(_._1.toFront())
+    case Some(_) =>
       def jump(name: String, method: Option[String]): Boolean =
         val path = name.takeWhile(_ != '$').replace('.', '/')
-        open.files.find(file => Vector(".java", ".kt", ".scala", ".py").exists(end => ("/" + file.name).endsWith("/" + path + end))).exists { file =>
+        project.exists(open => open.files.find(file => Vector(".java", ".kt", ".scala", ".py").exists(end => ("/" + file.name).endsWith("/" + path + end))).exists { file =>
           val line = method.flatMap(wanted => Try(open.peek(file)).toOption.flatMap(_.linesIterator.zipWithIndex.collectFirst {
             case (text, index) if text.matches(".*\\b" + java.util.regex.Pattern.quote(wanted) + "\\s*[\\(\\[].*") => index + 1
           }))
           bridge.openAt(open.root.resolve(file.name), Some(line.getOrElse(1)))
-        }
+        })
       val (content, close) = TraceWindow.content(jump, traces)
       val window = ui.window("Live Backend Map", content, 860, 640)
+      // Not in front of the editor like a question: its double click opens the code there.
+      window.initModality(javafx.stage.Modality.NONE)
+      traceWindow = Some(window -> close)
       window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => close())
       window.show()
 

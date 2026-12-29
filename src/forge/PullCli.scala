@@ -10,7 +10,7 @@ object PullCli:
     |  log <number> <check> [text]   end of the log of a check, or its lines that have the text
     |  comment <number> <text> --allow-post
     |  rerun <number> <check> --allow-post    run a check again
-    |  merge <number> --allow-merge           merge it when its checks passed""".stripMargin
+    |  merge <number> --allow-merge           merge it when its checks passed; with no checks add --allow-unchecked""".stripMargin
 
   val commands: Set[String] = Set("pulls", "pull", "checks", "log", "comment", "rerun", "merge")
   /** Lines of a log that are told when no text is asked for. */

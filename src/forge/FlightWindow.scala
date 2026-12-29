@@ -7,7 +7,7 @@ import scala.jdk.CollectionConverters.*
 
 /** Tools → Flight Recorder: what happened, the project as it was before a change, and a report for a bug. */
 object FlightWindow:
-  def content(root: Path, version: String, open: Path => Unit, into: Path = Copies.usual): VBox =
+  def content(root: Path, version: String, open: Path => Unit, into: Path = Copies.usual, confirm: String => Boolean = _ => false): VBox =
     val list = ListView[FlightRecorder.Event]()
     list.setCellFactory(_ => new ListCell[FlightRecorder.Event]:
       override def updateItem(item: FlightRecorder.Event, empty: Boolean): Unit =
@@ -49,6 +49,12 @@ object FlightWindow:
       Ui.button("Open Without This and Later Changes")(selected.flatMap(_.change) match
         case Some(id) => copied(Copies.before(root, id, into), ". What you edited by hand since then is still in it.")
         case None => said.setText("Choose an applied change in the list.")),
+      Ui.button("Delete Copies…") {
+        val found = Copies.kept(into, root)
+        if found.isEmpty then said.setText("There are no copies to delete.")
+        else if confirm(s"Delete ${found.size} copies in $into? What was changed in them is lost.") then
+          InBackground(found.foreach(Copies.delete(_, into)))(result => said.setText(result.fold(Problems.text, _ => "The copies are deleted.")))
+      },
       Ui.space(),
       Ui.button("Bug Report…")(details.setText(FlightRecorder.report(root, version))),
       Ui.button("Save Text")(if details.getText.nonEmpty then

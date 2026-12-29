@@ -22,6 +22,10 @@ object Copies:
     val name = folder.getFileName.toString
     never(name) || built(name) && (folder.getParent == root || builds.exists(file => Files.isRegularFile(folder.resolveSibling(file))))
 
+  private val spare = 500L * 1024 * 1024
+  /** Battle copies this program still shows: they stay however old they are. */
+  private val inUse = java.util.concurrent.ConcurrentHashMap.newKeySet[Path]()
+
   /** Copies what the project is made of: links, what builds make and what `.gitignore` leaves out stay behind. */
   def make(root: Path, name: String, into: Path = usual, limit: Long = most): Either[String, Path] =
     var started = Option.empty[Path]
@@ -31,6 +35,7 @@ object Copies:
     require(!into.toRealPath().startsWith(from), "Copies cannot be kept inside the project")
     val target = Files.createTempDirectory(into, name.replaceAll("[^A-Za-z0-9._-]", "-").take(40) + "-")
     started = Some(target)
+    if name.startsWith("battle-") then inUse.add(target)
     var size = 0L
     Files.walkFileTree(from, new SimpleFileVisitor[Path]:
       override def preVisitDirectory(folder: Path, attributes: BasicFileAttributes): FileVisitResult =
@@ -43,6 +48,7 @@ object Copies:
         if attributes.isRegularFile && !Ignore.leftOut(from, inside) then
           size += attributes.size
           require(size <= limit, "The project is larger than 2 GiB, so no copy is made")
+          require(Files.getFileStore(target).getUsableSpace > attributes.size + spare, "The disk is almost full, so no copy is made")
           Files.copy(file, target.resolve(from.relativize(file).toString), StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS)
         FileVisitResult.CONTINUE)
     target
@@ -77,8 +83,13 @@ object Copies:
     * waited, so that a battle of another window keeps its copies.
     */
   def forgetBattles(into: Path = usual, now: Long = System.currentTimeMillis()): Unit =
-    list(into).filter(copy => copy.getFileName.toString.startsWith("battle-") && Try(Files.getLastModifiedTime(copy).toMillis < now - 24L * 60 * 60 * 1000).getOrElse(false))
+    list(into).filter(copy => !inUse.contains(copy) && copy.getFileName.toString.startsWith("battle-") && Try(Files.getLastModifiedTime(copy).toMillis < now - 24L * 60 * 60 * 1000).getOrElse(false))
       .foreach(copy => Try(delete(copy, into)))
+
+  /** The copies made from the journal window: nothing removes them but the person. */
+  def kept(into: Path = usual, except: Path): Vector[Path] =
+    val open = Try(except.toRealPath()).getOrElse(except)
+    list(into).filter(copy => (copy.getFileName.toString.startsWith("copy-") || copy.getFileName.toString.startsWith("before-")) && Try(copy.toRealPath() != open).getOrElse(false))
 
   /** Removes a copy, and only a folder that stands among the copies. Links in it are removed, never followed. */
   def delete(copy: Path, into: Path = usual): Unit =
@@ -86,4 +97,5 @@ object Copies:
       Files.walkFileTree(copy, new SimpleFileVisitor[Path]:
         override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult = { Files.delete(file); FileVisitResult.CONTINUE }
         override def postVisitDirectory(folder: Path, problem: java.io.IOException): FileVisitResult = { Files.delete(folder); FileVisitResult.CONTINUE })
+      inUse.remove(copy)
       ()

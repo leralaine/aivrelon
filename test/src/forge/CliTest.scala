@@ -105,6 +105,7 @@ class CliTest extends munit.FunSuite:
       if method != "GET" then
         sent += method + " " + url.stripPrefix("https://api.github.com/repos/o/r/")
         HttpReply(200, "{}")
+      else if url.contains("/check-runs") && state == "none" then HttpReply(200, """{"check_runs":[]}""")
       else if url.contains("/check-runs") then HttpReply(200, s"""{"check_runs":[{"id":5,"app":{"slug":"github-actions"},"name":"test","status":"completed","conclusion":"$state","html_url":"u"}]}""")
       else if url.contains("/status") then HttpReply(200, """{"statuses":[]}""")
       else HttpReply(200, """{"number":3,"title":"Add it","head":{"ref":"f","sha":"abc1234"},"base":{"ref":"main"}}""")
@@ -124,6 +125,19 @@ class CliTest extends munit.FunSuite:
       assertEquals(merged._1, 0, merged._3)
       assert(!merged._2.contains("secret-token"))
       assertEquals(sent.toVector, Vector("POST actions/jobs/5/rerun", "PUT pulls/3/merge"))
+      state = "none"
+      assertEquals(ask(folder, "merge", "3", "--allow-merge")._1, 1)
+      assertEquals(ask(folder, "merge", "3", "--allow-merge", "--allow-unchecked")._1, 0)
+      // An agent over MCP reads them; it comments only when permitted and never merges.
+      def mcp(allow: Set[String], name: String, arguments: String = "{}") =
+        val server = Mcp(folder, allow)
+        try server.answer(s"""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"$name","arguments":$arguments}}""").get
+        finally server.close()
+      sent.clear()
+      assert(mcp(Set.empty, "pull_request", """{"number":"3"}""").contains("Add it"))
+      assert(mcp(Set.empty, "comment_pull_request", """{"number":"3","text":"hi"}""").contains("error"))
+      assert(mcp(Set("post"), "merge", """{"number":"3"}""").contains("error"))
+      assertEquals(sent.toVector, Vector.empty)
     finally
       PullCli.saved = saved
       PullCli.connect = connect

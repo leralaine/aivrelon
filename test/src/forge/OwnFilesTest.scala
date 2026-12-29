@@ -21,12 +21,14 @@ class OwnFilesTest extends munit.FunSuite:
     val root = Files.createTempDirectory("aivrelon-left").toRealPath()
     val into = Files.createTempDirectory("aivrelon-copies").toRealPath()
     Files.writeString(root.resolve("a.txt"), "a")
-    val battle = Copies.make(root, "battle-A", into).toOption.get
+    // Left by a program that is gone; a copy this one still shows stays.
+    val battle = Files.createDirectory(into.resolve("battle-A-left"))
+    val shown = Copies.make(root, "battle-B", into).toOption.get
     val other = Copies.make(root, "copy", into).toOption.get
     Copies.forgetBattles(into)
     assert(Files.exists(battle))
     Copies.forgetBattles(into, System.currentTimeMillis() + 25L * 60 * 60 * 1000)
-    assert(!Files.exists(battle) && Files.exists(other))
+    assert(!Files.exists(battle) && Files.exists(other) && Files.exists(shown))
   }
 
   test("a copy that could not be finished leaves nothing behind") {

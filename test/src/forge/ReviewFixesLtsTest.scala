@@ -45,6 +45,36 @@ class ReviewFixesLtsTest extends UiSuite:
     assert(!Files.exists(copy.resolve("build")) && !Files.exists(copy.resolve("module/target")))
   }
 
+  test("keys of more kinds do not get into the journal") {
+    for secret <- Vector("-----BEGIN RSA PRIVATE KEY-----\nMIIabc", "eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc-def", "AIzaSyA1234567890abcdefghijklmnopqrstu", "password hunter2x") do
+      val told = FlightRecorder.clean("said " + secret)
+      assert(told.contains("***") && !told.contains(secret.takeRight(6)), told)
+  }
+
+  test("the end of a long log is kept") {
+    val kept = CodeHost.end(java.io.ByteArrayInputStream(("a" * 200_000 + "the error").getBytes), 1000)
+    assertEquals(kept.length, 1000)
+    assert(String(kept).endsWith("the error"))
+  }
+
+  test("a way of merging that is refused is followed by the next") {
+    var tried = Vector.empty[String]
+    val http: HttpCall = (method, _, body) =>
+      if method == "GET" then HttpReply(200, "{}")
+      else
+        tried :+= body.get.get("merge_method").getAsString
+        if tried.size == 1 then HttpReply(405, """{"message":"Merge commits are not allowed"}""") else HttpReply(200, "{}")
+    assertEquals(CodeHost(HostKind.GitHub, "github.com", http).merge("o/r", PullRequest(1, "t", "a", "h", "main", "u", false, false, "abc1234")), "squash")
+  }
+
+  test("a list in a span of a trace is shown with what it holds") {
+    def field(number: Int, bytes: Array[Byte]) = Array((number << 3 | 2).toByte, bytes.length.toByte) ++ bytes
+    def text(value: String) = field(1, value.getBytes)
+    val list = field(5, field(1, text("a")) ++ field(1, text("b")))
+    val span = field(9, field(1, "tags".getBytes) ++ field(2, list)) ++ field(5, "op".getBytes)
+    assertEquals(Traces.protobuf(field(1, field(2, field(2, span)))).head.attributes("tags"), "[a, b]")
+  }
+
   test("the report step writes the report, and a stopped workflow does no more steps") {
     val root = project()
     assert(Workflow.execute(root, "r: report\n", false, (_, _) => None).toOption.get.head.state == Workflow.State.Passed)

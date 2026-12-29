@@ -19,3 +19,9 @@ Limits, so that nothing is taken for more than it is:
 - A test compared the output of Java with `JAVA_TOOL_OPTIONS` set.
 - Four remarks of the review: the task of a battle was written into the journal; a chosen answer could undo edits made
   after it; a past change was shown against the files of today; old events stayed in a small journal.
+- Review by Claude Fable before the release: Stop during the copy still asked the assistants; what a failed assistant
+  printed went into the journal; folders named `build`, `out`, `target`, `dist` were missing from copies at any depth; the
+  copy "as it was before" kept later hand edits, so it is named for what it does; a pull request without checks could be
+  merged; a workflow could not be stopped, and its report step wrote nothing. Also: the map of traces no longer blocks the
+  editor and is closed with the program, the start page opens when there is no project, copies can be deleted, the journal
+  is locked between programs and hides more kinds of keys, long logs are read from their end.

@@ -22,6 +22,10 @@ object FlightRecorder:
   private val secrets = Vector(
     """(?i)(https?://)[^/\s@]+@""" -> "$1***@",
     """(?i)\b(password|passwd|secret|token|api[_-]?key|authorization)(["']?\s*[:=]\s*)(bearer\s+)?[^\s,;"']+""" -> "$1$2***",
+    """-----BEGIN [A-Z ]*PRIVATE KEY-----(?s:.*)""" -> "***",
+    """\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]+""" -> "***",
+    """\bAIza[\w-]{30,}""" -> "***",
+    """(?i)\b(password|passwd)(\s+)(?=[^\s]*\d)[^\s,;"']{4,}""" -> "$1$2***",
     """\b(sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[\w-]{10,})""" -> "***")
 
   /** Takes out what looks like a password or a key, and the name of the person in paths. */
@@ -40,9 +44,16 @@ object FlightRecorder:
       Files.createDirectories(target.getParent)
       val ignore = own.resolve(".gitignore")
       if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, "*\n")
-      Files.writeString(target, line(Event(now, kind, clean(text).take(500), change)) + "\n", UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)
-      if Files.size(target) > large then trim(target, now, most / 2)
-      else if read(target).headOption.exists(_.time < now - age) then trim(target, now, most)
+      // The window, --cli and --mcp are separate programs: one must not shorten the file while another adds to it.
+      val lock = target.resolveSibling("events.lock")
+      require(!Files.isSymbolicLink(lock), "A link stands where aivrelon keeps its files")
+      scala.util.Using.resource(java.nio.channels.FileChannel.open(lock, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) { channel =>
+        scala.util.Using.resource(channel.lock()) { _ =>
+          Files.writeString(target, line(Event(now, kind, clean(text).take(500), change)) + "\n", UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+          if Files.size(target) > large then trim(target, now, most / 2)
+          else if read(target).headOption.exists(_.time < now - age) then trim(target, now, most)
+        }
+      }
     }.failed.foreach(problem => Problems.note("The journal of the project was not written", problem))
   }
 

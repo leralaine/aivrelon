@@ -206,6 +206,7 @@ final class ForgeIde extends Application,
       appendTerminal("aivrelon shell · type 'help' · JVM " + System.getProperty("java.version"))
       appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
       setStatus("Ready · " + currentFile.name)
+      if project.isEmpty && fromArgs.isEmpty && last.isEmpty then showStartPage()
       if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
       Option(getParameters).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
         .filter(Files.isRegularFile(_)).foreach(plugins.offer)
@@ -228,6 +229,7 @@ final class ForgeIde extends Application,
 
   private[forge] def shutdown(): Unit =
     rememberSession()
+    closeTraces()
     themeWatcher.shutdownNow()
     iconWorker.shutdown()
     diagnosticsWatcher.shutdownNow()

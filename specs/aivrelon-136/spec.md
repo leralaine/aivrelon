@@ -8,8 +8,8 @@ review happen once. It takes in aivrelon-133, 134 and 135.
 - AC-136.1 A journal of the project (`.aivrelon/flight`) keeps proposals made, applied and taken back, test runs, commits,
   workflow runs and battles. No texts of files, questions or answers, and nothing that looks like a secret.
 - AC-136.2 The journal is limited in size and age.
-- AC-136.3 A separate copy of the project, also as it was before a chosen change, is made beside the project, which is
-  not touched.
+- AC-136.3 A separate copy of the project is made beside it, which is not touched: as it is now, or with a chosen change
+  and those applied after it taken back. What was edited by hand since then stays in such a copy.
 - AC-136.4 A report for a bug is shown before it is saved anywhere.
 
 ## Agents and battle (stage 7)

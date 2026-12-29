@@ -115,3 +115,8 @@ Noticed on the way:
 ## `aivrelon-125` (28.12.2026): written without the IDE
 
 The owner was using the computer and asked not to use it or the IDE on the screen. The code of rolling releases and self-update was written, committed and pushed with ordinary tools in the background.
+
+## `aivrelon-136` (29.12.2026): written without the IDE
+
+The code was written, built and tested with ordinary tools in the background, so as not to take the screen. The review
+before the release was done the same way.
