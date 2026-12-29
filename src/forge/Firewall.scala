@@ -56,22 +56,15 @@ object Firewall:
   /** Kotlin also names functions and properties of a package in full. */
   private val fullKotlin = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Za-z_]\w*""".r
 
-  /** The code with comments and the insides of strings blanked, lines and columns kept. With `nests`, as in Kotlin, a
-    * block comment may hold another.
+  /** The code with comments and the text of strings blanked, lines and columns kept. With `kotlin` a block comment may
+    * hold another, and the expressions of `${...}` in a string stay, since they are code.
     */
-  def bare(code: String, nests: Boolean = false): String =
+  def bare(code: String, kotlin: Boolean = false): String =
     val out = code.toCharArray
     var at = 0
     def blank(end: Int): Unit =
       (at until end.min(out.length)).foreach(i => if out(i) != '\n' then out(i) = ' ')
       at = end
-    def after(mark: String, from: Int) = code.indexOf(mark, from) match
-      case -1 => code.length
-      case found => found + mark.length
-    def quoted(quote: Char): Int =
-      var i = at + 1
-      while i < code.length && code(i) != quote && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
-      i + 1
     def comment(): Int =
       var depth = 1
       var i = at + 2
@@ -79,17 +72,45 @@ object Firewall:
         if code.startsWith("*/", i) then
           depth -= 1
           i += 2
-        else if nests && code.startsWith("/*", i) then
+        else if kotlin && code.startsWith("/*", i) then
           depth += 1
           i += 2
         else i += 1
       i
-    while at < code.length do
+    def character(): Int =
+      var i = at + 1
+      while i < code.length && code(i) != '\'' && code(i) != '\n' do i += (if code(i) == '\\' then 2 else 1)
+      i + 1
+    def string(): Unit =
+      val mark = if code.startsWith("\"\"\"", at) then "\"\"\"" else "\""
+      val raw = mark.length > 1
+      blank(at + mark.length)
+      var open = true
+      while open && at < code.length do
+        if code.startsWith(mark, at) then
+          blank(at + mark.length)
+          open = false
+        else if !raw && code(at) == '\n' then open = false
+        else if code(at) == '\\' && !(raw && kotlin) then blank(at + 2)
+        else if kotlin && code.startsWith("${", at) then
+          blank(at + 2)
+          expression()
+        else blank(at + 1)
+    /** One comment, string or character of the code. */
+    def step(): Unit =
       if code.startsWith("//", at) then blank(code.indexOf('\n', at) match { case -1 => code.length; case found => found })
       else if code.startsWith("/*", at) then blank(comment())
-      else if code.startsWith("\"\"\"", at) then blank(after("\"\"\"", at + 3))
-      else if code(at) == '"' || code(at) == '\'' then blank(quoted(code(at)))
+      else if code(at) == '"' then string()
+      else if code(at) == '\'' then blank(character())
       else at += 1
+    /** The code inside `${`, up to the brace that closes it. */
+    def expression(): Unit =
+      var depth = 0
+      while at < code.length && depth >= 0 do
+        if code(at) == '{' then depth += 1
+        else if code(at) == '}' then depth -= 1
+        step()
+    while at < code.length do step()
     String(out)
 
   private val packaged = """(?m)^\s*package\s+([\w.]+)""".r
@@ -107,7 +128,7 @@ object Firewall:
       var broken = Vector.empty[Diagnostic]
       files.foreach { (name, text) =>
         val kotlin = name.endsWith(".kt") || name.endsWith(".kts")
-        val written = bare(text, nests = kotlin)
+        val written = bare(text, kotlin)
         val declared = packaged.findFirstMatchIn(written)
         val own = declared.map(_.group(1)).getOrElse("")
         // Only the declaration is not a use; what stands after it on the same line is read.

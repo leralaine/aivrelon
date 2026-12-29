@@ -76,3 +76,11 @@ no cycles
     java.nio.file.Files.createSymbolicLink(folder.resolve("architecture.rules"), elsewhere)
     assert(Firewall.of(folder, Vector.empty, _ => "").head.message.startsWith("The rules cannot be read"))
   }
+
+  test("what a Kotlin string runs is code, what it only says is not") {
+    val q = "\"\"\""
+    val page = "shop/web/Page.kt" -> ("package shop.web\n" +
+      "fun a() = \"text shop.data.Dao ${run { shop.data.load(\"shop.data.Dao\") }} \\${shop.data.no()}\"\n" +
+      s"fun b() = $q\n  $${shop.data.load()} shop.data.Dao\n$q\n")
+    assertEquals(found(rules, page, dao).map(_.line), Vector(2, 4))
+  }
