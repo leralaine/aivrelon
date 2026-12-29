@@ -99,7 +99,7 @@ object AiSetup:
       Path.of(java.lang.System.getProperty("java.io.tmpdir")),
       done
     )).toEither.left.map(_.getMessage).flatten.flatMap { (_, start) =>
-      Try(ProcessBuilder(start*).start()).toEither.left.map(_.getMessage).map(_ => ())
+      Try(Processes.builder(start*).start()).toEither.left.map(_.getMessage).map(_ => ())
     }
 
   /** Sign-in of Claude that is billed by use through an API key of the Console, not by a subscription. */

@@ -138,8 +138,8 @@ private[forge] trait IdeProjects:
           "This copy of aivrelon cannot start another window. Open the folder in this window instead."
         )
       case Some(args) =>
-        Try(ProcessBuilder(
-          args.asJava
+        Try(Processes.builder(
+          args*
         ).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start()) match
           case scala.util.Success(_)     => setStatus("Opened " + dir + " in a new window")
           case scala.util.Failure(error) => ui.error("Cannot open a new window", InBackground.message(error))

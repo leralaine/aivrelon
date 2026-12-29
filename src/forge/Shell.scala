@@ -49,7 +49,7 @@ object Shell:
     ended: Int => Unit,
     program: Path
   ): Shell =
-    val builder = ProcessBuilder((Vector(program.toString, rows.toString, columns.toString) ++ command)*)
+    val builder = Processes.builder((Vector(program.toString, rows.toString, columns.toString) ++ command)*)
     builder.directory(folder.toFile)
     builder.redirectErrorStream(true)
     val environment = builder.environment()

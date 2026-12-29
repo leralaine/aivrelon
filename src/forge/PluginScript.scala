@@ -82,7 +82,7 @@ final class PluginScript(
 
   private def run(): Unit =
     try
-      val builder = ProcessBuilder(command.asJava).directory(dir.toFile)
+      val builder = Processes.builder(command*).directory(dir.toFile)
       val environment = builder.environment()
       PlatformTools.putPath(environment, PlatformTools.search.mkString(java.io.File.pathSeparator))
       Seq("PYTHONUTF8", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE").foreach(environment.put(_, "1"))

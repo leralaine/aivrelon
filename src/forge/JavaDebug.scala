@@ -59,7 +59,7 @@ final class JavaDebug(
   private def start(command: Vector[String]): Process =
     val tool = if command.head.contains('/') || command.head.contains('\\') then command.head
     else PlatformTools.program(command.head).getOrElse(throw IllegalArgumentException(command.head + " was not found"))
-    val builder = ProcessBuilder((tool +: command.tail)*).directory(program.folder.toFile).redirectErrorStream(true)
+    val builder = Processes.builder((tool +: command.tail)*).directory(program.folder.toFile).redirectErrorStream(true)
     PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
     val started = builder.start()
     process = Some(started)
@@ -455,10 +455,4 @@ final class JavaDebug(
   def stop(): Unit =
     stopped = true
     machine.foreach(vm => Try(vm.exit(1)))
-    process.foreach { running =>
-      val all = running.descendants().iterator.asScala.toVector :+ running.toHandle
-      all.foreach(_.destroy())
-      CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() =>
-        all.filter(_.isAlive).foreach(_.destroyForcibly())
-      )
-    }
+    process.foreach(Processes.end(_, 1000))

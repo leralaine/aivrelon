@@ -159,7 +159,7 @@ object TypeScript:
   /** The `tsc` of the computer, if it is new enough to answer an editor. */
   def shared(): Option[String] = PlatformTools.locate("tsc").filter { program =>
     Try {
-      val process = ProcessBuilder(program, "--version").redirectErrorStream(true).start()
+      val process = Processes.builder(program, "--version").redirectErrorStream(true).start()
       process.getOutputStream.close()
       val done = process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)
       if !done then process.destroyForcibly()

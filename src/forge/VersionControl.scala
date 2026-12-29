@@ -249,8 +249,8 @@ final class VersionControl(val root: Path, val kind: Vcs):
       " and add it to PATH."))
     val careful = if git && args.headOption.exists(looking) then quiet else Vector.empty
     val pb =
-      new ProcessBuilder((Vector(bin) ++ (if literal then base else base.filterNot(_ == "--literal-pathspecs")) ++
-        careful ++ args).asJava).directory(root.toFile)
+      Processes.builder((Vector(bin) ++ (if literal then base else base.filterNot(_ == "--literal-pathspecs")) ++
+        careful ++ args)*).directory(root.toFile)
     val env = pb.environment()
     List("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR").foreach(k => env.remove(k))
     env.put("GIT_TERMINAL_PROMPT", "0")

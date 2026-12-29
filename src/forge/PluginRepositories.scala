@@ -150,7 +150,7 @@ object PluginRepositories:
 
   private[forge] def git(command: Seq[String], minutes: Int = 3): String =
     val process = Try {
-      val builder = ProcessBuilder(command.asJava).redirectErrorStream(true)
+      val builder = Processes.builder(command*).redirectErrorStream(true)
       builder.environment().put("GIT_TERMINAL_PROMPT", "0")
       builder.start()
     }.recover { case _: IOException =>

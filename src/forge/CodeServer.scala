@@ -146,7 +146,7 @@ final class ServerProcess(
   ended: () => Unit
 ):
   private val process =
-    val builder = ProcessBuilder(command*).directory(root.toFile)
+    val builder = Processes.builder(command*).directory(root.toFile)
     PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
     environment.foreach((name, value) => builder.environment().put(name, value))
     builder.start()
@@ -204,11 +204,7 @@ final class ServerProcess(
   def close(): Unit =
     closing = true
     writer.shutdown()
-    val all = process.descendants().iterator.asScala.toVector :+ process.toHandle
-    all.foreach(_.destroy())
-    CompletableFuture.delayedExecutor(2, TimeUnit.SECONDS).execute(() =>
-      all.filter(_.isAlive).foreach(_.destroyForcibly())
-    )
+    Processes.end(process, 2000)
 
 object ServerProcess:
   /** Where the words of a failed program go: the window writes them into its Logs. */

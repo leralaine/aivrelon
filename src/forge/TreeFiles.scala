@@ -162,7 +162,7 @@ object TreeFiles:
     import java.awt.Desktop
     if Desktop.isDesktopSupported && Desktop.getDesktop.isSupported(Desktop.Action.MOVE_TO_TRASH) then
       Desktop.getDesktop.moveToTrash(path.toFile)
-    else new ProcessBuilder("gio", "trash", path.toString).start().waitFor() == 0
+    else Processes.builder("gio", "trash", path.toString).start().waitFor() == 0
   }.getOrElse(false)
 
   private def declaredPackage(file: Path): Option[String] = MoveCode.packageOf(file)
@@ -271,7 +271,7 @@ object TreeFiles:
       if PlatformTools.mac then Vector("open", "-R", path.toString)
       else if PlatformTools.windows then Vector("explorer.exe", "/select,", path.toString)
       else Vector("xdg-open", (if Files.isDirectory(path) then path else path.getParent).toString)
-    new ProcessBuilder(command.asJava).start()
+    Processes.builder(command*).start()
     ()
 
   def terminal(folder: Path): Unit =
@@ -279,5 +279,5 @@ object TreeFiles:
       if PlatformTools.mac then Vector("open", "-a", "Terminal", folder.toString)
       else if PlatformTools.windows then Vector("cmd", "/c", "start", "cmd")
       else Vector("x-terminal-emulator")
-    new ProcessBuilder(command.asJava).directory(folder.toFile).start()
+    Processes.builder(command*).directory(folder.toFile).start()
     ()

@@ -262,7 +262,7 @@ final class PluginPage(
       Files.createDirectories(store.root)
       val program =
         if PlatformTools.mac then "/usr/bin/open" else if PlatformTools.windows then "explorer.exe" else "xdg-open"
-      ProcessBuilder(program, store.root.toString).start()
+      Processes.builder(program, store.root.toString).start()
     } {
       case Failure(error) =>
         ui.error("Cannot open the plugins folder", store.root.toString + "\n" + InBackground.message(error), owner())

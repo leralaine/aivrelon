@@ -15,7 +15,7 @@ final class ToolRun(
   minutes: Int = 10,
   environment: Map[String, String] = Map.empty
 ):
-  private val builder = ProcessBuilder((PlatformTools.program(PlatformTools.inside(folder, command.head)).getOrElse(
+  private val builder = Processes.builder((PlatformTools.program(PlatformTools.inside(folder, command.head)).getOrElse(
     throw IllegalArgumentException(command.head + " was not found")
   ) +: command.tail)*).directory(folder.toFile)
   PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
@@ -27,7 +27,7 @@ final class ToolRun(
   def stopped: Boolean = ended
   def stop(): Unit =
     ended = true
-    (process.descendants().iterator.asScala.toVector :+ process.toHandle).foreach(_.destroyForcibly())
+    Processes.end(process, 0)
 
   /** Waits. Never call it on the thread of the window. */
   def result(): ToolRun.Result =

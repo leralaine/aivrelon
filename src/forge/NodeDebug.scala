@@ -51,7 +51,7 @@ final class NodeDebug(
       case None =>
         val node = PlatformTools.program("node").getOrElse(throw IllegalArgumentException("Node.js was not found"))
         Vector(node, "--inspect-brk=127.0.0.1:0") ++ arguments
-    val builder = ProcessBuilder(command*).directory(folder.toFile)
+    val builder = Processes.builder(command*).directory(folder.toFile)
     PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
     builder.environment().put("NO_COLOR", "1")
     builder.start()
@@ -331,12 +331,7 @@ final class NodeDebug(
   def into(): Unit = ask("Debugger.stepInto")
   def out(): Unit = ask("Debugger.stepOut")
   def alive: Boolean = process.isAlive
-  def stop(): Unit =
-    val all = process.descendants().iterator.asScala.toVector :+ process.toHandle
-    all.foreach(_.destroy())
-    CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() =>
-      all.filter(_.isAlive).foreach(_.destroyForcibly())
-    )
+  def stop(): Unit = Processes.end(process, 1000)
 
   private def show(name: String, value: JsonObject): DebugValue =
     val kind = value.word("type").getOrElse("")

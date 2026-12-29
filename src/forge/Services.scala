@@ -144,13 +144,7 @@ object CliRunner:
     val more = bytes.length == most && stream.transferTo(java.io.OutputStream.nullOutputStream()) > 0
     String(bytes, java.nio.charset.StandardCharsets.UTF_8) + (if more then cut else "")
 
-  /** Ends a program with everything it started: a child left behind would keep its pipes open. */
-  private[forge] def end(process: Process, patience: Long): Unit =
-    val all = process.descendants().iterator.asScala.toVector :+ process.toHandle
-    all.foreach(_.destroy())
-    java.util.concurrent.CompletableFuture.delayedExecutor(patience, TimeUnit.MILLISECONDS).execute(() =>
-      all.filter(_.isAlive).foreach(_.destroyForcibly())
-    )
+  private[forge] def end(process: Process, patience: Long): Unit = Processes.end(process, patience)
 
   /** Sees everything a program says, as it says it. */
   private final class Heard(stream: java.io.InputStream, heard: (Array[Byte], Int, Int) => Unit)
@@ -225,7 +219,7 @@ object CliRunner:
     watch: Option[(String, Boolean) => Unit] = None,
     keep: String => Boolean = _ => true
   ): CliExecution =
-    val builder = new ProcessBuilder(command.asJava)
+    val builder = Processes.builder(command*)
     builder.directory(workingDirectory.toFile)
     builder.environment().putAll(environment.asJava)
     val process = builder.start()
@@ -476,7 +470,7 @@ object SystemTheme:
   def portalSays(text: String): Option[Boolean] = "uint32 ([12])".r.findFirstMatchIn(text).map(_.group(1) == "1")
   private def answer(command: String*): Option[String] =
     try
-      val process = ProcessBuilder(command*).start()
+      val process = Processes.builder(command*).start()
       val completed = process.waitFor(400, TimeUnit.MILLISECONDS)
       if process.isAlive then process.destroy()
       Option.when(completed && process.exitValue() == 0)(String(process.getInputStream.readAllBytes()))

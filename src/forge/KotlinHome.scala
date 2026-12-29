@@ -39,7 +39,8 @@ object KotlinHome:
         val script =
           "Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | " +
             "Where-Object { $_.DisplayName -like 'IntelliJ IDEA*' } | ForEach-Object { $_.InstallLocation }"
-        val process = ProcessBuilder("powershell", "-NoProfile", "-Command", script).redirectErrorStream(true).start()
+        val process =
+          Processes.builder("powershell", "-NoProfile", "-Command", script).redirectErrorStream(true).start()
         val output = scala.io.Source.fromInputStream(process.getInputStream, "UTF-8").getLines().toVector
         process.waitFor()
         output

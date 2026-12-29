@@ -48,7 +48,7 @@ object SelfUpdate:
 
   /** It outlives this program. What it says is kept beside the image. */
   def waitAndInstall(app: Path, image: Path, again: Path): Process =
-    ProcessBuilder(command(app, image, again)*)
+    Processes.builder(command(app, image, again)*)
       .redirectErrorStream(true)
       .redirectOutput(image.resolveSibling("install.log").toFile)
       .start()

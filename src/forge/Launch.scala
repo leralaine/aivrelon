@@ -396,7 +396,7 @@ final class Supervisor(event: (String, String, String) => Unit):
         while it.hasNext && exit == 0 && !stopped do
           val args = it.next()
           val cmd = executable(PlatformTools.inside(dir, args.head)) +: args.tail
-          val builder = new ProcessBuilder(cmd.asJava).directory(dir.toFile).redirectErrorStream(true)
+          val builder = Processes.builder(cmd*).directory(dir.toFile).redirectErrorStream(true)
           PlatformTools.putPath(builder.environment(), path.mkString(java.io.File.pathSeparator))
           // Python writes its prompts at once, so a typed answer follows the question on screen.
           builder.environment().put("PYTHONUNBUFFERED", "1")

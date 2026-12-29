@@ -3,7 +3,7 @@ package forge
 import com.google.gson.{JsonObject, JsonParser}
 import java.net.{InetAddress, ServerSocket}
 import java.nio.file.{Files, Path}
-import java.util.concurrent.{CompletableFuture, TimeUnit}
+import java.util.concurrent.CompletableFuture
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 import CodeServer.{count, items, obj, objects, word}
@@ -92,7 +92,7 @@ final class PythonDebug(
   private val process =
     val tool = if program.python.contains('/') || program.python.contains('\\') then program.python
     else PlatformTools.program(program.python).getOrElse(throw IllegalArgumentException("Python was not found"))
-    val builder = ProcessBuilder((Vector(
+    val builder = Processes.builder((Vector(
       tool,
       "-u",
       script.toString,
@@ -285,9 +285,4 @@ final class PythonDebug(
       ask(message).thenApply(_.headOption.getOrElse(DebugValue(text, "No answer", None))).exceptionally(_ =>
         DebugValue(text, "No answer", None)
       )
-  def stop(): Unit =
-    val all = process.descendants().iterator.asScala.toVector :+ process.toHandle
-    all.foreach(_.destroy())
-    CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() =>
-      all.filter(_.isAlive).foreach(_.destroyForcibly())
-    )
+  def stop(): Unit = Processes.end(process, 1000)
