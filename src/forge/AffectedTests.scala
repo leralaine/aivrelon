@@ -30,7 +30,8 @@ object AffectedTests:
     else
       val names = changed.filter(name => sources(TreeFiles.extension(name))).map(name => name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.'))
       val words = names.map(name => ("\\b" + java.util.regex.Pattern.quote(name) + "\\b").r)
-      val read = files.filter(isTest).map(file => file -> Try(text(file)).toOption)
+      // A note or a data file among the tests is not one: a runner that is given it fails.
+      val read = files.filter(file => sources(TreeFiles.extension(file)) && isTest(file)).map(file => file -> Try(text(file)).toOption)
       // A test that cannot be read may be the one that names the change.
       read.collectFirst { case (file, None) if !changed.contains(file) => file } match
         case Some(file) => Choice(None, s"$file cannot be read, so no test can be left out")
