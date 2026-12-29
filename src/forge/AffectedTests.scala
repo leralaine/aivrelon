@@ -30,8 +30,13 @@ object AffectedTests:
     else
       val names = changed.filter(name => sources(TreeFiles.extension(name))).map(name => name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.'))
       val words = names.map(name => ("\\b" + java.util.regex.Pattern.quote(name) + "\\b").r)
-      val chosen = files.filter(isTest).filter(file => changed.contains(file) || Try(text(file)).toOption.exists(code => words.exists(_.findFirstIn(code).nonEmpty)))
-      Choice(Some(chosen), if chosen.isEmpty then "No test names what changed" else "Only tests that name what changed")
+      val read = files.filter(isTest).map(file => file -> Try(text(file)).toOption)
+      // A test that cannot be read may be the one that names the change.
+      read.collectFirst { case (file, None) if !changed.contains(file) => file } match
+        case Some(file) => Choice(None, s"$file cannot be read, so no test can be left out")
+        case None =>
+          val chosen = read.collect { case (file, code) if changed.contains(file) || code.exists(text => words.exists(_.findFirstIn(text).nonEmpty)) => file }
+          Choice(Some(chosen), if chosen.isEmpty then "No test names what changed" else "Only tests that name what changed")
 
   /** The files of tests by the build that runs them: a module of its own has its own. */
   def builds(root: Path, files: Vector[Path]): Either[String, Vector[(ProjectTests.Kind, Path, Vector[Path])]] =
