@@ -192,3 +192,15 @@ class ChangeSetsTest extends munit.FunSuite:
     val files = Vector("src/widget.py", "tests/README.md", "tests/test_widget.py")
     assertEquals(AffectedTests.choose(Vector("src/widget.py"), files, _ => "widget").files, Some(Vector("tests/test_widget.py")))
   }
+
+  test("a file that became a folder by two proposals comes back when both are taken back") {
+    val root = project()
+    val first = ChangeSets.propose(root, "Delete", Vector("a.txt" -> None)).toOption.get
+    assertEquals(ChangeSets.apply(root, first.id), Right(()))
+    val second = ChangeSets.propose(root, "Create", Vector("a.txt/deep/b.txt" -> Some("b\n"))).toOption.get
+    assertEquals(ChangeSets.apply(root, second.id), Right(()))
+    assertEquals(ChangeSets.undo(root, second.id), Right(()))
+    assert(!Files.exists(root.resolve("a.txt")))
+    assertEquals(ChangeSets.undo(root, first.id), Right(()))
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+  }
