@@ -15,7 +15,7 @@ Marked here when it is done and checked.
 - [x] Plugins read at start beside the window (the folders are read while the window is built)
 
 ## New features
-- [ ] The new design on every screen
+- [x] The new design on every screen (pictures of the main window, the Tasks panel, the start page, Settings and every tool window, made invisibly on 30.12; fixed: the missing tools of the rail, the dark start page, the workflow graph, the row of Flight Recorder; every window goes through Ui, a test keeps it)
 - [x] The task queue shown in the window (the Tasks panel: builds, answers of an AI, downloads, a generated theme and voice, with their time and Stop)
 - [x] Battle: an assistant may read more files and repair its answer (up to two reads of files of the project; an answer that cannot be used or whose tests fail goes back once with the reason)
 - [x] Workflows: steps drawn with the mouse, steps for agents (a row of kinds to add, drag to link, a menu to remove; `agent "task"` makes a proposal)

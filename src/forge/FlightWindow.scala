@@ -59,7 +59,8 @@ object FlightWindow:
           }
         )
       }
-    val buttons = Ui.row(
+    // Two rows: the copies of the project, and what is told about a problem. One row was wider than the window.
+    val copies = Ui.row(
       Ui.button("Refresh")(refresh()),
       Ui.button("Open a Copy of Now")(copied(Copies.make(root, "copy", into))),
       Ui.button("Open Without This and Later Changes")(selected.flatMap(_.change) match
@@ -72,8 +73,9 @@ object FlightWindow:
           InBackground(found.foreach(Copies.delete(_, into)))(result =>
             said.setText(result.fold(Problems.text, _ => "The copies are deleted."))
           )
-      },
-      Ui.space(),
+      }
+    )
+    val reports = Ui.row(
       Ui.button("Bug Report…")(details.setText(FlightRecorder.report(root, version))),
       Ui.button("Save Recording")(said.setText(OwnFiles.write(
         root,
@@ -94,4 +96,4 @@ object FlightWindow:
         )))
     )
     refresh()
-    VBox(10, filter, list, details, said, buttons)
+    VBox(10, filter, list, details, said, copies, reports)
