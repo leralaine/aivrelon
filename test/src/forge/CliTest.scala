@@ -81,3 +81,9 @@ class CliTest extends munit.FunSuite:
       assert(said.contains("\"truncated\":true"), question + " " + said)
     }
   }
+
+  test("a large Kotlin file gives all its declarations") {
+    val folder = project()
+    Files.writeString(folder.resolve("Many.kt"), (1 to 250).map(number => s"fun step$number() = 0").mkString("", "\n", "\n"))
+    assert(ask(folder, "symbols", "step250")._2.contains("Many.kt:250"), ask(folder, "symbols", "step250")._2)
+  }
