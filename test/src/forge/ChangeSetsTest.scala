@@ -181,3 +181,9 @@ class ChangeSetsTest extends munit.FunSuite:
     finally folder.toFile.setWritable(true)
     assertEquals(ChangeSets.undo(root, one.id), Right(()))
   }
+
+  test("a change of line endings alone is seen") {
+    val root = project()
+    val one = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("one\r\ntwo\r\n"))).toOption.get
+    assert(ChangeSets.diff(root, one).contains("+two [CRLF]"), ChangeSets.diff(root, one))
+  }

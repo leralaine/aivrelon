@@ -65,6 +65,10 @@ class CliTest extends munit.FunSuite:
     git("add", "-f", "local.txt")
     assert(!ask(folder, "status")._2.contains("local.txt"), ask(folder, "status")._2)
     assertEquals(ask(folder, "diff", "local.txt")._1, 1)
+    val secret = Files.readString(folder.resolve("local.txt"))
+    val made = ChangeSets.propose(folder, "Change", Vector("local.txt" -> Some("new text\n"))).toOption.get
+    val shown = ask(folder, "show", made.id)._2
+    assert(shown.contains("local.txt (ignored") && !shown.contains("new text") && !shown.contains(secret.linesIterator.next()), shown)
     Files.writeString(folder.resolve("many.txt"), "needle\n" * (Cli.most + 1))
     val json = com.google.gson.JsonParser.parseString(ask(folder, "search", "needle", "--json")._2).getAsJsonObject
     assertEquals(json.get("truncated").getAsBoolean, true)

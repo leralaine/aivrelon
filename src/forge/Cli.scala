@@ -146,7 +146,11 @@ object Cli:
         Some(Found(ChangeSets.proposals(project.root).map(one => Row(s"${one.id}  ${one.title}  (${one.changes.size} files)", Vector("id" -> one.id, "title" -> one.title)))))
       case ("show", Vector(id)) =>
         val found = ChangeSets.find(project.root, id).fold(problem => throw IllegalArgumentException(problem), identity)
-        Some(Found(ChangeSets.diff(project.root, found).linesIterator.toVector.map(line => Row(line, Vector("line" -> line)))))
+        // What `diff` does not show is not shown here either, or a proposal would be a way to read it.
+        val (secret, shown) = found.changes.partition(change => hidden(project.root, change.file))
+        val told = ChangeSets.diff(project.root, found.copy(changes = shown)).linesIterator.toVector ++
+          secret.map(change => s"--- ${change.file} (ignored by the project, so its text is not shown)")
+        Some(Found(told.map(line => Row(line, Vector("line" -> line)))))
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(Found(tests(project, options.contains("--changed"))))
