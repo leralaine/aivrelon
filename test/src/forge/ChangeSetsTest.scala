@@ -112,3 +112,27 @@ class ChangeSetsTest extends munit.FunSuite:
     assertEquals(ChangeSets.undo(root, made.id), Right(()))
     assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
   }
+
+  test("a link in place of the journal is not written through") {
+    assume(!PlatformTools.windows)
+    val root = project()
+    val outside = Files.createTempFile("aivrelon-outside", ".txt")
+    Files.writeString(outside, "mine\n")
+    val made = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("new\n"))).toOption.get
+    Files.createDirectories(root.resolve(".aivrelon/journal"))
+    Files.createSymbolicLink(root.resolve(".aivrelon/journal/" + made.id + ".json"), outside)
+    assert(ChangeSets.apply(root, made.id).isLeft)
+    assertEquals(Files.readString(outside), "mine\n")
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+  }
+
+  test("a deleted file comes back with the rights it had") {
+    assume(!PlatformTools.windows)
+    val root = project()
+    val wanted = java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")
+    Files.setPosixFilePermissions(root.resolve("gone.txt"), wanted)
+    val made = ChangeSets.propose(root, "Change", Vector("gone.txt" -> None)).toOption.get
+    assertEquals(ChangeSets.apply(root, made.id), Right(()))
+    assertEquals(ChangeSets.undo(root, made.id), Right(()))
+    assertEquals(Files.getPosixFilePermissions(root.resolve("gone.txt")), wanted)
+  }

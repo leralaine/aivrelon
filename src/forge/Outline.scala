@@ -6,16 +6,17 @@ object Outline:
   private val webDeclaration = """^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+|async\s+|declare\s+)*(?:(?:class|function\s*\*?|interface|enum|type)\s+([\w$]+)|(?:const|let|var)\s+([\w$]+)[^=]*=\s*(?:async\s*)?(?:\([^)]*\)\s*(?::[^=]+)?=>|\w+\s*=>|function\b|\(\s*$|(?:React\.)?(?:memo|forwardRef)\b))""".r
 
   /** Names with their lines, from 0. Java is read by the parser of its compiler, so methods are there too. */
-  def of(name: String, text: String): Vector[(String, Int)] =
+  def of(name: String, text: String, most: Int = shown): Vector[(String, Int)] =
     if name.endsWith(".java") then
       val found = JavaCode.symbols(Vector(Analyzer.Source(name, Language.Java, text)))
       if found.nonEmpty then found.map(symbol => (if symbol.isClass then symbol.name else symbol.label.substring(symbol.label.lastIndexOf('.', symbol.label.indexOf('(')) + 1), symbol.line)).take(most)
-      else plain(name, text)
-    else plain(name, text)
+      else plain(name, text, most)
+    else plain(name, text, most)
 
-  private val most = 200
+  /** How many the tree shows at most. */
+  val shown = 200
 
-  private def plain(name: String, text: String): Vector[(String, Int)] =
+  private def plain(name: String, text: String, most: Int): Vector[(String, Int)] =
     val web = WebKind.of(name).nonEmpty
     text.linesIterator.zipWithIndex.flatMap { case (line, index) =>
       // A line of minified code is not a place to jump to.
