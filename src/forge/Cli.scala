@@ -67,7 +67,7 @@ object Cli:
     else
       shown.foreach(row => out.println(row.text))
       if rows.size > most then errors.println(s"Only the first $most are shown.")
-      if found.partial then errors.println("The project has more files than are read, so the answer may be incomplete.")
+      if found.partial then errors.println("Not all files of the project were read, so the answer may be incomplete.")
 
   /** Changes as JSON: `{"title": "...", "changes": [{"file": "a/B.java", "content": "..."}]}`, `content` null deletes. */
   private[forge] def propose(root: Path, request: com.google.gson.JsonObject): Vector[Row] =
@@ -102,21 +102,26 @@ object Cli:
         said +: (rows ++ broken))
 
   private def answer(project: Project, command: String, rest: Vector[String]): Option[Found] =
-    def texts = project.files.iterator.flatMap(file => Try(file -> project.peek(file)).toOption)
+    // A file that is too large or cannot be read is left out, and the answer says that it is not whole.
+    var unread = false
+    def texts = project.files.iterator.flatMap(file => Try(file -> project.peek(file)).fold(_ => { unread = true; None }, Some(_)))
     command -> rest match
       case ("files", Vector()) =>
-        Some(Found(project.files.map(file => Row(file.name, Vector("file" -> file.name, "language" -> file.language.title))), project.truncated))
+        // Pictures and files of unknown kinds are files of the project too.
+        val all = project.files.map(file => file.name -> file.language.title) ++
+          project.others.filterNot(_.split('/').exists(_.startsWith("."))).map(_ -> "")
+        Some(Found(all.sortBy(_._1).map((name, language) => Row(name, Vector("file" -> name, "language" -> language))), project.truncated))
       case ("search", Vector(wanted)) if wanted.nonEmpty =>
         // One hit more than is shown tells whether something was left out.
         Some(Found(FindInFiles.search(texts.map((file, text) => file.name -> text), wanted, false, most + 1).map(hit =>
-          Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated))
+          Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated || unread))
       case ("symbols", _) if rest.size <= 1 =>
         val wanted = rest.headOption.getOrElse("").toLowerCase
         val found = SymbolIndex().read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
         Some(Found(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
           val line = symbol.line + 1
           Row(s"${symbol.file}:$line: ${symbol.label}", Vector("file" -> symbol.file, "line" -> line, "name" -> symbol.label, "class" -> symbol.isClass))
-        }, project.truncated))
+        }, project.truncated || project.files.exists(file => (file.language == Language.Java || file.language == Language.Kotlin) && Try(project.peek(file)).isFailure)))
       case ("problems", Vector()) =>
         val read = texts.toVector
         val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
@@ -125,7 +130,7 @@ object Cli:
         Some(Found(found.sortBy(one => (one.file.getOrElse(""), one.line, one.column)).map { one =>
           val file = one.file.getOrElse("")
           Row(s"$file:${one.line}:${one.column}: ${one.message}", Vector("file" -> file, "line" -> one.line, "column" -> one.column, "message" -> one.message, "warning" -> one.warning))
-        }, project.truncated))
+        }, project.truncated || unread))
       case ("status", Vector()) =>
         val state = repository(project.root).snapshot()
         Some(Found(Row("branch " + state.branch, Vector("branch" -> state.branch)) +: state.changes.filterNot(change => hidden(project.root, change.path)).map(change =>
