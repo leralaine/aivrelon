@@ -67,3 +67,20 @@ class PassportTest extends munit.FunSuite:
     assertEquals(ask("report", "pay")._1, 1)
     assertEquals(ask("verify", "pay", "--allow-run")._1, 1)
   }
+
+  test("a run that cannot finish takes back the earlier proof, and nothing is written through a link") {
+    val root = project()
+    val passed = TestResult(Some(root.resolve("src/test/java/PayTest.java")), "pays", TestState.Passed, 1, "", None)
+    Passport.verify(Project.scan(root), "pay", tests = _ => Right(Vector(passed)))
+    assertEquals(states(root).head, Passport.State.Verified)
+    assert(Passport.verify(Project.scan(root), "pay", tests = _ => Left("broken build")).isLeft)
+    assertEquals(states(root).head, Passport.State.NotRun)
+    assume(!PlatformTools.windows)
+    val outside = Files.createTempDirectory("aivrelon-outside")
+    Files.writeString(outside.resolve("requirements.md"), "## R-1 Out\n- AC-1.1 Outside\n")
+    Files.createSymbolicLink(root.resolve("specs/out"), outside)
+    Files.writeString(root.resolve("src/test/java/OutTest.java"), "// spec: out/AC-1.1\nclass OutTest {}\n")
+    val said = Passport.verify(Project.scan(root), "out", tests = _ => Right(Vector(passed)))
+    assert(said.isLeft, said)
+    assert(!Files.exists(outside.resolve("verification.json")))
+  }
