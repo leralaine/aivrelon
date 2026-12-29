@@ -368,23 +368,34 @@ private[forge] trait IdeEditor:
   private[forge] var linting = Option.empty[ToolRun]
   private[forge] val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
   /** The analyzer looks at the open Java or Kotlin file while it is written; the other files tell it what the names are. */
+  private lazy val analyzing = Tasks.Latest(urgent = true)
+  /** What the last look saw: the same texts give the same answer, so they are not read and parsed again. */
+  private var analyzed = Option.empty[(Any, Vector[Diagnostic])]
   private[forge] def analyzeOpenFile(): Unit =
     val jvm = Set(Language.Java, Language.Kotlin)
     val opened = currentFile
     if !plain && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
-      val text = codeArea.getText
+      val text = editorText
       val others = files.filter(file => file != opened && (jvm(file.language) || OpenInView.isSettings(file.name)))
       // A very large project is read only when Analyze Code is asked for.
       if others.size <= 1500 then
         // What is in memory is taken here; the rest is read from the disk beside the window.
         val known = others.map(file => file -> project.flatMap(_.loaded(file)))
         val open = project
-        InBackground {
-          val sources = Analyzer.Source(opened.name, opened.language, text) +: known.map((file, code) =>
-            Analyzer.Source(file.name, file.language, code.getOrElse(open.flatMap(found => Try(found.peek(file)).toOption).getOrElse(""))))
-          Analyzer.find(sources).filter(_.file.contains(opened.name))
-        } { found =>
-          if currentFile == opened && codeArea.getText == text then
+        val paths = open.map(_.paths).getOrElse(Map.empty)
+        val last = analyzed
+        analyzing { _ =>
+          // A file that is not held in memory counts as the same while its time and size are.
+          val key = (opened.name, text, known.map((file, code) => (file.name, code.getOrElse(paths.get(file).fold("")(ProjectIndex.stamp)))))
+          last.filter(_._1 == key).getOrElse {
+            val sources = Analyzer.Source(opened.name, opened.language, text) +: known.map((file, code) =>
+              Analyzer.Source(file.name, file.language, code.getOrElse(open.flatMap(found => Try(found.peek(file)).toOption).getOrElse(""))))
+            (key, Analyzer.find(sources).filter(_.file.contains(opened.name)))
+          }
+        } { made =>
+          made.foreach(found => analyzed = Some(found))
+          val found = made.map(_._2)
+          if currentFile == opened && editorText == text then
             val now = analyzerProblems.filterNot(_.file.contains(opened.name)) ++ found.getOrElse(Vector.empty)
             if now != analyzerProblems then
               analyzerProblems = now
