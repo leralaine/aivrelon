@@ -382,6 +382,22 @@ private[forge] trait IdeProjects:
   private[forge] var checking = Option.empty[ToolRun]
   /** What a check of the whole project found. It stays until the next one. */
   private var shownCopy = Option.empty[AutoCloseable]
+  private var watching = Option.empty[AutoCloseable]
+  /** Set while a change that was heard of waits to be looked at, so that a build does not queue thousands. */
+  private val heard = java.util.concurrent.atomic.AtomicBoolean()
+  private lazy val outside =
+    val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(700))
+    pause.setOnFinished { _ =>
+      heard.set(false)
+      if project.nonEmpty then
+        vcs.refresh()
+        if search.getText.isEmpty then refreshFileTree()
+    }
+    pause
+  /** Changes made by other programs are seen while the window is open, not only when it comes to the front. */
+  private[forge] def watchFolder(folder: Option[Path]): Unit =
+    watching.foreach(_.close())
+    watching = folder.flatMap(Watcher.start(_, () => if heard.compareAndSet(false, true) then Platform.runLater(() => outside.playFromStart())))
   private[forge] var projectProblems = Vector.empty[Diagnostic]
   /** What the code analyzer found. It stays until it looks again. */
   private[forge] var analyzerProblems = Vector.empty[Diagnostic]
@@ -519,6 +535,7 @@ private[forge] trait IdeProjects:
     // A copy that is shown here is not deleted from the journal window of another one.
     shownCopy.foreach(_.close())
     shownCopy = next.flatMap(open => Copies.hold(open.root))
+    watchFolder(next.map(_.root))
     spring = None
     next.foreach(_.remember = LocalHistory.usual.keepLater(_, _))
     showDebugger()

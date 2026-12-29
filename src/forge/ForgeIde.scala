@@ -236,6 +236,7 @@ final class ForgeIde extends Application,
   })
   private[forge] def shutdown(): Unit =
     watchdog.close()
+    watchFolder(None)
     rememberSession()
     closeTraces()
     LocalHistory.usual.finish()
