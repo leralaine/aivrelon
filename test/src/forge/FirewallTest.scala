@@ -60,3 +60,9 @@ no cycles
     java.nio.file.Files.write(folder.resolve("architecture.rules"), Array[Byte](-1, -2, 0))
     assert(Firewall.of(folder, Vector.empty, _ => "").head.message.startsWith("The rules cannot be read"))
   }
+
+  test("code on the line of the package declaration is read") {
+    val one = "shop/web/Page.java" -> "package shop.web; class Page { shop.data.Dao dao; }\n"
+    val two = "shop/web/Other.java" -> "package shop.web; import shop.data.*;\n"
+    assertEquals(found(rules, one, two, dao).map(d => (d.file, d.line)).sortBy(_._1), Vector(Some("shop/web/Other.java") -> 1, Some("shop/web/Page.java") -> 1))
+  }

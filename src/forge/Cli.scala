@@ -68,7 +68,7 @@ object Cli:
     else
       shown.foreach(row => out.println(row.text))
       if rows.size > most then errors.println(s"Only the first $most are shown.")
-      if found.partial then errors.println("The project has more files than are read, so the answer may be incomplete.")
+      if found.partial then errors.println("Not all files of the project were read, so the answer may be incomplete.")
 
   /** Changes as JSON: `{"title": "...", "changes": [{"file": "a/B.java", "content": "..."}]}`, `content` null deletes. */
   private[forge] def propose(root: Path, request: com.google.gson.JsonObject): Vector[Row] =
@@ -103,27 +103,32 @@ object Cli:
         said +: (rows ++ broken))
 
   private def answer(project: Project, command: String, rest: Vector[String]): Option[Found] =
-    def texts = project.files.iterator.flatMap(file => Try(file -> project.peek(file)).toOption)
+    // A file that is too large or cannot be read is left out, and the answer says that it is not whole.
+    var unread = false
+    def texts = project.files.iterator.flatMap(file => Try(file -> project.peek(file)).fold(_ => { unread = true; None }, Some(_)))
     command -> rest match
       case ("files", Vector()) =>
-        Some(Found(project.files.map(file => Row(file.name, Vector("file" -> file.name, "language" -> file.language.title))), project.truncated))
+        // Pictures and files of unknown kinds are files of the project too.
+        val all = project.files.map(file => file.name -> file.language.title) ++
+          project.others.filterNot(_.split('/').exists(_.startsWith("."))).map(_ -> "")
+        Some(Found(all.sortBy(_._1).map((name, language) => Row(name, Vector("file" -> name, "language" -> language))), project.truncated))
       case ("search", Vector(wanted)) if wanted.nonEmpty =>
         // One hit more than is shown tells whether something was left out.
         Some(Found(FindInFiles.search(texts.map((file, text) => file.name -> text), wanted, false, most + 1).map(hit =>
-          Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated))
+          Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated || unread))
       case ("symbols", _) if rest.size <= 1 =>
         val wanted = rest.headOption.getOrElse("").toLowerCase
         val found = SymbolIndex().read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
         Some(Found(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
           val line = symbol.line + 1
           Row(s"${symbol.file}:$line: ${symbol.label}", Vector("file" -> symbol.file, "line" -> line, "name" -> symbol.label, "class" -> symbol.isClass))
-        }, project.truncated))
+        }, project.truncated || project.files.exists(file => (file.language == Language.Java || file.language == Language.Kotlin) && Try(project.peek(file)).isFailure)))
       case ("problems", Vector()) =>
         val read = texts.toVector
         val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
         val found = Analyzer.find(read.collect { case (file, text) if wanted(file.language) || OpenInView.isSettings(file.name) => Analyzer.Source(file.name, file.language, text) }) ++
           read.flatMap((file, text) => Specs.problems(file.name, text)) ++ Firewall.of(project.root, project.files, project.peek, project.truncated)
-        Some(Found(problemRows(found, fail = false), project.truncated))
+        Some(Found(problemRows(found, fail = false), project.truncated || unread))
       case ("architecture", Vector()) =>
         require(java.nio.file.Files.isRegularFile(project.root.resolve(Firewall.file)), "This project has no " + Firewall.file)
         Some(Found(problemRows(Firewall.of(project.root, project.files, project.peek, project.truncated), fail = true), project.truncated))
@@ -144,20 +149,25 @@ object Cli:
         val found = ChangeSets.find(project.root, id).fold(problem => throw IllegalArgumentException(problem), identity)
         Some(Found(ChangeSets.diff(project.root, found).linesIterator.toVector.map(line => Row(line, Vector("line" -> line)))))
       case ("passport", _) if rest.size <= 1 =>
-        val found = Passport.read(project).filter(feature => rest.headOption.forall(_ == feature.name))
+        val found = features(project).filter(feature => rest.headOption.forall(_ == feature.name))
         require(rest.isEmpty || found.nonEmpty, "No feature " + rest.mkString)
         Some(Found(found.flatMap(feature => feature.items.map(item => passportRow(feature, item))), project.truncated))
       case ("report", Vector(name)) =>
-        val feature = Passport.read(project).find(_.name == name).getOrElse(throw IllegalArgumentException("No feature " + name))
+        val feature = features(project).find(_.name == name).getOrElse(throw IllegalArgumentException("No feature " + name))
         Some(Found(Passport.markdown(feature).linesIterator.toVector.map(line => Row(line, Vector("line" -> line))), project.truncated))
       case ("verify", name +: options) =>
         require(options == Vector("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
+        require(features(project).exists(_.name == name), "No feature " + name)
         val feature = Passport.verify(project, name).fold(problem => throw IllegalArgumentException(problem), identity)
         Some(Found(feature.items.map(item => passportRow(feature, item))))
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(Found(tests(project, options.contains("--changed"))))
       case _ => None
+
+  /** Specifications that are hidden or left out of the project are not told, like other such files. */
+  private def features(project: Project): Vector[Passport.Feature] =
+    Passport.read(project).filterNot(feature => hidden(project.root, project.root.relativize(feature.file).toString.replace('\\', '/')))
 
   /** With `fail` a row makes the command end with an error, for builds on a server. */
   private def problemRows(found: Vector[Diagnostic], fail: Boolean): Vector[Row] =

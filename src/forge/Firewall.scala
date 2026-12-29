@@ -93,7 +93,7 @@ object Firewall:
     String(out)
 
   private val packaged = """(?m)^\s*package\s+([\w.]+)""".r
-  private val imported = """^\s*import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
+  private val imported = """^[\s;]*import\s+(?:static\s+)?([\w.]+)(\.\*)?""".r
   private val full = """(?<![\w.])(?:[a-z_]\w*\.)+[A-Z]\w*""".r
 
   private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")
@@ -107,26 +107,28 @@ object Firewall:
       var broken = Vector.empty[Diagnostic]
       files.foreach { (name, text) =>
         val kotlin = name.endsWith(".kt") || name.endsWith(".kts")
-        val code = bare(text, nests = kotlin)
-        val own = packaged.findFirstMatchIn(code).map(_.group(1)).getOrElse("")
+        val written = bare(text, nests = kotlin)
+        val declared = packaged.findFirstMatchIn(written)
+        val own = declared.map(_.group(1)).getOrElse("")
+        // Only the declaration is not a use; what stands after it on the same line is read.
+        val code = declared.fold(written)(found => written.patch(found.start, found.matched.map(c => if c == '\n' then c else ' '), found.matched.length))
         val kind = own + (if own.isEmpty then "" else ".") + name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.')
         layerOf(kind).foreach { from =>
           code.linesIterator.zipWithIndex.foreach { (row, index) =>
-            if !row.trim.startsWith("package ") then
-              val named = imported.findFirstMatchIn(row) match
-                case Some(found) => Vector(found.start(1) -> found.group(1))
-                case None => (if kotlin then fullKotlin else full).findAllMatchIn(row).map(found => found.start -> found.matched).toVector
-              named.foreach { (column, target) =>
-                def report(message: String, rule: Int) =
-                  if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then
-                    broken :+= Diagnostic(index + 1, column + 1, s"$message: $target (${Firewall.file} line $rule)",
-                      "Go through an allowed part, or write an exception with its reason", None, "architecture", warning = false, file = Some(name))
-                val to = layerOf(target)
-                rules.forbidden.filter(_.from == from).filter(rule => to.contains(rule.to) || rule.to.contains('.') && within(target, rule.to))
-                  .foreach(rule => report(s"$from must not use ${rule.to}", rule.line))
-                to.filter(_ != from).foreach(other =>
-                  if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then uses :+= Use(name, index + 1, column + 1, from, other))
-              }
+            val named = imported.findFirstMatchIn(row) match
+              case Some(found) => Vector(found.start(1) -> found.group(1))
+              case None => (if kotlin then fullKotlin else full).findAllMatchIn(row).map(found => found.start -> found.matched).toVector
+            named.foreach { (column, target) =>
+              def report(message: String, rule: Int) =
+                if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then
+                  broken :+= Diagnostic(index + 1, column + 1, s"$message: $target (${Firewall.file} line $rule)",
+                    "Go through an allowed part, or write an exception with its reason", None, "architecture", warning = false, file = Some(name))
+              val to = layerOf(target)
+              rules.forbidden.filter(_.from == from).filter(rule => to.contains(rule.to) || rule.to.contains('.') && within(target, rule.to))
+                .foreach(rule => report(s"$from must not use ${rule.to}", rule.line))
+              to.filter(_ != from).foreach(other =>
+                if !rules.allowed.exists(one => within(kind, one.from) && within(target, one.to)) then uses :+= Use(name, index + 1, column + 1, from, other))
+            }
           }
         }
       }

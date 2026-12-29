@@ -94,3 +94,21 @@ class ChangeSetsTest extends munit.FunSuite:
     val builds = AffectedTests.builds(root, files).toOption.get
     assertEquals(builds.map((_, folder, chosen) => folder -> chosen), files.map(file => root.resolve(root.relativize(file).getName(0)) -> Vector(file)))
   }
+
+  test("an undo that cannot finish leaves the whole change in place") {
+    assume(!PlatformTools.windows)
+    val root = project()
+    Files.createDirectories(root.resolve("locked"))
+    Files.writeString(root.resolve("locked/b.txt"), "old\n")
+    val made = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("new\n"), "locked/b.txt" -> Some("new\n"))).toOption.get
+    assertEquals(ChangeSets.apply(root, made.id), Right(()))
+    val locked = root.resolve("locked").toFile
+    locked.setWritable(false)
+    try
+      assume(!locked.canWrite)
+      assert(ChangeSets.undo(root, made.id).isLeft)
+      assertEquals(Files.readString(root.resolve("a.txt")), "new\n")
+    finally locked.setWritable(true)
+    assertEquals(ChangeSets.undo(root, made.id), Right(()))
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
+  }
