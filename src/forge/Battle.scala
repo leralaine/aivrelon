@@ -64,9 +64,10 @@ object Battle:
     (fresh.size - head - tail, old.size - head - tail)
 
   /** Runs the tests of a copy. Passed means that tests ran and none failed. */
-  def tests(copy: Path): (String, Option[Boolean]) =
-    AffectedTests.run(copy, None).fold(problem => problem -> None, runs =>
-      verdict(runs.flatMap(_._1), runs.exists(_._2.exit != 0)))
+  def tests(copy: Path, job: Option[Jobs.Job] = None): (String, Option[Boolean]) =
+    AffectedTests.run(copy, None, job).fold(problem => problem -> None, runs =>
+      if job.exists(_.state == Jobs.State.Cancelled) then "tests stopped" -> None
+      else verdict(runs.flatMap(_._1), runs.exists(_._2.exit != 0)))
 
   /** A skipped test proved nothing: it is counted apart, and a run of only skipped tests has not passed. */
   def verdict(found: Vector[TestResult], broke: Boolean): (String, Option[Boolean]) =
@@ -77,7 +78,8 @@ object Battle:
     else (s"$passed of ${found.size} passed" + (if skipped > 0 then s", $skipped skipped" else "")) -> Some(failed == 0 && passed > 0)
 
   /** Makes the answer in a copy of its own and, when allowed, runs the tests there. */
-  def attempt(root: Path, name: String, said: Either[String, String], runTests: Boolean, seconds: Long, into: Path = Copies.usual): Result =
+  def attempt(root: Path, name: String, said: Either[String, String], runTests: Boolean, seconds: Long, into: Path = Copies.usual,
+      job: Option[Jobs.Job] = None): Result =
     def failed(problem: String, answer: Option[Answer] = None) = Result(name, answer, None, 0, 0, "not run", None, seconds, problem)
     said.flatMap(parse).fold(failed(_), answer =>
       Copies.make(root, "battle-" + name, into).fold(failed(_, Some(answer)), copy =>
@@ -85,7 +87,7 @@ object Battle:
           val counted = proposal.changes.map(change => size(Try(Files.readString(copy.resolve(change.file))).getOrElse(""), change.after.getOrElse("")))
           ChangeSets.apply(copy, proposal.id).map(_ => counted -> proposal.changes.map(change => change.file -> change.before).toMap)
         }.fold(problem => { Copies.delete(copy, into); failed(problem, Some(answer)) }, (counted, base) =>
-          val (words, passed) = if runTests then tests(copy) else "not run" -> None
+          val (words, passed) = if runTests then tests(copy, job) else "not run" -> None
           Result(name, Some(answer), Some(copy), counted.map(_._1).sum, counted.map(_._2).sum, words, passed, seconds, "", base))))
 
   /** The chosen answer as a proposal of the project: it waits to be read and accepted like any other. */

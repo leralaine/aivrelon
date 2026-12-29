@@ -90,10 +90,16 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
         event.consume()
       case KeyCode.ESCAPE => { refused = start; hide(); event.consume() }
       case _ => ())
+  private def left: Boolean = area.getCaretPosition < start || !prefix.forall(part)
   area.plainTextChanges().subscribe(change => if showing && !changing then
+    // A change before the word means other text stands there now, for instance of another file.
+    if change.getPosition < start then hide()
     // The cursor moves after the change, so the look at the word waits for it.
-    javafx.application.Platform.runLater(() => if showing then
-      if area.getCaretPosition < start || !prefix.forall(part) then hide() else fill()))
+    else javafx.application.Platform.runLater(() => if showing then
+      if left then hide() else fill()))
+  // A list left open would later replace everything from its word to wherever the cursor went.
+  area.caretPositionProperty.addListener((_, _, _) => if showing && !changing then
+    javafx.application.Platform.runLater(() => if showing && left then hide()))
 
 object CompletionList:
   /** The list for what is typed. Names with the same fit keep the order they came in. */

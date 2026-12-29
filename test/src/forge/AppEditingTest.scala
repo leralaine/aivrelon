@@ -134,6 +134,15 @@ class AppEditingTest extends AppSuite:
     assert(text.contains("price"))
   }
 
+  test("the list of words closes when the cursor leaves the word") {
+    open("src/shop/Shop.java")
+    on(ide.codeArea.moveTo(ide.codeArea.getText.indexOf("price * count") + 2))
+    menu("Complete Code")
+    waitFor("the list")(ide.completionList.showing)
+    on(ide.codeArea.moveTo(ide.codeArea.getLength))
+    waitFor("the list closed")(!ide.completionList.showing)
+  }
+
   test("every window of a question opens and closes without changing anything") {
     open("src/shop/Shop.java")
     val before = text

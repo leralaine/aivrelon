@@ -12,7 +12,7 @@ object BattleWindow:
   /** Someone who can be asked. */
   case class Contender(name: String, ask: String => AiRequest)
 
-  private case class Running(name: String, state: String, result: Option[Battle.Result], request: Option[AiRequest])
+  private case class Running(name: String, state: String, result: Option[Battle.Result], request: Option[AiRequest], tests: Option[Jobs.Job] = None)
 
   def content(root: Path, project: () => Project, open: String, contenders: Vector[Contender], proposals: () => Unit, into: Path = Copies.usual): VBox =
     val task = TextArea()
@@ -50,6 +50,11 @@ object BattleWindow:
     // The copies are for comparing only: they go with the results, or they would pile up by gigabytes.
     var closed = false
     Thread.ofVirtual().start(() => Copies.forgetBattles(into))
+    // Both what is being asked and what is being tested.
+    def stop(): Unit = list.getItems.asScala.foreach { one =>
+      one.request.foreach(_.cancel())
+      one.tests.foreach(_.cancel())
+    }
     def discard(): Unit =
       val copies = list.getItems.asScala.flatMap(_.result).flatMap(_.copy).toVector ++ baseline
       baseline = None
@@ -74,8 +79,9 @@ object BattleWindow:
           val begun = System.nanoTime
           def finish(answer: Either[String, String]): Unit =
             val seconds = (System.nanoTime - begun) / 1_000_000_000L
-            update(one.name, _.copy(state = "trying the answer…", request = None))
-            InBackground(Battle.attempt(from, one.name, answer, allowed, seconds, into)) {
+            val testing = Jobs.Job("battle-" + one.name, one.name)
+            update(one.name, _.copy(state = "trying the answer…", request = None, tests = Some(testing)))
+            InBackground(Battle.attempt(from, one.name, answer, allowed, seconds, into, Some(testing))) {
               case Success(result) =>
                 if closed then result.copy.foreach(Copies.delete(_, into))
                 FlightRecorder.record(root, "battle", result.summary)
@@ -110,7 +116,7 @@ object BattleWindow:
     })
     val buttons = Ui.row(
       Ui.button("Start", "primary-button")(begin()),
-      Ui.button("Stop")(list.getItems.asScala.flatMap(_.request).foreach(_.cancel())),
+      Ui.button("Stop")(stop()),
       Ui.space(),
       Ui.button("Propose This One to the Project")(selected.flatMap(_.result) match
         case Some(result) => Battle.choose(root, result).fold(said.setText, _ => proposals())
@@ -118,7 +124,7 @@ object BattleWindow:
     val whole = VBox(10, task, shared, VBox(4, boxes.map(_._2)*), runTests, buttons, list, diff, said)
     def close(): Unit =
       closed = true
-      list.getItems.asScala.flatMap(_.request).foreach(_.cancel())
+      stop()
       discard()
     whole.sceneProperty.addListener((_, _, scene) => if scene != null then scene.windowProperty.addListener((_, _, window) =>
       if window != null then window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => close())))
