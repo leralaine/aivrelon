@@ -118,7 +118,12 @@ object Cli:
         Some(Found(all.sortBy(_._1).map((name, language) => Row(name, Vector("file" -> name, "language" -> language))), project.truncated))
       case ("search", Vector(wanted)) if wanted.nonEmpty =>
         // One hit more than is shown tells whether something was left out.
-        Some(Found(FindInFiles.search(texts.map((file, text) => file.name -> text), wanted, false, most + 1).map(hit =>
+        val search = SearchIndex(project.root)
+        val possible = search.texts(project.files.iterator.map(file => (file, None, project.paths.get(file))), wanted,
+          file => Try(project.peek(file)).fold(problem => { unread = true; throw problem }, identity))
+        val hits = FindInFiles.search(possible, wanted, false, most + 1)
+        search.save(project.files.map(_.name).toSet)
+        Some(Found(hits.map(hit =>
           Row(s"${hit.file}:${hit.line}:${hit.column}: ${hit.text}", Vector("file" -> hit.file, "line" -> hit.line, "column" -> hit.column, "text" -> hit.text))), project.truncated || unread))
       case ("symbols", _) if rest.size <= 1 =>
         val wanted = rest.headOption.getOrElse("").toLowerCase
