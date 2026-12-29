@@ -89,8 +89,10 @@ object SyntaxHighlighter:
     }
     spans.create()
 
-  def applyAsync(file: String, language: Language, code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit, rules: Option[Vector[(Pattern, String)]] = None,
-      over: StyleSpans[Collection[String]] => StyleSpans[Collection[String]] = identity): Unit =
-    CompletableFuture.supplyAsync(() => over(rules.fold(compute(file, language, code))(compute(code, _)))).thenAccept(spans =>
+  def spans(file: String, language: Language, code: String, rules: Option[Vector[(Pattern, String)]]): StyleSpans[Collection[String]] =
+    rules.fold(compute(file, language, code))(compute(code, _))
+
+  def applyAsync(file: String, language: Language, code: String, generation: Long, current: () => Long, apply: StyleSpans[Collection[String]] => Unit, rules: Option[Vector[(Pattern, String)]] = None): Unit =
+    CompletableFuture.supplyAsync(() => spans(file, language, code, rules)).thenAccept(spans =>
       Platform.runLater(() => if generation == current() then apply(spans))
     )

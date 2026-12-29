@@ -7,7 +7,6 @@ import javafx.scene.layout.*
 import javafx.util.Duration
 import org.fxmisc.richtext.CodeArea
 import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
@@ -309,6 +308,8 @@ private[forge] trait IdeEditor:
   private[forge] def editorText: String = codeArea.textProperty().getValue
 
   private var coloured = false
+  private lazy val colouring = Tasks.Latest(urgent = true)
+  private lazy val checking = Tasks.Latest(urgent = true)
   private[forge] def scheduleHighlight(): Unit =
     val ticket = generation
     if plain then
@@ -318,10 +319,18 @@ private[forge] trait IdeEditor:
     else
       val (text, name, kind) = (editorText, currentFile.name, currentFile.language)
       val found = analyzerProblems.filter(_.file.contains(name))
-      // The names are looked through beside the window, with the colours.
-      SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => { coloured = true; codeArea.setStyleSpans(0, spans) },
-        moduleSyntax.get(name.split('.').last.toLowerCase),
-        spans => Naming.overlay(spans, Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, found), text.length))
+      // The names are looked through beside the window, with the colours. A text that is already older is not coloured.
+      val rules = moduleSyntax.get(name.split('.').last.toLowerCase)
+      colouring { _ =>
+        val spans = SyntaxHighlighter.spans(name, kind, text, rules)
+        Naming.overlay(spans, Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, found), text.length)
+      } { made =>
+        made.foreach { spans =>
+          if ticket == generation then
+            coloured = true
+            codeArea.setStyleSpans(0, spans)
+        }
+      }
 
   private[forge] def scheduleDiagnostics(): Unit =
     refreshOutline()
@@ -331,18 +340,20 @@ private[forge] trait IdeEditor:
     val text = editorText
     val (name, kind) = (currentFile.name, currentFile.language)
     if plain then
+      checking.cancel()
       plainProblems = Vector.empty
       showProblems()
     else
-      CompletableFuture.supplyAsync(() =>
+      checking(_ =>
         // Plain words in a page may hold any bracket or quote.
         if kind == Language.Html then Vector.empty
         else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
-        else DiagnosticsEngine.analyze(text, kind) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name) ++ Specs.problems(name, text)).thenAccept(found => Platform.runLater(() =>
-        if ticket == generation then
-          plainProblems = found
+        else DiagnosticsEngine.analyze(text, kind) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++ Naming.semicolons(text, kind, name) ++ Specs.problems(name, text)) { found =>
+        if ticket == generation then found.foreach { problems =>
+          plainProblems = problems
           showProblems()
-      ))
+        }
+      }
   /** What aivrelon sees by itself: brackets and quotes. */
   private[forge] var plainProblems = Vector.empty[Diagnostic]
   /** What the program of the language says. It knows more, so then the others are not needed. */
