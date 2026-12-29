@@ -3,6 +3,10 @@
 Asked on 29.12.2026: everything that was left goes in before the merge, because the next long-term release is far away.
 Marked here when it is done and checked.
 
+## Agents
+- [x] The report on the speed and cost of agents: `scripts/check.sh`, `scripts/new-task.sh`, new `AGENTS.md` and `CLAUDE.md`,
+  `.claude/settings.json` and commands, out of date documents, CSS warnings of the tests, the flaky `PluginPanelViewTest`
+
 ## The speed plan
 - [ ] tree-sitter for highlighting, folds, outline, names and imports
 - [ ] An own text model (rope) behind the editor
@@ -20,13 +24,16 @@ Marked here when it is done and checked.
 - [ ] Live backend map checked with a real program
 
 ## The plan for the code (docs/architecture-plan.md)
-- [ ] 0.2 the remaining unused-code warnings  - [ ] 0.3 one formatter  - [ ] 0.4 repository hygiene
-- [ ] 0.1 a fast test job apart from packaging
+- [x] 0.2 the remaining unused-code warnings (`-Wunused` for everything but parameters; value-discard goes with 1.3)
+- [x] 0.3 one formatter (scalafmt, same bytecode, checked in CI)
+- [x] 0.4 repository hygiene (aivrelon-102 brought in, old documents fixed, `UiText` removed; merged branches: see done.md)
+- [x] 0.1 a fast test job apart from packaging (Linux `tests` and `format` jobs; write access only for the job that publishes)
 - [ ] 1.1 one way to run background work  - [ ] 1.2 one way to start programs  - [ ] 1.3 no dropped errors
 - [ ] 1.4 typed settings
 - [ ] 2.1 components instead of mixins  - [ ] 2.2 packages with one direction  - [ ] 2.3 one contract per language
 - [ ] 2.4 one contract for AI providers
-- [ ] 3.1 plugins off the window thread  - [ ] 3.2 a versioned plugin API  - [ ] 3.3 the two open security remarks
+- [ ] 3.1 plugins off the window thread  - [ ] 3.2 a versioned plugin API
+- [x] 3.3 the two open security remarks (checked: a secret in an allowed command is named before it is saved, `SecretLook`; every installer shows its command and asks first)
 
 ## The older list (docs/roadmap.md)
 - [ ] MySQL; PostgreSQL and a running Docker checked
