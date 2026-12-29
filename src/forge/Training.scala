@@ -11,10 +11,12 @@ object Training:
 
   def prepare(): Unit =
     // A build never waits for a start that hangs, on a computer without a screen for one.
-    val guard = Thread.ofPlatform().daemon().unstarted { () =>
-      Thread.sleep(120_000)
-      Runtime.getRuntime.halt(1)
-    }
+    val guard = Threads.unstarted(
+      "training-guard",
+      () =>
+        Thread.sleep(120_000)
+        Runtime.getRuntime.halt(1)
+    )
     guard.start()
     val home = Files.createTempDirectory("aivrelon-training")
     Files.writeString(

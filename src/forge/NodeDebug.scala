@@ -75,38 +75,42 @@ final class NodeDebug(
   private def read(
     stream: java.io.InputStream,
     error: Boolean
-  ): Thread = Thread.ofPlatform().daemon().name("node-debug").start(() =>
-    scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(stream, "UTF-8"))) { reader =>
-      Lines.of(reader).foreach { line =>
-        if page.nonEmpty then
-          // A browser talks about itself a lot; only where it listens is needed.
-          if error && line.startsWith("DevTools listening on ws://") then
-            attach(URI.create(line.stripPrefix("DevTools listening on ").trim).getPort)
-        else if error && line.startsWith("Debugger listening on ws://") then
-          connect(line.stripPrefix("Debugger listening on ").trim)
-        else if error &&
-          (line.startsWith("Debugger attached") || line.startsWith("For help, see: https://nodejs.org") ||
-            line.startsWith("Debugger ending on") || line.startsWith("Waiting for the debugger to disconnect"))
-        then
-          // It waits for us to leave before it ends.
-          if line.startsWith("Waiting") then socket.thenAccept(_.abort())
-        else event(DebugEvent.Output(line))
+  ): Thread = Threads.daemon(
+    "node-debug",
+    () =>
+      scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(stream, "UTF-8"))) { reader =>
+        Lines.of(reader).foreach { line =>
+          if page.nonEmpty then
+            // A browser talks about itself a lot; only where it listens is needed.
+            if error && line.startsWith("DevTools listening on ws://") then
+              attach(URI.create(line.stripPrefix("DevTools listening on ").trim).getPort)
+          else if error && line.startsWith("Debugger listening on ws://") then
+            connect(line.stripPrefix("Debugger listening on ").trim)
+          else if error &&
+            (line.startsWith("Debugger attached") || line.startsWith("For help, see: https://nodejs.org") ||
+              line.startsWith("Debugger ending on") || line.startsWith("Waiting for the debugger to disconnect"))
+          then
+            // It waits for us to leave before it ends.
+            if line.startsWith("Waiting") then socket.thenAccept(_.abort())
+          else event(DebugEvent.Output(line))
+        }
       }
-    }
   )
   private val readers = Vector(read(process.getInputStream, false), read(process.getErrorStream, true))
-  Thread.ofPlatform().daemon().name("node-debug-end").start(() =>
-    val exit = process.waitFor()
-    readers.foreach(_.join(2000))
-    answers.stop()
-    client.close()
-    profile.foreach(dir =>
-      Try(scala.util.Using.resource(
-        java.nio.file.Files.walk(dir)
-      )(_.iterator.asScala.toVector.reverse.foreach(java.nio.file.Files.deleteIfExists)))
-    )
-    // A browser that was closed by hand or stopped is not a failure of the program.
-    event(DebugEvent.Ended(if page.nonEmpty then 0 else exit))
+  Threads.daemon(
+    "node-debug-end",
+    () =>
+      val exit = process.waitFor()
+      readers.foreach(_.join(2000))
+      answers.stop()
+      client.close()
+      profile.foreach(dir =>
+        Try(scala.util.Using.resource(
+          java.nio.file.Files.walk(dir)
+        )(_.iterator.asScala.toVector.reverse.foreach(java.nio.file.Files.deleteIfExists)))
+      )
+      // A browser that was closed by hand or stopped is not a failure of the program.
+      event(DebugEvent.Ended(if page.nonEmpty then 0 else exit))
   )
 
   /** The browser says where its pages are. */
@@ -188,7 +192,7 @@ final class NodeDebug(
             params.word("sourceMapURL").filter(_.nonEmpty).foreach { address =>
               maps.put(
                 id,
-                CompletableFuture.supplyAsync(() => sourceMap(url, address), task => Thread.ofVirtual().start(task))
+                CompletableFuture.supplyAsync(() => sourceMap(url, address), task => Threads.io(task))
               )
             }
         case Some("Debugger.paused") if params.word("reason").contains("instrumentation") => settle()

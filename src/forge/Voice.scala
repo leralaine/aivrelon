@@ -152,13 +152,15 @@ object Voice:
     @volatile private var running = true
     line.open(format)
     line.start()
-    private val reader = Thread.ofPlatform().daemon().start { () =>
-      val piece = new Array[Byte](3200)
-      while running && sound.size < longest do
-        val read = line.read(piece, 0, piece.length)
-        if read > 0 then sound.write(piece, 0, read)
-      if running then full()
-    }
+    private val reader = Threads.daemon(
+      "microphone",
+      () =>
+        val piece = new Array[Byte](3200)
+        while running && sound.size < longest do
+          val read = line.read(piece, 0, piece.length)
+          if read > 0 then sound.write(piece, 0, read)
+        if running then full()
+    )
 
     def stop(): Array[Byte] =
       running = false

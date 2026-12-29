@@ -33,12 +33,12 @@ final class ToolRun(
   def result(): ToolRun.Result =
     val output = Collected(process.getInputStream)
     val error = Collected(process.getErrorStream)
-    Thread.ofVirtual().start(() =>
+    Threads.io(() =>
       Try(scala.util.Using.resource(process.getOutputStream)(out =>
         input.foreach(text => out.write(text.getBytes("UTF-8")))
       ))
     )
-    Thread.ofVirtual().start(() => if !process.waitFor(minutes, TimeUnit.MINUTES) then stop())
+    Threads.io(() => if !process.waitFor(minutes, TimeUnit.MINUTES) then stop())
     val exit = process.waitFor()
     // A program may leave a helper behind that keeps its output open, as build tools do. Do not wait for that one.
     val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
@@ -47,14 +47,16 @@ final class ToolRun(
   /** What a stream has said so far, read beside the program so that it is never stopped by a full pipe. */
   private final class Collected(stream: java.io.InputStream):
     private val bytes = java.io.ByteArrayOutputStream()
-    private val reading = Thread.ofPlatform().daemon().start(() =>
-      Try {
-        val part = new Array[Byte](8192)
-        var count = stream.read(part)
-        while count >= 0 do
-          bytes.synchronized(bytes.write(part, 0, math.min(count, ToolRun.limit - bytes.size)))
-          count = stream.read(part)
-      }
+    private val reading = Threads.daemon(
+      "reader",
+      () =>
+        Try {
+          val part = new Array[Byte](8192)
+          var count = stream.read(part)
+          while count >= 0 do
+            bytes.synchronized(bytes.write(part, 0, math.min(count, ToolRun.limit - bytes.size)))
+            count = stream.read(part)
+        }
     )
     def text(deadline: Long): String =
       reading.join(math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())))

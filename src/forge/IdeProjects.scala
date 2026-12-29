@@ -8,7 +8,7 @@ import javafx.scene.layout.*
 import javafx.stage.{DirectoryChooser, Stage}
 import javafx.util.Duration
 import java.nio.file.{Files, Path, Paths}
-import java.util.concurrent.{CompletableFuture, Executors}
+import java.util.concurrent.CompletableFuture
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
@@ -817,11 +817,7 @@ private[forge] trait IdeProjects:
   private[forge] var settingsStage: Stage = scala.compiletime.uninitialized
   private[forge] var predicted = Option.empty[String]
   private[forge] var systemDark = false
-  private[forge] val themeWatcher = Executors.newSingleThreadScheduledExecutor(r =>
-    val thread = new Thread(r, "forge-system-theme")
-    thread.setDaemon(true)
-    thread
-  )
+  private[forge] val themeWatcher = Threads.scheduled("system-theme")
 
   private[forge] var root = BorderPane()
   private[forge] val search = TextField()
@@ -851,11 +847,7 @@ private[forge] trait IdeProjects:
   private[forge] val appIcon = javafx.beans.property.SimpleObjectProperty[javafx.scene.image.Image]()
   private[forge] var iconLook: Option[AppIcon.Look] = None
   private[forge] val iconPause = javafx.animation.PauseTransition(javafx.util.Duration.millis(400))
-  private[forge] val iconWorker = java.util.concurrent.Executors.newSingleThreadExecutor(r =>
-    val thread = Thread(r, "app-icon")
-    thread.setDaemon(true)
-    thread
-  )
+  private[forge] val iconWorker = Threads.single("app-icon")
   private[forge] val aiInputHint = "Ask about your code…"
   private[forge] val voiceButton = Button("Voice")
   private[forge] val bottomTabs = TabPane()
@@ -940,11 +932,7 @@ private[forge] trait IdeProjects:
   /** True while a background operation changes files on disk: the editor and its commands wait. */
   private[forge] var editorLocked = false
   private[forge] val memoryHistory = MemoryHistory()
-  private[forge] val diagnosticsWatcher = Executors.newSingleThreadScheduledExecutor(r =>
-    val thread = new Thread(r, "forge-memory-monitor")
-    thread.setDaemon(true)
-    thread
-  )
+  private[forge] val diagnosticsWatcher = Threads.scheduled("memory-monitor")
 
   /** The first argument that is an existing folder, as another window of this program is started with one. */
   private[forge] def startFolder: Option[Path] =

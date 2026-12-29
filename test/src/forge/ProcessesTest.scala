@@ -4,7 +4,9 @@ import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 
-/** Every program aivrelon starts begins in Processes, and Processes.end takes the program's children with it. */
+/** Every program aivrelon starts begins in Processes, and Processes.end takes the program's children with it. Every
+  * thread and pool begins in Threads.
+  */
 class ProcessesTest extends munit.FunSuite:
   test("no program is started past Processes") {
     val files =
@@ -31,6 +33,23 @@ class ProcessesTest extends munit.FunSuite:
     val gone = System.nanoTime() + 5_000_000_000L
     while children.exists(_.isAlive) && System.nanoTime() < gone do Thread.sleep(20)
     assert(children.forall(!_.isAlive))
+  }
+
+  test("no thread or pool is made past Threads") {
+    val files =
+      Using.resource(Files.walk(Path.of("src")))(_.iterator().asScala.filter(_.toString.endsWith(".scala")).toVector)
+    val past = files.filterNot(_.getFileName.toString == "Threads.scala").flatMap(file =>
+      Files.readAllLines(file).asScala.zipWithIndex.collect {
+        // Lines of code only: snippets for the person's own programs are in quotes.
+        case (line, at)
+            if !line.trim.startsWith("\"") &&
+              "Thread\\.of(Virtual|Platform)|new Thread\\(|(?<![\\w.])Thread\\((r|work|run)\\b|Executors\\.new".r.findFirstIn(
+                line
+              ).nonEmpty =>
+          s"$file:${at + 1}"
+      }
+    )
+    assertEquals(past, Vector.empty)
   }
 
   test("an empty command is refused before anything starts") {

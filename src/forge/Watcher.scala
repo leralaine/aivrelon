@@ -57,22 +57,24 @@ object Watcher:
             )).toVector).foreach(add)
           }
           ()
-      val thread = Thread.ofPlatform().daemon().name("aivrelon-watcher").unstarted { () =>
-        Try {
-          add(root)
-          while true do
-            val key = service.take()
-            Option(folders.get(key)).foreach { folder =>
-              val found = key.pollEvents().asScala.toVector.flatMap(event =>
-                Option(event.context).collect { case name: Path => folder.resolve(name) }
-              )
-              found.filter(Files.isDirectory(_, java.nio.file.LinkOption.NOFOLLOW_LINKS)).foreach(add)
-              if found.exists(matters(root, _)) then changed()
-            }
-            if !key.reset() then folders.remove(key)
-        }
-        ()
-      }
+      val thread = Threads.unstarted(
+        "watcher",
+        () =>
+          Try {
+            add(root)
+            while true do
+              val key = service.take()
+              Option(folders.get(key)).foreach { folder =>
+                val found = key.pollEvents().asScala.toVector.flatMap(event =>
+                  Option(event.context).collect { case name: Path => folder.resolve(name) }
+                )
+                found.filter(Files.isDirectory(_, java.nio.file.LinkOption.NOFOLLOW_LINKS)).foreach(add)
+                if found.exists(matters(root, _)) then changed()
+              }
+              if !key.reset() then folders.remove(key)
+          }
+          ()
+      )
       thread.start()
       () => service.close()
 

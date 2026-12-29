@@ -98,7 +98,7 @@ object Workflow:
       val (alone, together) = column.partition(step => step.kind == "approval" || step.kind == "tests")
       val threads = together.map { step =>
         var found = Option.empty[Outcome]
-        val thread = Thread.ofVirtual().start(() => found = Some(one(step)))
+        val thread = Threads.io(() => found = Some(one(step)))
         () => { thread.join(); found.get }
       }
       val results = threads.map(_.apply()) ++ alone.map(one)

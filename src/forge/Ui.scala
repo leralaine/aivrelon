@@ -190,7 +190,7 @@ final class Ui(main: () => Parent):
 /** Runs work away from the interface thread and returns the outcome to it. */
 object InBackground:
   def apply[A](work: => A)(done: scala.util.Try[A] => Unit): Unit =
-    Thread.ofVirtual().start(() =>
+    Threads.io(() =>
       val outcome = scala.util.Try(work)
       javafx.application.Platform.runLater(() => done(outcome))
     )

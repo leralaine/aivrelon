@@ -294,7 +294,7 @@ private[forge] trait IdeFiles:
     val read = code.map(file => file.name -> (if file == currentFile then editorText else textOf(file)))
     val open = project
     setStatus("Looking for repeated code…")
-    Thread.ofVirtual().start { () =>
+    Threads.io { () =>
       val found = Duplicates.find(read).take(200)
       Platform.runLater { () =>
         if project == open then

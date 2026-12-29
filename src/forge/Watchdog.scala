@@ -10,7 +10,7 @@ import scala.util.Try
   */
 final class Watchdog(said: String => Unit, late: Long = 200, apart: Long = 30_000) extends AutoCloseable:
   @volatile private var going = true
-  private val thread = Thread.ofPlatform().daemon().name("aivrelon-watchdog").unstarted(() => watch())
+  private val thread = Threads.unstarted("aivrelon-watchdog", () => watch())
   private var last = 0L
 
   def start(): Unit = thread.start()

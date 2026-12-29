@@ -118,7 +118,7 @@ class PluginModuleTest extends munit.FunSuite:
       assert(plugin.manifest.exists(_.background))
       val modules = PluginModules(Host())
       modules.sync(Vector(plugin), true)
-      waitFor("start on plugin-own")
+      waitFor("start on aivrelon-plugin-own")
       val started = System.nanoTime()
       assert(modules.command("own", "go"))
       modules.notify("changed", now)
@@ -130,7 +130,7 @@ class PluginModuleTest extends munit.FunSuite:
       assert(order.indexOf("slow go done") < order.indexOf("changed after go # Hi"), order)
       modules.sync(Vector(plugin), false)
       waitFor("cleaned")
-      assert(seen("stop on plugin-own"))
+      assert(seen("stop on aivrelon-plugin-own"))
       assert(!modules.isRunning("own") && !modules.wants("changed"))
   }
   dir.test("A plugin on its own thread that cannot start is switched off and explained") { dir =>

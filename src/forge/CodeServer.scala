@@ -153,45 +153,47 @@ final class ServerProcess(
 
   /** The last words of the program on its error stream: they say why it failed. */
   private val complaints = scala.collection.mutable.ArrayDeque.empty[String]
-  private val listener = Thread.ofPlatform().daemon().name("code-server-errors").start(() =>
-    Try {
-      val stream = process.getErrorStream
-      val line = java.io.ByteArrayOutputStream()
-      var next = stream.read()
-      while next >= 0 do
-        if next == '\n' then
-          complaints.synchronized {
-            complaints += line.toString(UTF_8).stripTrailing
-            if complaints.size > 40 then complaints.removeHead()
-          }
-          line.reset()
-        // A line without an end must not fill the memory.
-        else if line.size < 2000 then line.write(next)
-        next = stream.read()
-    }
+  private val listener = Threads.daemon(
+    "code-server-errors",
+    () =>
+      Try {
+        val stream = process.getErrorStream
+        val line = java.io.ByteArrayOutputStream()
+        var next = stream.read()
+        while next >= 0 do
+          if next == '\n' then
+            complaints.synchronized {
+              complaints += line.toString(UTF_8).stripTrailing
+              if complaints.size > 40 then complaints.removeHead()
+            }
+            line.reset()
+          // A line without an end must not fill the memory.
+          else if line.size < 2000 then line.write(next)
+          next = stream.read()
+      }
   )
   def errors: String =
     listener.join(500)
     complaints.synchronized(complaints.mkString("\n"))
   private val output = process.getOutputStream
   // Writing waits when the program is busy, and the window must not wait with it.
-  private val writer = java.util.concurrent.Executors.newSingleThreadExecutor(run =>
-    Thread.ofPlatform().daemon().name("code-server-writer").unstarted(run)
-  )
-  Thread.ofPlatform().daemon().name("code-server").start(() =>
-    try
-      Iterator.continually(ServerProcess.read(process.getInputStream)).takeWhile(_.nonEmpty).flatten.foreach(text =>
-        Try(JsonParser.parseString(text)).toOption.filter(_.isJsonObject).foreach(message =>
-          Try(received(message.getAsJsonObject))
+  private val writer = Threads.single("code-server-writer")
+  Threads.daemon(
+    "code-server",
+    () =>
+      try
+        Iterator.continually(ServerProcess.read(process.getInputStream)).takeWhile(_.nonEmpty).flatten.foreach(text =>
+          Try(JsonParser.parseString(text)).toOption.filter(_.isJsonObject).foreach(message =>
+            Try(received(message.getAsJsonObject))
+          )
         )
-      )
-    catch case error: java.io.IOException => if !closing then Problems.note(command.head, error)
-    finally
-      // A program that ended by itself has something to say; one that aivrelon closed does not.
-      val failed = !closing
-      close()
-      if failed && errors.nonEmpty then ServerProcess.report(command.head, errors)
-      ended()
+      catch case error: java.io.IOException => if !closing then Problems.note(command.head, error)
+      finally
+        // A program that ended by itself has something to say; one that aivrelon closed does not.
+        val failed = !closing
+        close()
+        if failed && errors.nonEmpty then ServerProcess.report(command.head, errors)
+        ended()
   )
   def send(bytes: Array[Byte]): Unit = Try(writer.execute(() =>
     Try {

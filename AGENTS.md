@@ -34,6 +34,8 @@ Read this before any work in the repository. Each rule saves time or prevents a 
   `IdeProjects`, `IdeAssistant`, `IdeRunning`, `IdeMenus` ...). Error marks and completion: `EditorIntelligence.scala`.
   Languages: `JavaCode`, `JavaLazy`, `KotlinLazy`, `WebCode`, `CSharp`, `CodeServer`. Plugins: `src/aivrelon/plugin/`,
   `Plugin*.scala`, `plugin-kit/`, `docs/plugins/`.
+- Shared foundations: a thread or a pool only through `Threads`, a program only through `Processes`, a setting only
+  through `Settings`, an error that may be dropped only through `Problems.ignore` with its reason. Tests fail otherwise.
 - Tests are munit in `test/src/forge/`, usually `<Name>Test.scala` for `src/forge/<Name>.scala`.
 - Dependencies and JVM options: the `//> using` lines of `project.scala`.
 - Search first (`git grep -n 'def openFile'`), then read the part of the file you need.

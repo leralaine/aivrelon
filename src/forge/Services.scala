@@ -4,7 +4,7 @@ import java.io.File
 import java.nio.file.{Files, Path, Paths}
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.{CompletableFuture, ConcurrentHashMap, ExecutorService, Executors, TimeUnit}
+import java.util.concurrent.{CompletableFuture, ConcurrentHashMap, ExecutorService, TimeUnit}
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
@@ -129,11 +129,7 @@ final class CliExecution(val process: Process, val result: CompletableFuture[Cli
     CliRunner.end(process, 250)
 
 object CliRunner:
-  private val executor: ExecutorService = Executors.newCachedThreadPool(r =>
-    val thread = new Thread(r, "forge-cli")
-    thread.setDaemon(true)
-    thread
-  )
+  private val executor: ExecutorService = Threads.cached("cli")
 
   /** The most that is kept of one stream of a program. More is read and thrown away, so that it never waits for us. */
   val most: Int = 4 * 1024 * 1024

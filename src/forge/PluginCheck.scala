@@ -2,7 +2,7 @@ package forge
 
 import com.google.gson.{JsonObject, JsonPrimitive}
 import java.nio.file.{Files, Path}
-import java.util.concurrent.{CompletableFuture, Executors}
+import java.util.concurrent.CompletableFuture
 import scala.collection.mutable
 import scala.concurrent.duration.*
 import scala.util.Try
@@ -78,11 +78,7 @@ object PluginCheck:
     answer: FiniteDuration,
     locate: String => Option[String]
   ) extends PluginHost:
-    private val ui = Executors.newSingleThreadExecutor(work =>
-      val thread = new Thread(work, "aivrelon-plugin-check")
-      thread.setDaemon(true)
-      thread
-    )
+    private val ui = Threads.single("plugin-check")
     private val lines = mutable.ArrayBuffer.empty[String]
     private val used = mutable.Set.empty[PluginPermission]
     @volatile private var broken = false

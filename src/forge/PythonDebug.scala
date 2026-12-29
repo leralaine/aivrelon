@@ -112,29 +112,33 @@ final class PythonDebug(
         throw error
   process.getOutputStream.close()
 
-  private val reader = Thread.ofPlatform().daemon().name("python-debug-output").start(() =>
-    scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(process.getInputStream, "UTF-8"))) {
-      lines =>
-        Lines.of(lines).foreach(line => event(DebugEvent.Output(line)))
-    }
+  private val reader = Threads.daemon(
+    "python-debug-output",
+    () =>
+      scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(process.getInputStream, "UTF-8"))) {
+        lines =>
+          Lines.of(lines).foreach(line => event(DebugEvent.Output(line)))
+      }
   )
 
-  Thread.ofPlatform().daemon().name("python-debug").start(() =>
-    try
-      server.setSoTimeout(30000)
-      while true do
-        val socket = server.accept()
-        // The first one has to come soon; children may start at any time.
-        server.setSoTimeout(0)
-        Thread.ofVirtual().start(() =>
-          Problems.ignore("A program that closes its connection ends its session")(talk(socket))
-        )
-    catch
-      case _: java.net.SocketTimeoutException =>
-        event(DebugEvent.Output("The program did not connect to the debugger within 30 seconds"))
-      // The server is closed when the session ends, and waiting for the next process stops this way.
-      case error: java.io.IOException => if !server.isClosed then Problems.note("Python debugger", error)
-    finally Problems.ignore("The listener of a debugger that ended is closed with it")(server.close())
+  Threads.daemon(
+    "python-debug",
+    () =>
+      try
+        server.setSoTimeout(30000)
+        while true do
+          val socket = server.accept()
+          // The first one has to come soon; children may start at any time.
+          server.setSoTimeout(0)
+          Threads.io(() =>
+            Problems.ignore("A program that closes its connection ends its session")(talk(socket))
+          )
+      catch
+        case _: java.net.SocketTimeoutException =>
+          event(DebugEvent.Output("The program did not connect to the debugger within 30 seconds"))
+        // The server is closed when the session ends, and waiting for the next process stops this way.
+        case error: java.io.IOException => if !server.isClosed then Problems.note("Python debugger", error)
+      finally Problems.ignore("The listener of a debugger that ended is closed with it")(server.close())
   )
 
   private def talk(socket: java.net.Socket): Unit =
@@ -171,13 +175,15 @@ final class PythonDebug(
       event(paused)
     }
 
-  Thread.ofPlatform().daemon().name("python-debug-end").start(() =>
-    val exit = process.waitFor()
-    reader.join(2000)
-    answers.stop()
-    Problems.ignore("The listener of a debugger that ended is closed with it")(server.close())
-    Problems.ignore("A temporary file that stays is emptied by the system")(Files.deleteIfExists(script))
-    event(DebugEvent.Ended(exit))
+  Threads.daemon(
+    "python-debug-end",
+    () =>
+      val exit = process.waitFor()
+      reader.join(2000)
+      answers.stop()
+      Problems.ignore("The listener of a debugger that ended is closed with it")(server.close())
+      Problems.ignore("A temporary file that stays is emptied by the system")(Files.deleteIfExists(script))
+      event(DebugEvent.Ended(exit))
   )
 
   private def send(out: java.io.Writer, message: JsonObject): Unit = synchronized {

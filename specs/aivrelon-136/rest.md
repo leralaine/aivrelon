@@ -28,7 +28,7 @@ Marked here when it is done and checked.
 - [x] 0.3 one formatter (scalafmt, same bytecode, checked in CI)
 - [x] 0.4 repository hygiene (aivrelon-102 brought in, old documents fixed, `UiText` removed; merged branches: see done.md)
 - [x] 0.1 a fast test job apart from packaging (Linux `tests` and `format` jobs; write access only for the job that publishes)
-- [ ] 1.1 one way to run background work
+- [x] 1.1 one way to run background work (`Threads`: virtual threads for waiting work, named daemons, pools that end with the program; `ProcessesTest` keeps it so)
 - [x] 1.2 one way to start programs (`Processes`: every start and the end of a program with its children; `ProcessesTest` keeps it so)
 - [x] 1.3 no dropped errors (every bare Try has a reason, `Problems.ignore`; a failed put-back keeps the journal entry)
 - [x] 1.4 typed settings (`Setting[A]` and the registry `Settings`; the keys stay, a renamed key keeps its old name)

@@ -1,21 +1,12 @@
 package forge
 
-import java.util.concurrent.Executors
 import scala.util.Try
 
 /** Work beside the window. What reads a whole project shares a few threads, so that it never takes every core from the
   * window; a newer question of one kind makes the older one not wanted any more.
   */
 object Tasks:
-  private def pool(size: Int, name: String, priority: Int) = Executors.newFixedThreadPool(
-    size,
-    work => {
-      val thread = Thread(work, name)
-      thread.setDaemon(true)
-      thread.setPriority(priority)
-      thread
-    }
-  )
+  private def pool(size: Int, name: String, priority: Int) = Threads.pool(name.stripPrefix("aivrelon-"), size, priority)
   private val heavy =
     pool((Runtime.getRuntime.availableProcessors - 1).max(2), "aivrelon-work", Thread.NORM_PRIORITY - 1)
 

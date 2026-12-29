@@ -3,7 +3,7 @@ package forge
 import com.google.gson.{JsonObject, JsonParser}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Path
-import java.util.concurrent.{Executors, ScheduledFuture, TimeUnit}
+import java.util.concurrent.{ScheduledFuture, TimeUnit}
 import scala.collection.mutable
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
@@ -192,13 +192,9 @@ object PluginScript:
   private val maxWaiting = 200
   private val maxPerSecond = 300
   private val maxLine = 4 * 1024 * 1024
-  private val timer = Executors.newSingleThreadScheduledExecutor(work =>
-    val thread = new Thread(work, "aivrelon-plugins")
-    thread.setDaemon(true)
-    thread
-  )
+  private val timer = Threads.scheduled("plugins")
 
-  private def background(work: => Any): Thread = Thread.ofVirtual().start(() => { work; () })
+  private def background(work: => Any): Thread = Threads.io(() => { work; () })
   private def kill(process: Process): Unit =
     process.descendants().iterator().asScala.toVector.foreach(child => Try(child.destroyForcibly()))
     process.destroyForcibly()

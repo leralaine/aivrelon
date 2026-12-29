@@ -150,7 +150,7 @@ final class UpdateSource(token: String, api: String = UpdateSource.api):
       // A server that does not go on from the middle starts again.
       if status == 200 then out.truncate(0)
       val received = AtomicLong(out.size)
-      val watch = Thread.ofVirtual().start(() =>
+      val watch = Threads.io(() =>
         try
           var before = received.get
           var slow = false

@@ -20,11 +20,7 @@ final class LocalHistory(home: Path, most: Int = 50, days: Int = 30):
       f"$byte%02x"
     ).mkString)
 
-  private val writer = java.util.concurrent.Executors.newSingleThreadExecutor(work => {
-    val thread = Thread(work, "aivrelon-history")
-    thread.setDaemon(true)
-    thread
-  })
+  private val writer = Threads.single("history")
 
   /** Saving does not wait for the history: the text is in memory and goes to the disk beside the window. */
   def keepLater(file: Path, text: String): Unit =

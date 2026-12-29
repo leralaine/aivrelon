@@ -308,7 +308,7 @@ final class Supervisor(event: (String, String, String) => Unit):
       running(j.spec.name) = j
       j.report("Queued")
     }
-    Thread.ofVirtual().start(() =>
+    Threads.io(() =>
       var proceed = true
       jobs.foreach { j =>
         if !proceed || j.stopped then
@@ -342,7 +342,7 @@ final class Supervisor(event: (String, String, String) => Unit):
     private val inbox = java.util.concurrent.LinkedBlockingQueue[(java.io.OutputStream, String)](200)
 
     /** A program that does not read fills its input, and the writing waits: so it waits here and not in the window. */
-    private lazy val writer = Thread.ofVirtual().start(() =>
+    private lazy val writer = Threads.io(() =>
       while !done do
         Option(inbox.poll(200, TimeUnit.MILLISECONDS)).foreach((out, text) =>
           Try { out.write((text + "\n").getBytes("UTF-8")); out.flush() }
@@ -361,7 +361,7 @@ final class Supervisor(event: (String, String, String) => Unit):
         // Closing waits while a line is being written.
         val input = stdin
         if input != null then
-          Thread.ofVirtual().start(() =>
+          Threads.io(() =>
             Problems.ignore("The input of a program that ended is closed with it")(input.close())
           )
         running.remove(spec.name)
@@ -378,11 +378,13 @@ final class Supervisor(event: (String, String, String) => Unit):
       if p != null then
         val tree = p.descendants().iterator.asScala.toList.reverse :+ p.toHandle
         tree.foreach(h => Try(h.destroy()))
-        Thread.ofPlatform().start(() =>
-          Problems.ignore("What did not end in time is stopped next")(
-            java.util.concurrent.CompletableFuture.allOf(tree.map(_.onExit())*).get(500, TimeUnit.MILLISECONDS)
-          )
-          tree.filter(_.isAlive).foreach(h => Try(h.destroyForcibly()))
+        Threads.lasting(
+          "end-children",
+          () =>
+            Problems.ignore("What did not end in time is stopped next")(
+              java.util.concurrent.CompletableFuture.allOf(tree.map(_.onExit())*).get(500, TimeUnit.MILLISECONDS)
+            )
+            tree.filter(_.isAlive).foreach(h => Try(h.destroyForcibly()))
         )
     private def signal(): Unit = Supervisor.this.synchronized {
       if !done && !stopped && !ready.isDone then
@@ -446,7 +448,7 @@ final class Supervisor(event: (String, String, String) => Unit):
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(spec.timeout)
         Supervisor.this.synchronized {
           if closed || stopped then finish("Stopped")
-          else Thread.ofVirtual().start(() => execute())
+          else Threads.io(() => execute())
         }
         if spec.gate == Gate.Port then
           Waiting.until((deadline - System.nanoTime()).nanos, 100) {

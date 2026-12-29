@@ -278,7 +278,10 @@ final class ForgeIde extends Application,
         )
     )
 
-  override def stop(): Unit = shutdown()
+  // The program ends: the pools of Threads end with it. Tests close only the window and keep them for the next one.
+  override def stop(): Unit =
+    shutdown()
+    Threads.close()
 
   private[forge] def icon(key: String): SVGPath = Ui.icon(key)
   outlinePause.setOnFinished(_ => readOutline())

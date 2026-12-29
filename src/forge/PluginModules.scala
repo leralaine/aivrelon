@@ -17,9 +17,7 @@ final class PluginWatch(
   noticed: Long = 1000,
   endless: Long = 15000
 ):
-  private val clock = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
-    Thread.ofPlatform().daemon().name("plugin-watch").factory()
-  )
+  private val clock = Threads.scheduled("plugin-watch")
   private var inside = false
   def apply[A](plugin: PluginManifest)(work: => A): A =
     // A call inside a call is part of the outer one.
@@ -46,9 +44,7 @@ final class PluginWatch(
   * thread, so the plugin needs no locks of its own; the window never waits for them.
   */
 final class PluginWorker(plugin: PluginManifest):
-  private val executor = java.util.concurrent.Executors.newSingleThreadExecutor(
-    Thread.ofPlatform().daemon().name("plugin-" + plugin.id).factory()
-  )
+  private val executor = Threads.single("plugin-" + plugin.id)
   @volatile private var thread: Thread = scala.compiletime.uninitialized
   locally { executor.execute(() => thread = Thread.currentThread()) }
   def apply(work: => Unit): Unit = if !executor.isShutdown then executor.execute(() => work)
@@ -243,9 +239,7 @@ final class PluginModules(host: ModuleHost):
 
 object PluginModules:
   /** The clock of `ModuleHost.later`. */
-  private[forge] lazy val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
-    Thread.ofPlatform().daemon().name("plugin-timer").factory()
-  )
+  private[forge] lazy val timer = Threads.scheduled("plugin-timer")
 
   /** A missing class or a stack overflow in a plugin must not take aivrelon down. */
   def survivable(error: Throwable): Boolean = error match

@@ -1,13 +1,13 @@
 package forge
 
-import java.util.concurrent.{ConcurrentHashMap, Executors, TimeUnit}
+import java.util.concurrent.{ConcurrentHashMap, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
 import scala.util.{Failure, Success, Try}
 
 /** Long work, one after another, that can be watched and stopped. */
 final class Jobs extends AutoCloseable:
   import Jobs.*
-  private val worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("aivrelon-jobs").factory())
+  private val worker = Threads.single("aivrelon-jobs")
   private val known = ConcurrentHashMap[String, Job]()
   private val count = AtomicInteger()
 

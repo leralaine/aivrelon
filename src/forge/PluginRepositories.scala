@@ -157,7 +157,7 @@ object PluginRepositories:
       throw RepositoryError("git is not installed. Install git, or choose the archive.")
     }.get
     val output = java.util.concurrent.CompletableFuture[String]()
-    Thread.ofVirtual().start(() =>
+    Threads.io(() =>
       output.complete(Try(Using.resource(process.getInputStream)(stream =>
         String(stream.readNBytes(1 << 20), "UTF-8")
       )).getOrElse(""))

@@ -4,7 +4,7 @@ import com.sun.jdi.*
 import com.sun.jdi.event.*
 import com.sun.jdi.request.{ClassPrepareRequest, EventRequest, ExceptionRequest, StepRequest}
 import java.nio.file.{Files, Path}
-import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
+import java.util.concurrent.{CompletableFuture, TimeUnit}
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
@@ -24,7 +24,7 @@ final class JavaDebug(
   @volatile private var machine = Option.empty[VirtualMachine]
   @volatile private var stopped = false
   // Everything below is touched by this one thread only.
-  private val work = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("java-debug-work").factory())
+  private val work = Threads.single("java-debug-work")
   private val wanted = mutable.Map.from(points)
   private val requests = mutable.Map.empty[(Path, Int), Vector[EventRequest]]
   private val watched = mutable.Set.empty[String]
@@ -46,14 +46,16 @@ final class JavaDebug(
     named.find(packageOf(_) == inside).orElse(Option.when(named.size == 1)(named.head))
   }.getOrElse(None)
 
-  Thread.ofPlatform().daemon().name("java-debug").start(() => run())
+  Threads.daemon("java-debug", () => run())
 
   private def say(text: String): Unit = event(DebugEvent.Output(text))
 
-  private def read(stream: java.io.InputStream): Thread = Thread.ofPlatform().daemon().start(() =>
-    scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(stream, "UTF-8"))) { reader =>
-      Lines.of(reader).filterNot(line => line.startsWith("Listening for transport")).foreach(say)
-    }
+  private def read(stream: java.io.InputStream): Thread = Threads.daemon(
+    "reader",
+    () =>
+      scala.util.Using.resource(java.io.BufferedReader(java.io.InputStreamReader(stream, "UTF-8"))) { reader =>
+        Lines.of(reader).filterNot(line => line.startsWith("Listening for transport")).foreach(say)
+      }
   )
 
   private def start(command: Vector[String]): Process =
@@ -111,7 +113,7 @@ final class JavaDebug(
       val output = read(running.getInputStream)
       // A program that dies before it connects must not leave us waiting.
       val accepted =
-        CompletableFuture.supplyAsync(() => connector.accept(arguments), r => Thread.ofPlatform().daemon().start(r))
+        CompletableFuture.supplyAsync(() => connector.accept(arguments), r => Threads.daemon("reader", r))
       // Whichever comes first; a failure to accept is read below.
       Problems.ignore("The program ended before the debugger came")(CompletableFuture.anyOf(
         accepted,

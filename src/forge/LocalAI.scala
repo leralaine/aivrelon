@@ -132,7 +132,7 @@ object LocalAI:
       @volatile private var connection: HttpURLConnection = null
       @volatile private var stopped = false
       val result = CompletableFuture[CliResult]()
-      Thread.ofVirtual().start(() =>
+      Threads.io(() =>
         try
           val payload = JsonObject()
           payload.addProperty("model", model)
@@ -160,4 +160,4 @@ object LocalAI:
       def cancel(): Unit =
         stopped = true
         result.complete(CliResult(-1, "", "", false, true))
-        Thread.ofVirtual().start(() => if connection != null then connection.disconnect())
+        Threads.io(() => if connection != null then connection.disconnect())

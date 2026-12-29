@@ -265,7 +265,7 @@ final class VersionControl(val root: Path, val kind: Vcs):
     )
     def read(stream: java.io.InputStream) =
       val f = CompletableFuture[String]()
-      Thread.ofVirtual().start(() =>
+      Threads.io(() =>
         try
           val bytes = Using.resource(stream)(_.readNBytes(most + 1))
           if bytes.length > most then throw TooMuch(s"Output exceeds ${most / 1048576} MiB. Narrow the change set.")

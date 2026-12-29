@@ -67,7 +67,7 @@ object BattleWindow:
     var baseline = Option.empty[Path]
     // The copies are for comparing only: they go with the results, or they would pile up by gigabytes.
     var closed = false
-    Thread.ofVirtual().start(() => Copies.forgetBattles(into))
+    Threads.io(() => Copies.forgetBattles(into))
     var stopped = false
     // Both what is being asked and what is being tested, and the copy that is made before anybody is asked.
     def stop(): Unit =
@@ -80,7 +80,7 @@ object BattleWindow:
       val copies = list.getItems.asScala.flatMap(_.result).flatMap(_.copy).toVector ++ baseline
       baseline = None
       if copies.nonEmpty then
-        Thread.ofVirtual().start(() => copies.foreach(copy => scala.util.Try(Copies.delete(copy, into))))
+        Threads.io(() => copies.foreach(copy => scala.util.Try(Copies.delete(copy, into))))
         ()
     def begin(): Unit =
       val chosen = boxes.filter(_._2.isSelected).map(_._1)
