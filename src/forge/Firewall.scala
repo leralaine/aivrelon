@@ -109,7 +109,8 @@ object Firewall:
       while at < code.length && depth >= 0 do
         if code(at) == '{' then depth += 1
         else if code(at) == '}' then depth -= 1
-        step()
+        // The closing brace goes as `${` went, or the braces of the code would not match.
+        if depth < 0 then blank(at + 1) else step()
     while at < code.length do step()
     String(out)
 
