@@ -81,6 +81,7 @@ object Cli:
   private[forge] def tests(project: Project, changed: Boolean, job: Option[Jobs.Job] = None): Vector[Row] =
     val choice =
       if !changed then AffectedTests.Choice(None, "All tests")
+      else if project.truncated then AffectedTests.Choice(None, "The project has more files than are read, so no test can be left out")
       else
         val state = repository(project.root).snapshot()
         val names = state.changes.map(_.path).filterNot(hidden(project.root, _))
