@@ -10,6 +10,7 @@ A plugin adds to aivrelon what you are missing: a button, a request to AI, a cod
 | [4. Full access](4-full-access.md) | Those who write Java and want to change the window itself |
 | [5. Porting a JetBrains plugin](5-from-jetbrains.md) | Those who have a favourite plugin for IntelliJ IDEA |
 | [Reference](reference.md) | All fields, events and actions |
+| [Changes of the API](api-changes.md) | What each version of the plugin API added |
 
 Ready examples are in [examples/plugins](../../examples/plugins/README.md), a starter for a new plugin in [plugin-kit](../../plugin-kit).
 

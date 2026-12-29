@@ -27,7 +27,7 @@ object PluginFormat:
   import FieldKind.*
 
   /** The number of the rules in this file. */
-  val api = 1
+  val api: Int = aivrelon.plugin.Api.major
   private def need(name: String, kind: FieldKind, en: String, ru: String) = PluginField(name, kind, true, en, ru)
   private def may(name: String, kind: FieldKind, en: String, ru: String) = PluginField(name, kind, false, en, ru)
   val idPattern = "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?"

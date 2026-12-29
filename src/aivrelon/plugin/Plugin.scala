@@ -9,6 +9,15 @@ import javafx.scene.layout.BorderPane
 import javafx.stage.Stage
 import org.fxmisc.richtext.CodeArea
 
+/** The version of what plugins may use: plugin.json and its schema, the messages of script plugins and the traits
+  * below. A plugin names the major number in "api". A minor version only adds, so a plugin made for 1.2 works with 1.5;
+  * a new major version may take something away. docs/plugins/api-changes.md lists every change.
+  */
+object Api:
+  val major: Int = 1
+  val minor: Int = 5
+  def version: String = s"$major.$minor.0"
+
 /** A plugin with full access. The class named in plugin.json implements it and has a constructor without parameters.
   * Both methods run on the JavaFX thread, so they must be quick: long work belongs in a thread of its own.
   */
