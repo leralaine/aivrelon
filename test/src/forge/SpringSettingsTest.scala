@@ -1,6 +1,6 @@
 package forge
 
-import java.nio.file.{Files, Path}
+import java.nio.file.Files
 import java.util.zip.{ZipEntry, ZipOutputStream}
 
 class SpringSettingsTest extends munit.FunSuite:

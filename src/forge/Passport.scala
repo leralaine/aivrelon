@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, LinkOption, Path}
 import java.time.Instant
 import scala.jdk.CollectionConverters.*
-import scala.util.{Try, Using}
+import scala.util.Try
 
 /** The passport of a feature: for every acceptance criterion the code and tests that name it, and what the last run of
   * those tests proved. A code or test file names a criterion with `spec: <feature>/AC-1.2` in any line.

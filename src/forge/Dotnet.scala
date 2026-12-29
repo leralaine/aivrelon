@@ -1,6 +1,6 @@
 package forge
 
-import com.google.gson.{JsonObject, JsonParser}
+import com.google.gson.JsonParser
 import org.w3c.dom.{Document, Element, Node}
 import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*

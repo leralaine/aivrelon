@@ -2,7 +2,7 @@ package forge
 
 import java.lang.reflect.InvocationTargetException
 import java.net.URLClassLoader
-import java.nio.file.{Files, Path, StandardCopyOption}
+import java.nio.file.{Files, StandardCopyOption}
 
 /** The formatter of Kotlin. It is made for an older compiler than the one aivrelon reads code with, so it is kept in a file
   * of its own with its own compiler and loaded apart from everything else.

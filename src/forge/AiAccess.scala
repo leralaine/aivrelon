@@ -2,7 +2,7 @@ package forge
 
 import java.nio.file.{Files,Path}
 import java.util.prefs.Preferences
-import com.google.gson.{JsonParser,JsonArray,JsonObject}
+import com.google.gson.{JsonParser, JsonArray}
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 

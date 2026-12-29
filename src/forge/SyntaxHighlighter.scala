@@ -5,7 +5,6 @@ import org.fxmisc.richtext.model.StyleSpans
 import java.util.Collection
 import java.util.concurrent.{CompletableFuture, ConcurrentHashMap}
 import java.util.regex.Pattern
-import scala.jdk.CollectionConverters.*
 
 object SyntaxHighlighter:
   private val keywords = Pattern.compile(

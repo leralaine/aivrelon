@@ -1,7 +1,6 @@
 package forge
 
 import java.nio.file.{Files, Path}
-import javafx.geometry.Pos
 import javafx.scene.Node
 import javafx.scene.control.*
 import javafx.scene.input.{KeyCombination, TransferMode}

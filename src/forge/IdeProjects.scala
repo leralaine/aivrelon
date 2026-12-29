@@ -1,34 +1,17 @@
 package forge
-import scala.annotation.nowarn
-import javafx.animation.{KeyFrame, Timeline}
-import javafx.application.{Application, Platform}
-import javafx.beans.property.ReadOnlyStringWrapper
-import javafx.collections.{FXCollections, ObservableList}
-import javafx.concurrent.Task
-import javafx.event.ActionEvent
-import javafx.geometry.{Insets, Orientation, Pos}
-import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
+import javafx.animation.Timeline
+import javafx.application.Platform
+import javafx.collections.FXCollections
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
+import javafx.scene.input.KeyCombination
 import javafx.scene.layout.*
-import javafx.scene.shape.SVGPath
-import javafx.scene.paint.Color
-import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
+import javafx.stage.{DirectoryChooser, Stage}
 import javafx.util.Duration
-import org.fxmisc.richtext.CodeArea
-import org.fxmisc.richtext.LineNumberFactory
 import java.nio.file.{Files, Path, Paths}
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Collections
-import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
-import java.util.prefs.Preferences
+import java.util.concurrent.{CompletableFuture, Executors}
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
-import scala.jdk.OptionConverters.*
-import scala.concurrent.duration.*
 import scala.util.Try
-import scala.util.chaining.*
 
 /** Saving, opening and switching projects, and what a project brings: Node.js, .NET, tests. A part of the main window. */
 private[forge] trait IdeProjects:
@@ -479,7 +462,7 @@ private[forge] trait IdeProjects:
         showConsole("Tests")
         def start() = tests.run(() => ProjectTests.plan(root, kind, folder, file, coverage))
         if coverage && kind == ProjectTests.Kind.Pytest then withCoveragePy(folder)(() => start()) else start()
-        return
+      return
     if coverage then
       setStatus("Coverage works for Java and Kotlin (Maven, Gradle) and for Python (pytest)")
       return

@@ -2,12 +2,9 @@ package forge
 
 import javafx.scene.control.*
 import javafx.scene.layout.*
-import javafx.geometry.{Insets,Pos}
-import javafx.stage.{Window,Modality}
-import javafx.scene.Parent
+import javafx.stage.Window
 import java.util.prefs.Preferences
 import java.nio.file.Path
-import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 final class AccessUI(store: Preferences, ui: Ui, scope: () => String, provider: () => String, audit: String => Unit):

@@ -1,6 +1,6 @@
 package forge
 
-import com.google.gson.{JsonArray,JsonElement,JsonObject,JsonParser}
+import com.google.gson.{JsonElement, JsonObject, JsonParser}
 import java.net.{HttpURLConnection,URI,URLEncoder}
 import java.nio.charset.StandardCharsets.UTF_8
 import scala.jdk.CollectionConverters.*

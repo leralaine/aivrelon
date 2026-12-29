@@ -1,5 +1,7 @@
 //> using scala 3.10.1
 //> using jvm 25
+// A warning is an error: an import nobody uses, or a call that is on its way out, must not pile up again.
+//> using options -Wunused:imports -deprecation -feature -Werror
 //> using mainClass forge.Main
 //> using exclude examples
 //> using exclude tools

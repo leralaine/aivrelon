@@ -1,6 +1,6 @@
 package forge
 
-import javafx.geometry.{Insets,Pos}
+import javafx.geometry.Pos
 import javafx.scene.{Node,Parent,Scene}
 import javafx.scene.control.*
 import javafx.scene.layout.*

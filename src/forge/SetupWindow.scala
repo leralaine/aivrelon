@@ -7,7 +7,6 @@ import javafx.scene.Node
 import javafx.scene.control.*
 import javafx.scene.layout.*
 import javafx.stage.Stage
-import scala.jdk.CollectionConverters.*
 
 /** One question of the detailed setup. `rare` ones wait behind More, `whole` ones take the full width. */
 case class SetupEntry(title: String, hint: String, control: () => Node, rare: Boolean = false, words: String = "", whole: Boolean = false):

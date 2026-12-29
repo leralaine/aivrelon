@@ -1,7 +1,7 @@
 package forge
 
 import java.nio.file.{Files, Path}
-import java.net.{URI,URLEncoder}
+import java.net.URI
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.concurrent.{CompletableFuture,TimeUnit}
 import scala.jdk.CollectionConverters.*

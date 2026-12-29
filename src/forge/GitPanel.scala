@@ -1,7 +1,6 @@
 package forge
 
 import javafx.collections.FXCollections
-import javafx.geometry.Pos
 import javafx.scene.control.*
 import javafx.scene.input.MouseButton
 import javafx.scene.layout.*

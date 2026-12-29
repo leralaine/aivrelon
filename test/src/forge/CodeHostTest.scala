@@ -1,6 +1,5 @@
 package forge
 
-import com.google.gson.JsonObject
 import scala.collection.mutable
 
 class CodeHostTest extends munit.FunSuite:

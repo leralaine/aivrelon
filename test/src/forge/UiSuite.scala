@@ -29,7 +29,7 @@ abstract class UiSuite extends munit.FunSuite:
 
   protected def on[A](work: => A): A =
     val done = CompletableFuture[A]()
-    Platform.runLater(() => try done.complete(work) catch case error: Throwable => done.completeExceptionally(error))
+    Platform.runLater(() => try done.complete(work) catch case scala.util.control.NonFatal(error) => done.completeExceptionally(error))
     done.get(90, TimeUnit.SECONDS)
 
   protected def waitFor(what: => String, seconds: Int = 30)(found: => Boolean): Unit =

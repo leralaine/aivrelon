@@ -1,34 +1,15 @@
 package forge
-import scala.annotation.nowarn
-import javafx.animation.{KeyFrame, Timeline}
-import javafx.application.{Application, Platform}
-import javafx.beans.property.ReadOnlyStringWrapper
-import javafx.collections.{FXCollections, ObservableList}
-import javafx.concurrent.Task
-import javafx.event.ActionEvent
-import javafx.geometry.{Insets, Orientation, Pos}
-import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
+import javafx.application.Platform
+import javafx.collections.FXCollections
+import javafx.geometry.Pos
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
+import javafx.scene.input.KeyCode
 import javafx.scene.layout.*
-import javafx.scene.shape.SVGPath
-import javafx.scene.paint.Color
-import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
-import javafx.util.Duration
-import org.fxmisc.richtext.CodeArea
-import org.fxmisc.richtext.LineNumberFactory
-import java.nio.file.{Files, Path, Paths}
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Collections
-import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
-import java.util.prefs.Preferences
+import javafx.stage.DirectoryChooser
+import java.nio.file.{Path, Paths}
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
-import scala.jdk.OptionConverters.*
 import scala.concurrent.duration.*
-import scala.util.Try
-import scala.util.chaining.*
 
 /** The bar at the top and the panels at the side. A part of the main window. */
 private[forge] trait IdeSides:
@@ -77,7 +58,7 @@ private[forge] trait IdeSides:
       ), pluginTools, moduleTools, tool("Configure", "settings", () => openConstructor()))
     actions.setAlignment(Pos.CENTER_RIGHT)
     val top: Region =
-      if PlatformTools.mac then HeaderBar(brand, search, actions): @nowarn("cat=deprecation")
+      if PlatformTools.mac then HeaderBar(brand, search, actions)
       else
         val bar = HBox(10,brand,spacerHBox(),search,spacerHBox(),actions)
         bar.setAlignment(Pos.CENTER_LEFT)

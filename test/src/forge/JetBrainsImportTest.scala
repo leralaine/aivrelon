@@ -5,7 +5,7 @@ import java.nio.file.{Files, Path}
 import java.util.zip.{ZipEntry, ZipOutputStream}
 import javafx.scene.paint.Color
 import scala.jdk.CollectionConverters.*
-import scala.util.{Try, Using}
+import scala.util.Using
 
 class JetBrainsImportTest extends munit.FunSuite:
   private val dir = FunFixture[Path](_ => Files.createTempDirectory("aivrelon-jb-").toRealPath(), dir =>

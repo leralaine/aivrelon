@@ -111,7 +111,7 @@ object ChangeSets:
         done :+= ((path, now, mode))
         put(path, change.after.map(_.getBytes(UTF_8)), mode)
       }
-      catch case problem: Throwable =>
+      catch case scala.util.control.NonFatal(problem) =>
         done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
         prune(folders)
         Files.deleteIfExists(entry)
@@ -162,7 +162,7 @@ object ChangeSets:
       val named = Option(stored.getAsJsonArray("folders")).fold(Set.empty[String])(_.asScala.map(_.getAsString).toSet)
       prune(files.flatMap((path, _, _, _) => Iterator.iterate(path.getParent)(_.getParent).takeWhile(_ != root.toRealPath()))
         .distinct.filter(one => named(root.toRealPath().relativize(one).toString.replace('\\', '/'))))
-    catch case problem: Throwable =>
+    catch case scala.util.control.NonFatal(problem) =>
       done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
       throw problem
   }

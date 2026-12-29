@@ -1,7 +1,6 @@
 package forge
 
 import java.nio.file.{Files, Path}
-import javafx.scene.input.KeyCombination
 import scala.jdk.CollectionConverters.*
 import scala.util.Using
 

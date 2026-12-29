@@ -4,12 +4,17 @@ on:
     branches: [main, "aivrelon-*"]
     tags: ["v*"]
   workflow_dispatch:
+  # A change somebody else proposes from a copy of the repository has no push here to check it.
+  pull_request:
+    branches: [main]
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 permissions:
   contents: write
 jobs:
   # A fresh Arch every time, because Arch changes every day.
   arch:
+    # Branches of this repository are checked when they are pushed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 30
@@ -83,6 +88,8 @@ jobs:
 
   # A fresh download on a computer without Java and Scala: one command gets everything.
   setup:
+    # Branches of this repository are checked when they are pushed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 30

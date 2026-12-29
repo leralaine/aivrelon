@@ -4,7 +4,7 @@ import javafx.collections.FXCollections
 import javafx.scene.control.*
 import javafx.scene.layout.*
 import javafx.stage.DirectoryChooser
-import java.nio.file.{Files, Path}
+import java.nio.file.Path
 
 /** The window for a new project. The work is done by the programs of the libraries themselves. */
 object NewProject:

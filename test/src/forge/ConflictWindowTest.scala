@@ -3,7 +3,6 @@ package forge
 import javafx.scene.control.{Button, TextArea}
 import javafx.stage.{Stage, Window}
 import scala.jdk.CollectionConverters.*
-import Conflicts.Part
 
 /** The window of a merge conflict: what ends up in the file. */
 class ConflictWindowTest extends UiSuite:

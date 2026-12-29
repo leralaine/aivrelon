@@ -4,7 +4,6 @@ import com.google.gson.{JsonArray, JsonElement, JsonObject, JsonParser}
 import java.io.{BufferedReader, InputStreamReader, PrintStream}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Path, Paths}
-import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 /** The project for an agent, by the Model Context Protocol over the program's own input and output: nothing listens on

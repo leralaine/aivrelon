@@ -1,7 +1,6 @@
 package forge
 
 import com.sun.jdi.*
-import com.sun.jdi.connect.ListeningConnector
 import com.sun.jdi.event.*
 import com.sun.jdi.request.{ClassPrepareRequest, EventRequest, ExceptionRequest, StepRequest}
 import java.nio.file.{Files, Path}

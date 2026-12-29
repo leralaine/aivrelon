@@ -6,7 +6,7 @@ import java.nio.file.{Files, Path}
 import java.util.concurrent.{CompletableFuture, TimeUnit}
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
-import CodeServer.{child, count, items, obj, objects, word}
+import CodeServer.{count, items, obj, objects, word}
 
 /** What Python is asked to run: a file as a script, or a module of a package by its name. */
 case class PythonProgram(python: String, folder: Path, mode: String, target: String, arguments: Vector[String] = Vector.empty):

@@ -1,6 +1,6 @@
 package forge
 
-import com.google.gson.{JsonObject, JsonParser}
+import com.google.gson.JsonParser
 import java.nio.file.{Files, Path}
 import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*

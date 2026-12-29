@@ -6,7 +6,6 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.{CompletableFuture, ConcurrentHashMap, ExecutorService, Executors, TimeUnit}
 import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
-import scala.collection.mutable
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
 import scala.util.*

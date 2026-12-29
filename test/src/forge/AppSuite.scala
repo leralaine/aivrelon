@@ -1,10 +1,9 @@
 package forge
 
 import javafx.application.Platform
-import javafx.stage.{Stage, Window}
+import javafx.stage.Stage
 import java.nio.file.{Files, Path}
 import java.util.prefs.Preferences
-import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 /** The whole program, started where nobody sees it, with a home folder and settings of its own: nothing of the person who

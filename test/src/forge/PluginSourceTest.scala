@@ -1,6 +1,5 @@
 package forge
 
-import java.io.{ByteArrayOutputStream, OutputStream}
 import java.nio.file.{Files, Path}
 import java.util.zip.{ZipEntry, ZipOutputStream}
 

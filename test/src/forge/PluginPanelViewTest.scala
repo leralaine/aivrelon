@@ -1,6 +1,6 @@
 package forge
 
-import com.google.gson.{JsonObject, JsonPrimitive}
+import com.google.gson.JsonObject
 import javafx.scene.control.*
 
 /** A panel that a plugin describes: what the person sees of it and what goes back to the plugin. Nothing is read from disk. */

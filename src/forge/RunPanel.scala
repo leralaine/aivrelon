@@ -1,11 +1,10 @@
 package forge
 
 import javafx.application.Platform
-import javafx.geometry.{Insets, Pos}
-import javafx.scene.{Scene, Parent}
+import javafx.geometry.Pos
 import javafx.scene.control.*
 import javafx.scene.layout.*
-import javafx.stage.{Stage, DirectoryChooser, Modality}
+import javafx.stage.{Stage, DirectoryChooser}
 import java.util.prefs.Preferences
 import scala.collection.mutable
 import scala.util.control.NonFatal

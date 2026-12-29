@@ -1,6 +1,6 @@
 package forge
 
-import javafx.scene.control.{Button, ComboBox, ListView, TextArea, TextField}
+import javafx.scene.control.{Button, ListView, TextArea, TextField}
 import javafx.stage.{Stage, Window}
 import java.nio.file.{Files, Path, Paths}
 import scala.jdk.CollectionConverters.*

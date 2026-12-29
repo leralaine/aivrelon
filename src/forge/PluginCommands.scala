@@ -2,7 +2,7 @@ package forge
 
 import java.nio.file.Path
 import java.util.regex.Matcher
-import javafx.scene.input.{KeyCharacterCombination, KeyCode, KeyCodeCombination, KeyCombination}
+import javafx.scene.input.{KeyCharacterCombination, KeyCodeCombination, KeyCombination}
 import scala.util.Try
 
 /** What the editor offers a command at the moment it is started. */
