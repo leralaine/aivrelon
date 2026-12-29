@@ -6,7 +6,8 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 /** Classes and methods of a project. What a file declares is remembered until the file changes. */
-final class SymbolIndex:
+/** `most` is how many declarations of one file that is not Java are kept. */
+final class SymbolIndex(most: Int = Outline.shown):
   private val known = ConcurrentHashMap[Path, (String, Vector[JavaCode.Symbol])]()
   /** How many files the last call had to parse. */
   @volatile var parsed = 0
@@ -32,4 +33,4 @@ final class SymbolIndex:
 
   private def of(file: SourceFile, text: String): Vector[JavaCode.Symbol] =
     if file.language == Language.Java then JavaCode.symbols(Vector(Analyzer.Source(file.name, file.language, text)))
-    else Outline.of(file.name, text).map((name, line) => JavaCode.Symbol(name, name, file.name, line, false))
+    else Outline.of(file.name, text, most).map((name, line) => JavaCode.Symbol(name, name, file.name, line, false))
