@@ -80,6 +80,6 @@ object PullCli:
         allowed("--allow-merge", "Merging changes the base branch for everybody.")
         val (pull, checks) = checked(n)
         Check.blocker(pull, checks).foreach(why => throw IllegalArgumentException("Not merged. " + why))
-        api.merge(repo, pull)
-        Some(Vector(row(s"Merged ${pull.number} into ${pull.base}. ${Check.summary(checks)}", "number" -> pull.number, "base" -> pull.base)))
+        val method = api.merge(repo, pull)
+        Some(Vector(row(s"Merged ${pull.number} into ${pull.base} ($method). ${Check.summary(checks)}", "number" -> pull.number, "base" -> pull.base, "method" -> method)))
       case _ => None

@@ -300,8 +300,8 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
         case Failure(e) =>
           state.setText("")
           ui.error("Not merged",InBackground.message(e))
-        case Success(_) =>
-          bridge.status(s"Merged #${p.number} into ${p.base}")
+        case Success(method) =>
+          bridge.status(s"Merged #${p.number} into ${p.base} ($method)")
           load(false)
       }
 

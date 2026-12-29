@@ -179,8 +179,8 @@ abstract class CodeHost(val kind: HostKind, http: HttpCall):
   def checks(repo: String, pull: PullRequest): Vector[Check] = onlyGitHub
   def log(repo: String, check: Check): String = onlyGitHub
   def rerun(repo: String, check: Check): Unit = onlyGitHub
-  /** Merges `pull` as it was read: the service refuses when commits were added since. */
-  def merge(repo: String, pull: PullRequest): Unit = onlyGitHub
+  /** Merges `pull` as it was read: the service refuses when commits were added since. Returns the way it was merged. */
+  def merge(repo: String, pull: PullRequest): String = onlyGitHub
 
 final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.http("")) extends CodeHost(HostKind.GitHub,http):
   protected val api = if host == "github.com" then "https://api.github.com" else "https://" + host + "/api/v3"
@@ -225,8 +225,12 @@ final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.
     call("POST",s"/repos/$r/actions/jobs/${job(check)}/rerun")
     ()
   override def merge(r: String, p: PullRequest) =
-    call("PUT",s"/repos/$r/pulls/${p.number}/merge",Some(json("sha" -> p.sha,"merge_method" -> "merge")))
-    ()
+    val rules = get("/repos/" + r).getAsJsonObject
+    // A repository may forbid some of the ways; one that says nothing allows a merge commit.
+    val method = Vector("merge" -> "allow_merge_commit","squash" -> "allow_squash_merge","rebase" -> "allow_rebase_merge")
+      .collectFirst { case (way,key) if rules.opt(key).forall(_.getAsBoolean) => way }.getOrElse("merge")
+    call("PUT",s"/repos/$r/pulls/${p.number}/merge",Some(json("sha" -> p.sha,"merge_method" -> method)))
+    method
   def pulls(r: String) = items(get(s"/repos/$r/pulls?state=open&per_page=100")).map(pull)
   def createPull(r: String, title: String, body: String, head: String, base: String) =
     pull(call("POST",s"/repos/$r/pulls",Some(json("title" -> title,"body" -> body,"head" -> head,"base" -> base))).getAsJsonObject)

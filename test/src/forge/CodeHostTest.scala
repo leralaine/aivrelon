@@ -95,7 +95,7 @@ class CodeHostTest extends munit.FunSuite:
     "GET https://api.github.com/repos/o/r/commits/abc1234/status" -> """{"statuses":[{"context":"old","state":"success","target_url":"u4"}]}""")
 
   test("GitHub checks are read, run again and stand in the way of a merge until they pass") {
-    val f = Fake((checked ++ Vector("POST " -> "{}", "PUT " -> "{}"))*)
+    val f = Fake((checked ++ Vector("GET https://api.github.com/repos/o/r" -> "{}", "POST " -> "{}", "PUT " -> "{}"))*)
     val api = CodeHost(HostKind.GitHub,"github.com",f.http)
     val pull = PullRequest(7,"T","a","f","main","u",false,false,"abc1234")
     val checks = api.checks("o/r",pull)
@@ -106,7 +106,7 @@ class CodeHostTest extends munit.FunSuite:
     assert(Check.blocker(pull.copy(draft = true),Vector.empty).nonEmpty)
     api.rerun("o/r",checks(1))
     api.merge("o/r",pull)
-    assertEquals(f.sent.takeRight(2).toVector,Vector(
+    assertEquals(f.sent.filterNot(_._1 == "GET").toVector,Vector(
       ("POST","https://api.github.com/repos/o/r/actions/jobs/12/rerun",""),
       ("PUT","https://api.github.com/repos/o/r/pulls/7/merge","""{"sha":"abc1234","merge_method":"merge"}""")))
   }
@@ -119,4 +119,11 @@ class CodeHostTest extends munit.FunSuite:
     assertEquals(api.log("o/r",Check("12","test",CheckState.Failed,"u")),"line one\nline two")
     assertEquals(asked.toVector,Vector("https://logs.example.com/1?sig=x"))
     intercept[IllegalArgumentException](api.log("o/r",Check("","old",CheckState.Failed,"u")))
+  }
+
+  test("GitHub merges in a way the repository allows") {
+    val f = Fake("GET https://api.github.com/repos/o/r" -> """{"allow_merge_commit":false,"allow_squash_merge":true}""", "PUT " -> "{}")
+    val api = CodeHost(HostKind.GitHub,"github.com",f.http)
+    assertEquals(api.merge("o/r",PullRequest(7,"T","a","f","main","u",false,false,"abc1234")),"squash")
+    assert(f.sent.last._3.contains("\"merge_method\":\"squash\""))
   }
