@@ -413,6 +413,8 @@ private[forge] trait IdeAssistant:
         offerAiSetup()
       case Some(requestModel) =>
         appendChat("user", userPrompt)
+        // The answer is named after the model that was asked, whatever is chosen while it is on the way.
+        val asked = modelLabel
         val originalFile = currentFile
         val originalText = currentFile.code
         val tasks = if access.mode == AccessMode.Plan then Vector.empty else project.toVector.flatMap(p => Proposals.tasks(p.root) ++ access.customTasks)
@@ -445,11 +447,11 @@ private[forge] trait IdeAssistant:
               setStatus(provider + " · response received")
               val proposal = Proposals.parse(result.stdout,tasks,canEdit)
               if snapshot != aiSnapshot || access.mode == AccessMode.Plan || proposal.isEmpty then
-                appendChat("assistant",result.stdout.trim)
+                appendChat("assistant",result.stdout.trim,asked)
                 if proposal.nonEmpty then appendChat("system","No action taken.")
               else proposal.get match
                 case Proposal.Run(task) =>
-                  appendChat("assistant","Requested command\n" + task.display)
+                  appendChat("assistant","Requested command\n" + task.display,asked)
                   if project.exists(p => (Proposals.tasks(p.root) ++ access.customTasks).contains(task)) && access.permit(task.identity,task.display + "\n\nArguments\n" + task.identity.stripPrefix("Run ")) then
                     runs.runAi(project.get.root,task)
                     appendChat("system","See Services for command status and output.")
@@ -541,12 +543,14 @@ private[forge] trait IdeAssistant:
       button("Add a local server…", "", () => localSettings(settingsStage))
     )
 
-  private[forge] def appendChat(role: String, text: String): VBox =
+  private[forge] def modelLabel: String =
+    CliKind.values.find(_.displayName == state.provider.get()).flatMap(chosenModel).fold("")(" · " + _.toUpperCase)
+
+  private[forge] def appendChat(role: String, text: String, model: String = modelLabel): VBox =
     chatMessages.getChildren.removeAll(welcome, diagnosticSummary, related)
     val title = label(role match
       case "user" => "YOU"
-      case "assistant" => state.provider.get().toUpperCase +
-        CliKind.values.find(_.displayName == state.provider.get()).flatMap(chosenModel).fold("")(" · " + _.toUpperCase)
+      case "assistant" => state.provider.get().toUpperCase + model
       case "error" => "ERROR"
       case "pending" => "CLI"
       case _ => "AIVRELON"
