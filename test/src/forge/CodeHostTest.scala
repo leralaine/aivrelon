@@ -88,9 +88,10 @@ class CodeHostTest extends munit.FunSuite:
 
   private val checked = Vector(
     "GET https://api.github.com/repos/o/r/commits/abc1234/check-runs" -> """{"check_runs":[
-      {"id":11,"name":"build","status":"completed","conclusion":"success","html_url":"u1"},
-      {"id":12,"name":"test","status":"completed","conclusion":"failure","html_url":"u2"},
-      {"id":13,"name":"lint","status":"queued","conclusion":null,"html_url":"u3"}]}""",
+      {"id":11,"app":{"slug":"github-actions"},"name":"build","status":"completed","conclusion":"success","html_url":"u1"},
+      {"id":12,"app":{"slug":"github-actions"},"name":"test","status":"completed","conclusion":"failure","html_url":"u2"},
+      {"id":13,"app":{"slug":"github-actions"},"name":"lint","status":"queued","conclusion":null,"html_url":"u3"},
+      {"id":14,"app":{"slug":"codecov"},"name":"cover","status":"completed","conclusion":"success","html_url":"u5"}]}""",
     "GET https://api.github.com/repos/o/r/commits/abc1234/status" -> """{"statuses":[{"context":"old","state":"success","target_url":"u4"}]}""")
 
   test("GitHub checks are read, run again and stand in the way of a merge until they pass") {
@@ -98,7 +99,8 @@ class CodeHostTest extends munit.FunSuite:
     val api = CodeHost(HostKind.GitHub,"github.com",f.http)
     val pull = PullRequest(7,"T","a","f","main","u",false,false,"abc1234")
     val checks = api.checks("o/r",pull)
-    assertEquals(checks.map(c => (c.name,c.state)),Vector(("build",CheckState.Passed),("test",CheckState.Failed),("lint",CheckState.Running),("old",CheckState.Passed)))
+    assertEquals(checks.map(c => (c.name,c.state)),Vector(("build",CheckState.Passed),("test",CheckState.Failed),("lint",CheckState.Running),("cover",CheckState.Passed),("old",CheckState.Passed)))
+    assertEquals(checks.map(_.id),Vector("11","12","13","",""))
     assertEquals(Check.blocker(pull,checks),Some("Failed checks: test"))
     assertEquals(Check.blocker(pull,checks.filter(_.state == CheckState.Passed)),None)
     assert(Check.blocker(pull.copy(draft = true),Vector.empty).nonEmpty)

@@ -200,7 +200,8 @@ final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.
     val runs = pagedIn(s"/repos/$r/commits/${p.sha}/check-runs","check_runs").map { o =>
       val state = if o.text("status") != "completed" then CheckState.Running
         else if Set("success","neutral","skipped")(o.text("conclusion")) then CheckState.Passed else CheckState.Failed
-      Check(o.text("id"),o.text("name"),state,o.text("html_url"))
+      // Only a job of GitHub Actions has a log here and can be started again: other programs keep theirs.
+      Check(if o.at("app/slug") == "github-actions" then o.text("id") else "",o.text("name"),state,o.text("html_url"))
     }
     // Older services report a status of the commit instead of a check run.
     val statuses = pagedIn(s"/repos/$r/commits/${p.sha}/status","statuses").map { o =>

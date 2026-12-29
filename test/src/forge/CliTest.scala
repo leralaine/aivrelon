@@ -105,7 +105,7 @@ class CliTest extends munit.FunSuite:
       if method != "GET" then
         sent += method + " " + url.stripPrefix("https://api.github.com/repos/o/r/")
         HttpReply(200, "{}")
-      else if url.contains("/check-runs") then HttpReply(200, s"""{"check_runs":[{"id":5,"name":"test","status":"completed","conclusion":"$state","html_url":"u"}]}""")
+      else if url.contains("/check-runs") then HttpReply(200, s"""{"check_runs":[{"id":5,"app":{"slug":"github-actions"},"name":"test","status":"completed","conclusion":"$state","html_url":"u"}]}""")
       else if url.contains("/status") then HttpReply(200, """{"statuses":[]}""")
       else HttpReply(200, """{"number":3,"title":"Add it","head":{"ref":"f","sha":"abc1234"},"base":{"ref":"main"}}""")
     val (saved, connect) = (PullCli.saved, PullCli.connect)
