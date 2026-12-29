@@ -19,7 +19,7 @@ Marked here when it is done and checked.
 - [x] The task queue shown in the window (the Tasks panel: builds, answers of an AI, downloads, a generated theme and voice, with their time and Stop)
 - [x] Battle: an assistant may read more files and repair its answer (up to two reads of files of the project; an answer that cannot be used or whose tests fail goes back once with the reason)
 - [ ] Workflows: steps drawn with the mouse, steps for agents
-- [ ] Feature Passport: history of the assistant's decisions, a mark of drift inside one file
+- [x] Feature Passport: history of the assistant's decisions, a mark of drift inside one file (only the part a mark names counts; the window lists proposals made, applied, rejected and taken back for its files)
 - [ ] Architecture rules: public API changes, blocking calls in reactive chains, new dependencies, marks in the diff
 - [ ] Live backend map checked with a real program
 

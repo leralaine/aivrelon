@@ -42,8 +42,13 @@ object PassportWindow:
         val item = row.item
         def places(links: Vector[Passport.Link]) =
           if links.isEmpty then "  none" else links.map(link => s"  ${link.file}:${link.line}").mkString("\n")
+        val root = row.feature.file.getParent.getParent.getParent
+        val decided = Passport.decisions(root, item).take(12).map(event =>
+          s"  ${FlightRecorder.when(event)}  ${event.kind}: ${event.text}"
+        )
         detail.setText(
-          s"${item.requirement}\n${item.criterion.id} ${item.criterion.text}\n${item.state.title}: ${item.why}\nCode:\n${places(item.code)}\nTests:\n${places(item.tests)}"
+          s"${item.requirement}\n${item.criterion.id} ${item.criterion.text}\n${item.state.title}: ${item.why}\nCode:\n${places(item.code)}\nTests:\n${places(item.tests)}\nDecisions about these files:\n" +
+            (if decided.isEmpty then "  none in the journal of the last month" else decided.mkString("\n"))
         )
       }
     )
