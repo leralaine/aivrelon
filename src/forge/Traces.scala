@@ -24,20 +24,25 @@ object Traces:
   case class Operation(service: String, name: String, calls: Int, failed: Int, average: Double, longest: Double, targets: Vector[String])
 
   val most = 5000
+  /** Characters of names and attributes kept at most: many large spans must not fill the memory. */
+  private val room = 32L * 1024 * 1024
+  private def weight(span: Span): Long = span.name.length + span.attributes.iterator.map((key, value) => key.length + value.length.toLong).sum
   private val largest = 4 * 1024 * 1024
 
   /** The last spans that came. */
   final class Store:
     private val kept = mutable.Queue.empty[Span]
     private var changes = 0L
+    private var held = 0L
     def add(spans: Vector[Span]): Unit = synchronized {
       kept ++= spans
-      while kept.size > most do kept.dequeue()
+      held += spans.iterator.map(weight).sum
+      while kept.size > most || held > room && kept.size > 1 do held -= weight(kept.dequeue())
       if spans.nonEmpty then changes += 1
     }
     def spans: Vector[Span] = synchronized(kept.toVector)
     def version: Long = synchronized(changes)
-    def clear(): Unit = synchronized { kept.clear(); changes += 1 }
+    def clear(): Unit = synchronized { kept.clear(); held = 0; changes += 1 }
 
   def operations(spans: Vector[Span]): Vector[Operation] =
     spans.groupBy(span => span.service -> span.name).toVector.map { case ((service, name), found) =>

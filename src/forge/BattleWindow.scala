@@ -103,7 +103,7 @@ object BattleWindow:
               else Right(result.stdout))))
           catch case scala.util.control.NonFatal(problem) => finish(Left(Problems.text(problem)))
         }
-        InBackground(Copies.make(root, "battle-base", into)) { made =>
+        InBackground(Copies.make(root, "battle-base", into, stopped = () => stopped || closed)) { made =>
           made.fold(problem => Left(Problems.text(problem)), identity) match
             case Left(problem) =>
               list.getItems.clear()

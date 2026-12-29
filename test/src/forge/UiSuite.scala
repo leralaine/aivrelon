@@ -94,6 +94,9 @@ abstract class UiSuite extends munit.FunSuite:
     on {
       watchWindows()
       host = StackPane()
+      // Colours as the program gives them; without them every button warns that it has none.
+      host.getStyleClass.add("app-root")
+      host.setStyle(Theme.Tokens(Theme.palettes("Graphite"), "#9b8afb", .5, .5).style("13"))
       stage = Stage()
       stage.setOpacity(0)
       stage.setScene(Scene(host, 1000, 700))

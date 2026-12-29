@@ -381,6 +381,7 @@ private[forge] trait IdeProjects:
 
   private[forge] var checking = Option.empty[ToolRun]
   /** What a check of the whole project found. It stays until the next one. */
+  private var shownCopy = Option.empty[AutoCloseable]
   private[forge] var projectProblems = Vector.empty[Diagnostic]
   /** What the code analyzer found. It stays until it looks again. */
   private[forge] var analyzerProblems = Vector.empty[Diagnostic]
@@ -515,6 +516,9 @@ private[forge] trait IdeProjects:
     selectedCode = None
     if next.map(_.root) != project.map(_.root) then imports.leaveProject()
     project = next
+    // A copy that is shown here is not deleted from the journal window of another one.
+    shownCopy.foreach(_.close())
+    shownCopy = next.flatMap(open => Copies.hold(open.root))
     spring = None
     next.foreach(_.remember = LocalHistory.usual.keep(_, _))
     showDebugger()

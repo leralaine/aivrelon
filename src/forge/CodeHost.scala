@@ -50,7 +50,7 @@ enum CheckState(val title: String):
   case Failed extends CheckState("failed")
   case Running extends CheckState("running")
 /** One check of a commit. `id` is empty for a check that has no log here and cannot be run again. */
-case class Check(id: String, name: String, state: CheckState, url: String)
+case class Check(id: String, name: String, state: CheckState, url: String, skipped: Boolean = false)
 object Check:
   /** Why the pull request must not be merged yet; None when nothing speaks against it. */
   def blocker(pull: PullRequest, checks: Vector[Check]): Option[String] =
@@ -59,6 +59,8 @@ object Check:
     else if checks.exists(_.state == CheckState.Failed) then Some("Failed checks: " + named(CheckState.Failed))
     else if checks.exists(_.state == CheckState.Running) then Some("Checks still run: " + named(CheckState.Running))
     else None
+  /** Whether something was in fact tested: a check that was skipped tested nothing. */
+  def tested(checks: Vector[Check]): Boolean = checks.exists(check => check.state == CheckState.Passed && !check.skipped)
   def summary(checks: Vector[Check]): String =
     if checks.isEmpty then "No checks ran for this commit"
     else CheckState.values.toVector.flatMap(state => Some(checks.count(_.state == state)).filter(_ > 0).map(n => s"$n ${state.title}")).mkString("Checks: ", ", ", "")
@@ -213,7 +215,8 @@ final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.
       val state = if o.text("status") != "completed" then CheckState.Running
         else if Set("success","neutral","skipped")(o.text("conclusion")) then CheckState.Passed else CheckState.Failed
       // Only a job of GitHub Actions has a log here and can be started again: other programs keep theirs.
-      Check(if o.at("app/slug") == "github-actions" then o.text("id") else "",o.text("name"),state,o.text("html_url"))
+      Check(if o.at("app/slug") == "github-actions" then o.text("id") else "",o.text("name"),state,o.text("html_url"),
+        Set("neutral","skipped")(o.text("conclusion")))
     }
     // Older services report a status of the commit instead of a check run.
     val statuses = pagedIn(s"/repos/$r/commits/${p.sha}/status","statuses").map { o =>
@@ -246,7 +249,8 @@ final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.
       try
         call("PUT",s"/repos/$r/pulls/${p.number}/merge",Some(json("sha" -> p.sha,"merge_method" -> left.head)))
         left.head
-      catch case refused: HostError if refused.status == 405 && left.size > 1 =>
+      // Another reason for 405, a conflict for instance, must not end in another way of merging.
+      catch case refused: HostError if refused.status == 405 && left.size > 1 && refused.getMessage.toLowerCase.contains("not allowed") =>
         Try(attempt(left.tail)).getOrElse(throw refused)
     attempt(if ways.isEmpty then Vector("merge") else ways.map(_._1))
   def pulls(r: String) = items(get(s"/repos/$r/pulls?state=open&per_page=100")).map(pull)

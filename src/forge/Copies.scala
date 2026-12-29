@@ -1,6 +1,6 @@
 package forge
 
-import java.nio.file.{FileVisitResult, Files, LinkOption, Path, SimpleFileVisitor, StandardCopyOption}
+import java.nio.file.{FileVisitResult, Files, LinkOption, Path, SimpleFileVisitor, StandardCopyOption, StandardOpenOption}
 import java.nio.file.attribute.BasicFileAttributes
 import scala.util.Try
 
@@ -27,7 +27,7 @@ object Copies:
   private val inUse = java.util.concurrent.ConcurrentHashMap.newKeySet[Path]()
 
   /** Copies what the project is made of: links, what builds make and what `.gitignore` leaves out stay behind. */
-  def make(root: Path, name: String, into: Path = usual, limit: Long = most): Either[String, Path] =
+  def make(root: Path, name: String, into: Path = usual, limit: Long = most, stopped: () => Boolean = () => false): Either[String, Path] =
     var started = Option.empty[Path]
     val result = Try {
     val from = root.toRealPath()
@@ -39,11 +39,13 @@ object Copies:
     var size = 0L
     Files.walkFileTree(from, new SimpleFileVisitor[Path]:
       override def preVisitDirectory(folder: Path, attributes: BasicFileAttributes): FileVisitResult =
+        require(!stopped(), "Stopped")
         if folder != from && (leftBehind(from, folder) || Ignore.leftOut(from, from.relativize(folder).toString.replace('\\', '/') + "/")) then FileVisitResult.SKIP_SUBTREE
         else
           Files.createDirectories(target.resolve(from.relativize(folder).toString))
           FileVisitResult.CONTINUE
       override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult =
+        require(!stopped(), "Stopped")
         val inside = from.relativize(file).toString.replace('\\', '/')
         if attributes.isRegularFile && !Ignore.leftOut(from, inside) then
           size += attributes.size
@@ -86,10 +88,31 @@ object Copies:
     list(into).filter(copy => !inUse.contains(copy) && copy.getFileName.toString.startsWith("battle-") && Try(Files.getLastModifiedTime(copy).toMillis < now - 24L * 60 * 60 * 1000).getOrElse(false))
       .foreach(copy => Try(delete(copy, into)))
 
+  /** Held while a window shows a copy, so that another window or program does not delete it under the person. */
+  private def mark(copy: Path): Path = copy.resolveSibling(copy.getFileName.toString + ".open")
+  private def channel(at: Path) = java.nio.channels.FileChannel.open(at, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+  def hold(folder: Path, into: Path = usual): Option[AutoCloseable] =
+    Try(folder.toRealPath()).toOption.filter(copy => Try(copy.getParent == into.toRealPath()).getOrElse(false)).flatMap { copy =>
+      Try {
+        val held = channel(mark(copy))
+        // Shared by every window that shows it.
+        if held.tryLock(0, Long.MaxValue, true) == null then { held.close(); None }
+        else Some(held: AutoCloseable)
+      }.getOrElse(None)
+    }
+  private def shown(copy: Path): Boolean = Files.exists(mark(copy)) && Try {
+    scala.util.Using.resource(channel(mark(copy))) { free =>
+      val lock = free.tryLock()
+      if lock != null then lock.release()
+      lock == null
+    }
+  // Held by this same program.
+  }.getOrElse(true)
+
   /** The copies made from the journal window: nothing removes them but the person. */
   def kept(into: Path = usual, except: Path): Vector[Path] =
     val open = Try(except.toRealPath()).getOrElse(except)
-    list(into).filter(copy => (copy.getFileName.toString.startsWith("copy-") || copy.getFileName.toString.startsWith("before-")) && Try(copy.toRealPath() != open).getOrElse(false))
+    list(into).filter(copy => (copy.getFileName.toString.startsWith("copy-") || copy.getFileName.toString.startsWith("before-")) && !shown(copy) && Try(copy.toRealPath() != open).getOrElse(false))
 
   /** Removes a copy, and only a folder that stands among the copies. Links in it are removed, never followed. */
   def delete(copy: Path, into: Path = usual): Unit =
@@ -97,5 +120,6 @@ object Copies:
       Files.walkFileTree(copy, new SimpleFileVisitor[Path]:
         override def visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult = { Files.delete(file); FileVisitResult.CONTINUE }
         override def postVisitDirectory(folder: Path, problem: java.io.IOException): FileVisitResult = { Files.delete(folder); FileVisitResult.CONTINUE })
+      Try(Files.deleteIfExists(mark(copy)))
       inUse.remove(copy)
       ()

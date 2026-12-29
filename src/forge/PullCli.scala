@@ -88,7 +88,7 @@ object PullCli:
         val (pull, checks) = checked(n)
         Check.blocker(pull, checks).foreach(why => throw IllegalArgumentException("Not merged. " + why))
         // Nothing failed is not the same as something passed: the checks may not have started yet.
-        require(checks.nonEmpty || rest.contains("--allow-unchecked"), "Not merged. No checks ran for this commit. Add --allow-unchecked to merge it anyway.")
+        require(Check.tested(checks) || rest.contains("--allow-unchecked"), "Not merged. No check tested this commit. Add --allow-unchecked to merge it anyway.")
         val method = api.merge(repo, pull)
         Some(Vector(row(s"Merged ${pull.number} into ${pull.base} ($method). ${Check.summary(checks)}", "number" -> pull.number, "base" -> pull.base, "method" -> method)))
       case _ => None
