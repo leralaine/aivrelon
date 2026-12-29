@@ -124,7 +124,9 @@ object Cli:
         val wanted = rest.headOption.getOrElse("").toLowerCase
         // A class named in a note is not a class of the project.
         val sources = project.files.filter(file => file.language == Language.Java || file.language == Language.Kotlin)
+        index.restore(project.root)
         val found = index.read(sources.map(file => (file, None, project.paths.get(file))), project.peek)
+        index.persist(project.root)
         Some(Found(found.filter(_.name.toLowerCase.contains(wanted)).map { symbol =>
           val line = symbol.line + 1
           Row(s"${symbol.file}:$line: ${symbol.label}", Vector("file" -> symbol.file, "line" -> line, "name" -> symbol.label, "class" -> symbol.isClass))

@@ -53,6 +53,29 @@ class LtsReviewTest extends munit.FunSuite:
     assertEquals(ChangeSets.proposals(root).map(_.id), Vector(own.id))
   }
 
+  test("a search skips only files that cannot hold the text") {
+    val root = temp()
+    val (one, two) = (write(root, "one.txt", "Alpha beta ГАММА\n"), write(root, "two.txt", "nothing here\n"))
+    val project = Project.scan(root)
+    val files = project.files.map(file => (file, None, project.paths.get(file)))
+    var opened = Vector.empty[String]
+    def search(index: SearchIndex, wanted: String) =
+      opened = Vector.empty
+      FindInFiles.search(index.texts(files.iterator, wanted, file => { opened :+= file.name; project.peek(file) }), wanted, false).map(_.file)
+    val index = SearchIndex(root)
+    assertEquals(search(index, "гамма"), Vector("one.txt"))
+    assertEquals(search(index, "BETA"), Vector("one.txt"))
+    assertEquals(opened, Vector("one.txt"))
+    index.save(_ => true)
+    // Read again after a new start of the program, and after the file changed.
+    val later = SearchIndex(root)
+    assertEquals(search(later, "alpha"), Vector("one.txt"))
+    assertEquals(opened, Vector("one.txt"))
+    Files.writeString(two, "now alpha too, and longer\n")
+    assertEquals(search(later, "alpha").toSet, Set("one.txt", "two.txt"))
+    assert(Files.exists(one))
+  }
+
   test("very many new files are told as their folders, not as an error") {
     val root = repository()
     val folder = Files.createDirectories(root.resolve("data/generated/pictures/thumbnails/of/a/long/way/down"))

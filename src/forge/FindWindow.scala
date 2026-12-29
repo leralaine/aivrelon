@@ -44,6 +44,7 @@ final class FindWindow(ide: FindWindow.Ide):
     )
     // A newer question stops the older one, which may be in the middle of a large project.
     val searching = Tasks.Latest()
+    lazy val index = SearchIndex(open.root)
     def search(): Unit =
       val (wanted, exactly, structural) = (query.getText, matchCase.isSelected, shape.isSelected)
       // What is open is searched as the editor has it, the rest as it is on disk.
@@ -51,7 +52,13 @@ final class FindWindow(ide: FindWindow.Ide):
       summary.setText("Searching…")
       searching { ticket =>
         def texts = all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) => file.name -> known.getOrElse(Try(open.peek(file)).getOrElse("")))
-        if structural then Structural.search(texts, wanted) else FindInFiles.search(texts, wanted, exactly)
+        if structural then Structural.search(texts, wanted)
+        else
+          val found = FindInFiles.search(index.texts(all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) => (file, known, open.paths.get(file))), wanted, open.peek), wanted, exactly)
+          if !ticket.cancelled then
+            val present = all.map(_._1.name).toSet
+            index.save(present)
+          found
       } { found =>
         val hits = found.getOrElse(Vector.empty)
         results.getItems.setAll(hits*)

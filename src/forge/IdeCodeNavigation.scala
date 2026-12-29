@@ -165,7 +165,12 @@ private[forge] trait IdeCodeNavigation:
       readingSymbols = true
       if !symbolsOf.exists(_._1 eq open) then symbols = Vector.empty
       val held = files.map(file => (file, open.loaded(file), open.paths.get(file)))
-      InBackground(symbolIndex.read(held, open.peek)) { found =>
+      InBackground {
+        symbolIndex.restore(open.root)
+        val found = symbolIndex.read(held, open.peek)
+        symbolIndex.persist(open.root)
+        found
+      } { found =>
         readingSymbols = false
         if project.contains(open) then
           symbols = found.getOrElse(Vector.empty)

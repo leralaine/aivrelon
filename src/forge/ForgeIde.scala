@@ -207,7 +207,7 @@ final class ForgeIde extends Application,
       appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
       setStatus("Ready · " + currentFile.name)
       if project.isEmpty && fromArgs.isEmpty && last.isEmpty then showStartPage()
-      InBackground(LocalHistory.usual.tidy())(_ => ())
+      InBackground { LocalHistory.usual.tidy(); ProjectIndex.tidy() }(_ => ())
       InBackground(Recording.start())(_ => ())
       watchdog.start()
       if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
