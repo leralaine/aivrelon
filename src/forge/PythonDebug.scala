@@ -126,13 +126,15 @@ final class PythonDebug(
         val socket = server.accept()
         // The first one has to come soon; children may start at any time.
         server.setSoTimeout(0)
-        Thread.ofVirtual().start(() => Try(talk(socket)))
+        Thread.ofVirtual().start(() =>
+          Problems.ignore("A program that closes its connection ends its session")(talk(socket))
+        )
     catch
       case _: java.net.SocketTimeoutException =>
         event(DebugEvent.Output("The program did not connect to the debugger within 30 seconds"))
       // The server is closed when the session ends, and waiting for the next process stops this way.
       case error: java.io.IOException => if !server.isClosed then Problems.note("Python debugger", error)
-    finally Try(server.close())
+    finally Problems.ignore("The listener of a debugger that ended is closed with it")(server.close())
   )
 
   private def talk(socket: java.net.Socket): Unit =
@@ -173,13 +175,15 @@ final class PythonDebug(
     val exit = process.waitFor()
     reader.join(2000)
     answers.stop()
-    Try(server.close())
-    Try(Files.deleteIfExists(script))
+    Problems.ignore("The listener of a debugger that ended is closed with it")(server.close())
+    Problems.ignore("A temporary file that stays is emptied by the system")(Files.deleteIfExists(script))
     event(DebugEvent.Ended(exit))
   )
 
   private def send(out: java.io.Writer, message: JsonObject): Unit = synchronized {
-    Try { out.write(message.toString + "\n"); out.flush() }
+    Problems.ignore("A message to a program that has ended is not needed") {
+      out.write(message.toString + "\n"); out.flush()
+    }
     ()
   }
   private def everyone(message: JsonObject): Unit = synchronized(processes.foreach(send(_, message)))

@@ -221,4 +221,4 @@ final class StartGuard(file: Path):
     Files.createDirectories(file.getParent)
     Files.writeString(file, mark(self))
   }
-  def done(): Unit = Try(Files.deleteIfExists(file))
+  def done(): Unit = Problems.ignore("A temporary file that stays is emptied by the system")(Files.deleteIfExists(file))

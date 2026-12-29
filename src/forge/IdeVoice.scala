@@ -13,7 +13,7 @@ private[forge] trait IdeVoice:
   private[forge] def toggleVoice(): Unit =
     if activeVoice.nonEmpty then
       activeVoice.foreach(execution =>
-        Try(execution.process.getOutputStream.write("\n".getBytes))
+        Problems.ignore("Whisper that has ended needs no line")(execution.process.getOutputStream.write("\n".getBytes))
         Try(execution.process.getOutputStream.flush())
       )
       voiceButton.setText("Processing…")
@@ -127,7 +127,9 @@ private[forge] trait IdeVoice:
           execution.result.whenComplete((result, error) =>
             Platform.runLater(() =>
               activeVoice = None
-              Try(Files.deleteIfExists(sound))
+              Problems.ignore("A recording in the temporary folder is emptied by the system")(
+                Files.deleteIfExists(sound)
+              )
               rest()
               val text = if error == null && result.exitCode == 0 then Voice.clean(result.stdout) else ""
               if text.nonEmpty then
@@ -210,7 +212,10 @@ private[forge] trait IdeVoice:
           outcome.fold(
             error =>
               if stopped.get then
-                if !whisperWasThere then Try(TreeFiles.erase(folder.resolve("whisper")))
+                if !whisperWasThere then
+                  Problems.ignore("A program that was downloaded only for this stays until the next try")(
+                    TreeFiles.erase(folder.resolve("whisper"))
+                  )
                 setStatus("Voice download stopped. Nothing unfinished is kept.")
               else voiceError("The download did not finish: " + InBackground.message(error)),
             _ => setStatus("Voice input is ready · press Voice and speak")

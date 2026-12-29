@@ -67,7 +67,10 @@ object AiSetup:
         val script = Files.createTempFile(folder, "aivrelon-ai-", if system == System.Mac then ".command" else ".sh")
         val wait = if system == System.Linux then "read -r _\n" else ""
         Files.writeString(script, s"#!/bin/bash -l\n$command\necho\necho '$done'\n$wait")
-        Try(Files.setPosixFilePermissions(script, PosixFilePermissions.fromString("rwx------")))
+        Problems.ignore("A disk without Unix rights runs the script anyway")(Files.setPosixFilePermissions(
+          script,
+          PosixFilePermissions.fromString("rwx------")
+        ))
         if system == System.Mac then Right(script -> Vector("/usr/bin/open", script.toString))
         else
           Vector(

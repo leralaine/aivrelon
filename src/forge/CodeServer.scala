@@ -674,7 +674,7 @@ final class LanguageServer(
   def alive: Boolean = !lost && process.alive
   def close(): Unit =
     lost = true
-    Try(tell("exit", JsonObject()))
+    Problems.ignore("A language server that has gone needs no exit")(tell("exit", JsonObject()))
     process.close()
 
 object LanguageServer:

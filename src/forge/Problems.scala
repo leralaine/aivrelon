@@ -15,3 +15,8 @@ object Problems:
 
   /** For what repeats, such as a check on a timer: it is written down the first time only. */
   def noteOnce(where: String, error: Throwable): Unit = if noted.add(where) then note(where, error)
+
+  /** Work that may fail without harm, such as removing a temporary file or closing what has already ended. `why` says
+    * why nothing has to happen then; a failure is still written down, once for each reason.
+    */
+  def ignore(why: String)(work: => Any): Unit = scala.util.Try(work).failed.foreach(noteOnce(why, _))

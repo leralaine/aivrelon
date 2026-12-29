@@ -194,7 +194,9 @@ object Dotnet:
         )
       ).toMap
     val found = reports.flatMap(DotnetProject.read).flatMap(results(_, sources.get))
-    Try(Using.resource(Files.walk(folder))(_.iterator.asScala.toVector.reverse.foreach(Files.deleteIfExists)))
+    Problems.ignore("A temporary folder that stays is emptied by the system")(
+      Using.resource(Files.walk(folder))(_.iterator.asScala.toVector.reverse.foreach(Files.deleteIfExists))
+    )
     found
   def results(report: Document, source: String => Option[Path]): Vector[TestResult] =
     def all(name: String, from: Element = report.getDocumentElement): Vector[Element] = {

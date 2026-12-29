@@ -260,7 +260,9 @@ final class VersionControl(val root: Path, val kind: Vcs):
     env.put("HGPLAIN", "1")
     env.put("HGENCODING", "UTF-8")
     val proc = pb.start()
-    Try(Using.resource(proc.getOutputStream)(_.write(input.getBytes(UTF_8))))
+    Problems.ignore("Git that ended early says why in its answer")(
+      Using.resource(proc.getOutputStream)(_.write(input.getBytes(UTF_8)))
+    )
     def read(stream: java.io.InputStream) =
       val f = CompletableFuture[String]()
       Thread.ofVirtual().start(() =>

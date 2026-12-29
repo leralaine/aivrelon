@@ -255,7 +255,12 @@ object PluginStore:
         path,
         new SimpleFileVisitor[Path]:
           override def visitFile(file: Path, info: BasicFileAttributes): FileVisitResult =
-            if PlatformTools.windows then Try(Files.setAttribute(file, "dos:readonly", false))
+            if PlatformTools.windows then
+              Problems.ignore("The file is removed even when it was marked read only")(Files.setAttribute(
+                file,
+                "dos:readonly",
+                false
+              ))
             Files.delete(file)
             FileVisitResult.CONTINUE
           override def postVisitDirectory(dir: Path, error: java.io.IOException): FileVisitResult =

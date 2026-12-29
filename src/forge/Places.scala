@@ -2,7 +2,6 @@ package forge
 
 import java.nio.file.Path
 import java.util.prefs.Preferences
-import scala.util.Try
 
 final case class Bookmark(file: String, line: Int)
 
@@ -33,5 +32,5 @@ final class Places(prefs: Preferences):
     val text = next.map(item => s"${item.line}\t${item.file}").scanLeft(
       ""
     )((all, line) => all + line + "\n").takeWhile(_.length <= Preferences.MAX_VALUE_LENGTH).last
-    Try { prefs.put(key(project), text); prefs.flush() }
+    Problems.ignore("Places are written again with the next change") { prefs.put(key(project), text); prefs.flush() }
     added

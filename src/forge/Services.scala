@@ -185,8 +185,10 @@ object CliRunner:
   ): CliExecution =
     val directory = Files.createTempDirectory("aivrelon-chat-")
     def clean(): Unit =
-      Try(Files.deleteIfExists(directory.resolve(agentFile)))
-      Try(Files.deleteIfExists(directory))
+      Problems.ignore("A temporary file that stays is emptied by the system")(
+        Files.deleteIfExists(directory.resolve(agentFile))
+      )
+      Problems.ignore("A temporary folder that stays is emptied by the system")(Files.deleteIfExists(directory))
       ()
     try
       if kind == CliKind.Kimi then Files.writeString(directory.resolve(agentFile), agent)

@@ -166,12 +166,18 @@ object ChangeSets:
       // Whatever stopped the writing, also running out of memory, the files go back.
       finally
         if !whole then
-          done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
+          val stuck = done.reverse.flatMap((path, now, mode) =>
+            Try(put(path, now, mode)).failed.toOption.map(error => path -> error)
+          )
+          stuck.foreach((path, error) => Problems.note("A file could not be put back: " + path, error))
           prune(folders)
-          Files.deleteIfExists(entry)
+          // When a file stayed changed, the journal entry stays too: Take back can still bring the old text.
+          if stuck.isEmpty then Files.deleteIfExists(entry)
           ()
       // The changes are made: a proposal that cannot be removed must not turn that into a failure.
-      Try(Files.delete(folder(root, "proposals").resolve(id + ".json")))
+      Problems.ignore("The changes are made; a proposal that stays is listed again and can be removed by hand")(
+        Files.delete(folder(root, "proposals").resolve(id + ".json"))
+      )
       FlightRecorder.record(root, "applied", told(proposal), Some(id))
     }
   }

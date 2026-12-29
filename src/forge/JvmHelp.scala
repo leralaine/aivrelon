@@ -141,7 +141,7 @@ object JvmHelp:
       val target = base.resolve(wanted.folder)
       replace(unpacked, target, work.resolve("old"))
       say(s"${wanted.title} is installed")
-    finally Try(delete(work))
+    finally Problems.ignore("A temporary folder that stays is emptied by the system")(delete(work))
 
   /** A folder of notes of its own for every project, as both programs want. */
   private def notes(name: String, root: Path, base: Path): Path =

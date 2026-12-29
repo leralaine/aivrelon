@@ -174,7 +174,7 @@ final class PluginScript(
   def stop(): Unit =
     synchronized { if !closed then close() }
     child.foreach { process =>
-      background(Try(process.getOutputStream.close()))
+      background(Problems.ignore("The input of a script that ended is closed with it")(process.getOutputStream.close()))
       timer.schedule((() => kill(process)): Runnable, 300, TimeUnit.MILLISECONDS)
     }
 

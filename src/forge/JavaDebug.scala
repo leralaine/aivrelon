@@ -113,7 +113,10 @@ final class JavaDebug(
       val accepted =
         CompletableFuture.supplyAsync(() => connector.accept(arguments), r => Thread.ofPlatform().daemon().start(r))
       // Whichever comes first; a failure to accept is read below.
-      Try(CompletableFuture.anyOf(accepted, running.onExit()).join())
+      Problems.ignore("The program ended before the debugger came")(CompletableFuture.anyOf(
+        accepted,
+        running.onExit()
+      ).join())
       val vm = Try(accepted.get(if running.isAlive then 30 else 2, TimeUnit.SECONDS)).getOrElse {
         running.waitFor(5, TimeUnit.SECONDS)
         output.join(2000)
@@ -124,7 +127,8 @@ final class JavaDebug(
       val exit = running.waitFor()
       output.join(2000)
       exit
-    finally Try(connector.stopListening(arguments))
+    finally
+      Problems.ignore("The listener of a debugger that ended is closed with it")(connector.stopListening(arguments))
 
   private def listen(vm: VirtualMachine): Unit =
     var alive = true

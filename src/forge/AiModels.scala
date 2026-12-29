@@ -61,5 +61,5 @@ object AiModels:
         throw java.io.IOException("Claude did not tell its models. " + result.combinedOutput.takeRight(400))
       found
     finally
-      Try(java.nio.file.Files.deleteIfExists(folder))
+      Problems.ignore("A folder of a removed model stays until it is empty")(java.nio.file.Files.deleteIfExists(folder))
       ()

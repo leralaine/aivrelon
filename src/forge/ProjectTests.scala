@@ -149,7 +149,8 @@ object ProjectTests:
           folder,
           Map.empty,
           _ => {
-            val text = Try(Files.readString(report)).getOrElse(""); Try(Files.deleteIfExists(report));
+            val text = Try(Files.readString(report)).getOrElse("");
+            Problems.ignore("A temporary report that stays is emptied by the system")(Files.deleteIfExists(report));
             read(text, folder)
           },
           data.map(temp =>

@@ -360,7 +360,10 @@ final class Supervisor(event: (String, String, String) => Unit):
         done = true
         // Closing waits while a line is being written.
         val input = stdin
-        if input != null then Thread.ofVirtual().start(() => Try(input.close()))
+        if input != null then
+          Thread.ofVirtual().start(() =>
+            Problems.ignore("The input of a program that ended is closed with it")(input.close())
+          )
         running.remove(spec.name)
         report(status, reason)
         ready.complete(false)
@@ -376,7 +379,9 @@ final class Supervisor(event: (String, String, String) => Unit):
         val tree = p.descendants().iterator.asScala.toList.reverse :+ p.toHandle
         tree.foreach(h => Try(h.destroy()))
         Thread.ofPlatform().start(() =>
-          Try(java.util.concurrent.CompletableFuture.allOf(tree.map(_.onExit())*).get(500, TimeUnit.MILLISECONDS))
+          Problems.ignore("What did not end in time is stopped next")(
+            java.util.concurrent.CompletableFuture.allOf(tree.map(_.onExit())*).get(500, TimeUnit.MILLISECONDS)
+          )
           tree.filter(_.isAlive).foreach(h => Try(h.destroyForcibly()))
         )
     private def signal(): Unit = Supervisor.this.synchronized {

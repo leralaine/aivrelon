@@ -132,7 +132,7 @@ object TreeFiles:
             catch
               case error: Exception =>
                 // Half of a folder looks like a whole one.
-                Try(erase(to))
+                Problems.ignore("What was half copied is removed when it can be")(erase(to))
                 throw error
           else Files.copy(from, to, LinkOption.NOFOLLOW_LINKS)
           to

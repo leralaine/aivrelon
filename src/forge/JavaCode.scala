@@ -65,7 +65,7 @@ object JavaCode:
           ).asInstanceOf[JavacTask]
           val trees = Trees.instance(task)
           val parsed = task.parse().asScala.toVector.zip(files).map((tree, file) => Unit_(tree, file, trees))
-          if attributed then Try(task.analyze())
+          if attributed then Problems.ignore("Without types the trees are still read")(task.analyze())
           parsed
         }.toOption
       ).getOrElse(Vector.empty)

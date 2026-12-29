@@ -59,5 +59,7 @@ object SelfUpdate:
   /** Removes everything but what `keep` names. */
   def clear(folder: Path, keep: Set[String]): Unit = if Files.isDirectory(folder) then
     scala.util.Using.resource(Files.list(folder))(_.forEach(file => {
-      if !keep(file.getFileName.toString) then Try(Files.delete(file)); ()
+      if !keep(file.getFileName.toString) then
+        Problems.ignore("An old version that stays is removed at the next update")(Files.delete(file));
+      ()
     }))

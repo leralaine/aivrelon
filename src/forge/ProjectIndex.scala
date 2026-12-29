@@ -38,7 +38,9 @@ object ProjectIndex:
 
   def read(from: Path)(content: DataInputStream => Unit): Unit =
     if Files.isRegularFile(from) then
-      Try(Using.resource(DataInputStream(BufferedInputStream(Files.newInputStream(from))))(content))
+      Problems.ignore("An index that cannot be read is built again")(
+        Using.resource(DataInputStream(BufferedInputStream(Files.newInputStream(from))))(content)
+      )
       ()
 
   /** Projects that were not looked at for a month leave nothing behind. */

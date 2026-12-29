@@ -7,7 +7,6 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.prefs.Preferences
 import scala.collection.mutable
-import scala.util.Try
 
 /** How to start the program that knows a language. `ask` is there when it comes with the project: such a program is
   * code of other people.
@@ -26,7 +25,7 @@ final class ProjectTrust(prefs: Preferences):
   def trusted(root: Path): Boolean = answer(root).contains(true)
   def set(root: Path, yes: Boolean): Unit =
     prefs.put(key(root), if yes then "yes" else "no")
-    Try(prefs.flush())
+    Problems.ignore("Settings are written again with the next change")(prefs.flush())
 
 /** Keeps the language programs of the open project and speaks with them for the editor. */
 final class CodeHelp(ide: CodeHelp.Ide, trust: ProjectTrust):

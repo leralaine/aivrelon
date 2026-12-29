@@ -173,7 +173,7 @@ object PluginRepositories:
 
   /** The catalog from the main repository. Without a network the last saved copy is used, and the answer says so. */
   def catalog(cache: Path): Either[String, (Vector[CatalogEntry], Boolean)] =
-    Try(Files.createDirectories(cache.getParent))
+    Problems.ignore("The catalog is read without its cache")(Files.createDirectories(cache.getParent))
     val online = Try {
       val request = HttpRequest.newBuilder(URI.create(PluginCatalog.address)).timeout(Duration.ofSeconds(30)).header(
         "User-Agent",
@@ -184,7 +184,9 @@ object PluginRepositories:
       response.body
     }
     online.toOption.flatMap(text =>
-      PluginCatalog.parse(text).toOption.map(entries => { Try(Files.writeString(cache, text)); (entries, false) })
+      PluginCatalog.parse(text).toOption.map(entries => {
+        Problems.ignore("The catalog is read without its cache")(Files.writeString(cache, text)); (entries, false)
+      })
     )
       .orElse(Try(Files.readString(cache)).toOption.flatMap(text => PluginCatalog.parse(text).toOption.map((_, true))))
       .toRight("The catalog is not available. Check the network.")

@@ -86,7 +86,7 @@ private[forge] trait IdePlugins:
     // Not on the thread of the window, which the plugin holds: only the preferences are touched.
     override def hung(plugin: PluginManifest, still: Boolean): Unit =
       if still then preferences.put("hungPlugin", plugin.id) else preferences.remove("hungPlugin")
-      Try(preferences.flush()))
+      Problems.ignore("Settings are written again with the next change")(preferences.flush()))
 
   /** What a plugin with full access gets. */
   private[forge] final class ModuleContext(life: PluginLifetime) extends aivrelon.plugin.PluginContext:

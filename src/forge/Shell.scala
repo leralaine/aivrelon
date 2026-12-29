@@ -20,7 +20,7 @@ final class Shell private (process: Process):
     frame('s', Array((rows >> 8).toByte, rows.toByte, (columns >> 8).toByte, columns.toByte))
   def alive: Boolean = process.isAlive
   def close(): Unit =
-    Try(input.close())
+    Problems.ignore("The input of a shell that ended is closed with it")(input.close())
     if !Try(process.waitFor(1, java.util.concurrent.TimeUnit.SECONDS)).getOrElse(false) then process.destroyForcibly()
 
 object Shell:

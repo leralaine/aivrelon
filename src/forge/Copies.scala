@@ -189,6 +189,6 @@ object Copies:
             Files.delete(folder); FileVisitResult.CONTINUE
           }
       )
-      Try(Files.deleteIfExists(mark(copy)))
+      Problems.ignore("A mark that stays only keeps an old copy one day longer")(Files.deleteIfExists(mark(copy)))
       inUse.remove(copy)
       ()
