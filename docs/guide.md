@@ -360,7 +360,10 @@ agent can still be talked into something, so allow `pulls` only where you would 
 ## Feature Passport
 
 Name a criterion of `specs/<feature>/requirements.md` in a line of code or of a test: `spec: <feature>/AC-1.2`. Tools,
-Feature Passport shows each criterion with its code, its tests and what the last run proved, and runs those tests.
+Feature Passport shows each criterion with its code, its tests and what the last run proved, and runs those tests. A
+proof stays while only other parts of a linked file change; a change in the part a mark names (the declaration under it
+and its body) makes it out of date and names the line. The decisions about the linked files (proposals made, applied,
+rejected and taken back) are listed beside each criterion.
 
 ## Architecture rules
 
@@ -374,4 +377,20 @@ no cycles
 allow shop.web.Report -> shop.data.Dao : reads only, until the service exists
 ```
 
-Analyze Code shows violations. On a server `aivrelon --cli <folder> architecture` ends with 3 when there are any.
+Rules can also judge a change against where the branch left main in Git (or `compare with <ref>`):
+
+```
+public api = shop.api
+api changes need a reason
+allow api shop.api.Pay.legacy : kept for the old app until March
+new dependencies need a reason
+allow dependency org.slf4j:slf4j-api : logging of the whole team
+no blocking calls in reactive code
+```
+
+A public declaration of `shop.api` that is taken away or changed, a library new in a build file (Maven, Gradle, npm,
+pip, Go, Cargo, .NET) and a call that waits (`block()`, `Thread.sleep`, `runBlocking` …) in code that uses Reactor,
+RxJava, Mutiny or Kotlin flows are told, unless an exception gives the reason. Tests may wait.
+
+Analyze Code shows violations. The diff of a proposal and of a file in Source Control has the marks of its files above
+its lines. On a server `aivrelon --cli <folder> architecture` ends with 3 when there are any.

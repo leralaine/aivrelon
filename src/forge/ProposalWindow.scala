@@ -30,7 +30,18 @@ object ProposalWindow:
       if result.isRight then changed()
       refresh()
     list.getSelectionModel.selectedItemProperty.addListener((_, _, now) =>
-      Option(now).foreach(one => diff.setText(ChangeSets.diff(root, one)))
+      Option(now).foreach { one =>
+        diff.setText(ChangeSets.diff(root, one))
+        // The rules of the architecture read the files and may ask Git: beside the window, and only for the one shown.
+        InBackground(Firewall.marked(Firewall.marks(
+          root,
+          one.changes.map(change => change.file -> change.after).toMap
+        ))) {
+          case scala.util.Success(marks) if marks.nonEmpty && list.getSelectionModel.getSelectedItem == one =>
+            diff.setText(marks + ChangeSets.diff(root, one))
+          case _ => ()
+        }
+      }
     )
     val buttons = Ui.row(
       Ui.button("Apply", "primary-button")(selected.foreach(one =>

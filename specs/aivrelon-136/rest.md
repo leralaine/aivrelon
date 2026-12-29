@@ -20,7 +20,7 @@ Marked here when it is done and checked.
 - [x] Battle: an assistant may read more files and repair its answer (up to two reads of files of the project; an answer that cannot be used or whose tests fail goes back once with the reason)
 - [ ] Workflows: steps drawn with the mouse, steps for agents
 - [x] Feature Passport: history of the assistant's decisions, a mark of drift inside one file (only the part a mark names counts; the window lists proposals made, applied, rejected and taken back for its files)
-- [ ] Architecture rules: public API changes, blocking calls in reactive chains, new dependencies, marks in the diff
+- [x] Architecture rules: public API changes, blocking calls in reactive chains, new dependencies, marks in the diff (against the base of the branch in Git; marks above the diff of proposals and of Source Control)
 - [ ] Live backend map checked with a real program
 
 ## The plan for the code (docs/architecture-plan.md)

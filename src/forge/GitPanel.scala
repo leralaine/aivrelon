@@ -258,7 +258,12 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
     }
   private def showDiff(c: Change): Unit = engine.foreach { vc =>
     history.getSelectionModel.clearSelection()
-    preview(c.path + (if c.staged then " · staged" else ""))(vc.diff(c))
+    // The rules of the architecture mark what the change breaks, above its lines.
+    val now = scala.util.Try(Files.readString(vc.root.resolve(c.path))).toOption
+    preview(c.path + (if c.staged then " · staged" else ""))(Firewall.marked(Firewall.marks(
+      vc.root,
+      Map(c.path -> now)
+    )) + vc.diff(c))
   }
 
   /** Runs one Git command at a time. With files = true open editors are saved first and reloaded after. */

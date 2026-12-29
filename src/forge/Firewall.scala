@@ -53,8 +53,9 @@ object Firewall:
         case "no cycles"       => rules = rules.copy(cycles = Some(line))
         case allow(from, to, reason) if reason != null && reason.trim.nonEmpty =>
           rules = rules.copy(allowed = rules.allowed :+ Allowed(from, to, reason.trim, line))
-        case allow(_, _, _) => wrong(line, "An exception needs its reason after a colon")
-        case other          => wrong(line, "Not a rule: " + other)
+        case other if ArchitectureChanges.known(other) => ()
+        case allow(_, _, _)                            => wrong(line, "An exception needs its reason after a colon")
+        case other                                     => wrong(line, "Not a rule: " + other)
     }
     val names = rules.layers.map(_._1).toSet
     rules.forbidden.foreach { rule =>
@@ -331,5 +332,47 @@ object Firewall:
             "The project has more files than are read, so not all of it is checked",
             "Check its parts one by one"
           ))
-          check(parse(written), read.flatMap(_._2.toOption)) ++ skipped ++ cut
+          var wrong = Vector.empty[Diagnostic]
+          val changes =
+            ArchitectureChanges.parse(written, (line, message) => wrong :+= problem(line, message, "Correct the rule"))
+          val texts = files.map(one => one.name -> one).toMap
+          val judged = ArchitectureChanges.check(
+            root,
+            changes,
+            files.map(_.name).filter(name =>
+              name.endsWith(".java") || name.endsWith(".kt") || ArchitectureChanges.isBuildFile(name)
+            ),
+            name => texts.get(name).flatMap(one => Try(text(one)).toOption)
+          )
+          check(parse(written), read.flatMap(_._2.toOption)) ++ wrong ++ judged ++ skipped ++ cut
       )
+
+  /** The marks of a change, for the files it touches, as they will be after it: every rule of `architecture.rules`
+    * except the circle of layers, which needs the whole project. `after` gives the new text of a file, None when the
+    * change deletes it; the other files are read from the disk.
+    */
+  def marks(root: Path, after: Map[String, Option[String]]): Vector[Diagnostic] =
+    val rules = root.resolve(file)
+    if !Files.isRegularFile(rules, LinkOption.NOFOLLOW_LINKS) then Vector.empty
+    else
+      Try(Files.readString(rules)).toOption.toVector.flatMap { written =>
+        val names = after.keys.toVector.sorted
+        def text(name: String) = after.getOrElse(name, Try(Files.readString(root.resolve(name))).toOption)
+        val code = names.filter(name => name.endsWith(".java") || name.endsWith(".kt")).flatMap(name =>
+          text(name).map(name -> _)
+        )
+        val layered = check(parse(written).copy(cycles = None), code)
+        val changes = ArchitectureChanges.check(
+          root,
+          ArchitectureChanges.parse(written),
+          names.filter(name => name.endsWith(".java") || name.endsWith(".kt") || ArchitectureChanges.isBuildFile(name)),
+          text
+        )
+        (layered ++ changes).filter(_.file.exists(after.contains))
+      }
+
+  /** The marks as lines to stand above a diff. */
+  def marked(found: Vector[Diagnostic]): String =
+    if found.isEmpty then ""
+    else
+      found.map(one => s"! architecture: ${one.file.getOrElse("")}:${one.line} ${one.message}").mkString("\n") + "\n\n"

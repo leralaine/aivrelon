@@ -215,7 +215,8 @@ final class DiffView:
         val l = area.getParagraph(i).getText
         val style = if l.startsWith("+") && !l.startsWith("+++") then "diff-add"
         else if l.startsWith("-") && !l.startsWith("---") then "diff-del"
-        else if l.startsWith("@@") then "diff-hunk" else ""
+        else if l.startsWith("@@") then "diff-hunk"
+        else if l.startsWith("! architecture:") then "diff-mark" else ""
         if style.nonEmpty then area.setParagraphStyle(i, java.util.Collections.singleton(style))
       }
     area.moveTo(0)
