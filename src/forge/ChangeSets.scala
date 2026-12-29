@@ -133,17 +133,19 @@ object ChangeSets:
     }
     // All back or none: a half undone change could not be undone again.
     var done = Vector.empty[(Path, Option[Array[Byte]], Option[String])]
-    try files.foreach { (path, old, mode, after) =>
-      val now = read(path)
-      // Somebody may have written while the other files were restored: their text is not overwritten.
-      require(now.map(hash) == after, "Changed while the others were restored: " + path.getFileName)
-      done :+= ((path, now, rights(path)))
-      put(path, old, mode)
-    }
+    try
+      files.foreach { (path, old, mode, after) =>
+        val now = read(path)
+        // Somebody may have written while the other files were restored: their text is not overwritten.
+        require(now.map(hash) == after, "Changed while the others were restored: " + path.getFileName)
+        done :+= ((path, now, rights(path)))
+        put(path, old, mode)
+      }
+      // An entry that stays means the change stays: the files go back to what it says.
+      Files.delete(entry)
     catch case problem: Throwable =>
       done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
       throw problem
-    Files.delete(entry)
   }
 
   private def attempt[A](work: => A): Either[String, A] = Try(work).toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
