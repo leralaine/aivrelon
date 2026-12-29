@@ -90,6 +90,75 @@ object Checks:
         Some(inside(root, folder.resolve(file).toString))
       )
   }.toVector.distinct
+
+  /** `[error] ./src/Main.scala:3:5` with the words on the next lines (scala-cli), or
+    * `[error] /src/Main.scala:3:5: words` on one line (sbt). The code and the marks under it that follow are not part
+    * of the words.
+    */
+  private val scalaPlace = """^\[(error|warn)\]\s+(\S+?\.(?:scala|sc|java)):(\d+):(\d+)\s*$""".r
+  private val sbtPlace = """^\[(error|warn)\]\s+(\S+?\.(?:scala|sc|java)):(\d+):(\d+):\s*(.+)$""".r
+
+  /** `-- [E007] Type Mismatch Error: /src/Main.scala:2:18` and the words after the marks, as Scala 3 itself writes. */
+  private val dottyPlace = """^-- (?:\[E\d+\] )?(.*?)\s*(Error|Warning): (\S+?\.(?:scala|sc|java)):(\d+):(\d+)\s*$""".r
+
+  def scalac(root: Path, folder: Path, output: String): Vector[Diagnostic] =
+    val lines = output.replaceAll("\u001b\\[[0-9;]*m", "").linesIterator.toVector
+    def made(level: String, file: String, row: String, column: String, words: String) = Diagnostic(
+      row.toInt,
+      column.toInt,
+      words.trim,
+      "",
+      None,
+      "Scala compiler",
+      level == "warn",
+      Some(inside(root, folder.resolve(file.stripPrefix("./")).toString))
+    )
+    lines.zipWithIndex.collect {
+      case (sbtPlace(level, file, row, column, words), _)   => made(level, file, row, column, words)
+      case (dottyPlace(kind, level, file, row, column), at) =>
+        val block =
+          lines.drop(at + 1).takeWhile(next => next.trim.nonEmpty && !next.startsWith("--") && next.contains("|"))
+            .map(next => next.substring(next.indexOf('|') + 1))
+        val marks = block.indexWhere(_.trim.matches("\\^+"))
+        val words = (if marks >= 0 then block.drop(marks + 1) else block).map(_.trim).takeWhile(_.nonEmpty)
+          .filterNot(_.startsWith("longer explanation available"))
+        made(
+          if level == "Warning" then "warn" else "error",
+          file,
+          row,
+          column,
+          if words.isEmpty then kind else words.mkString(" ")
+        )
+      case (scalaPlace(level, file, row, column), at) =>
+        val prefix = s"[$level]"
+        val block = lines.drop(at + 1).takeWhile(next => next.startsWith(prefix) && !scalaPlace.matches(next))
+          .map(_.stripPrefix(prefix).stripPrefix(" "))
+        // The line of code stands right above the marks ^^^ under it, indented or not.
+        val marks = block.indexWhere(_.trim.matches("\\^+"))
+        val words = (if marks > 0 then block.take(marks - 1) else block).takeWhile(_.trim.nonEmpty)
+        made(level, file, row, column, if words.isEmpty then "Compilation problem" else words.mkString(" "))
+    }.distinct
+
+  /** How a Scala project is compiled: scala-cli for a folder with project.scala or files that name their dependencies,
+    * sbt for build.sbt. Compiling may download the dependencies the project names.
+    */
+  def scalaCommands(
+    root: Path,
+    locate: String => Option[String] = PlatformTools.program
+  ): Vector[(String, Vector[String])] =
+    val sbt = Files.isRegularFile(root.resolve("build.sbt"))
+    val cli = Files.isRegularFile(root.resolve("project.scala")) || Try(
+      scala.util.Using.resource(Files.walk(root, 3))(_.iterator.asScala.filter(path =>
+        val name = path.toString
+        (name.endsWith(".scala") || name.endsWith(".sc")) && !name.contains("/.") && Files.size(path) < 1_000_000 &&
+        Files.readString(path).linesIterator.take(20).exists(_.startsWith("//> using"))
+      ).take(1).nonEmpty)
+    ).getOrElse(false)
+    if sbt && locate("sbt").nonEmpty then Vector("sbt" -> Vector("sbt", "-batch", "-no-colors", "compile"))
+    else if (cli || !sbt) && locate(ScalaHome.name).nonEmpty then
+      Vector("Scala" -> Vector(ScalaHome.name, "compile", ".", "--suppress-outdated-dependency-warning"))
+    else Vector.empty
+
   def eslint(root: Path, output: String): Vector[Diagnostic] =
     Try(JsonParser.parseString(output.substring(output.indexOf('[')))).toOption.toVector.flatMap(_.objects).flatMap {
       file =>

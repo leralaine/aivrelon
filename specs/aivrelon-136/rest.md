@@ -40,5 +40,5 @@ Marked here when it is done and checked.
 
 ## The older list (docs/roadmap.md)
 - [ ] MySQL; PostgreSQL and a running Docker checked — MySQL and MariaDB are done; the real check is written (`DatabaseTest`, real containers) and waits for Docker Desktop, which asks for the administrator password
-- [ ] Compiler hints for Scala
+- [x] Compiler hints for Scala (Code → Check Scala Project: scala-cli or sbt; the three ways the compiler writes are read; checked with a real compilation)
 - [x] The vulnerability plugin: pyproject.toml, yarn and pnpm lock files, .NET (checked by `VulnerabilityPluginTest` on written files)

@@ -324,6 +324,19 @@ private[forge] trait IdeRunning:
                 debugger.startBrowser(BrowserPage(url, browser), open.root)
             }
 
+  /** The errors and warnings of the Scala compiler for the whole project, in Problems. */
+  private[forge] def checkScala(): Unit = project match
+    case None       => setStatus("Open a Scala project first")
+    case Some(open) =>
+      if !open.files.exists(_.language == Language.Scala) then setStatus("This project has no Scala files")
+      else
+        InBackground(Checks.scalaCommands(open.root)) { found =>
+          val commands = found.getOrElse(Vector.empty)
+          if commands.isEmpty then
+            setStatus("Scala needs scala-cli, or sbt for build.sbt: Tools → AI Setup lists how to get them")
+          else runChecks(commands, open.root)((_, result) => Checks.scalac(open.root, open.root, result.all))
+        }
+
   /** Shows what every line of the open Scala file gives. */
   private[forge] def runWorksheet(): Unit =
     project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match

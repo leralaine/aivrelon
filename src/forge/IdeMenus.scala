@@ -200,6 +200,7 @@ private[forge] trait IdeMenus:
         item("Open All Blocks")(inEditor(imports.openBlocks())),
         Line,
         item("Analyze Code")(analyzeNow()),
+        item("Check Scala Project")(checkScala()),
         item("Inspections…")(showInspections()),
         item("Find Duplicates…")(findDuplicates()),
         item("Install Python Checks")(if project.isEmpty then setStatus("Open a project folder first")

@@ -368,6 +368,11 @@ proof stays while only other parts of a linked file change; a change in the part
 and its body) makes it out of date and names the line. The decisions about the linked files (proposals made, applied,
 rejected and taken back) are listed beside each criterion.
 
+## Scala
+
+Code → Check Scala Project compiles the project (scala-cli for `project.scala` and files with `//> using`, sbt for
+`build.sbt`) and shows the errors and warnings of the compiler in Problems, with their file, line and column.
+
 ## Architecture rules
 
 A file `architecture.rules` in the project says which parts may use which:
