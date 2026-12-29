@@ -124,9 +124,53 @@ private[forge] trait IdeAssistant:
   private[forge] def providerAction(name: String): Option[String => AiRequest] =
     localModels.find(_.name == name).map(m => (text: String) => LocalAI.prompt(m,text): AiRequest).orElse {
       CliKind.values.find(_.displayName == name).flatMap(kind =>
-        CliLocator.locate(kind,refresh = true).map(path => (text: String) => CliRunner.prompt(kind,path,text): AiRequest)
+        CliLocator.locate(kind,refresh = true).map(path => (text: String) => CliRunner.prompt(kind,path,text,model = chosenModel(kind)): AiRequest)
       )
     }
+
+  /** The model the person chose for this program; none leaves the choice to the program. */
+  private[forge] def chosenModel(kind: CliKind): Option[String] =
+    Option.when(kind == CliKind.Claude)(preferences.get("ai.model." + kind.executableName, "")).filter(AiModels.valid)
+
+  /** `/model` is answered here: sent on, it would only make the model talk about itself. */
+  private[forge] def modelCommand(wanted: String): Unit =
+    appendChat("user", ("/model " + wanted).trim)
+    if state.provider.get() != CliKind.Claude.displayName then
+      appendChat("system", "Choosing a model is there for Claude only so far. Pick Claude at the top of the panel.")
+    else if wanted.nonEmpty then chooseModel(wanted)
+    else CliLocator.locate(CliKind.Claude, refresh = true) match
+      case None =>
+        appendChat("error", "Claude is not set up on this computer yet.")
+        offerAiSetup()
+      case Some(path) =>
+        val pending = appendChat("pending", "Asking Claude for its models…")
+        InBackground(AiModels.ask(path)) { result =>
+          chatMessages.getChildren.remove(pending)
+          result match
+            case scala.util.Failure(problem) => appendChat("error", InBackground.message(problem))
+            case scala.util.Success(models) => showModels(models)
+        }
+
+  private def showModels(models: Vector[AiModel]): Unit =
+    val now = chosenModel(CliKind.Claude).getOrElse("default")
+    val bubble = appendChat("system", "Choose the model for the next questions.")
+    models.foreach { model =>
+      val choose = button((if model.value == now then "✓ " else "") + model.title, "chip-button", () => chooseModel(model.value))
+      val about = label(model.about, "muted tiny")
+      about.setWrapText(true)
+      bubble.getChildren.addAll(choose, about)
+    }
+    Platform.runLater(() => chatScroll.setVvalue(1.0))
+
+  private def chooseModel(name: String): Unit =
+    val key = "ai.model." + CliKind.Claude.executableName
+    if name == "default" then
+      preferences.remove(key)
+      appendChat("system", "Claude answers with the model set in Claude Code.")
+    else if AiModels.valid(name) then
+      preferences.put(key, name)
+      appendChat("system", s"The next questions go to the model $name. /model default returns to the usual one.")
+    else appendChat("error", "Not a name of a model: " + name)
 
   private[forge] def localSettings(parent: javafx.stage.Window): Unit =
     if activeAi.nonEmpty || themeGeneration.nonEmpty then return
@@ -334,6 +378,10 @@ private[forge] trait IdeAssistant:
     if userPrompt.isEmpty then
       setStatus("Enter a prompt for AI")
       return
+    if typed && (userPrompt == "/model" || userPrompt.startsWith("/model ")) then
+      aiInput.clear()
+      modelCommand(userPrompt.stripPrefix("/model").trim)
+      return
     if activeAi.nonEmpty then
       setStatus("Wait for a response or press Stop")
       return
@@ -346,6 +394,8 @@ private[forge] trait IdeAssistant:
         offerAiSetup()
       case Some(requestModel) =>
         appendChat("user", userPrompt)
+        // The answer is named after the model that was asked, whatever is chosen while it is on the way.
+        val asked = modelLabel
         val originalFile = currentFile
         val originalText = currentFile.code
         val tasks = if access.mode == AccessMode.Plan then Vector.empty else project.toVector.flatMap(p => Proposals.tasks(p.root) ++ access.customTasks)
@@ -378,11 +428,11 @@ private[forge] trait IdeAssistant:
               setStatus(provider + " · response received")
               val proposal = Proposals.parse(result.stdout,tasks,canEdit)
               if snapshot != aiSnapshot || access.mode == AccessMode.Plan || proposal.isEmpty then
-                appendChat("assistant",result.stdout.trim)
+                appendChat("assistant",result.stdout.trim,asked)
                 if proposal.nonEmpty then appendChat("system","No action taken.")
               else proposal.get match
                 case Proposal.Run(task) =>
-                  appendChat("assistant","Requested command\n" + task.display)
+                  appendChat("assistant","Requested command\n" + task.display,asked)
                   if project.exists(p => (Proposals.tasks(p.root) ++ access.customTasks).contains(task)) && access.permit(task.identity,task.display + "\n\nArguments\n" + task.identity.stripPrefix("Run ")) then
                     runs.runAi(project.get.root,task)
                     appendChat("system","See Services for command status and output.")
@@ -474,11 +524,14 @@ private[forge] trait IdeAssistant:
       button("Add a local server…", "", () => localSettings(settingsStage))
     )
 
-  private[forge] def appendChat(role: String, text: String): VBox =
+  private[forge] def modelLabel: String =
+    CliKind.values.find(_.displayName == state.provider.get()).flatMap(chosenModel).fold("")(" · " + _.toUpperCase)
+
+  private[forge] def appendChat(role: String, text: String, model: String = modelLabel): VBox =
     chatMessages.getChildren.removeAll(welcome, diagnosticSummary, related)
     val title = label(role match
       case "user" => "YOU"
-      case "assistant" => state.provider.get().toUpperCase
+      case "assistant" => state.provider.get().toUpperCase + model
       case "error" => "ERROR"
       case "pending" => "CLI"
       case _ => "AIVRELON"
