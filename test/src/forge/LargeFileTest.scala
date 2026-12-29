@@ -16,6 +16,8 @@ class LargeFileTest extends munit.FunSuite:
       assertEquals(large.find("needle", 10, () => false), Some(2501))
       assertEquals(large.find("line 5", 100, () => false), Some(500))
       assertEquals(large.find("nothing", 0, () => false), None)
+      // Past what is shown of a long line.
+      assertEquals(large.find("x" * 15000, 0, () => false), Some(2500))
     finally large.close()
     Files.writeString(path, "")
     val empty = LargeFile(path)

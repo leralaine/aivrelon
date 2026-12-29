@@ -6,7 +6,7 @@ import javafx.scene.layout.{HBox, Priority, VBox}
 import java.io.RandomAccessFile
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Path}
-import scala.util.Try
+import scala.util.{Try, Using}
 import scala.collection.mutable
 
 /** A file too large for the editor, read where it is looked at: only the places of every hundredth line are kept, and
@@ -63,8 +63,35 @@ final class LargeFile(val path: Path, stopped: () => Boolean = () => false):
 
   /** The next line from `from` that has the text, whatever its case; it goes round to the start once. */
   def find(wanted: String, from: Int, stopped: () => Boolean): Option[Int] =
-    Iterator.range(0, lines).map(i => ((from.toLong + i) % lines).toInt).takeWhile(_ => !stopped())
-      .find(number => line(number).toLowerCase.contains(wanted.toLowerCase))
+    val start = if from >= 0 && from < lines then from else 0
+    scan(wanted.toLowerCase, start, lines, stopped).orElse(scan(wanted.toLowerCase, 0, start, stopped))
+
+  /** Reads the lines of [from, until) whole, also the parts that are too long to be shown, in pieces of a bounded size. */
+  private def scan(wanted: String, from: Int, until: Int, stopped: () => Boolean): Option[Int] =
+    if from >= until || wanted.isEmpty then None
+    else Using.resource(Files.newByteChannel(path)) { channel =>
+      channel.position(places(from / every))
+      val reader = java.io.BufferedReader(java.io.InputStreamReader(java.nio.channels.Channels.newInputStream(channel), UTF_8), 1 << 16)
+      val piece = java.lang.StringBuilder()
+      var (number, found) = (from / every * every, Option.empty[Int])
+      def look(): Unit =
+        if number >= from && piece.toString.toLowerCase.contains(wanted) then found = Some(number)
+      var char = reader.read()
+      while found.isEmpty && number < until && char >= 0 && !stopped() do
+        if char == '\n' then
+          look()
+          piece.setLength(0)
+          number += 1
+        else
+          piece.append(char.toChar)
+          if piece.length >= 65536 then
+            look()
+            // The end stays, for a text that lies across two pieces.
+            piece.delete(0, (piece.length - wanted.length).max(0))
+        char = reader.read()
+      if found.isEmpty && number < until && char < 0 then look()
+      found
+    }
 
   def close(): Unit = synchronized(file.close())
 

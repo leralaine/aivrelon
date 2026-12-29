@@ -51,7 +51,7 @@ final class SearchIndex(root: Path):
   @volatile private var changed = false
   private val store = ProjectIndex.file(root, "search")
   ProjectIndex.read(store) { in =>
-    if in.readInt() == 1 then
+    if in.readInt() == 2 then
       (0 until in.readInt()).foreach { _ =>
         val (name, stamp) = (in.readUTF(), in.readUTF())
         known.put(name, stamp -> Array.fill(in.readInt().max(0).min(1024))(in.readLong()))
@@ -59,17 +59,21 @@ final class SearchIndex(root: Path):
   }
 
   // As a search that ignores case sees it.
-  private def folded(char: Char): Char = Character.toLowerCase(Character.toUpperCase(char))
+  private def folded(point: Int): Int = Character.toLowerCase(Character.toUpperCase(point))
   private def places(text: String)(each: Int => Unit): Unit =
     var (first, second, i) = (0, 0, 0)
+    var seen = 0
     while i < text.length do
-      val third = folded(text.charAt(i)).toInt
-      if i >= 2 then
+      // A whole letter, also one that Java keeps as two halves.
+      val point = text.codePointAt(i)
+      val third = folded(point)
+      if seen >= 2 then
         val mixed = (first * 31 * 31 + second * 31 + third) * 0x9E3779B1
         each(mixed ^ (mixed >>> 15))
       first = second
       second = third
-      i += 1
+      seen += 1
+      i += Character.charCount(point)
 
   private def bits(text: String): Array[Long] =
     // Eight bits for a letter keep the wrong "perhaps" rare; large files stop at 64 thousand bits.
@@ -103,7 +107,7 @@ final class SearchIndex(root: Path):
       changed = false
       val entries = known.asScala.toVector.filter((name, _) => present(name))
       ProjectIndex.write(store) { out =>
-        out.writeInt(1)
+        out.writeInt(2)
         out.writeInt(entries.size)
         entries.foreach { case (name, (stamp, set)) =>
           out.writeUTF(name)

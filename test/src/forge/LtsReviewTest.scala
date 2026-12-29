@@ -76,6 +76,12 @@ class LtsReviewTest extends munit.FunSuite:
     assert(Files.exists(one))
   }
 
+  test("the index knows letters that take two chars") {
+    val index = SearchIndex(temp())
+    index.learn("a.txt", "1", "\ud801\udc28abc")
+    assert(index.mayHold("a.txt", "1", "\ud801\udc00ABC"))
+  }
+
   test("very many new files are told as their folders, not as an error") {
     val root = repository()
     val folder = Files.createDirectories(root.resolve("data/generated/pictures/thumbnails/of/a/long/way/down"))
