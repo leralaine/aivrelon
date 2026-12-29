@@ -236,10 +236,23 @@ object ChangeSets:
     if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, "*\n")
     wanted
 
+  /** The marks of what aivrelon wrote on this computer. A folder can bring proposals and a journal of its own along, made
+    * by whoever made the folder; those are not listed, or their texts could be taken for an agent's or your own.
+    */
+  private[forge] var ledger: Path = Path.of(System.getProperty("user.home"), ".aivrelon", "changes-made")
+  private def mark(bytes: Array[Byte]) = hash(bytes)
+  private def vouch(content: String): Unit =
+    Files.createDirectories(ledger.getParent)
+    Files.writeString(ledger, mark(content.getBytes(UTF_8)) + "\n", UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)
+  private def vouched: Set[String] = Try(Files.readString(ledger).linesIterator.toSet).getOrElse(Set.empty)
+
   private def stored(root: Path, name: String): Vector[Proposal] =
     val wanted = root.resolve(".aivrelon").resolve(name)
     if !Files.isDirectory(wanted) then Vector.empty
-    else Using.resource(Files.list(wanted))(_.iterator.asScala.toVector).filter(_.toString.endsWith(".json")).sortBy(_.getFileName.toString).flatMap { file =>
+    else
+      val own = vouched
+      Using.resource(Files.list(wanted))(_.iterator.asScala.toVector).filter(_.toString.endsWith(".json")).filter(file => Try(own(mark(Files.readAllBytes(file)))).getOrElse(false))
+        .sortBy(_.getFileName.toString).flatMap { file =>
       Try {
         val one = JsonParser.parseString(Files.readString(file)).getAsJsonObject
         Proposal(file.getFileName.toString.stripSuffix(".json"), one.get("title").getAsString,
@@ -268,7 +281,9 @@ object ChangeSets:
     // Written beside and moved over, so that nothing is ever written through a link.
     val temp = Files.createTempFile(file.getParent, ".aivrelon-", ".tmp")
     try
-      Files.writeString(temp, GsonBuilder().serializeNulls().disableHtmlEscaping().create().toJson(content))
+      val written = GsonBuilder().serializeNulls().disableHtmlEscaping().create().toJson(content)
+      Files.writeString(temp, written)
+      vouch(written)
       Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     finally Files.deleteIfExists(temp)
     ()

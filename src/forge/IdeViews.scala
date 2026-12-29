@@ -176,6 +176,7 @@ private[forge] trait IdeViews:
   private[forge] def showHistory(): Unit = project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match
     case None => setStatus("Open a file of a project first")
     case Some((open, path)) =>
+      LocalHistory.usual.finish()
       val (file, versions) = (currentFile, LocalHistory.usual.versions(path))
       if versions.isEmpty then setStatus("No earlier versions yet. Every save keeps one")
       else

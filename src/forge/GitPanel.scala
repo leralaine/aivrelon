@@ -195,7 +195,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
           case Some(parts) => ConflictWindow.open(ui,change.path,parts,result =>
             operate("Resolve " + change.path,files = true) { vc =>
               require(Files.readString(path) == original,"The file changed meanwhile. Open the window again")
-              LocalHistory.usual.keep(path,original)
+              LocalHistory.usual.keepLater(path,original)
               Files.writeString(path,if original.contains("\r\n") then result.replace("\n","\r\n") else result)
               vc.stage(change,state.exists(_.hasHead))
             })

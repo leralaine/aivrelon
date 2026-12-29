@@ -241,7 +241,7 @@ private[forge] trait IdeProjects:
               codeArea.replaceText(text)
               if both then ui.error("Changed in two places", name + " was changed on disk while you were editing it. The editor keeps your text; the other one is in Local History once you save.")
           case None =>
-            path.foreach(LocalHistory.usual.keep(_, text))
+            path.foreach(LocalHistory.usual.keepLater(_, text))
             ui.error("The file is gone", name + " was removed while you were editing it. Your text is kept in Local History.")
         }
         markTabs()
@@ -520,7 +520,7 @@ private[forge] trait IdeProjects:
     shownCopy.foreach(_.close())
     shownCopy = next.flatMap(open => Copies.hold(open.root))
     spring = None
-    next.foreach(_.remember = LocalHistory.usual.keep(_, _))
+    next.foreach(_.remember = LocalHistory.usual.keepLater(_, _))
     showDebugger()
     imports.readProject(next)
     readNodes()

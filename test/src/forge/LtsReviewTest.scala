@@ -44,6 +44,15 @@ class LtsReviewTest extends munit.FunSuite:
     assertEquals(VersionControl.ownPrograms(root, Vcs.Mercurial), Vector("%include ../tools/settings.rc"))
   }
 
+  test("proposals that came with a folder are not listed") {
+    val root = temp()
+    write(root, "a.txt", "a\n")
+    write(root, ".aivrelon/proposals/x.json", """{"title":"From the archive","changes":[{"file":"a.txt","before":null,"after":"b"}]}""")
+    assertEquals(ChangeSets.proposals(root), Vector.empty)
+    val own = ChangeSets.propose(root, "Mine", Vector("a.txt" -> Some("c\n"))).fold(fail(_), identity)
+    assertEquals(ChangeSets.proposals(root).map(_.id), Vector(own.id))
+  }
+
   test("very many new files are told as their folders, not as an error") {
     val root = repository()
     val folder = Files.createDirectories(root.resolve("data/generated/pictures/thumbnails/of/a/long/way/down"))

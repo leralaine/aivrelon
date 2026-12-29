@@ -16,6 +16,32 @@ final class LocalHistory(home: Path, most: Int = 50, days: Int = 30):
   private def folder(file: Path): Path =
     home.resolve(MessageDigest.getInstance("SHA-256").digest(file.toString.getBytes(UTF_8)).take(12).map(byte => f"$byte%02x").mkString)
 
+  private val writer = java.util.concurrent.Executors.newSingleThreadExecutor(work => {
+    val thread = Thread(work, "aivrelon-history")
+    thread.setDaemon(true)
+    thread
+  })
+  /** Saving does not wait for the history: the text is in memory and goes to the disk beside the window. */
+  def keepLater(file: Path, text: String): Unit =
+    val now = System.currentTimeMillis()
+    writer.execute(() => keep(file, text, now))
+  /** Waits for what is still to be written, before reading the history and before the program ends. */
+  def finish(): Unit =
+    Try(writer.submit((() => ()): Runnable).get(10, java.util.concurrent.TimeUnit.SECONDS))
+    ()
+
+  /** Removes versions that are too old, also of files that are never saved again, and the oldest while all take too much. */
+  def tidy(limit: Long = 500L * 1024 * 1024, now: Long = System.currentTimeMillis()): Unit = Try {
+    val all = Using.resource(Files.walk(home, 2))(_.iterator.asScala.filter(Files.isRegularFile(_)).toVector)
+      .flatMap(path => path.getFileName.toString.toLongOption.map(time => (time, path, Files.size(path)))).sortBy(-_._1)
+    var size = 0L
+    all.foreach { (time, path, bytes) =>
+      size += bytes
+      if size > limit || time < now - days * 86400000L then Files.deleteIfExists(path)
+    }
+    Using.resource(Files.list(home))(_.iterator.asScala.toVector).filter(Files.isDirectory(_)).foreach(folder => Try(Files.delete(folder)))
+  }
+
   /** The newest first. */
   def versions(file: Path): Vector[Version] =
     Try(Using.resource(Files.list(folder(file)))(_.iterator.asScala.toVector)).getOrElse(Vector.empty)
