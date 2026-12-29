@@ -41,7 +41,8 @@ Click the project name to open a folder, return to aivrelon-demo or choose one o
 the ten most recently opened or run folders. The keyboard shortcuts for Open,
 Save and Search are Cmd+O, Cmd+S and Cmd+K on macOS and Ctrl+O, Ctrl+S and
 Ctrl+K on Windows and Linux. Reload folder refreshes the tree.
-The editor opens UTF-8 files up to 8 MiB; above 1 million characters a file is shown as plain text. The tree shows
+The editor opens UTF-8 files up to 8 MiB; above 1 million characters a file is shown as plain text, and a larger file
+opens read only in a window of its own, with a search. The tree shows
 what lies on the disk, hidden files too. Search, analysis and the other commands of the whole project read up to 20,000
 files and say when there are more.
 A change on disk blocks saving over someone else's work.

@@ -44,11 +44,13 @@ object Watchdog:
 
 /** The last minutes of what the program did, kept in memory by Java's own recorder and written out only when asked for.
   * Only the events named here: the usual profile would also keep the variables of the environment, where secrets live.
+  * No sampling of stacks: it stops threads by signals, and Java 25 on a Mac has ended the whole program there when a
+  * thread of the system (the one that tells of changed files) went away meanwhile. Where the window hung is told by the
+  * watchdog.
   */
 object Recording:
   private lazy val running: Option[jdk.jfr.Recording] = Try {
     val recording = jdk.jfr.Recording()
-    recording.enable("jdk.ExecutionSample").withPeriod(java.time.Duration.ofMillis(100))
     Vector("jdk.GarbageCollection", "jdk.JavaMonitorEnter", "jdk.ThreadPark").foreach(recording.enable(_).withThreshold(java.time.Duration.ofMillis(100)))
     recording.setMaxAge(java.time.Duration.ofMinutes(5))
     recording.setMaxSize(16L * 1024 * 1024)

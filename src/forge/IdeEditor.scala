@@ -177,6 +177,12 @@ private[forge] trait IdeEditor:
   private[forge] def openFile(requested: SourceFile): Unit =
     // The project's own one for this file: an equal copy, left from before a reload, has no text and would show an empty editor.
     val file = project.flatMap(p => p.paths.get(requested).flatMap(path => p.at(path).toOption)).getOrElse(requested)
+    // Too large for the editor: shown read only, line by line from the disk.
+    val large = project.flatMap(_.paths.get(file)).filter(LargeFile.wanted)
+    if large.nonEmpty then
+      LargeFile.show(large.get, file.name, ui)
+      selectCurrent()
+      return
     try project.foreach(_.load(file))
     catch case e: Exception =>
       setStatus("Cannot open " + file.name + " · " + e.getMessage)
