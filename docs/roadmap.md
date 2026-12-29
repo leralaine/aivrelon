@@ -72,5 +72,6 @@ Done in aivrelon-54 – 60 and 67 – 81. Left:
 - **One repository and updates** (request of 27.12.2026) — done: aivrelon-83 – 85, [release rules](releases.md).
   Still to be checked on the first real release.
 
-- **Vulnerability plugin** (request of 27.12.2026) — done in aivrelon-62: `examples/plugins/vulnerabilities`. Left:
-  `pyproject.toml`, yarn and pnpm lock files, .NET; check on real Maven, Gradle, Go and Cargo projects.
+- **Vulnerability plugin** (request of 27.12.2026) — done in aivrelon-62: `examples/plugins/vulnerabilities`;
+  `pyproject.toml` (PEP 621 and Poetry, with `poetry.lock` or `uv.lock`), yarn and pnpm lock files and .NET (NuGet,
+  central versions, `packages.lock.json`) in aivrelon-136. Left: a check on real Maven, Gradle, Go and Cargo projects.

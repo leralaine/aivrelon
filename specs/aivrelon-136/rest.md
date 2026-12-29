@@ -38,4 +38,4 @@ Marked here when it is done and checked.
 ## The older list (docs/roadmap.md)
 - [ ] MySQL; PostgreSQL and a running Docker checked
 - [ ] Compiler hints for Scala
-- [ ] The vulnerability plugin: pyproject.toml, yarn and pnpm lock files, .NET
+- [x] The vulnerability plugin: pyproject.toml, yarn and pnpm lock files, .NET (checked by `VulnerabilityPluginTest` on written files)
