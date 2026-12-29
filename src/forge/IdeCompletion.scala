@@ -8,9 +8,12 @@ private[forge] trait IdeCompletion:
 
 
   private[forge] def updatePrediction(): Unit =
-    predicted = if plain then None else CompletionEngine.predict(currentFile.language, codeArea.getText.substring(0, codeArea.getCaretPosition))
+    // Only the line of the cursor matters, and it is asked for at every move.
+    predicted = if plain then None else CompletionEngine.predict(currentFile.language, lineBeforeCaret)
     predictionLabel.setText(predicted.map(text => "TAB  " + text.replace("\n", "↵").take(46)).getOrElse(""))
     predictionLabel.setVisible(predicted.nonEmpty)
+
+  private def lineBeforeCaret: String = codeArea.getParagraph(codeArea.getCurrentParagraph).getText.take(codeArea.getCaretColumn)
 
   private[forge] lazy val completionList = CompletionList(codeArea, box => {
     box.getStylesheets.setAll(root.getScene.getStylesheets)
@@ -78,14 +81,14 @@ private[forge] trait IdeCompletion:
   private[forge] def completeWhileTyping(inserted: String): Unit =
     val coded = currentFile.language != Language.Text && currentFile.language != Language.Json
     if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && !cursors.active && !plain && (help.active || coded || springFile) then
-      val before = codeArea.getText(0, codeArea.getCaretPosition.min(codeArea.getLength))
+      val before = lineBeforeCaret
       val word = before.reverseIterator.takeWhile(wordPart).mkString
-      val start = before.length - word.length
+      val start = codeArea.getCaretPosition - word.length
       if start != completionList.refused then completionList.refused = -1
       // A dot needs a program that knows the type before it.
       val wanted = inserted == "." && (help.active || springFile) || word.length >= 2 && !word.last.isDigit && start != completionList.refused
-      if !completionList.showing && wanted && !CompletionEngine.inText(currentFile.language, before.substring(before.lastIndexOf('\n') + 1)) &&
-        !CompletionEngine.naming(before.substring(before.lastIndexOf('\n') + 1, start)) then completionPause.playFromStart()
+      if !completionList.showing && wanted && !CompletionEngine.inText(currentFile.language, before) &&
+        !CompletionEngine.naming(before.dropRight(word.length)) then completionPause.playFromStart()
 
   private[forge] def insertCompletion(completion: Completion, from: Int): Unit =
     val end = codeArea.getCaretPosition

@@ -55,11 +55,20 @@ final class Project(val root: Path, val files: Vector[SourceFile], known: Map[So
     val content = Files.readString(checked(file, Project.largestScanned))
     require(!content.contains(0.toChar), "Binary file")
     Project.shown(content)
+  /** What the editor showed of the saved text, so that asking about every tab at every key does not build it again. */
+  private val asShown = scala.collection.concurrent.TrieMap.empty[SourceFile, (String, String)]
+  private def shownSaved(file: SourceFile): Option[String] = saved.get(file).map { content =>
+    asShown.get(file).filter(_._1 eq content).map(_._2).getOrElse {
+      val shown = Project.shown(content)
+      asShown(file) = content -> shown
+      shown
+    }
+  }
   def dirty(file: SourceFile): Boolean =
-    saved.get(file).exists(Project.shown(_) != file.code)
+    shownSaved(file).exists(_ != file.code)
   def modified: Vector[SourceFile] = saved.keysIterator.filter(dirty).toVector
   /** What the file had when it was read or saved last, as the editor shows it. */
-  def original(file: SourceFile): Option[String] = saved.get(file).map(Project.shown)
+  def original(file: SourceFile): Option[String] = shownSaved(file)
   /** Fails when the file was changed on disk since it was read. */
   def unchanged(file: SourceFile): Unit =
     saved.get(file).foreach(known => require(Files.readString(checked(file, Project.largestOpened)) == known, "File changed outside aivrelon: " + file.name))

@@ -305,22 +305,30 @@ private[forge] trait IdeEditor:
       box.getStylesheets.setAll(root.getScene.getStylesheets)
       box.setStyle(themeTokens))
 
+  /** The text of the editor, put together once for a change: `getText` builds it anew from every line each time. */
+  private[forge] def editorText: String = codeArea.textProperty().getValue
+
+  private var coloured = false
   private[forge] def scheduleHighlight(): Unit =
     val ticket = generation
     if plain then
-      codeArea.clearStyle(0, codeArea.getLength)
+      // Only what was coloured needs clearing: doing it anyway goes through the whole file at every key.
+      if coloured then codeArea.clearStyle(0, codeArea.getLength)
+      coloured = false
     else
-      val (text, name, kind) = (codeArea.getText, currentFile.name, currentFile.language)
-      val warnings = Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, analyzerProblems.filter(_.file.contains(name)))
-      SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => codeArea.setStyleSpans(0, Naming.overlay(spans, warnings, text.length)),
-        moduleSyntax.get(name.split('.').last.toLowerCase))
+      val (text, name, kind) = (editorText, currentFile.name, currentFile.language)
+      val found = analyzerProblems.filter(_.file.contains(name))
+      // The names are looked through beside the window, with the colours.
+      SyntaxHighlighter.applyAsync(name, kind, text, ticket, () => generation, spans => { coloured = true; codeArea.setStyleSpans(0, spans) },
+        moduleSyntax.get(name.split('.').last.toLowerCase),
+        spans => Naming.overlay(spans, Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, found), text.length))
 
   private[forge] def scheduleDiagnostics(): Unit =
     refreshOutline()
     if !plain then help.changed()
     lintPause.playFromStart()
     val ticket = generation
-    val text = codeArea.getText
+    val text = editorText
     val (name, kind) = (currentFile.name, currentFile.language)
     if plain then
       plainProblems = Vector.empty

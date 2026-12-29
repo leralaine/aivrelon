@@ -84,6 +84,8 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     if folded.exists(block => line >= block.first && line <= block.last) then open()
 
   def showErrors(lines: Set[Int]): Unit =
+    // Asked at every key: with nothing marked before and now there is no line to look at.
+    if lines.isEmpty && errors.isEmpty && folded.isEmpty && blocks.isEmpty && stands.isEmpty then return
     errors = lines
     blocks = blocks.filterNot((first, last) => (first to last).exists(errors))
     if folded.exists(block => (block.first to block.last).exists(errors)) then open(keep = false) else paint()
@@ -324,7 +326,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   tidying.setOnFinished(_ => dropUnused())
   private def dropUnused(): Unit =
     if ide.filling then tidying.playFromStart()
-    else if !ide.loading && state.autoImports.get() && awake then
+    else if !ide.loading && state.autoImports.get() && awake && area.getLength <= Project.plainFrom then
       val (text, name) = (area.getText, file.name)
       val now = Imports.inUse(language, text)
       // An import that the person wrote and has not used yet was never in the set, so it stays.
@@ -339,7 +341,9 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   area.plainTextChanges().subscribe { change =>
     if ide.loading then
       tidying.stop()
-      wereUsed(file.name) = Imports.inUse(language, area.getText)
+      // A very large file is left as it is: reading all its imports would hold the window.
+      if area.getLength <= Project.plainFrom then wereUsed(file.name) = Imports.inUse(language, area.getText)
+      else wereUsed.remove(file.name)
     else if !area.getUndoManager.isPerformingAction then tidying.playFromStart()
     if ide.loading then
       folded = None
