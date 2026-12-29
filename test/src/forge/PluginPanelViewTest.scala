@@ -80,8 +80,12 @@ class PluginPanelViewTest extends UiSuite:
     on {
       stage.toFront()
       host.applyCss()
-      input.requestFocus()
-      input.selectRange(1, 3)
+    }
+    // On a busy machine the keyboard may land a moment later, or the window may take it back: asked until it holds.
+    waitFor("the field has the keyboard and the selection") {
+      if input.getScene.getFocusOwner ne input then input.requestFocus()
+      if input.getSelection.getStart != 1 || input.getSelection.getEnd != 3 then input.selectRange(1, 3)
+      input.getScene.getFocusOwner eq input
     }
     on(view.show(panel(rows = 3)))
     val again = field
