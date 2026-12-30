@@ -90,8 +90,20 @@ private[forge] trait IdeSides:
     navRail.getStyleClass.add("nav-rail")
     navRail.setAlignment(Pos.TOP_CENTER)
     sideContent.getStyleClass.addAll("side-content", "glass-panel")
+    // The gaps between the buttons give way first: at a height of 700 the last button was cut by the window's edge.
+    // The gap is fitted at every layout of the rail: a pass of CSS (the focus moves, the theme changes the buttons)
+    // came after the last change of the height, and the last button stayed under the status bar (aivrelon-140).
+    def fitRail(height: Double): Unit =
+      val shown = navRail.getChildren.asScala.filter(_.isManaged).toVector
+      val needed = shown.map(_.prefHeight(-1)).sum + navRail.getPadding.getTop + navRail.getPadding.getBottom
+      val gaps = (shown.size - 1).max(1)
+      navRail.setSpacing(((height - needed) / gaps).max(2).min(9))
     // In a short window the rail scrolls instead of pushing the status bar out of it (aivrelon-137).
-    val rail = ScrollPane(navRail)
+    val rail = new ScrollPane(navRail):
+      override protected def layoutChildren(): Unit =
+        // With no scroll bars the content is seen at the height of the rail without its insets.
+        fitRail(getHeight - snappedTopInset - snappedBottomInset)
+        super.layoutChildren()
     rail.getStyleClass.add("rail-scroll")
     rail.setFitToHeight(true)
     rail.setFitToWidth(true)
@@ -99,16 +111,6 @@ private[forge] trait IdeSides:
     rail.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER)
     rail.setMinHeight(0)
     rail.setFocusTraversable(false)
-    // The gaps between the buttons give way first: at a height of 700 the last button was cut by the window's edge.
-    def fitRail(): Unit =
-      val shown = navRail.getChildren.asScala.filter(_.isManaged).toVector
-      val needed = shown.map(_.prefHeight(-1)).sum + navRail.getPadding.getTop + navRail.getPadding.getBottom
-      val gaps = (shown.size - 1).max(1)
-      navRail.setSpacing(((rail.getViewportBounds.getHeight - needed) / gaps).max(2).min(9))
-    rail.viewportBoundsProperty().addListener((_, _, _) => fitRail())
-    navRail.getChildren.addListener((_: javafx.collections.ListChangeListener.Change[? <: javafx.scene.Node]) =>
-      fitRail()
-    )
     val container = HBox(rail, sideContent, docks.projectGrip)
     container.getStyleClass.add("workspace-navigation")
     container
