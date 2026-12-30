@@ -222,9 +222,13 @@ object TextTools:
         matcher.region(at._1, text.length).useTransparentBounds(true).useAnchoringBounds(false)
         if !matcher.lookingAt() || matcher.end != at._2 then replacement
         else
-          val made = StringBuffer()
-          matcher.appendReplacement(made, escapes(replacement))
-          made.substring(at._1)
+          // `$1` without a group, a bare `$` or a last `\` is written as it is, as Replace all does (Codex on
+          // aivrelon-137: it threw out of the button).
+          scala.util.Try {
+            val made = StringBuffer()
+            matcher.appendReplacement(made, escapes(replacement))
+            made.substring(at._1)
+          }.getOrElse(replacement)
       }
   private def escapes(replacement: String): String = replacement.replace("\\n", "\n").replace("\\t", "\t")
 

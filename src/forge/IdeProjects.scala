@@ -509,7 +509,23 @@ private[forge] trait IdeProjects:
   /** A build, a run or a test run is over: what its compiler said goes to Problems (aivrelon-137). `tab` holds the
     * output. `quiet`: say nothing when no line was read, because the place of the output tells it already (tests).
     */
-  private[forge] def buildEnded(name: String, exit: Int, output: String, tab: String, quiet: Boolean = false): Unit =
+  /** The root of the open project, to tell later whether it is still the one open. */
+  private[forge] def openRoot: Option[Path] = project.map(_.root)
+
+  /** `from`: the project that started the build. When another one is open now, its Problems stay as they are (Codex on
+    * aivrelon-137).
+    */
+  private[forge] def buildEnded(
+    name: String,
+    exit: Int,
+    output: String,
+    tab: String,
+    quiet: Boolean = false,
+    from: Option[Option[Path]] = None
+  ): Unit =
+    if from.forall(_ == openRoot) then built(name, exit, output, tab, quiet)
+
+  private def built(name: String, exit: Int, output: String, tab: String, quiet: Boolean): Unit =
     val found = project.fold(Vector.empty[Diagnostic])(open => Checks.jvm(open.root, output))
     if exit == 0 then
       if buildProblems.nonEmpty then

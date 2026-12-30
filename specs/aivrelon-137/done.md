@@ -219,6 +219,19 @@ Codex reviewed the pull request and left three remarks (P2), all fixed:
 - Compiler lines of Maven, javac and kotlinc lost a path with a space ("my project"). The path now ends where its place
   begins, and a kotlinc file address has its %20 read back (`ChecksTest`).
 
+## Codex review, round 2
+
+Four more remarks (P2), all fixed; no third round was asked for (see `rest.md`):
+
+- A build started in one project and ended after another was opened filled the Problems of the new one. The build
+  remembers its project, and its output is only written to the Output tab when another one is open (`AppProblemsTest`).
+- A kotlinc file address on Windows (`file:///C:/my%20project/A.kt`) stayed `/C:/...`. It becomes a path through
+  `Path.of(URI)`, as the language servers do. Not checked on Windows.
+- Replace of one place with `$1` and no group, a bare `$` or a last `\` threw out of the button. It is written as it is,
+  as Replace all does (`AppMenuTest`).
+- Go to Line wrote the line number over the saved search, so Find Next looked for `5`. A line number no longer touches
+  the search, and Find opens empty after it (`AppFindTest`).
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

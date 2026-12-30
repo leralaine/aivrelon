@@ -101,6 +101,8 @@ class AppMenuTest extends munit.FunSuite:
     import TextTools.FindOptions
     assertEquals(TextTools.replaceAll("a.b axb a.b", "a.b", "$1\\"), ("$1\\ axb $1\\", 2))
     assertEquals(TextTools.replaceAll("abc", "", "x"), ("abc", 0))
+    for broken <- Seq("$1", "$", "a\\") do
+      assertEquals(TextTools.replacement("x a y", (2, 3), "a", broken, FindOptions(regex = true)), broken, broken)
     assertEquals(TextTools.replaceAll("a1 b2", "x*\\d", "<$0>", FindOptions(regex = true)), ("a<1> b<2>", 2))
     assertEquals(TextTools.replaceAll("ab", "b*", "-", FindOptions(regex = true)), ("a-", 1), "empty places are left")
     // 100 000 places: one pass, not the text before every place copied again.

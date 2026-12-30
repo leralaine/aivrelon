@@ -35,7 +35,7 @@ private[forge] trait IdeEditor:
     notice.setAlignment(Pos.CENTER_LEFT)
     notice.setVisible(false)
     notice.setManaged(false)
-    findBar.query.textProperty.addListener((_, _, now) => if now.nonEmpty then searched = now)
+    findBar.query.textProperty.addListener((_, _, now) => if now.nonEmpty && !findBar.lineMode then searched = now)
     val editorShell = VBox(notice, predictionBar, findBar.pane, scroller)
     editorShell.getStyleClass.add("editor-shell")
     VBox.setVgrow(scroller, Priority.ALWAYS)

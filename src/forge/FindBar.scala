@@ -86,11 +86,13 @@ final class FindBar(area: CodeArea, ide: FindBar.Ide):
   )
 
   def showing: Boolean = pane.isVisible
+  def lineMode: Boolean = mode == Mode.Line
   def options: FindOptions = FindOptions(matchCase.isSelected, wholeWord.isSelected, regex.isSelected)
   def found: Vector[(Int, Int)] = places
 
   /** Opens the bar. `text` is what to look for, when the person chose one. */
   def open(next: Mode, text: String = ""): Unit =
+    val fromLine = mode == Mode.Line
     mode = next
     val searching = mode != Mode.Line
     Seq(count, matchCase, wholeWord, regex, previous, following).foreach(node =>
@@ -105,7 +107,8 @@ final class FindBar(area: CodeArea, ide: FindBar.Ide):
       ide.marked(Vector.empty)
     else
       query.setPromptText("Find")
-      if text.nonEmpty then query.setText(text)
+      // A line number is not a search: it leaves the field for the search (Codex on aivrelon-137).
+      if text.nonEmpty || fromLine then query.setText(text)
       look(fromCaret = true)
     query.requestFocus()
     query.selectAll()

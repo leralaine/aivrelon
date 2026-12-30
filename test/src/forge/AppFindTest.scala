@@ -60,6 +60,14 @@ class AppFindTest extends AppSuite:
     menu("Find Previous")
     assertEquals(on(ide.findBar.count.getText), "2 of 5", "backward goes back")
     key(KeyCode.ESCAPE)
+    menu("Go to Line…")
+    on(ide.findBar.query.setText("5"))
+    key(KeyCode.ENTER)
+    assertEquals(on(ide.searched), "price", "a line number is not a search")
+    menu("Find Next")
+    assertEquals(on(ide.findBar.query.getText), "price")
+    assert(on(ide.findBar.count.getText).endsWith("of 5"), on(ide.findBar.count.getText))
+    key(KeyCode.ESCAPE)
   }
 
   test("Replace finds and replaces the same places, and says how many") {

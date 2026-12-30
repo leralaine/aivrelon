@@ -454,13 +454,15 @@ private[forge] trait IdeSides:
             val execution = CliRunner.start(command, project, 600.seconds)
             taskQueue.track(s"$tool $task", "build", execution)
             activeBuild = Some(execution)
+            val started = openRoot
             execution.result.whenComplete((result, error) =>
               Platform.runLater(() =>
                 activeBuild = None
                 if error != null then appendTerminal(error.getMessage)
                 else
                   appendTerminal(result.combinedOutput + s"\n${tool.displayName} finished · exit ${result.exitCode}")
-                  buildEnded(s"${tool.displayName} $task", result.exitCode, result.combinedOutput, "Output")
+                  val name = s"${tool.displayName} $task"
+                  buildEnded(name, result.exitCode, result.combinedOutput, "Output", from = Some(started))
               )
             )
           catch case error: Exception => appendTerminal(error.getMessage)

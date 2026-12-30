@@ -99,9 +99,9 @@ object Checks:
   private val kotlinPlace = """^([ew]):\s+(file://)?(.+?\.kts?):(\d+):(\d+)\s+(.*)$""".r
   private val kotlinOld = """^([ew]):\s+(.+?\.kts?):\s*\((\d+),\s*(\d+)\):\s*(.*)$""".r
 
-  /** A path written as a file address has its spaces as %20. */
+  /** A file address (`file:///C:/my%20project/A.kt`) as a path of this system. */
   private def unaddressed(path: String): String =
-    Try(java.net.URI("file://" + path.replace(" ", "%20")).getPath).toOption.filter(_ != null).getOrElse(path)
+    Try(Path.of(java.net.URI("file://" + path.replace(" ", "%20"))).toString).getOrElse(path)
 
   /** What Maven, javac (also through Gradle) and kotlinc print about a file that does not compile:
     * `[ERROR] /src/A.java:[16,38] ';' expected`, `/src/A.java:16: error: ';' expected`,

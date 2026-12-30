@@ -85,4 +85,17 @@ class AppProblemsTest extends AppSuite:
     assertEquals(on(ide.state.status.get), "Run shop failed, the output is in Services")
     on(ide.buildEnded("Run shop", 0, "", "Services"))
     assert(!rows.exists(_.source == "Maven"), rows)
+    val elsewhere = Some(Some(java.nio.file.Path.of("/another/project").toAbsolutePath))
+    on(ide.buildEnded(
+      "Maven Build",
+      1,
+      s"[ERROR] $file:[8,9] illegal start of expression\n",
+      "Output",
+      from = elsewhere
+    ))
+    assert(!rows.exists(_.source == "Maven"), "a build of another project leaves these Problems")
+    val here = on(ide.openRoot)
+    on(ide.buildEnded("Maven Build", 1, s"[ERROR] $file:[8,9] x\n", "Output", from = Some(here)))
+    assert(rows.exists(_.source == "Maven"), "a build of this project fills them")
+    on(ide.buildEnded("Run shop", 0, "", "Services"))
   }

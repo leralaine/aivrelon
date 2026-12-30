@@ -128,7 +128,7 @@ private[forge] trait IdeFiles:
     findBar.open(findBar.Mode.Find, Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched))
   }
   private[forge] def findAgain(forward: Boolean): Unit =
-    val query = findBar.query.getText
+    val query = if findBar.lineMode then "" else findBar.query.getText
     if query.isEmpty && searched.isEmpty then findInFile()
     else if !findBar.showing then
       // Opening takes the first place at the caret or after it. A place that was chosen before the bar closed is passed
