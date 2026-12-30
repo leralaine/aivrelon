@@ -101,6 +101,14 @@ public interface Refunds {
     )
   }
 
+  test("a Kotlin signature is read past default values and over several lines") {
+    val before =
+      "package shop.api\n\nclass Pay {\n  fun pay(currency: String = \"USD\", cents: Int): Int = 1\n  fun split(\n    parts: Int,\n    rest: Int = 0\n  ): Int {\n    return parts\n  }\n}\n"
+    val now = before.replace("cents: Int): Int", "cents: Long): Long").replace("rest: Int = 0", "rest: Long = 0")
+    val said = ArchitectureChanges.apiChanges(rules, "src/shop/api/Pay.kt", Some(before), Some(now))
+    assertEquals(said.size, 2, said.map(_.message).mkString("\n"))
+  }
+
   test("what a Kotlin function declares inside itself is not public API") {
     val before = """package shop.api
 

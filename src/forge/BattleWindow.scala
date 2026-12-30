@@ -144,7 +144,9 @@ object BattleWindow:
                     update(one.name, _.copy(state = "repairing its answer…", request = None))
                     round(seen, read, repaired + 1, Some(problem))
                   case _ => finish(answer)
-              case _ => finish(answer)
+              // An answer that came just before Stop or the closing of the window is not tried: no tests run after Stop.
+              case Right(_) => finish(Left("Stopped"))
+              case Left(_)  => finish(answer)
             try
               val request = one.ask(prompt)
               update(

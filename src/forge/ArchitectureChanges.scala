@@ -93,7 +93,9 @@ object ArchitectureChanges:
         ).toVector
       else javaPublic.findAllMatchIn(bare).toVector
     // Each with its place, so that the members of an interface fall under it in the order of the text.
-    val placed = found.map(one => one.start(1) -> one.group(1)) ++
+    val placed = found.map(one =>
+      one.start(1) -> (if kotlin then kotlinWhole(bare, one.start(1), one.group(1)) else one.group(1))
+    ) ++
       (if kotlin then Vector.empty else javaInterfaceMembers(bare))
     var owner = pack + file
     placed.sortBy(_._1).map { (at, written) =>
@@ -122,6 +124,23 @@ object ArchitectureChanges:
         case ';' => statement = at + 1
         case _   => ()
     found.result()
+
+  /** A Kotlin declaration to the end of its parameters: a default value has `=` in it, and parameters may take several
+    * lines, so what the pattern found stops too early. After the parameters it ends at a body, an `=` or the line end.
+    */
+  private def kotlinWhole(bare: String, start: Int, found: String): String =
+    if found.count(_ == '(') <= found.count(_ == ')') then found
+    else
+      var (at, depth, opened) = (start, 0, false)
+      while at < bare.length && !(opened && depth == 0 && "{=\n".contains(bare(at))) do
+        bare(at) match
+          case '(' =>
+            depth += 1
+            opened = true
+          case ')' => depth -= 1
+          case _   => ()
+        at += 1
+      bare.substring(start, at)
 
   private val typeHead = """\b(class|interface|object)\b""".r
 
