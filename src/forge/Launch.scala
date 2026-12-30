@@ -8,80 +8,14 @@ import scala.jdk.CollectionConverters.*
 import scala.util.{Try, Using}
 import scala.util.control.NonFatal
 
+/** Whether a file is a program and how it runs alone. What each language says is in its `LanguageSupport`. */
 object EntryPoint:
-  private val noise = """(?s)/\*.*?\*/|//[^\n]*|"[^"\\]*+(?:\\.[^"\\]*+)*+"|'[^'\\]*+(?:\\.[^'\\]*+)*+'""".r
-  def runnable(f: SourceFile): Boolean =
-    val raw = f.code
-    val text = noise.replaceAllIn(raw, " ")
-    def has(pattern: String) = pattern.r.findFirstIn(text).isDefined
-    f.language match
-      case Language.Text | Language.Html | Language.Css | Language.Json => false
-      // Node.js runs these. Code for a browser and tags need the project's own scripts.
-      case Language.JavaScript | Language.TypeScript => !Set("jsx", "tsx")(f.name.split('.').last) &&
-        raw.trim.nonEmpty && !f.name.endsWith(".d.ts") &&
-        !has("""\b(?:document|window)\s*\.""") && !(f.name.endsWith(".js") && has("""<[A-Za-z][^>]*/>|</[A-Za-z]"""))
-      case Language.CSharp => has("""\bstatic\s+(?:async\s+)?(?:void|int|Task(?:\s*<\s*int\s*>)?)\s+Main\s*\(""") ||
-        // Without Main the statements themselves are the program. They come before every type.
-        CSharp.mask(raw).linesIterator.map(_.trim).filterNot(line =>
-          line.isEmpty || line.startsWith("#") || line.startsWith("[") || CSharp.isUsing(line)
-        ).nextOption()
-          .exists(line =>
-            !line.matches(
-              "(namespace|public|internal|private|protected|abstract|sealed|static|partial|file|readonly|class|struct|interface|enum|record|delegate|extern|unsafe|ref)\\b.*|[{}].*"
-            )
-          )
-      case Language.Java => has(
-          """\bvoid\s+main\s*\(\s*(?:(?:final\s+)?(?:java\.lang\.)?String\s*(?:\[\s*\]|\.\.\.)\s*\w+)?\s*\)\s*(?:throws\s+[\w., ]+)?\s*\{"""
-        )
-      case Language.Kotlin =>
-        has("""\bfun\s+main\s*\(\s*(?:\w+\s*:\s*Array\s*<\s*String\s*>)?\s*\)\s*(?::\s*Unit\s*)?[={]""")
-      case Language.Scala => has("""@main\b""") || has("""\bdef\s+main\s*\(\s*\w+\s*:\s*Array\s*\[\s*String\s*\]""") ||
-        has("""\bobject\s+\w+\s+extends\s+App\b""")
-      case Language.Go    => has("""(?m)^\s*package\s+main\b""") && has("""\bfunc\s+main\s*\(\s*\)\s*\{""")
-      case Language.Cpp   => has("""\b(?:int|auto|signed)\s+main\s*\([^)]*\)\s*(?:->\s*int\s*)?\{""")
-      case Language.Rust  => has("""\bfn\s+main\s*\(\s*\)""")
-      case Language.Swift => has("""@main\b""") ||
-        (Path.of(f.name).getFileName.toString == "main.swift" &&
-          has("""(?m)^(?:try\b|await\b|(?:let|var)\s+|\w+(?:\.\w+)*\s*\()"""))
-      case Language.Python =>
-        """(?m)^if\s+__name__\s*==\s*['"]__main__['"]\s*:""".r.findFirstIn(raw.replaceAll(
-          "(?s)\"\"\".*?\"\"\"|'''.*?'''",
-          ""
-        )).isDefined
+  def runnable(f: SourceFile): Boolean = LanguageSupport.of(f.language).running.runnable(f)
 
-  def commands(f: SourceFile): List[Seq[String]] =
-    val n = Path.of(f.name).getFileName.toString
-    val run = Seq(if PlatformTools.windows then "./program.exe" else "./program")
-    f.language match
-      case Language.JavaScript | Language.TypeScript                    => List(Seq("node", n))
-      case Language.Text | Language.Html | Language.Css | Language.Json =>
-        throw IllegalArgumentException("No standalone runner")
-      case Language.CSharp => List(Seq("dotnet", "run", n))
-      case Language.Swift  => List(
-          Seq("swiftc") ++ (if f.code.contains("@main") then Seq("-parse-as-library") else Nil) ++
-            Seq(n, "-o", run.head.stripPrefix("./")),
-          run
-        )
-      case Language.Cpp  => List(Seq("c++", "-std=c++17", n, "-o", run.head.stripPrefix("./")), run)
-      case Language.Java =>
-        val src = noise.replaceAllIn(f.code, " ")
-        val pkg = """(?m)^\s*package\s+([\w.]+)\s*;""".r.findFirstMatchIn(src).map(_.group(1) + ".").getOrElse("")
-        val cls = """\b(?:class|record|enum|interface)\s+(\w+)""".r.findFirstMatchIn(
-          src
-        ).map(_.group(1)).getOrElse(n.stripSuffix(".java"))
-        List(
-          Seq("javac", "-d", ".", n),
-          Seq("java", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp", ".", pkg + cls)
-        )
-      case Language.Kotlin => List(
-          KotlinHome.compile(Seq(n, "-include-runtime", "-d", "program.jar")),
-          Seq("java", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-jar", "program.jar")
-        )
-      // The Java on this computer runs the program; without --jvm system Scala CLI downloads its own JDK first.
-      case Language.Scala  => List(Seq(ScalaHome.name, "run", n, "--server=false", "--jvm", "system"))
-      case Language.Go     => List(Seq("go", "build", "-o", run.head.stripPrefix("./"), n), run)
-      case Language.Rust   => List(Seq("rustc", n, "-o", run.head.stripPrefix("./")), run)
-      case Language.Python => List(Seq(PythonHome.name, "-u", n))
+  /** The commands that run the file alone, in a folder that holds only it. */
+  def commands(f: SourceFile): List[Seq[String]] = LanguageSupport.of(f.language).running.alone(f) match
+    case Nil      => throw IllegalArgumentException("No standalone runner")
+    case commands => commands
 
 /** Scala CLI is installed as `scala-cli` or, with Scala 3.5 and later, as `scala`. */
 object ScalaHome:
@@ -100,113 +34,54 @@ object PythonHome:
 
 /** How a JVM program of many files starts when no build tool says it. */
 object JvmMain:
-  private def clean(code: String): String =
+  def clean(code: String): String =
     code.replaceAll("(?s)/\\*.*?\\*/|\"\"\".*?\"\"\"|\"(?:\\\\.|[^\"\\\\\\n])*+\"|//[^\\n]*", " ")
 
-  /** The class that holds `main`, with its package. */
+  /** The class that holds `main`, with its package: as its language names it, else as Java does. */
   def name(file: SourceFile): String =
+    LanguageSupport.of(file.language).running.mainClass(file).getOrElse(declared(file))
+
+  /** The first public type of the file, else its first type, else the file's name, with the package. */
+  def declared(file: SourceFile): String =
     val code = clean(file.code)
-    val pkg = """(?m)^\s*package\s+([\w.]+)""".r.findFirstMatchIn(code).map(_.group(1) + ".").getOrElse("")
-    val base = file.name.split('/').last.replaceFirst("\\.\\w+$", "")
-    def first(pattern: String) = pattern.r.findFirstMatchIn(code).map(_.group(1))
-    pkg +
-      (file.language match
-        case Language.Kotlin => base.capitalize + "Kt"
-        case Language.Scala  => first("""@main\s+def\s+(\w+)""").orElse(first("""\bobject\s+(\w+)""")).getOrElse(base)
-        case _               => first(
-            """\bpublic\s+(?:final\s+)?(?:class|record|enum|interface)\s+(\w+)"""
-          ).orElse(first("""\b(?:class|record|enum|interface)\s+(\w+)""")).getOrElse(base))
+    packageOf(code) + first(code, """\bpublic\s+(?:final\s+)?(?:class|record|enum|interface)\s+(\w+)""")
+      .orElse(first(code, """\b(?:class|record|enum|interface)\s+(\w+)""")).getOrElse(base(file))
+
+  /** The package of code without comments and strings, with a dot after it, or nothing. */
+  def packageOf(code: String): String =
+    """(?m)^\s*package\s+([\w.]+)""".r.findFirstMatchIn(code).map(_.group(1) + ".").getOrElse("")
+
+  /** The name of the file without its folders and its extension. */
+  def base(file: SourceFile): String = file.name.split('/').last.replaceFirst("\\.\\w+$", "")
+
+  def first(code: String, pattern: String): Option[String] = pattern.r.findFirstMatchIn(code).map(_.group(1))
 
 /** A program that belongs to a project runs where it lies, with its neighbours, data and packages. */
 object InPlace:
-  private def above(folder: Path, root: Path, files: String*): Option[Path] =
-    Iterator.iterate(folder)(_.getParent).takeWhile(at => at != null && at.startsWith(root)).find(at =>
-      files.exists(name => Files.isRegularFile(at.resolve(name)))
-    )
-
   /** The folder and the commands. */
   def of(
     file: SourceFile,
     path: Path,
     root: Path,
-    files: Vector[(SourceFile, Path)] = Vector.empty
+    files: Vector[(SourceFile, Path)] = Vector.empty,
+    models: ProjectModels = ProjectModels()
   ): Option[(Path, Vector[Vector[String]])] =
-    known(file, path, root).orElse(together(file, path, root, files))
-
-  private def known(file: SourceFile, path: Path, root: Path): Option[(Path, Vector[Vector[String]])] =
-    file.language match
-      case Language.Python =>
-        val home = Iterator.iterate(path.getParent)(_.getParent).takeWhile(at =>
-          at != null && at.startsWith(root)
-        ).find(at => Files.isDirectory(at.resolve(".venv"))).getOrElse(root)
-        Some(home -> Vector(Vector(PythonHome.of(home), "-u", home.relativize(path).toString)))
-      // A build of sbt knows the whole project. Without it, Scala CLI takes the folder as it is.
-      case Language.Scala if above(path.getParent, root, "build.sbt").nonEmpty =>
-        above(path.getParent, root, "build.sbt").map(_ -> Vector(Vector("sbt", "run")))
-      case Language.Scala => above(path.getParent, root, "project.scala").map(_ ->
-          Vector(Vector(ScalaHome.name, "run", ".", "--server=false", "--jvm", "system")))
-      case Language.Go =>
-        above(path.getParent, root, "go.mod").map(_ => path.getParent -> Vector(Vector("go", "run", ".")))
-      case Language.Rust => above(path.getParent, root, "Cargo.toml").filter(_.resolve("src/main.rs") == path).map(_ ->
-          Vector(Vector("cargo", "run")))
-      case Language.Swift => above(path.getParent, root, "Package.swift").map(_ -> Vector(Vector("swift", "run")))
-      case Language.Java | Language.Kotlin =>
-        above(path.getParent, root, "build.gradle.kts", "build.gradle").filter(at =>
-          Vector("build.gradle.kts", "build.gradle").map(at.resolve).filter(Files.isRegularFile(_)).exists(script =>
-            Try(Files.readString(script)).toOption.exists(text =>
-              "\\bapplication\\b".r.findFirstIn(text).nonEmpty && "mainClass".r.findFirstIn(text).nonEmpty
-            )
-          )
-        ).map { at =>
-          val wrapper = above(
-            at,
-            root,
-            if PlatformTools.windows then "gradlew.bat" else "gradlew"
-          ).map(_.resolve(if PlatformTools.windows then "gradlew.bat" else "gradlew").toString)
-          // The wrapper of a downloaded project may have lost its right to run.
-          at -> Vector(wrapper.fold(Vector("gradle"))(script =>
-            if PlatformTools.windows then Vector(script) else Vector("sh", script)
-          ) ++ Vector("--console=plain", "run"))
-        }.orElse(above(path.getParent, root, "pom.xml").map(at =>
-          at -> Vector(Vector("mvn", "-q", "compile", "exec:java", "-Dexec.mainClass=" + JvmMain.name(file)))
-        ))
-      case _ => None
+    val running = LanguageSupport.of(file.language).running
+    running.inProject(file, path, root, models).orElse(together(running, file, path, root, files))
 
   /** A program of several files without a build tool: everything of its language is compiled together. */
   private def together(
+    running: Running,
     file: SourceFile,
     path: Path,
     root: Path,
     files: Vector[(SourceFile, Path)]
   ): Option[(Path, Vector[Vector[String]])] =
     val same = files.filter((other, at) => other.language == file.language && at.startsWith(root))
-    // The other programs of C++ have a main of their own.
-    val needed = if file.language == Language.Cpp then
-      same.filter((other, at) => at.getParent == path.getParent && (at == path || !EntryPoint.runnable(other)))
-    else same
-    val sources = needed.map((_, at) => root.relativize(at).toString).filterNot(name =>
-      name.endsWith(".h") || name.endsWith(".hpp") || name.endsWith(".kts")
-    ).sorted
+    val sources = running.companions(file, path, same).map((_, at) => root.relativize(at).toString)
+      .filter(running.compiled).sorted
     def built = Files.createTempDirectory("aivrelon-build-")
-    Option.when(sources.size > 1)(file.language).collect {
-      case Language.Java =>
-        val out = built
-        Vector(
-          Vector("javac", "-d", out.toString) ++ sources,
-          Vector("java", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp", out.toString, JvmMain.name(file))
-        )
-      case Language.Kotlin =>
-        val jar = built.resolve("program.jar").toString
-        Vector(
-          KotlinHome.compile(sources ++ Vector("-include-runtime", "-d", jar)),
-          Vector("java", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-cp", jar, JvmMain.name(file))
-        )
-      case Language.Scala => Vector(Vector(ScalaHome.name, "run") ++ sources ++
-          Vector("--main-class", JvmMain.name(file), "--server=false", "--jvm", "system"))
-      case Language.Cpp =>
-        val program = built.resolve(if PlatformTools.windows then "program.exe" else "program").toString
-        Vector(Vector("c++", "-std=c++17") ++ sources ++ Vector("-o", program), Vector(program))
-    }.map(root -> _)
+    if sources.size > 1 then running.together(file, sources, () => built).map(root -> _) else None
 
 enum Gate(val title: String):
   case Started extends Gate("No wait")

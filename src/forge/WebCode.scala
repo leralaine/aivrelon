@@ -19,13 +19,7 @@ object WebKind:
     case _                                 => None
 
   /** For code that is not in a file. */
-  def of(language: Language): Option[WebKind] = language match
-    case Language.JavaScript => Some(Script)
-    case Language.TypeScript => Some(Tsx)
-    case Language.Html       => Some(Html)
-    case Language.Css        => Some(Scss)
-    case Language.Json       => Some(Json)
-    case _                   => None
+  def of(language: Language): Option[WebKind] = LanguageSupport.of(language).webKind
 
 /** Reads JavaScript, TypeScript, JSX, HTML, CSS and JSON well enough for colours, folding, brackets and closing tags.
   * It never fails: what it does not know stays plain.

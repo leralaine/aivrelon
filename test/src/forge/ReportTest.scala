@@ -59,7 +59,8 @@ public class Main {
   }
 
   test("a project chooses what each rule says") {
-    val preferences = java.util.prefs.Preferences.userRoot().node("aivrelon-test-inspections")
+    val preferences =
+      java.util.prefs.Preferences.userRoot().node("aivrelon-test-inspections-" + java.util.UUID.randomUUID())
     try
       val profile = Inspections.Profile(preferences)
       val found = Analyzer.find(Vector(sample))

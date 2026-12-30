@@ -126,6 +126,10 @@ final class PluginStore(val root: Path, prefs: Preferences):
   /** Whether the user already agreed to everything that this version asks for. */
   def agreed(manifest: PluginManifest): Boolean = consent(manifest.id).exists(_.covers(manifest))
 
+  /** Whether the user already agreed to this much for the plugin `id`. */
+  def covers(id: String, level: PluginLevel, permissions: Set[PluginPermission]): Boolean =
+    consent(id).exists(found => permissions.subsetOf(found.permissions) && level.ordinal <= found.level.ordinal)
+
   def turn(id: String, on: Boolean): Unit = consent(id).foreach(found => save(id, found.copy(on = on)))
 
   def remove(plugin: InstalledPlugin): Unit = synchronized {

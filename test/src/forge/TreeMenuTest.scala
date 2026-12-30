@@ -104,7 +104,8 @@ class TreeMenuTest extends UiSuite:
     on(menu.rename("com/example/web/Server.java"))
     appears("com/example/web/Backend.java")
     waitFor("the code is changed")(Files.readString(path("com/example/web/Client.java")).contains("Backend server"))
-    assert(Files.readString(path("com/example/web/Backend.java")).contains("class Backend"))
+    // The class and its users are written one after another, so each is waited for.
+    waitFor("the class is renamed")(Files.readString(path("com/example/web/Backend.java")).contains("class Backend"))
     assert(!Files.exists(path("com/example/web/Server.java")))
   }
 

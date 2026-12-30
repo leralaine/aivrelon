@@ -68,12 +68,13 @@ object SyntaxHighlighter:
 
   /** The file name decides how web languages are read; other languages share one set of rules. */
   def compute(file: String, language: Language, code: String): StyleSpans[Collection[String]] =
-    if language == Language.CSharp then cache.computeIfAbsent("cs" + 0.toChar + code, _ => spans(CSharp.styles(code)))
-    else
-      WebKind.of(file).orElse(WebKind.of(language)) match
-        case Some(kind) =>
-          cache.computeIfAbsent(kind.ordinal.toString + 0.toChar + code, _ => WebCode.colours(kind, code))
-        case None => compute(code)
+    LanguageSupport.of(language).colours match
+      case Some(colours) =>
+        cache.computeIfAbsent(language.extension + 0.toChar + code, _ => spans(colours(code)))
+      case None => WebKind.of(file).orElse(WebKind.of(language)) match
+          case Some(kind) =>
+            cache.computeIfAbsent(kind.ordinal.toString + 0.toChar + code, _ => WebCode.colours(kind, code))
+          case None => compute(code)
 
   /** Colours from a plugin: patterns with a style, the first match wins. */
   def compute(code: String, rules: Vector[(Pattern, String)]): StyleSpans[Collection[String]] =

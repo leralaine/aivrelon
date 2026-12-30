@@ -42,29 +42,32 @@ private[forge] trait IdeDebugging:
       showConsole("Debug")
       debugger.start(arguments, folder)
 
-  /** The open file, when Node.js can run it. */
+  /** The open file, with the debugger of its language. */
   private[forge] def debugFile(): Unit =
     val path = project.flatMap(_.paths.get(currentFile))
+    def engine(file: SourceFile) = LanguageSupport.of(file.language).debugging.map(_.engine)
     if debugger.active then showConsole("Debug")
-    else if !debuggable(currentFile) then
-      setStatus("Debugging works for Java, Kotlin, Scala, Python, JavaScript and TypeScript")
-    else if currentFile.language == Language.Python then
-      for open <- project; file <- path do
-        whenSaved:
-          showConsole("Debug")
-          debugger.startPython(PythonProgram.of(file, editorText, open.root), open.root)
-    else if Set(Language.Java, Language.Kotlin, Language.Scala)(currentFile.language) then
-      // The program is found as Run finds it: the open file when it has main, else the main of the project.
-      if EntryPoint.runnable(currentFile) then debugJava(currentFile)
-      else
-        val jvm = Set(Language.Java, Language.Kotlin, Language.Scala)
-        programs(found => choose(found.filter(file => jvm(file.language)), ask = false, debugJava, "Debug"))
-    else if !EntryPoint.runnable(currentFile) then
-      setStatus("This file runs in a browser. Debug a file or a command of Node.js")
+    else if !debuggable(currentFile) then setStatus("Debugging works for " + IdeDebugging.debuggable)
     else
-      path.foreach(file =>
-        debugProgram(Vector(file.toString), NodeProject.of(nodes, file).map(_.folder).getOrElse(project.get.root))
-      )
+      engine(currentFile) match
+        case Some(DebugEngine.Python) =>
+          for open <- project; file <- path do
+            whenSaved:
+              showConsole("Debug")
+              debugger.startPython(PythonProgram.of(file, editorText, open.root), open.root)
+        case Some(DebugEngine.Jvm) =>
+          // The program is found as Run finds it: the open file when it has main, else the main of the project.
+          if EntryPoint.runnable(currentFile) then debugJava(currentFile)
+          else
+            programs(found =>
+              choose(found.filter(engine(_).contains(DebugEngine.Jvm)), ask = false, debugJava, "Debug")
+            )
+        case _ if !EntryPoint.runnable(currentFile) =>
+          setStatus("This file runs in a browser. Debug a file or a command of Node.js")
+        case _ =>
+          path.foreach(file =>
+            debugProgram(Vector(file.toString), NodeProject.of(nodes, file).map(_.folder).getOrElse(project.get.root))
+          )
 
   /** Starts the debugger on a Java, Kotlin or Scala file that has main. */
   private[forge] def debugJava(program: SourceFile): Unit =
@@ -72,7 +75,9 @@ private[forge] trait IdeDebugging:
       whenSaved:
         showConsole("Debug")
         val known = files.flatMap(other => open.paths.get(other).map(other -> _))
-        val sources = known.map(_._2).filter(at => at.toString.endsWith(".java") || at.toString.endsWith(".kt"))
+        val sources = known.collect {
+          case (other, at) if LanguageSupport.of(other.language).debugging.exists(_.places(at)) => at
+        }
         Try(JavaProgram.of(program, file, open.root, known)) match
           case scala.util.Success(started) => debugger.startJava(started, sources)
           case scala.util.Failure(error)   => setStatus(Problems.text(error))
@@ -137,3 +142,9 @@ private[forge] trait IdeDebugging:
     val snapshot = debugSession.snapshot
     s"state=${snapshot.state}; line=${snapshot.line}; variables=${snapshot.variables}; breakpoints=${snapshot.breakpoints}\n" +
       snapshot.logs.takeRight(20).map(log => s"${log.time} ${log.level} ${log.message}").mkString("\n")
+
+private[forge] object IdeDebugging:
+  /** The languages a debugger holds, as a person reads them: "Java, Kotlin and Python". */
+  def debuggable: String =
+    val titles = LanguageSupport.all.filter(_.debugger).map(_.language).sortBy(_.ordinal).map(_.title)
+    if titles.size < 2 then titles.mkString else titles.init.mkString(", ") + " and " + titles.last

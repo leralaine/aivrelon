@@ -22,7 +22,8 @@ object Replacement:
   ): Plan =
     val exact = FindInFiles.replacer(query, replacement, matchCase)
     def replace(file: SourceFile, text: String): (String, Int) =
-      if structural then Structural.replace(text, query, replacement, hash = file.language == Language.Python)
+      if structural then
+        Structural.replace(text, query, replacement, hash = LanguageSupport.of(file.language).lexing.hashComments)
       else exact(text)
     val results = files.map { (file, held) =>
       held.map(Success(_)).getOrElse(Try(open.peek(file))) match

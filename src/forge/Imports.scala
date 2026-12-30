@@ -8,8 +8,9 @@ object CodeText:
   /** The name tells .ts from .tsx. */
   def mask(file: String, language: Language, code: String): String =
     WebKind.of(file).fold(mask(language, code))(WebCode.mask(_, code))
-  def mask(language: Language, code: String): String = if language == Language.CSharp then CSharp.mask(code)
-  else WebKind.of(language).fold(Lexer.mask(code, Lexer.read(language, code)))(WebCode.mask(_, code))
+  def mask(language: Language, code: String): String = LanguageSupport.of(language).masker match
+    case Some(masker) => masker(code)
+    case None         => WebKind.of(language).fold(Lexer.mask(code, Lexer.read(language, code)))(WebCode.mask(_, code))
 
 /** Where the imports of a file are, counted in lines from 0; `last` is included. */
 case class ImportBlock(first: Int, last: Int, count: Int):

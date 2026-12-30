@@ -36,6 +36,18 @@ object PluginCheck:
             val result = Trial(folder.toAbsolutePath.normalize, manifest, answer, locate).run()
             Report(result.ok, head ++ result.lines)
 
+  /** The part of the check that runs nothing of the plugin: plugin.json and the API it is made for. A package from the
+    * catalog passes it before the user is asked, and scripts/catalog.sh before an example is published.
+    */
+  def manifest(folder: Path): Report =
+    PluginManifest.read(folder.toAbsolutePath.normalize) match
+      case Left(problems)  => Report(false, "plugin.json has mistakes:" +: problems.map("  " + _))
+      case Right(manifest) =>
+        Report(
+          true,
+          Vector(s"plugin.json is fine: ${manifest.name} ${manifest.version}, ${PluginPage.details(manifest)}")
+        )
+
   /** Builds the sources aside and looks at the class without running it: it needs the real window. */
   private def module(dir: Path, manifest: PluginManifest): Either[Vector[PluginProblem], Vector[String]] =
     val built = PluginBuild.sources(dir).nonEmpty

@@ -14,7 +14,8 @@ object Folds:
     def add(from: Int, until: Int): Unit =
       if until > from && lines.slice(from + 1, until + 1).exists(_.trim.nonEmpty) then
         found(from) = found.getOrElse(from, 0).max(until)
-    if language == Language.Python then
+    val folding = LanguageSupport.of(language).folding
+    if folding == Folding.Indent then
       def indent(index: Int) = lines(index).takeWhile(_.isWhitespace).length
       lines.indices.filter(index =>
         masked.substring(
@@ -26,7 +27,7 @@ object Folds:
           lines.indices.drop(from + 1).takeWhile(index => lines(index).isBlank || indent(index) > indent(from))
         inside.findLast(index => !lines(index).isBlank).foreach(add(from, _))
       }
-    else if language != Language.Text then
+    else if folding == Folding.Brackets then
       val open = scala.collection.mutable.Stack.empty[(Char, Int)]
       val pairs = Map('}' -> '{', ')' -> '(', ']' -> '[')
       masked.indices.foreach { at =>

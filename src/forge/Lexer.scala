@@ -16,14 +16,13 @@ final case class Lexeme(
 
 /** The one reader of comments and strings of the languages that are not for the web. Everything outside its lexemes is code. */
 object Lexer:
-  private def slash(language: Language) = LanguageSupport.of(language).slashComments
-  /** Where a comment may hold another one. */
-  private def nesting(language: Language) = LanguageSupport.of(language).nestedComments
   private val character = "'(\\\\u[0-9a-fA-F]{4}|\\\\.|[^\\\\'\n])'".r.pattern
   private val cppRaw = "R\"([^\\s()\\\\]{0,16})\\(".r.pattern
 
   def read(language: Language, code: String): Vector[Lexeme] =
-    val python = language == Language.Python
+    val rules = LanguageSupport.of(language).lexing
+    val hash = rules.hashComments
+    val apostrophe = rules.apostropheStrings
     val found = Vector.newBuilder[Lexeme]
     var i = 0
 
@@ -51,7 +50,7 @@ object Lexer:
         if code.startsWith("*/", at) then
           depth -= 1
           at += 2
-        else if nesting(language) && code.startsWith("/*", at) then
+        else if rules.nestedComments && code.startsWith("/*", at) then
           depth += 1
           at += 2
         else at += 1
@@ -77,14 +76,14 @@ object Lexer:
       if at < code.length then put(at + 1, "\"", lines = true) else put(code.length, "\"", open = true, lines = true)
     def startsWord = i == 0 || !code(i - 1).isLetterOrDigit && code(i - 1) != '_'
     /** `r#"…"#` of Rust and `R"x(…)x"` of C++. */
-    def raw(): Boolean = language match
-      case Language.Rust if code(i) == 'r' && (startsWord || code(i - 1) == 'b') =>
+    def raw(): Boolean = rules.raw match
+      case RawStrings.Hashes if code(i) == 'r' && (startsWord || code(i - 1) == 'b') =>
         var at = i + 1
         while at < code.length && code(at) == '#' do at += 1
         val there = at < code.length && code(at) == '"'
         if there then until("\"" + "#" * (at - i - 1), at + 1, "\"")
         there
-      case Language.Cpp if code(i) == 'R' && startsWord =>
+      case RawStrings.Delimited if code(i) == 'R' && startsWord =>
         val matcher = cppRaw.matcher(code).region(i, code.length)
         val there = matcher.lookingAt()
         if there then until(")" + matcher.group(1) + "\"", matcher.end, "\"")
@@ -93,16 +92,16 @@ object Lexer:
 
     while i < code.length do
       val char = code(i)
-      if python && char == '#' then put(lineEnd(i), "#", comment = true, open = true)
-      else if slash(language) && code.startsWith("//", i) then put(lineEnd(i), "//", comment = true, open = true)
-      else if slash(language) && code.startsWith("/*", i) then block()
-      else if language == Language.CSharp && (code.startsWith("@\"", i) || code.startsWith("@$\"", i) || code.startsWith("$@\"", i)) then
+      if hash && char == '#' then put(lineEnd(i), "#", comment = true, open = true)
+      else if rules.slashComments && code.startsWith("//", i) then put(lineEnd(i), "//", comment = true, open = true)
+      else if rules.slashComments && code.startsWith("/*", i) then block()
+      else if rules.verbatim && (code.startsWith("@\"", i) || code.startsWith("@$\"", i) || code.startsWith("$@\"", i)) then
         verbatim(code.indexOf('"', i) + 1)
       else if (char == 'r' || char == 'R') && raw() then ()
-      else if (char == '"' || python && char == '\'') && language != Language.Cpp && language != Language.Go && language != Language.Rust &&
+      else if (char == '"' || apostrophe && char == '\'') && rules.tripleQuotes &&
         code.startsWith(char.toString * 3, i) then triple(char.toString * 3)
-      else if char == '"' || python && char == '\'' then quoted(char, i + 1)
-      else if char == '`' && language == Language.Go then until("`", i + 1, "`")
+      else if char == '"' || apostrophe && char == '\'' then quoted(char, i + 1)
+      else if char == '`' && rules.backticks then until("`", i + 1, "`")
       else if char == '\'' then
         // A single character; a lone quote is code, such as a lifetime of Rust or a quoted block of Scala.
         val matcher = character.matcher(code).region(i, code.length)

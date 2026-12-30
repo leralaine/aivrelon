@@ -21,7 +21,7 @@ class WindowRuleTest extends munit.FunSuite:
   private val slow = raw"\bFiles\.|\.waitFor\(|JavaCode\.".r
 
   test("the parts of the window get no new slow work") {
-    val sources = scala.util.Using.resource(Files.list(Path.of("src/forge")))(_.iterator.asScala.toVector)
+    val sources = scala.util.Using.resource(Files.walk(Path.of("src/forge")))(_.iterator.asScala.toVector)
       .filter(_.getFileName.toString.matches("Ide.*\\.scala"))
     assert(sources.size > 10, "the sources are not where the test looks")
     val more = sources.flatMap { file =>
@@ -32,7 +32,7 @@ class WindowRuleTest extends munit.FunSuite:
   }
 
   test("every window and question is made through Ui, so it has the colours of the theme") {
-    val sources = scala.util.Using.resource(Files.list(Path.of("src/forge")))(_.iterator.asScala.toVector)
+    val sources = scala.util.Using.resource(Files.walk(Path.of("src/forge")))(_.iterator.asScala.toVector)
       .filter(file => file.toString.endsWith(".scala") && file.getFileName.toString != "Ui.scala")
     val made = raw"(?<![\w.])(new\s+)?(Alert|Stage|Dialog\[[^\]]*\]|TextInputDialog|ChoiceDialog\[[^\]]*\])\(".r
     val past = sources.flatMap(file =>
