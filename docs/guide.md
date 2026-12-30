@@ -15,7 +15,7 @@ What aivrelon does, in detail. Start with the [README](../README.md).
 
 The first start shows files and the editor, nothing more, and a small window with three ways to go on:
 
-- **Choose a preset.** Pick a language and what you do: Python for data or for a backend, Kotlin for Android, React, Unity and so on, 31 in all. Several presets add up. You see what comes and what goes before you agree, and the last preset can be undone.
+- **Choose a preset.** Pick a language and what you do: Python for data or for a backend, Kotlin for Android, React, Unity and so on, 31 in all. Several presets add up. You see what comes and what goes before you agree, and the last preset can be undone. Every preset for code keeps the Tests and Debug tabs. When two presets name different build tools, the window says which one is used. In the **Build** panel an open project uses its own tool (`pom.xml` is Maven, `build.gradle` Gradle, `pyproject.toml` Python and so on); a tool you choose there by hand stays for that project until aivrelon is closed.
 - **Set it up in detail.** Languages, look, editor, panels, plugins, AI, accounts, Docker, build and keys, with simple questions, a search and a small picture of your window.
 - **Keep it simple.**
 
@@ -29,7 +29,8 @@ Select aivrelon under Settings → Appearance to follow the workspace profile.
 Balanced uses lavender panels and a console below the editor. Full IDE uses
 an indigo workspace with a full-width console and diagnostics in the assistant.
 Use the profile selector in the toolbar to switch. Press ⌘K to filter files,
-Enter to open the first result and Escape to clear the filter. ContentView.kt
+Enter to open the first result and Escape to clear the filter. Opening a file clears the search, and a search that
+finds nothing says so. ContentView.kt
 is an editable Compose sample in the demo workspace. The window uses JavaFX 25
 preview APIs for the integrated macOS title bar.
 
@@ -64,7 +65,9 @@ The demo project exists only in memory. On the first change of a file aivrelon o
 
 A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Settings → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
 
-**Finding your way** — **Edit → Find in Files** (Ctrl/⌘+Shift+F) searches and replaces across the project. **Navigate** has Recent Files (Ctrl/⌘+E) and bookmarks, **Git → Annotate Lines** shows who changed each line.
+**Find and replace** — **Edit → Find** (⌘F / Ctrl+F) and **Replace** open a bar above the editor that stays while you work: it counts the places ("2 of 5"), marks all of them, and Enter and Shift+Enter move between them; Esc closes it. **Aa** matches capitals, **W** whole words and **.\*** regular expressions; Replace and Replace all change exactly the places found, and with **.\*** on, `$1` takes a group and `\n` writes a line end. **Navigate → Go to Line** (⌘L / Ctrl+G) uses the same bar and says when the line does not exist.
+
+**Finding your way** — **Edit → Find in Files** (Ctrl/⌘+Shift+F) searches and replaces across the project; the results are grouped by file with the match in bold. **Navigate** has Recent Files (Ctrl/⌘+E) and bookmarks, **Git → Annotate Lines** shows who changed each line.
 
 **Tests tree** — **Run → Run Tests** shows the tests of Maven, Gradle and pytest in the Tests tab, with the failures first; a double click opens the place.
 
@@ -74,7 +77,9 @@ A missing import appears by itself when only one class fits. With several, aivre
 
 **Conflicts** — **Git → Resolve Conflicts** shows yours, theirs and the result side by side, one difference at a time.
 
-**Debugging Java and Kotlin** — click a line number, open the file with `main` and press the bug button: stop at lines and at errors, step over, into and out, look into variables. Works with plain files, Maven and Gradle.
+**Problems** — under the editor, one row for each problem: `File.java:8:9  message — fix  (source)`, and the place is underlined in the code with a mark by the line number. Until Java Code Help is installed, the line above the list says so ("Java: only syntax is checked (javac). Types and names need Java Code Help (N MB).") with a button to install it, and an empty list says who looked ("No problems found by javac"). When a build or a run fails, the errors of Maven, Gradle, javac and kotlinc from its output are listed too, with their files and lines. **Quick Fix** fixes the selected row and says which ("Fix line 16"); it is unavailable when no safe fix is known.
+
+**Debugging Java and Kotlin** — click a line number and press the bug button; in a file without `main`, aivrelon finds the program to debug as Run does: stop at lines and at errors, step over, into and out, look into variables. Works with plain files, Maven and Gradle.
 
 **Java and Kotlin** — **Tools → Install Java Code Help** and **Install Kotlin Code Help** download the Java server of Eclipse and the Kotlin server (an alpha). Then mistakes show before a run, with completion of methods, Go to Definition, Rename by meaning, **Refactor This**, **Who Calls This**, **Class Hierarchy** and hints for the current line. Kotlin finds type errors in Maven and Gradle projects only.
 
@@ -304,6 +309,8 @@ In the assistant, `/model` lists the models Claude Code offers; a click or `/mod
 one of them, and `/model default` returns to the usual one.
 
 ## Tools of a task
+
+The four tools stand apart at the bottom of the rail on the left, above Settings: each opens a window of its own.
 
 - **Tools → Flight Recorder** — what was proposed, applied, tested and committed; a separate copy of the project, now or
   without a change and those applied after it (what was edited by hand stays); a report for a bug. Copies are kept in

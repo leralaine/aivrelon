@@ -156,12 +156,12 @@ Places are those of this branch on 30.12.2026; read them again before editing.
 
 ## Stage 8. Documents
 
-- [ ] `docs/ui-ux-audit.md` comes into the branch, each finding with the stage that fixed it.
-- [ ] `docs/ide-gaps.md`: the rows the audit found again (the status bar at 1100×700, Find, Go to Line) get
+- [x] `docs/ui-ux-audit.md` comes into the branch, each finding with the stage that fixed it.
+- [x] `docs/ide-gaps.md`: the rows the audit found again (the status bar at 1100×700, Find, Go to Line) get
   "aivrelon-137" in their status.
-- [ ] `docs/guide.md`: the checker line, Quick Fix of the selected row, build errors in Problems, the find bar, the
+- [x] `docs/guide.md`: the checker line, Quick Fix of the selected row, build errors in Problems, the find bar, the
   build tool from the project, the names of Settings.
-- [ ] `done.md` for every stage, the row in `specs/README.md`.
+- [x] `done.md` for every stage, the row in `specs/README.md`.
 
 ## Stage 9. Check
 

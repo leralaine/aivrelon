@@ -128,6 +128,20 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
   `scripts/check.sh --all`: 144 suites, 9 skipped, only ReformatTest failed (no ktfmt jar, as in main).
 - Not checked: the look of the new icons and of the line in the rail (stage 9).
 
+## Stage 8 (documents)
+
+- `docs/ui-ux-audit.md` is in the branch, in English as the documents of the repository are; the table of findings has
+  a column with the stage that fixed each one. The screenshots it names stayed outside the repository.
+- `docs/ide-gaps.md`: the status bar at 1100×700, Go to Line (the row and the list of aivrelon-116), Find and Replace
+  name aivrelon-137 and what it changed.
+- `docs/guide.md`: Problems (one row format, underlines, the line about Java Code Help, build errors from the output,
+  Quick Fix of the selected row), the find bar with Match case, Whole word and Regex, Go to Line, the search that
+  clears, Find in Files by file, the build tool from the project, Tests and Debug in presets, the task tools in the rail,
+  Debug without main; the names of Settings came with stage 6.
+- Checked: the documents were read against the words of the window in the code (`CheckerState`, `IdeCompletion`);
+  no personal data or home paths in them.
+- Not checked: the guide against the running window (stage 9).
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

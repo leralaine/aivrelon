@@ -17,7 +17,7 @@ Working outside aivrelon is normal ([AGENTS.md](../AGENTS.md), section 5) and is
 | --- | --- | --- |
 | Line numbers | Scrolling sideways, the text runs over the line numbers | aivrelon-34 |
 | Commit & push | The commit was made but sending failed: `Push did not finish. Branch changed. Refresh before pushing.`. The same for the Push button. Cause: a branch started from `origin/main` tracks `main`, and aivrelon takes that name (`GitPanel.remoteBranch`). Workaround: `git branch --unset-upstream` outside the IDE | aivrelon-34 |
-| Go to Line | Neither `Cmd+L` nor `Ctrl+G` opened the window (checked while the program was driven from outside; the reason was not found) | did not happen again on 27.12.2026 (opened from the menu) |
+| Go to Line | Neither `Cmd+L` nor `Ctrl+G` opened the window (checked while the program was driven from outside; the reason was not found) | did not happen again on 27.12.2026 (opened from the menu); seen again in the [audit](ui-ux-audit.md) of 30.12.2026. aivrelon-137: the editor did not pass the key to Go to Line; it does now, and Go to Line is a bar above the editor that says when the line does not exist |
 | Completion | The list pops up on an empty spot when nothing has been started (`@main`, `case class` ...) and does not always close on `Esc` | aivrelon-91: no list at a new name, Esc does not bring it back |
 | Completion and arrows | After typing a bracket, `Cmd+Right` and the arrows several times did not move the cursor and an edit landed in the wrong place. It seems the completion list takes the keys | aivrelon-91: arrows with Cmd and Option close the list |
 | End of file | `Cmd+Down` did not move the cursor to the end | aivrelon-91 |
@@ -56,7 +56,7 @@ Noticed and not fixed at the time:
 ## aivrelon-49: noticed in the window
 
 - In a small window (as at the first start) the bottom of the program does not fit: the bottom bar is not visible and the last
-  line of the terminal is cut off. In a maximized window everything is visible. **Fixed in aivrelon-52:** the console no longer grows past the space there is.
+  line of the terminal is cut off. In a maximized window everything is visible. **Fixed in aivrelon-52:** the console no longer grows past the space there is. Seen again at 1100×700 in the [audit](ui-ux-audit.md) of 30.12.2026: the rail on the left pushed the status bar out. **Fixed in aivrelon-137:** the rail scrolls.
 
 ## aivrelon-50: Maven tests without `mvn`
 
@@ -76,6 +76,6 @@ check a newer JavaFX or report the bug to OpenJFX.
 Code and documents were written in aivrelon built from the same branch. What got in the way:
 
 - The outline panel is drawn over the project tree and the file search results; clicks on a result land in the outline. Fixed in `aivrelon-117`.
-- "Go to Line" (⌘L) could not be opened: on ⌘L Spotlight took the keyboard.
-- "Find" selects what it found but does not always scroll to it.
-- "Replace" accepts only one line.
+- "Go to Line" (⌘L) could not be opened: on ⌘L Spotlight took the keyboard. aivrelon-137: ⌘L now reaches Go to Line from the editor; the look in the window is still to be checked.
+- "Find" selects what it found but does not always scroll to it. aivrelon-137: Find is a bar above the editor that counts and marks every place and shows the current one.
+- "Replace" accepts only one line. aivrelon-137: with `.*` on, `\n` in the replacement writes a line end; the field itself stays one line.
