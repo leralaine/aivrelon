@@ -1,1 +1,159 @@
-[]
+[
+  {
+    "id": "everyday-kit",
+    "name": "Everyday kit",
+    "version": "1.0.0",
+    "description": "A note for later, the history of a file, two snippets and a calm dark theme.",
+    "repository": "https://github.com/leralaine/aivrelon",
+    "ref": "newer-aivrelon-needed.lock",
+    "api": "1.0",
+    "systems": [],
+    "access": "simple",
+    "permissions": [
+      "run"
+    ],
+    "runs": [
+      "git log --oneline -20 -- ${file}"
+    ],
+    "needs": [
+      "git"
+    ],
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/everyday-kit-1.0.0-0fc50c08ccd4.aivpackage",
+      "sha256": "0fc50c08ccd4cb59401ee39f8b66addaf3f6abbf43041563a5012a1400db677a",
+      "size": 1601
+    }
+  },
+  {
+    "id": "explain-simply",
+    "name": "Explain simply",
+    "version": "1.0.0",
+    "description": "Asks your AI to explain the selected code in simple words.",
+    "repository": "https://github.com/leralaine/aivrelon",
+    "ref": "newer-aivrelon-needed.lock",
+    "api": "1.0",
+    "systems": [],
+    "access": "simple",
+    "permissions": [
+      "ai"
+    ],
+    "runs": [],
+    "needs": [],
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/explain-simply-1.0.0-85ad9b65b872.aivpackage",
+      "sha256": "85ad9b65b87251e563ab611a82a90f2d5df3fa9ae82ed5a370ba7e61f6d3949b",
+      "size": 800
+    }
+  },
+  {
+    "id": "focus-mode",
+    "name": "Focus mode",
+    "version": "1.0.0",
+    "description": "Hides everything except the code and makes the code larger. The same command brings everything back.",
+    "repository": "https://github.com/leralaine/aivrelon",
+    "ref": "newer-aivrelon-needed.lock",
+    "api": "1.0",
+    "systems": [],
+    "access": "full",
+    "permissions": [
+      "full"
+    ],
+    "runs": [],
+    "needs": [],
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/focus-mode-1.0.0-8efb0d1145fe.aivpackage",
+      "sha256": "8efb0d1145fea7929324580cfa1c759a8807b76a31a25a3155f6b1ade40d5304",
+      "size": 3191
+    }
+  },
+  {
+    "id": "markdown-view",
+    "name": "Markdown view",
+    "version": "1.1.0",
+    "description": "Shows an open Markdown file the way it will look, beside the text, and colours the text.",
+    "repository": "https://github.com/leralaine/aivrelon",
+    "ref": "newer-aivrelon-needed.lock",
+    "api": "1.6",
+    "systems": [],
+    "access": "full",
+    "permissions": [
+      "full"
+    ],
+    "runs": [],
+    "needs": [],
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/markdown-view-1.1.0-20d1123e5e26.aivpackage",
+      "sha256": "20d1123e5e2680819cbd76b377ddd09761df8e0249e89636fb97a8f923fdda3c",
+      "size": 5913
+    }
+  },
+  {
+    "id": "tidy-text",
+    "name": "Tidy text",
+    "version": "1.0.0",
+    "description": "Removes extra spaces and empty lines, and asks your AI for a better name for the selected code.",
+    "repository": "https://github.com/leralaine/aivrelon",
+    "ref": "newer-aivrelon-needed.lock",
+    "api": "1.0",
+    "systems": [],
+    "access": "script",
+    "permissions": [
+      "files.read",
+      "files.write",
+      "ai"
+    ],
+    "runs": [],
+    "needs": [
+      "Node.js"
+    ],
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/tidy-text-1.0.0-4b4a8d195b1b.aivpackage",
+      "sha256": "4b4a8d195b1bdc444b2b1926f7acbb16509f7b1a2c026a3ec6e5fcac4ea64a6d",
+      "size": 3660
+    }
+  },
+  {
+    "id": "todo-list",
+    "name": "Todo list",
+    "version": "1.0.0",
+    "description": "A panel with every TODO of the open file. Click one to go to its line.",
+    "repository": "https://github.com/leralaine/aivrelon",
+    "ref": "newer-aivrelon-needed.lock",
+    "api": "1.0",
+    "systems": [],
+    "access": "script",
+    "permissions": [
+      "files.read"
+    ],
+    "runs": [],
+    "needs": [
+      "Python 3"
+    ],
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/todo-list-1.0.0-111bde6833b7.aivpackage",
+      "sha256": "111bde6833b766850bffb59af75cd12edfca358b0723f36541ba5958b8243729",
+      "size": 2281
+    }
+  },
+  {
+    "id": "vulnerabilities",
+    "name": "Vulnerable dependencies",
+    "version": "1.1.0",
+    "description": "Finds vulnerable dependencies, updates them all and builds. Sends names and versions of libraries to osv.dev and package repositories.",
+    "repository": "https://github.com/leralaine/aivrelon",
+    "ref": "newer-aivrelon-needed.lock",
+    "api": "1.4",
+    "systems": [],
+    "access": "full",
+    "permissions": [
+      "full"
+    ],
+    "runs": [],
+    "needs": [],
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/vulnerabilities-1.1.0-ead1a2166f74.aivpackage",
+      "sha256": "ead1a2166f74e801811855ee245ccafae5e404580527661bfc7d725d0ac1c66a",
+      "size": 116148
+    }
+  }
+]

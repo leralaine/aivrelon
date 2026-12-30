@@ -172,24 +172,47 @@ object PluginRepositories:
     said
 
   /** The catalog from the main repository. Without a network the last saved copy is used, and the answer says so. */
-  def catalog(cache: Path): Either[String, (Vector[CatalogEntry], Boolean)] =
+  def catalog(cache: Path, network: CatalogNetwork = CatalogNetwork.github): Either[String, CatalogList] =
     Problems.ignore("The catalog is read without its cache")(Files.createDirectories(cache.getParent))
-    val online = Try {
-      val request = HttpRequest.newBuilder(URI.create(PluginCatalog.address)).timeout(Duration.ofSeconds(30)).header(
-        "User-Agent",
-        "aivrelon"
-      ).GET().build()
-      val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-      if response.statusCode != 200 then throw RepositoryError(s"GitHub answered ${response.statusCode}.")
-      response.body
-    }
-    online.toOption.flatMap(text =>
-      PluginCatalog.parse(text).toOption.map(entries => {
-        Problems.ignore("The catalog is read without its cache")(Files.writeString(cache, text)); (entries, false)
+    Try(network.catalog()).toOption.flatMap(text =>
+      PluginCatalog.parse(text).toOption.map(list => {
+        Problems.ignore("The catalog is read without its cache")(Files.writeString(cache, text)); list
       })
-    )
-      .orElse(Try(Files.readString(cache)).toOption.flatMap(text => PluginCatalog.parse(text).toOption.map((_, true))))
-      .toRight("The catalog is not available. Check the network.")
+    ).orElse(Try(Files.readString(cache)).toOption.flatMap(text =>
+      PluginCatalog.parse(text).toOption.map(_.copy(saved = true))
+    )).toRight("The catalog is not available. Check the network.")
+
+  /** The saved copy of the catalog, without the network. */
+  def savedCatalog(cache: Path): Option[CatalogList] =
+    Try(Files.readString(cache)).toOption.flatMap(text => PluginCatalog.parse(text).toOption.map(_.copy(saved = true)))
+
+  /** Downloads `url` into `file`, at most `limit` bytes. */
+  private[forge] def download(url: String, file: Path, limit: Long): Unit =
+    val request =
+      HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(3)).header("User-Agent", "aivrelon")
+        .GET().build()
+    val response = http.send(request, HttpResponse.BodyHandlers.ofInputStream())
+    Using.resource(response.body) { body =>
+      if response.statusCode != 200 then throw RepositoryError(s"GitHub answered ${response.statusCode}.")
+      Using.resource(Files.newOutputStream(file)) { out =>
+        val buffer = new Array[Byte](65536)
+        var written = 0L
+        var count = body.read(buffer)
+        while count >= 0 do
+          written += count
+          if written > limit then throw RepositoryError("The download is larger than the catalog says.")
+          out.write(buffer, 0, count)
+          count = body.read(buffer)
+      }
+    }
+
+  /** The text of the catalog on `main`. */
+  private[forge] def catalogText(): String =
+    val request = HttpRequest.newBuilder(URI.create(PluginCatalog.address)).timeout(Duration.ofSeconds(30))
+      .header("User-Agent", "aivrelon").GET().build()
+    val response = http.send(request, HttpResponse.BodyHandlers.ofString())
+    if response.statusCode != 200 then throw RepositoryError(s"GitHub answered ${response.statusCode}.")
+    response.body
 
   def deleteTree(path: Path): Unit =
     if Files.exists(path, LinkOption.NOFOLLOW_LINKS) then

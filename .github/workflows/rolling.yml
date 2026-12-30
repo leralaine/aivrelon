@@ -32,3 +32,51 @@ jobs:
         run: |
           gh release list --limit 100 --json tagName --jq '.[].tagName | select(endswith("-rolling"))' \
             | sort -rV | tail -n +11 | while read -r old; do gh release delete "$old" --yes; done
+  # The packages that catalog.json on main names. Building runs the project with a read-only token and nothing else
+  # in its environment; only the job below may write, and it builds nothing. Their names hold the start of their
+  # digest, so a published package never changes: only new ones are uploaded. docs/plugins/packages.md.
+  packages:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: "${{ github.event.workflow_run.head_sha }}", persist-credentials: false }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        run: |
+          curl -fsSL -o cli.gz https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-linux.gz
+          echo "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29  cli.gz" | sha256sum -c
+          gunzip -c cli.gz | sudo tee /usr/local/bin/scala-cli > /dev/null && sudo chmod +x /usr/local/bin/scala-cli && rm cli.gz
+      - name: Pack the examples
+        run: |
+          scripts/catalog.sh --packages packages
+          git diff --exit-code catalog.json || { echo "catalog.json is out of date: run scripts/catalog.sh"; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with: { name: plugin-packages, path: packages/, retention-days: 3 }
+
+  upload-packages:
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: plugin-packages, path: packages }
+      - name: Upload the new packages to the release "plugins"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          GH_REPO: "${{ github.repository }}"
+          SHA: "${{ github.event.workflow_run.head_sha }}"
+        run: |
+          if ! gh release view plugins > /dev/null 2>&1; then
+            gh release create plugins --prerelease --latest=false --target "$SHA" \
+              --title "Plugin packages" --notes "The packages of the plugin catalog (catalog.json). aivrelon installs them from Settings → Plugins → Catalog."
+          fi
+          have=$(gh release view plugins --json assets --jq '.assets[].name')
+          for file in packages/*; do
+            name=$(basename "$file")
+            if ! printf '%s\n' "$have" | grep -qxF "$name"; then gh release upload plugins "$file"; fi
+          done

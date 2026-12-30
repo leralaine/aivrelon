@@ -6,7 +6,7 @@ import javafx.scene.control.*
 import javafx.scene.input.{KeyCombination, TransferMode}
 import javafx.scene.layout.*
 import javafx.stage.{DirectoryChooser, FileChooser, Window}
-import scala.util.{Failure, Success}
+import scala.util.{Failure, Success, Try}
 
 /** Settings → Plugins: install, switch, inspect and remove. */
 /** `changed` receives the plugins every time they were read again. `trouble` tells why a script was switched off.
@@ -25,6 +25,9 @@ final class PluginPage(
   import Ui.*
   private val cards = VBox(8)
   private var owner: () => Window = () => null
+
+  /** Where the catalog and its packages come from; tests give their own. */
+  private[forge] var network: CatalogNetwork = CatalogNetwork.github
 
   def build(window: () => Window): Node =
     owner = window
@@ -60,7 +63,25 @@ final class PluginPage(
     InBackground(store.recover())(_ => reload())
     box
 
-  def reload(): Unit = InBackground(store.list) {
+  /** The plugins of the catalog as last read, from the saved copy too: the cards offer their newer versions. */
+  @volatile private var known: Vector[CatalogEntry] = Vector.empty
+
+  /** True while a plugin of the catalog is being installed or updated: the buttons for another one wait. */
+  private val busy = javafx.beans.property.SimpleBooleanProperty(false)
+
+  /** Puts a checked plugin in place. Tests make it fail to see that a failed update keeps the old version. */
+  private[forge] var installing: PreparedPlugin => Unit = plugin => store.install(plugin)
+
+  private def busyAware(button: Button): Button =
+    button.disableProperty().bind(busy)
+    button
+
+  private def catalogCache: Path = store.root.resolve("catalog.json")
+
+  def reload(): Unit = InBackground {
+    known = PluginRepositories.savedCatalog(catalogCache).map(_.entries).getOrElse(known)
+    store.list
+  } {
     case Success(plugins) =>
       changed(plugins)
       val conflicts = ActivePlugins.from(plugins).conflicts
@@ -124,8 +145,17 @@ final class PluginPage(
         val text = Vector(manifest.description).filter(_.nonEmpty).map(label(_, "small wrap"))
         val notes = Vector(PluginPage.abilities(manifest)).filter(_.nonEmpty) ++ PluginPage.commands(manifest)
         val warnings = conflicts ++ trouble(manifest.id).map("Switched off after a problem. " + _)
-        // Only plugins that came from a repository can be updated from it.
-        val update = PluginSource.readRecord(plugin.dir).toVector.map(_ => button("Update")(updateFrom(plugin)))
+        // The saved catalog already knows a newer version: the button says which. Otherwise a plugin that came from a
+        // repository or from the catalog asks there.
+        val offer = known.find(entry =>
+          entry.id == manifest.id && entry.described &&
+            PluginCatalog.state(entry, Some(manifest.version)).isInstanceOf[CatalogState.UpdateAvailable]
+        )
+        val update = offer.map(entry =>
+          busyAware(button("Update to " + entry.version.getOrElse(""))(installEntry(entry, updating = true, () => ())))
+        ).orElse(PluginSource.readRecord(plugin.dir).map(record =>
+          busyAware(button("Update")(if record.fromCatalog then updateFromCatalog(manifest) else updateFrom(plugin)))
+        )).toVector
         VBox(((row((Vector(title, space(), switch) ++ update :+ remove)*) +: text) ++
           notes.map(label(_, "muted small wrap")) ++ warnings.map(label(_, "small wrap danger-text")))*)
     box.setSpacing(6)
@@ -136,7 +166,16 @@ final class PluginPage(
     val chooser = FileChooser()
     chooser.setTitle("Choose a plugin")
     chooser.getExtensionFilters.addAll(
-      FileChooser.ExtensionFilter("Plugins", "*.aivplugin", "*.zip", "*.jar", "*.icls", "*.json", "*.xml"),
+      FileChooser.ExtensionFilter(
+        "Plugins",
+        "*.aivplugin",
+        "*.aivpackage",
+        "*.zip",
+        "*.jar",
+        "*.icls",
+        "*.json",
+        "*.xml"
+      ),
       FileChooser.ExtensionFilter("aivrelon plugin", "*.aivplugin"),
       FileChooser.ExtensionFilter("JetBrains plugin, theme or templates", "*.zip", "*.jar", "*.icls", "*.json", "*.xml")
     )
@@ -181,51 +220,245 @@ final class PluginPage(
     if dialog.showAndWait().orElse(ButtonType.CANCEL) == install then
       installFrom(repository.getText, ref.getText, method.getValue, updating = false)
 
-  /** The plugins recommended in the catalog. Each one installs from its repository, as the user asked. */
-  private def showCatalog(): Unit =
-    InBackground(PluginRepositories.catalog(store.root.resolve("catalog.json"))) {
-      case Failure(error)                                      => emptyCatalog(Left(InBackground.message(error)))
-      case Success(Left(message))                              => emptyCatalog(Left(message))
-      case Success(Right((entries, saved))) if entries.isEmpty => emptyCatalog(Right((entries, saved)))
-      case Success(Right((entries, saved)))                    =>
-        val rows = entries.map { entry =>
-          val text = VBox(
-            2,
-            label(entry.name, "row-title"),
-            label(entry.description, "muted small wrap"),
-            label(entry.repository + " · " + entry.ref, "muted small")
-          )
-          VBox(
-            6,
-            row(
-              text,
-              space(),
-              button("Install")(installFrom(entry.repository, entry.ref, "archive", updating = false))
-            ),
-            Separator()
-          )
+  /** The plugins recommended in the catalog, with what is installed and what can be updated. A plugin with a package is
+    * installed from it after the user agreed to what the catalog says it may do; an entry of the older form installs
+    * from its repository, as the user asked.
+    */
+  private[forge] def showCatalog(): Unit =
+    InBackground((PluginRepositories.catalog(catalogCache, network), installedVersions())) {
+      case Failure(error)                                    => emptyCatalog(Left(InBackground.message(error)))
+      case Success((Left(message), _))                       => emptyCatalog(Left(message))
+      case Success((Right(list), _)) if list.entries.isEmpty => emptyCatalog(Right(list))
+      case Success((Right(list), installed))                 =>
+        known = list.entries
+        val content = VBox(10)
+        def refresh(): Unit = InBackground(installedVersions()) { found =>
+          content.getChildren.setAll(catalogRows(list, found.getOrElse(Map.empty), () => refresh())*)
         }
-        val notes =
-          Vector(label("Showing the saved list: the network is not available.", "muted small wrap")).filter(_ => saved)
-        val content =
-          VBox(10, (notes ++ rows)*)
+        content.getChildren.setAll(catalogRows(list, installed, () => refresh())*)
         ui.dialog(
           "Catalog",
           "Plugins recommended by aivrelon",
           scrolled(content),
-          560,
+          600,
           owner(),
           ButtonType.CLOSE
         ).showAndWait()
     }
 
+  /** The version of every plugin that is installed, by id. */
+  private def installedVersions(): Map[String, String] =
+    store.list.flatMap(_.manifest).map(manifest => manifest.id -> manifest.version).toMap
+
+  private def catalogRows(list: CatalogList, installed: Map[String, String], done: () => Unit): Vector[Node] =
+    val states = list.entries.map(entry => entry -> PluginCatalog.state(entry, installed.get(entry.id)))
+    val updates = states.collect { case (entry, CatalogState.UpdateAvailable(_, _)) if entry.described => entry }
+    val notes =
+      Vector("Showing the saved list: the network is not available.").filter(_ => list.saved) ++
+        Option.when(list.skipped.nonEmpty)(
+          s"${list.skipped.size} more ${
+              if list.skipped.size == 1 then "entry needs" else "entries need"
+            } a newer aivrelon."
+        )
+    val head = Option.when(updates.nonEmpty) {
+      val all = busyAware(button(s"Update all (${updates.size})", "primary-button")(updateAll(updates, done)))
+      row(label(s"Updates: ${updates.map(_.name).mkString(", ")}", "small wrap"), space(), all)
+    }
+    val rows = states.map { (entry, state) =>
+      val status = state match
+        case CatalogState.Available                      => None
+        case CatalogState.Installed(version)             => Some(label(s"Installed, version $version", "muted small"))
+        case CatalogState.UpdateAvailable(have, offered) =>
+          Some(label(s"Version $have is installed, $offered is available", "small"))
+        case CatalogState.Unfit(reason) => Some(label(reason, "danger-text small wrap"))
+      val action = state match
+        case CatalogState.Available =>
+          Some(busyAware(named(
+            button("Install")(installEntry(entry, updating = false, done)),
+            "Install " + entry.name
+          )))
+        case CatalogState.UpdateAvailable(_, _) =>
+          Some(busyAware(named(button("Update")(installEntry(entry, updating = true, done)), "Update " + entry.name)))
+        case _ => None
+      val text = VBox(
+        (Vector(
+          label(entry.name, "row-title"),
+          label(entry.description, "muted small wrap"),
+          label(PluginPage.entryDetails(entry), "muted small wrap")
+        ) ++ status)*
+      )
+      text.setSpacing(2)
+      VBox(6, row((Vector(text, space()) ++ action)*), Separator())
+    }
+    notes.map(label(_, "muted small wrap")) ++ head ++ rows
+
+  private def named(button: Button, text: String): Button =
+    button.setAccessibleText(text)
+    button
+
   /** No plugin to show: the window says why, offers to read the catalog again and names the other ways. */
-  private def emptyCatalog(read: Either[String, (Vector[CatalogEntry], Boolean)]): Unit =
+  private def emptyCatalog(read: Either[String, CatalogList]): Unit =
     val again = ButtonType("Try again", ButtonBar.ButtonData.OK_DONE)
     val words = VBox(10, PluginCatalog.nothingShown(read).map(line => label(line, "muted wrap"))*)
     val answer = ui.dialog("Catalog", "Plugins recommended by aivrelon", words, 560, owner(), again, ButtonType.CLOSE)
       .showAndWait()
     if answer.orElse(ButtonType.CLOSE) == again then showCatalog()
+
+  /** Installs or updates one plugin of the catalog. With a package the user first sees what the catalog says the plugin
+    * may do; the package must then be exactly that, or nothing is installed.
+    */
+  private def installEntry(entry: CatalogEntry, updating: Boolean, done: () => Unit): Unit =
+    entry.source match
+      case CatalogOrigin.Repository(repository, ref) => installFrom(repository, ref, "archive", updating)
+      case _                                         => if claim() then confirmAndDeliver(entry, updating, done)
+
+  /** Takes the one place for installing from the catalog. False, and nothing starts, while another holds it. */
+  private def claim(): Boolean =
+    if busy.get then
+      status("Another plugin is being installed")
+      false
+    else
+      busy.set(true)
+      true
+
+  /** Asks and installs while holding the place; every way out gives it back exactly once. */
+  private def confirmAndDeliver(entry: CatalogEntry, updating: Boolean, done: () => Unit): Unit =
+    val verb = if updating then "Update" else "Install"
+    val headline = s"$verb ${entry.name} ${entry.version.getOrElse("")}?"
+    val lines = PluginPage.entryDetails(entry) +: PluginPage.entryConsent(entry)
+    val agreed =
+      try agree(headline, lines, PluginPage.warning(entry.access), verb)
+      catch
+        case scala.util.control.NonFatal(error) =>
+          busy.set(false)
+          throw error
+    if !agreed then busy.set(false)
+    else
+      status("Fetching " + entry.name)
+      InBackground(deliver(entry)) { result =>
+        busy.set(false)
+        result match
+          case Success(name)               => status(name + (if updating then " updated" else " installed"))
+          case Failure(error: PluginError) =>
+            status("Plugin was not installed")
+            ui.error(s"${entry.name} was not installed", PluginPage.problems(error.problems), owner())
+          case Failure(error) =>
+            status("Plugin was not installed")
+            ui.error(s"${entry.name} was not installed", InBackground.message(error), owner())
+        reload()
+        done()
+      }
+
+  /** Every plugin with a newer version in the catalog, one after another. One that fails keeps its old version. */
+  private def updateAll(entries: Vector[CatalogEntry], done: () => Unit): Unit =
+    if claim() then
+      InBackground(store.list.flatMap(_.manifest).map(manifest => manifest.id -> manifest).toMap) {
+        case Failure(error) =>
+          busy.set(false)
+          ui.error("Cannot read the plugins folder", InBackground.message(error), owner())
+        case Success(installed) => askUpdateAll(entries, installed, done)
+      }
+
+  private def askUpdateAll(entries: Vector[CatalogEntry], installed: Map[String, PluginManifest], done: () => Unit)
+    : Unit =
+    val lines = entries.flatMap { entry =>
+      val covered = store.covers(entry.id, entry.access, entry.permissions)
+      Vector(s"${entry.name} ${entry.version.getOrElse("")}") ++
+        Option.when(PluginPage.asksMore(entry, installed.get(entry.id), covered))(
+          "   asks for more than before:\n" + PluginPage.entryConsent(entry).mkString("\n")
+        )
+    }
+    val warnings = entries.flatMap(entry => PluginPage.warning(entry.access).map(entry.name + ": " + _)).distinct
+    val agreed =
+      try
+        agree(
+          s"Update ${entries.size} plugins?",
+          lines,
+          warnings.headOption.map(_ => warnings.mkString("\n")),
+          "Update all"
+        )
+      catch
+        case scala.util.control.NonFatal(error) =>
+          busy.set(false)
+          throw error
+    if !agreed then busy.set(false)
+    else
+      status(s"Updating ${entries.size} plugins")
+      InBackground(entries.map(entry => entry -> Try(deliver(entry)))) { result =>
+        busy.set(false)
+        val failed = result.toOption.toVector.flatten.collect { case (entry, Failure(error)) =>
+          s"${entry.name}: " +
+            (error match
+              case problem: PluginError => problem.problems.map(_.message).mkString(" ")
+              case other                => InBackground.message(other))
+        }
+        status(if failed.isEmpty then s"${entries.size} plugins updated"
+        else s"${failed.size} plugins were not updated")
+        if failed.nonEmpty then
+          ui.error(
+            "Some plugins were not updated",
+            (failed :+ "They keep the version they had.").mkString("\n"),
+            owner()
+          )
+        reload()
+        done()
+      }
+
+  /** Downloads, checks and installs a plugin of the catalog. Runs in the background; returns its name. */
+  private def deliver(entry: CatalogEntry): String =
+    val staging = Files.createTempDirectory("aivrelon-package-")
+    try
+      val folder = PluginDelivery.fetch(entry, network, staging).fold(
+        problems => throw PluginError(problems.map(PluginProblem("", _))),
+        identity
+      )
+      val plugin = store.prepare(folder)
+      // An update keeps a plugin that the user switched off switched off.
+      val off = store.list.exists(found => found.folder == plugin.manifest.id && found.state == PluginState.Off)
+      try
+        release(plugin.manifest.id)
+        installing(plugin)
+        if off then store.turn(plugin.manifest.id, false)
+        plugin.manifest.name
+      catch
+        case scala.util.control.NonFatal(error) =>
+          store.discard(plugin)
+          throw error
+    finally PluginRepositories.deleteTree(staging)
+
+  /** A plugin installed from the catalog: its entry there, if it has a newer version. */
+  private def updateFromCatalog(manifest: PluginManifest): Unit =
+    if claim() then
+      status("Reading the catalog")
+      InBackground(PluginRepositories.catalog(catalogCache, network)) { read =>
+        val offer = read match
+          case Success(Right(list)) =>
+            known = list.entries
+            list.entries.find(_.id == manifest.id).map(entry =>
+              entry -> PluginCatalog.state(entry, Some(manifest.version))
+            )
+          case _ => None
+        offer match
+          case Some((entry, CatalogState.UpdateAvailable(_, _))) if entry.described =>
+            // The place stays taken: the question and the install follow.
+            confirmAndDeliver(entry, updating = true, () => ())
+          case _ =>
+            busy.set(false)
+            (read, offer) match
+              case (Success(Left(message)), _) => ui.error("Cannot read the catalog", message, owner())
+              case (Failure(error), _) => ui.error("Cannot read the catalog", InBackground.message(error), owner())
+              case (_, Some((entry, CatalogState.UpdateAvailable(_, _)))) =>
+                installEntry(entry, updating = true, () => ())
+              case (_, Some((_, CatalogState.Unfit(reason)))) =>
+                ui.error("Cannot update " + manifest.name, reason, owner())
+              case _ => status("No updates")
+      }
+
+  private def agree(headline: String, lines: Vector[String], warning: Option[String], action: String): Boolean =
+    val ok = ButtonType(action, ButtonBar.ButtonData.OK_DONE)
+    val shown = lines.map(label(_, "wrap soft")) ++ warning.map(label(_, "wrap danger-text"))
+    ui.dialog("Plugin", headline, VBox(10, shown*), 480, owner(), ButtonType.CANCEL, ok)
+      .showAndWait().orElse(ButtonType.CANCEL) == ok
 
   /** Gets a plugin from its repository, checks it and builds it. Then the user is asked as for any other plugin. */
   private def installFrom(repository: String, ref: String, method: String, updating: Boolean): Unit =
@@ -357,7 +590,7 @@ final class PluginPage(
     box
 
   private def prepareOwn(source: Path): Unit =
-    InBackground(store.prepare(source)) {
+    InBackground(PluginPage.prepareFile(store, source)) {
       case Failure(error: PluginError) =>
         status("Plugin was not installed")
         ui.error("This plugin has mistakes", PluginPage.problems(error.problems), owner())
@@ -476,6 +709,33 @@ final class PluginPage(
       }
 
 object PluginPage:
+
+  /** A chosen file or folder, checked and copied beside the installed plugins. A package (.aivpackage) is read with its
+    * checks first, and against the digest of the `.sha256` file beside it when there is one.
+    */
+  def prepareFile(store: PluginStore, source: Path): PreparedPlugin =
+    if !source.getFileName.toString.endsWith(Packages.extension) || !Files.isRegularFile(source) then
+      store.prepare(source)
+    else
+      val staging = Files.createTempDirectory("aivrelon-package-")
+      try
+        val beside = source.resolveSibling(source.getFileName.toString + ".sha256")
+        val digest = Option.when(Files.isRegularFile(beside))(Files.readString(beside).trim.takeWhile(!_.isWhitespace))
+        val folder = staging.resolve("plugin")
+        Packages.read(source, digest, folder).flatMap(found =>
+          Either.cond(found.kind == "plugin", found, s"This package is a ${found.kind}, not a plugin.")
+        ).flatMap(found =>
+          Either.cond(
+            found.supports(PluginSource.system),
+            found,
+            s"It works on ${found.systems.mkString(", ")}, not on ${PluginSource.system}."
+          )
+        ).flatMap(found => ApiVersion.problem(found.api).toLeft(found)).left.foreach(message =>
+          throw PluginError(Vector(PluginProblem("", message)))
+        )
+        PluginDelivery.clean(folder)
+        store.prepare(folder)
+      finally PluginRepositories.deleteTree(staging)
   def details(manifest: PluginManifest): String =
     (Vector(manifest.level.title, "version " + manifest.version) ++
       Vector(manifest.author).filter(_.nonEmpty).map("by " + _)).mkString(" · ")
@@ -492,11 +752,48 @@ object PluginPage:
     ).mkString("Commands: ", ", ", "")
   )
 
+  /** The line under the name of a catalog entry: version, kind and what it needs, or where it comes from. */
+  def entryDetails(entry: CatalogEntry): String = entry.source match
+    case CatalogOrigin.Repository(repository, ref) => s"$repository · $ref"
+    case other                                     =>
+      val where = other match
+        case CatalogOrigin.Package(_, _, size)  => PluginPage.size(size)
+        case CatalogOrigin.Folder(_, ref, path) => s"$path at $ref"
+        case _                                  => ""
+      (entry.version.map("version " + _).toVector ++ Vector(entry.access.title) ++
+        Option.when(entry.needs.nonEmpty)("needs " + entry.needs.mkString(", ")) ++ Vector(where)).mkString(" · ")
+
+  def size(bytes: Long): String =
+    if bytes < 1024 * 1024 then s"${(bytes + 1023) / 1024} KB" else f"${bytes / 1048576.0}%.1f MB"
+
+  /** Whether an update asks the user for more than before: no installed manifest to compare with, permissions or access
+    * beyond what the user agreed to (`covered`), or programs to run or things it needs that the installed version did
+    * not have.
+    */
+  def asksMore(entry: CatalogEntry, installed: Option[PluginManifest], covered: Boolean): Boolean =
+    installed match
+      case None           => true
+      case Some(manifest) =>
+        !covered || entry.runs.exists(!PluginDelivery.runs(manifest).contains(_)) ||
+        entry.needs.exists(!PluginDelivery.needs(manifest).contains(_))
+
+  /** What the catalog says a plugin may do, shown before its package is downloaded. */
+  def entryConsent(entry: CatalogEntry): Vector[String] =
+    Vector(entry.description).filter(_.nonEmpty) ++
+      Vector(permissionsText(PluginPermission.values.filter(entry.permissions).toVector, entry.runs.map("   " + _))) ++
+      Option.when(entry.needs.nonEmpty)("It needs on this computer: " + entry.needs.mkString(", ") + ".") ++
+      Vector(entry.source match
+        case CatalogOrigin.Folder(repository, _, _) =>
+          s"It is downloaded from $repository and checked against what the catalog says before anything is installed."
+        case _ => "The download is checked against the SHA-256 of the catalog before anything is installed.")
+
   def consentText(manifest: PluginManifest): String =
     val programs = manifest.commands.collect { case PluginCommand(_, title, _, _, PluginAction.Run(command)) =>
       s"   $title: ${command.mkString(" ")}"
     }
-    val permissions = ordered(manifest)
+    permissionsText(ordered(manifest), programs)
+
+  private def permissionsText(permissions: Vector[PluginPermission], programs: Vector[String]): String =
     if permissions.isEmpty then "It asks for no permissions."
     else
       "It will be able to:\n" + permissions.map(permission =>
@@ -504,7 +801,9 @@ object PluginPage:
           (if permission == PluginPermission.Run && programs.nonEmpty then programs.mkString("\n", "\n", "") else "")
       ).mkString("\n")
 
-  def warning(manifest: PluginManifest): Option[String] = manifest.level match
+  def warning(manifest: PluginManifest): Option[String] = warning(manifest.level)
+
+  def warning(level: PluginLevel): Option[String] = level match
     case PluginLevel.Simple => None
     case PluginLevel.Script => Some(
         "This plugin runs its own script with your user rights. aivrelon cannot limit what the script does outside the editor. Continue only if you trust the author."

@@ -5,3 +5,5 @@ PKGBUILD text eol=lf
 *.png binary
 *.ico binary
 *.icns binary
+examples/plugins/** -text
+catalog.json text eol=lf
