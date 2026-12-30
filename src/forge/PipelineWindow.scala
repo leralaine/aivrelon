@@ -1,0 +1,450 @@
+package forge
+
+import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
+import javafx.animation.{KeyFrame, Timeline}
+import javafx.application.Platform
+import javafx.scene.Node
+import javafx.scene.control.{CheckBox, ComboBox, ListCell, Spinner, TextArea, TextField, Tooltip}
+import javafx.scene.layout.{HBox, Priority, VBox}
+import scala.jdk.CollectionConverters.*
+import scala.util.{Failure, Success, Try}
+
+import Pipeline.{Run, Stage, Status}
+
+/** Tools → Issue to Pull Request: a feature made from a GitHub issue, drawn as its stages one after another. Each stage
+  * has its switch; a stage that waits has Approve, Redo and Remarks. Merging is a button of its own and asks first.
+  */
+object PipelineWindow:
+  /** GitHub, the AI and the working copies for the window; a test gives stand-ins. */
+  trait Hands:
+    /** owner/name on GitHub, empty when the project has no remote there. Read beside the window. */
+    def repo: String
+    def issues(): Vector[Issue]
+    def issue(number: Int): Issue
+    def work(stopped: () => Boolean): Pipeline.Work
+    def refresh(run: Run): Either[String, Run]
+    def merge(run: Run): Either[String, Run]
+
+  def hands(
+    root: Path,
+    provider: () => Option[AiProvider],
+    host: () => Option[CodeHost] = () => PipelineWork.github(),
+    tasks: Path = PipelineWork.usual
+  ): Hands = new Hands:
+    lazy val repo: String = PipelineWork.repo(root)
+    private def api =
+      host().getOrElse(throw IllegalArgumentException("Sign in to GitHub first: open the Pull Requests tab"))
+    private def known =
+      require(repo.nonEmpty, "The project has no remote on github.com")
+      repo
+    def issues() = api.issues(known)
+    def issue(number: Int) = api.issue(known, number)
+    // The assistant is chosen when the run starts, on the thread of the window, as the settings are read there.
+    def work(stopped: () => Boolean) =
+      val chosen = provider()
+      PipelineWork(root, () => chosen, host, tasks, stopped = stopped)
+    def refresh(run: Run) = PipelineWork(root, provider, host, tasks).refresh(run)
+    def merge(run: Run) = PipelineWork(root, provider, host, tasks).merge(run)
+
+  /** `open` opens the working copy as a project, `browse` the pull request, `confirm` asks before a merge. */
+  def content(
+    root: Path,
+    hands: Hands,
+    confirm: String => Boolean,
+    open: Path => Unit = _ => (),
+    browse: String => Unit = _ => (),
+    every: javafx.util.Duration = javafx.util.Duration.seconds(60)
+  ): VBox = View(root, hands, confirm, open, browse, every).whole
+
+  private final class View(
+    root: Path,
+    hands: Hands,
+    confirm: String => Boolean,
+    open: Path => Unit,
+    browse: String => Unit,
+    every: javafx.util.Duration
+  ):
+    val store = Pipeline.Store(root)
+    var shown = Option.empty[Run]
+    // After the window closed, what arrives late changes nothing and starts nothing.
+    var closed = false
+    // The Stop of each run that works, by its id.
+    var stops = Map.empty[String, AtomicBoolean]
+    // What the person switched while a stage works: the run that works takes it at its next step.
+    val wanted = java.util.concurrent.ConcurrentHashMap[String, Run => Run]()
+    def steer(run: Run): Run = Option(wanted.get(run.id)).fold(run)(_(run))
+
+    val note = Ui.label("", "muted wrap")
+    def say(text: String): Unit = note.setText(text)
+
+    // The issue to start from.
+    val issues = ComboBox[Issue]()
+    issues.setPromptText("Load the open issues")
+    issues.setPrefWidth(320)
+    def named(item: Issue) = s"#${item.number} ${Foreign.plain(item.title)}"
+    issues.setCellFactory(_ => cell(named))
+    issues.setButtonCell(cell(named))
+    issues.setAccessibleText("Issue")
+    val branch = TextField()
+    branch.setPromptText("issue-<number>")
+    branch.setPrefColumnCount(14)
+    branch.setAccessibleText("Branch")
+    issues.valueProperty.addListener((_, _, chosen) =>
+      Option(chosen).foreach(one => branch.setText(Pipeline.branchFor(one)))
+    )
+
+    // The runs of the project.
+    val runs = ComboBox[Run]()
+    runs.setPromptText("No pipeline yet")
+    runs.setPrefWidth(420)
+    def told(run: Run) =
+      run.title + " — " +
+        (if run.archived then "archived"
+         else run.current.fold("done")(step => s"${step.stage.title.toLowerCase} ${step.status.word}"))
+    runs.setCellFactory(_ => cell(told))
+    runs.setButtonCell(cell(told))
+    runs.setAccessibleText("Pipelines")
+
+    val stages = HBox(10)
+    stages.setAlignment(javafx.geometry.Pos.CENTER_LEFT)
+    stages.setPadding(javafx.geometry.Insets(8))
+    var chosen = Stage.Explore
+    // What is shown follows the stage at work, until the person clicks another one.
+    var following = true
+    val detail = TextArea()
+    detail.setEditable(false)
+    detail.setWrapText(true)
+    detail.setPrefRowCount(9)
+    detail.setAccessibleText("What the stage did")
+    val journal = TextArea()
+    journal.setEditable(false)
+    journal.setPrefRowCount(6)
+    journal.setAccessibleText("Journal")
+    VBox.setVgrow(journal, Priority.ALWAYS)
+
+    val asking = Ui.label("", "window-title wrap")
+    val approve = Ui.button("Approve", "primary-button")(act(Pipeline.approve(_, chosenWaiting)))
+    val redo = Ui.button("Redo")(act(Pipeline.redo(_, chosenWaiting)))
+    val writing = TextArea()
+    writing.setPromptText("One remark per paragraph: leave an empty line between remarks")
+    writing.setPrefRowCount(4)
+    writing.setWrapText(true)
+    writing.setAccessibleText("Remarks")
+    val send = Ui.button("Send remarks", "primary-button") {
+      val texts = writing.getText.split("\\n\\s*\\n").toVector.map(_.trim).filter(_.nonEmpty)
+      act(Pipeline.remark(_, chosenWaiting, texts))
+      writing.clear()
+      remarksBox.setVisible(false)
+      remarksBox.setManaged(false)
+    }
+    lazy val remarksBox: VBox = VBox(
+      6,
+      writing,
+      Ui.row(
+        send,
+        Ui.button("Cancel") {
+          remarksBox.setVisible(false); remarksBox.setManaged(false)
+        }
+      )
+    )
+    remarksBox.setVisible(false)
+    remarksBox.setManaged(false)
+    val remarks = Ui.button("Remarks…") {
+      remarksBox.setVisible(true); remarksBox.setManaged(true); writing.requestFocus()
+    }
+    val gate = VBox(6, asking, Ui.row(approve, redo, remarks), remarksBox)
+
+    def chosenWaiting: Stage = shown.flatMap(_.current).map(_.stage).getOrElse(chosen)
+
+    val allow = CheckBox("Allow tests (they run the code of the task)")
+    allow.setOnAction { _ =>
+      val allowed = allow.isSelected
+      setting(_.copy(allowTests = allowed))
+    }
+    val minutes = Spinner[Integer](0, 120, 10)
+    minutes.setEditable(true)
+    minutes.setPrefWidth(80)
+    minutes.setAccessibleText("Minutes to wait for the review of bots")
+    minutes.valueProperty.addListener((_, _, value) =>
+      if shown.exists(_.reviewMinutes != value.intValue) then setting(_.copy(reviewMinutes = value.intValue))
+    )
+    val go = Ui.button("Run", "primary-button")(shown.foreach(drive))
+    val halt = Ui.button("Stop")(shown.flatMap(run => stops.get(run.id)).foreach(_.set(true)))
+    val copy = Ui.button("Open working copy")(shown.flatMap(_.copy).foreach(open))
+    val pull = Ui.button("Open pull request")(shown.map(_.pullUrl).filter(_.nonEmpty).foreach(browse))
+    val merge = Ui.button("Merge…") {
+      shown.filter(run => run.pull > 0).foreach { run =>
+        if confirm(
+            s"Merge pull request #${run.pull} (${run.title}) into ${
+                if run.base.isEmpty then "its base" else run.base
+              }?\n\n" +
+              "Merging is your decision: the pipeline never merges by itself. If the project publishes every change " +
+              "of its main branch, this publishes it."
+          )
+        then
+          say("Merging…")
+          InBackground(hands.merge(run)) {
+            case Success(Right(merged)) =>
+              if shown.contains(run) then keep(merged)
+              say(s"Merged pull request #${run.pull}")
+            case Success(Left(problem)) => say(problem)
+            case Failure(problem)       => say(InBackground.message(problem))
+          }
+      }
+    }
+
+    def cell[A](text: A => String) = new ListCell[A]:
+      override def updateItem(item: A, empty: Boolean): Unit =
+        super.updateItem(item, empty)
+        setText(if empty || item == null then null else text(item))
+
+    /** A change the person makes: kept at once, and taken by the stage that works at its next step. */
+    def setting(edit: Run => Run): Unit =
+      shown.foreach { run =>
+        val before = Option(wanted.get(run.id)).getOrElse((same: Run) => same)
+        wanted.put(run.id, before.andThen(edit))
+        // While a stage works, the run that works saves it: a save from here could put back an older state.
+        if Pipeline.underWay(run) then show(edit(run)) else keep(edit(run))
+      }
+
+    /** A decision on the stage that waits, then the stages go on. */
+    def act(decide: Run => Run): Unit =
+      shown.foreach { run =>
+        Try(decide(run)) match
+          case Failure(problem) => say(Pipeline.said(problem))
+          case Success(next)    =>
+            following = true
+            keep(next)
+            drive(next)
+      }
+
+    /** Saves of the window, one after another, and the start of a run after them: a save that was asked for first is
+      * never written after what the run that works saves.
+      */
+    val saver = Threads.single("pipeline-window")
+
+    def keep(run: Run): Unit =
+      saver.execute(() =>
+        Try(store.save(run)).failed.foreach(problem =>
+          Platform.runLater(() => say("Not saved: " + InBackground.message(problem)))
+        )
+      )
+      show(run)
+
+    /** A change of a run that works: shown when it is the run on screen, else only its row is brought up to date. */
+    def arrived(next: Run): Unit =
+      if !closed then
+        if shown.forall(_.id == next.id) then show(next)
+        else runs.getItems.replaceAll(one => if one.id == next.id then steer(next) else one)
+
+    def drive(run: Run): Unit =
+      if !closed && !Pipeline.underWay(run) && !run.archived then
+        val flag = AtomicBoolean(false)
+        stops += run.id -> flag
+        say("Working…")
+        val work = hands.work(() => flag.get)
+        saver.execute(() =>
+          InBackground(Pipeline.drive(
+            run,
+            work,
+            next => { store.save(next); Platform.runLater(() => arrived(next)) },
+            () => flag.get,
+            steer
+          )) { result =>
+            if stops.get(run.id).contains(flag) then stops -= run.id
+            result match
+              case Success(last) if closed || !shown.forall(_.id == last.id) => arrived(last)
+              case Success(last)                                             =>
+                show(last)
+                say(last.waiting.fold(if flag.get then "Stopped" else "")(step => step.stage.title + " waits for you"))
+              case Failure(problem) => say(InBackground.message(problem))
+            refresh()
+          }
+        )
+        refresh()
+
+    def box(run: Run, step: Pipeline.Step): Node =
+      val state =
+        Ui.label(step.status.word + (if step.attempts > 0 then s" · try ${step.attempts + 1}" else ""), "muted")
+      val title = Ui.label(step.stage.title, "window-title")
+      val trusted = CheckBox("AI goes on")
+      trusted.setSelected(step.trusted)
+      trusted.setTooltip(Tooltip(
+        if step.stage.waitsBefore then "Off: it waits for your approval before it starts"
+        else "Off: it waits for your approval when it has done its work"
+      ))
+      trusted.setAccessibleText(s"${step.stage.title}: the AI goes on by itself")
+      trusted.setDisable(run.archived)
+      trusted.setOnAction { _ =>
+        val on = trusted.isSelected
+        setting(Pipeline.trust(_, step.stage, on))
+      }
+      val card = VBox(4, title, state, trusted)
+      card.getStyleClass.add("workflow-step")
+      step.status match
+        case Status.Passed  => card.getStyleClass.add("workflow-passed")
+        case Status.Failed  => card.getStyleClass.add("workflow-failed")
+        case Status.Waiting => card.getStyleClass.add("workflow-waiting")
+        case Status.Running => card.getStyleClass.add("workflow-running")
+        case Status.Pending => ()
+      if step.stage == chosen then card.getStyleClass.add("workflow-chosen")
+      card.setAccessibleText(s"Stage ${step.stage.title}, ${step.status.word}")
+      card.setUserData(step.stage)
+      Tooltip.install(card, Tooltip(step.stage.about))
+      card.setOnMouseClicked(_ =>
+        chosen = step.stage
+        following = false
+        shown.foreach(show)
+      )
+      card
+
+    def about(run: Run, step: Pipeline.Step): String =
+      val remarks = step.remarks.map(one =>
+        s"${one.id}. (${one.from}) ${one.text}" +
+          (if one.answer.isEmpty then "\n   no answer yet"
+           else s"\n   ${if one.fixed then "fixed" else "not fixed"}: ${one.answer}")
+      )
+      (Vector(s"${step.stage.title}: ${step.stage.about}", s"State: ${step.status.word}") ++
+        Option.when(step.words.nonEmpty)(step.words) ++
+        Option.when(step.files.nonEmpty)("Files: " + step.files.mkString(", ")) ++
+        Option.when(remarks.nonEmpty)("Remarks:\n" + remarks.mkString("\n")) ++
+        Option.when(step.stage == Stage.Apply && run.pull > 0)(s"Pull request #${run.pull}: ${run.pullUrl}"))
+        .mkString("\n\n")
+
+    def show(run: Run): Unit =
+      val now = steer(run)
+      shown = Some(now)
+      if following then chosen = now.current.fold(Stage.Archive)(_.stage)
+      if !runs.getItems.asScala.exists(_.id == now.id) then runs.getItems.add(0, now)
+      else runs.getItems.replaceAll(one => if one.id == now.id then now else one)
+      if runs.getValue == null || runs.getValue.id != now.id then runs.setValue(now)
+      stages.getChildren.setAll(now.steps.zipWithIndex.flatMap((step, at) =>
+        Option.when(at > 0)(Ui.label("→", "workflow-arrow"): Node).toVector :+ box(now, step)
+      ).asJava)
+      detail.setText(about(now, now.step(chosen)))
+      journal.setText(now.journal.takeRight(200).map(one =>
+        s"${FlightRecorder.when(FlightRecorder.Event(one.time, "", ""))} ${one.stage}: ${one.text}"
+      ).mkString("\n"))
+      journal.positionCaret(journal.getLength)
+      val busy = Pipeline.underWay(now)
+      val waiting = now.waiting.filter(_ => !busy)
+      val failed = now.current.filter(step => step.status == Status.Failed && !busy)
+      val decide = waiting.orElse(failed)
+      gate.setVisible(decide.nonEmpty)
+      gate.setManaged(decide.nonEmpty)
+      decide.foreach { step =>
+        asking.setText(
+          if step.status == Status.Failed then s"${step.stage.title} failed: ${step.words}"
+          else if step.stage.waitsBefore then s"${step.stage.title} waits for your approval before it starts"
+          else s"${step.stage.title} waits for you: approve it, have it done again, or write remarks"
+        )
+        approve.setDisable(step.status != Status.Waiting)
+        redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed)
+        remarks.setDisable(step.stage.waitsBefore)
+      }
+      allow.setSelected(now.allowTests)
+      if minutes.getValue.intValue != now.reviewMinutes then minutes.getValueFactory.setValue(now.reviewMinutes)
+      go.setDisable(busy || now.archived || now.current.forall(step => step.status != Status.Pending))
+      halt.setDisable(!busy)
+      copy.setDisable(now.copy.isEmpty)
+      pull.setDisable(now.pullUrl.isEmpty)
+      merge.setDisable(now.pull == 0 || busy)
+
+    def refresh(): Unit =
+      val busy = shown.exists(Pipeline.underWay)
+      go.setDisable(busy || shown.forall(run => run.archived || run.current.forall(_.status != Status.Pending)))
+      halt.setDisable(!busy)
+
+    runs.setOnAction(_ =>
+      Option(runs.getValue).filter(run => !shown.exists(_.id == run.id)).foreach { run =>
+        following = true
+        show(run)
+      }
+    )
+
+    val load = Ui.button("Load issues") {
+      say("Reading the issues…")
+      InBackground(hands.repo -> hands.issues()) {
+        case Success((repo, found)) =>
+          issues.getItems.setAll(found.asJava)
+          if found.nonEmpty then issues.setValue(found.head)
+          say(if found.isEmpty then s"$repo has no open issues" else s"${found.size} open issues of $repo")
+        case Failure(problem) => say(InBackground.message(problem))
+      }
+    }
+    val start = Ui.button("Start", "primary-button") {
+      Option(issues.getValue) match
+        case None        => say("Load the issues and choose one first")
+        case Some(issue) =>
+          say(s"Reading issue #${issue.number}…")
+          val name = branch.getText.trim
+          InBackground {
+            val full = hands.issue(issue.number)
+            val run = Pipeline.create(full, hands.repo, name)
+            store.save(run)
+            run
+          } {
+            case Success(run) =>
+              following = true
+              show(run)
+              drive(run)
+            case Failure(problem) => say(InBackground.message(problem))
+          }
+    }
+
+    // Bots' new comments come back while apply waits for the person.
+    val watch = Timeline(KeyFrame(
+      every,
+      _ =>
+        shown.filter(run =>
+          run.pull > 0 && !run.archived && !Pipeline.underWay(run) && run.current.exists(_.stage == Stage.Apply)
+        ).foreach { run =>
+          InBackground(hands.refresh(run)) {
+            // Only when nothing changed since the look began: a decision taken meanwhile is never undone.
+            case Success(Right(found)) if !closed && found != run && shown.contains(run) =>
+              keep(found)
+              drive(found)
+            case _ => ()
+          }
+        }
+    ))
+    watch.setCycleCount(javafx.animation.Animation.INDEFINITE)
+    watch.play()
+
+    InBackground(store.runs) {
+      case Success(found) =>
+        runs.getItems.setAll(found.asJava)
+        found.headOption.foreach(show)
+      case Failure(problem) => say(InBackground.message(problem))
+    }
+
+    val scroll = javafx.scene.control.ScrollPane(stages)
+    scroll.setFitToHeight(true)
+    scroll.setPrefHeight(130)
+    val whole: VBox = VBox(
+      10,
+      Ui.row(Ui.label("Issue:", "muted"), issues, load, Ui.label("Branch:", "muted"), branch, start),
+      Ui.row(Ui.label("Pipeline:", "muted"), runs),
+      scroll,
+      gate,
+      detail,
+      Ui.row(go, halt, copy, pull, merge, Ui.space(), allow, Ui.label("Bots' review, minutes:", "muted"), minutes),
+      journal,
+      Ui.label(
+        "Stages: explore writes explore.md, propose spec.md and tasks.md, apply the code, tests and done.md and opens " +
+          "the pull request, archive puts the working copy and the branch away. The code of apply is pushed, so the " +
+          "checks of the repository run it: start only from an issue whose text you trust.",
+        "muted wrap"
+      ),
+      note
+    )
+    refresh()
+    gate.setVisible(false)
+    gate.setManaged(false)
+    Ui.whenClosed(whole) {
+      closed = true
+      saver.shutdown()
+      watch.stop()
+      stops.values.foreach(_.set(true))
+    }

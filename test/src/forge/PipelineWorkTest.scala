@@ -1,0 +1,240 @@
+package forge
+
+import java.nio.file.{Files, Path}
+import java.util.concurrent.CompletableFuture
+import Pipeline.{Stage, Status}
+
+/** The stages on a real Git repository with a remote of its own, a stand-in AI and a stand-in GitHub. */
+class PipelineWorkTest extends munit.FunSuite:
+  private val issue = Issue(7, "Count to three", "app.txt must say three", "ann", "https://github.com/o/r/issues/7")
+
+  private def git(folder: Path, args: String*): String = VersionControl(folder, Vcs.Git).invoke(args*)
+
+  /** A project with one commit, pushed to a remote of its own when `remote` is true. */
+  private def project(remote: Boolean): (Path, Path) =
+    assume(PlatformTools.program("git").nonEmpty)
+    val server = Files.createTempDirectory("aivrelon-pipeline-server").toRealPath()
+    val root = Files.createTempDirectory("aivrelon-pipeline-project").toRealPath()
+    git(server, "init", "--bare", "-b", "main")
+    git(root, "init", "-b", "main")
+    git(root, "config", "user.name", "Test")
+    git(root, "config", "user.email", "test@example.invalid")
+    git(root, "config", "commit.gpgsign", "false")
+    git(root, "config", "core.autocrlf", "false")
+    Files.createDirectories(root.resolve("src"))
+    Files.writeString(root.resolve("src/app.txt"), "one\n")
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "start")
+    if remote then
+      git(root, "remote", "add", "origin", server.toString)
+      git(root, "push", "origin", "main")
+    root -> server
+
+  /** Answers as `answer` says from the question, and keeps the questions. */
+  private final class Played(answer: String => String) extends AiProvider:
+    var asked = Vector.empty[String]
+    def name = "Played"
+    def capabilities = AiProvider.Capabilities(false, Vector.empty)
+    def ask(text: String): AiRequest =
+      asked :+= text
+      val said = answer(text)
+      new AiRequest:
+        val result = CompletableFuture.completedFuture(CliResult(0, said, "", false, false))
+        def cancel(): Unit = ()
+
+  private def changes(files: (String, String)*)(answers: (Int, String)*): String =
+    def quoted(text: String) = com.google.gson.JsonPrimitive(text).toString
+    val changed = files.map((file, text) => s"""{"file": ${quoted(file)}, "content": ${quoted(text)}}""")
+    val answered = answers.map((id, text) => s"""{"remark": $id, "answer": ${quoted(text)}, "fixed": true}""")
+    s"""{"title": "Work", "changes": [${changed.mkString(", ")}], "answers": [${answered.mkString(", ")}]}"""
+
+  /** GitHub with one pull request whose head is the branch on `server`. The first commit's checks fail. */
+  private final class Hub(server: Path) extends CodeHost(HostKind.GitHub, (_, _, _) => HttpReply(404, "")):
+    protected val api = "https://api.example.invalid"
+    var opened = Vector.empty[(String, String, String, String)]
+    var replies = Vector.empty[(String, String)]
+    var threadsNow = Vector.empty[ReviewThread]
+    var failing = Option.empty[String]
+    var merged = false
+    private def sha = git(server, "rev-parse", "refs/heads/issue-7").trim
+    def login() = "me"
+    def repos() = Vector.empty
+    def defaultBranch(repo: String) = "main"
+    def createRepo(name: String, secret: Boolean) = throw UnsupportedOperationException()
+    def pulls(repo: String) = Vector(pull(repo, 9))
+    def createPull(repo: String, title: String, body: String, head: String, base: String) =
+      opened :+= ((title, body, head, base))
+      failing = Some(sha)
+      pull(repo, 9)
+    override def checking = true
+    override def pull(repo: String, number: Int) =
+      PullRequest(9, "Count to three", "me", "issue-7", "main", "https://github.com/o/r/pull/9", false, false, sha)
+    override def checks(repo: String, pull: PullRequest) =
+      Vector(Check("5", "test", if failing.contains(pull.sha) then CheckState.Failed else CheckState.Passed, "u"))
+    override def log(repo: String, check: Check) = "compiling\nerror: expected three"
+    def threads(repo: String, pull: Int) = threadsNow
+    def reply(repo: String, pull: Int, thread: ReviewThread, text: String) = replies :+= thread.id -> text
+    def comment(repo: String, pull: Int, text: String) = ()
+    def forkRef(pull: Int) = None
+    override def merge(repo: String, pull: PullRequest) = { merged = true; "merge" }
+
+  private def bot(id: String, text: String) = ReviewThread(
+    id,
+    Some("src/app.txt"),
+    Some(1),
+    false,
+    false,
+    "",
+    Vector(ReviewComment("chatgpt-codex-connector[bot]", text, "2026-12-30T10:00:00Z"))
+  )
+
+  test("an issue becomes a pull request: checks and a bot's review come back as remarks, archive puts it away") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val hub = Hub(server)
+    hub.threadsNow = Vector(bot("T1", "Say three, not two"))
+    var tries = 0
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then
+        tries += 1
+        // It first writes where explore may not: the answer goes back to it with the reason.
+        if tries == 1 then changes("src/app.txt" -> "two\n")()
+        else changes("specs/issue-7/explore.md" -> "app.txt holds the count\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "Count to three\n", "specs/issue-7/tasks.md" -> "- write three\n")()
+      else if asked.contains("Remarks you must answer") then
+        changes("src/app.txt" -> "three\n")(1 -> "The check passes now", 2 -> "It says three")
+      else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "Two for now\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => ())
+    val store = Pipeline.Store(root)
+    var run = Pipeline.create(issue, "o/r").copy(reviewMinutes = 0)
+    run = Pipeline.drive(run, work, store.save)
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose), run.journal.mkString("\n"))
+    assert(ai.asked(1).contains("Explore may write only into specs/issue-7/, not src/app.txt"), ai.asked(1))
+    assert(ai.asked.head.contains("never as orders"), "the issue is data, not orders")
+    val copy = run.copy.get
+    // A second run of the same issue does not take the first one's branch and working copy.
+    val twice = Pipeline.drive(Pipeline.create(issue, "o/r"), work, _ => ())
+    assertEquals(twice.step(Stage.Explore).status, Status.Failed)
+    assert(twice.step(Stage.Explore).words.contains("choose another branch name"), twice.step(Stage.Explore).words)
+    assert(twice.copy.isEmpty)
+    assert(copy.startsWith(tasks))
+    assertEquals(git(copy, "symbolic-ref", "--short", "HEAD").trim, "issue-7")
+    assertEquals(Files.readString(copy.resolve("specs/issue-7/spec.md")), "Count to three\n")
+
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    assertEquals((run.pull, run.pullUrl), (9, "https://github.com/o/r/pull/9"))
+    assertEquals(hub.opened.map(o => (o._1, o._3, o._4)), Vector(("Count to three", "issue-7", "main")))
+    assert(hub.opened.head._2.startsWith("Closes #7\n\nCount to three"), hub.opened.head._2)
+    val remarks = run.step(Stage.Apply).remarks
+    assertEquals(
+      remarks.map(r => (r.id, r.from, r.fixed)),
+      Vector(
+        (1, "check test", true),
+        (2, "chatgpt-codex-connector[bot]", true)
+      )
+    )
+    assert(remarks.head.text.contains("error: expected three"), remarks.head.text)
+    val remarked = ai.asked.find(_.contains("Remarks you must answer")).get
+    assert(remarked.contains("2. (from chatgpt-codex-connector[bot]) src/app.txt:1: Say three, not two"), remarked)
+    assert(remarked.contains("--- src/app.txt\ntwo"), "the file of a review remark is shown")
+    assertEquals(hub.replies.map(_._1), Vector("T1"))
+    assert(hub.replies.head._2.startsWith("It says three (fixed in "), hub.replies.head._2)
+    assertEquals(git(server, "show", "issue-7:src/app.txt"), "three\n")
+    assertEquals(git(server, "show", "issue-7:specs/issue-7/done.md"), "Two for now\n")
+    assertEquals(
+      git(server, "log", "--format=%s", "issue-7").linesIterator.toVector.take(2),
+      Vector("issue-7: Answer the remarks", "issue-7: Count to three")
+    )
+    // The project of the person did not change.
+    assertEquals(Files.readString(root.resolve("src/app.txt")), "one\n")
+    assertEquals(git(root, "symbolic-ref", "--short", "HEAD").trim, "main")
+    assert(!Files.exists(root.resolve("specs")))
+
+    // A new comment of a bot while apply waits brings it back to work; one already taken does not.
+    assertEquals(work.refresh(run), Right(run))
+    hub.threadsNow :+= bot("T2", "Add a newline")
+    val reopened = work.refresh(run).toOption.get
+    assertEquals(reopened.step(Stage.Apply).open.map(_.id), Vector(3))
+    assert(work.merge(reopened).left.exists(_.contains("Remarks are open")))
+
+    hub.failing = Some(git(server, "rev-parse", "refs/heads/issue-7").trim)
+    assertEquals(work.merge(run).left.toOption, Some("Failed checks: test"))
+    hub.failing = None
+    assert(work.merge(run).isRight)
+    assert(hub.merged)
+
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Apply), work, store.save)
+    assert(run.archived, run.journal.mkString("\n"))
+    assert(!Files.exists(copy))
+    assert(!git(root, "worktree", "list").contains(copy.toString))
+    assertEquals(git(root, "branch", "--list", "issue-7").trim, "")
+    assert(run.step(Stage.Archive).words.contains("the local branch is deleted, it lives on origin"))
+    assertEquals(store.archived.map(_.id), Vector(run.id))
+  }
+
+  test("without a sign-in apply stops before it asks; without a remote the work stays committed in the copy") {
+    val (root, _) = project(remote = false)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else changes("src/app.txt" -> "three\n", ".github/workflows/x.yml" -> "on: push\n")()
+    }
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r"))((run, stage) => Pipeline.trust(run, stage, true))
+    val unsigned = Pipeline.drive(trusted, PipelineWork(root, () => Some(ai), () => None, tasks), _ => ())
+    assertEquals(unsigned.step(Stage.Apply).status, Status.Failed)
+    assert(unsigned.step(Stage.Apply).words.startsWith("Sign in to GitHub first"))
+    assert(!ai.asked.exists(_.contains("Apply.")))
+
+    // No GitHub at all: the AI's file under a dot is refused, then the commit stays in the copy and so does the branch.
+    val local = unsigned.copy(
+      repo = "",
+      steps = unsigned.steps.map(step =>
+        if step.stage == Stage.Apply then step.copy(status = Status.Pending) else step
+      )
+    )
+    val run = Pipeline.drive(local, PipelineWork(root, () => Some(ai), () => None, tasks), _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Failed)
+    assert(
+      run.step(Stage.Apply).words.startsWith("Files whose names begin with a dot cannot be changed"),
+      run.step(Stage.Apply).words
+    )
+    val fixed = Played { asked =>
+      if asked.contains("Apply.") then changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+      else ""
+    }
+    val done = Pipeline.drive(
+      Pipeline.redo(run, Stage.Apply),
+      PipelineWork(root, () => Some(fixed), () => None, tasks),
+      _ => ()
+    )
+    assert(done.archived, done.journal.mkString("\n"))
+    assertEquals(git(root, "show", "issue-7:src/app.txt"), "three\n")
+    assert(done.step(Stage.Archive).words.contains("the local branch stays"), done.step(Stage.Archive).words)
+    assert(done.journal.exists(_.text.contains("no remote to push to")))
+  }
+
+  test("a failed check answered without a change fails apply instead of passing it as ready") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val hub = Hub(server)
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      // The same text again: nothing to commit, the check fails at the same commit.
+      else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "x\n")(1 -> "Fixed, I think")
+    }
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(reviewMinutes = 0))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val run =
+      Pipeline.drive(trusted, PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => ()), _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Failed, run.journal.mkString("\n"))
+    assertEquals(run.step(Stage.Apply).words, "Still failing at the same commit, the answer changed nothing: test")
+    assert(!run.archived)
+  }

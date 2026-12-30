@@ -323,6 +323,13 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   steps from the row of kinds and drag one onto another: the second waits for the first; the menu of a step removes it
   or a link. An `agent` step, `fix: agent "make the tests pass" after test`, gives its task to the assistant of the
   window, and its answer waits in Proposals until you accept it.
+- **Tools → Issue to Pull Request** — a GitHub issue becomes a pull request in stages, one after another: explore
+  writes `specs/<branch>/explore.md`, propose `spec.md` and `tasks.md`, apply the code, its tests and `done.md`, then
+  commits, pushes and opens the pull request; failed checks and review comments of bots come back as remarks. Archive
+  removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes on**; by
+  default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the AI must
+  answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a sign-in to
+  GitHub (the Pull Requests tab) and an assistant; the code of apply is pushed, so start only from an issue you trust.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

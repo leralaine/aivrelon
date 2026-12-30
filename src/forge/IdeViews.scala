@@ -105,6 +105,35 @@ private[forge] trait IdeViews:
         720
       ).show()
 
+  /** Tools → Issue to Pull Request: a GitHub issue made into a pull request in stages, with approvals. One window for a
+    * project, so that two windows never decide on one run.
+    */
+  private var pipelineWindows = Map.empty[Path, Stage]
+  private[forge] def showPipeline(): Unit = project match
+    case None                                                             => setStatus("Open a project folder first")
+    case Some(open) if pipelineWindows.get(open.root).exists(_.isShowing) => pipelineWindows(open.root).toFront()
+    case Some(open)                                                       =>
+      val window = ui.window(
+        "Issue to Pull Request",
+        PipelineWindow.content(
+          open.root,
+          PipelineWindow.hands(
+            open.root,
+            () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
+          ),
+          words => ui.confirm("Merge the pull request?", words, "Merge", danger = true),
+          copy => openProject(copy),
+          url => getHostServices.showDocument(url)
+        ),
+        900,
+        760
+      )
+      // Stages may take long: the editor stays usable beside the window.
+      window.initModality(javafx.stage.Modality.NONE)
+      pipelineWindows += open.root -> window
+      window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= open.root)
+      window.show()
+
   private[forge] var startPage = Option.empty[javafx.scene.Node]
 
   /** View → Start Page, and what is seen after a project is closed. */

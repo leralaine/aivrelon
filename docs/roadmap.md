@@ -19,7 +19,7 @@ order; an item may start earlier only when what it needs is done.
 | --- | --- | --- | --- |
 | R1 | Architecture cleanup (phase 2 of the [architecture plan](architecture-plan.md)) | — | large, several branches |
 | R2 | Light base and packs, chosen at the first start | R1 (2.2 and 2.3) | large |
-| R3 | Issue-to-PR pipeline with stages and approvals | — (better after R1 2.1) | large |
+| R3 | Issue-to-PR pipeline with stages and approvals (done: aivrelon-143, aivrelon-148) | — (better after R1 2.1) | large |
 | R4 | Errors in the editor at once | R1 2.3 | medium |
 | R5 | A real plugin catalog | R2 (the same delivery) | medium |
 | R6 | Checks on real projects | — | small, any time |
@@ -78,6 +78,10 @@ bundled `scala-cli` 123 MB, the Java runtime 108 MB, the AOT cache 73 MB. A pers
   of the base, how a pack is checked after download.
 
 ### R3. Issue-to-PR pipeline
+
+Done in [aivrelon-143](../specs/aivrelon-143/spec.md) (the stages, approvals and GitHub) and
+[aivrelon-148](../specs/aivrelon-148/spec.md) (the window, Tools → Issue to Pull Request); the decisions below are made
+in the specification of aivrelon-143.
 
 A window in the IDE that runs a feature made from a GitHub issue, drawn as stages one after another, as in Jenkins.
 
