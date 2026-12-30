@@ -172,7 +172,8 @@
 .topbar { -fx-min-height: 52px; -fx-pref-height: 52px; -fx-padding: 0 14px 0 10px; -fx-background-color: -forge-raised; -fx-border-color: transparent transparent -forge-border transparent; }
 .rail-divider { -fx-padding: 4px 10px; }
 .rail-scroll, .rail-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; -fx-border-color: transparent; }
-.nav-rail { -fx-min-width: 60px; -fx-pref-width: 60px; -fx-padding: 11px 0; -fx-spacing: 9px; }
+/* The gaps of the rail are set by the code to fit its height (IdeSides.fitRail): a -fx-spacing here took them back. */
+.nav-rail { -fx-min-width: 60px; -fx-pref-width: 60px; -fx-padding: 11px 0; }
 .glass-panel { -fx-background-color: -forge-panel; -fx-border-color: -forge-highlight -forge-border transparent -forge-border; -fx-effect: dropshadow(gaussian, -forge-shadow, 20, 0, 0, 5); }
 .side-content { -fx-background-radius: 14px 0 0 0; -fx-border-radius: 14px 0 0 0; }
 .pane-header { -fx-min-height: 46px; -fx-pref-height: 46px; -fx-padding: 0 8px 0 14px; -fx-border-color: transparent transparent -forge-border transparent; }
@@ -340,7 +341,7 @@
 .prism .topbar { -fx-background-color: -forge-raised; }
 .prism .workspace-navigation { -fx-padding: 5px 0 5px 5px; -fx-spacing: 1px; }
 .prism .nav-rail {
-    -fx-min-width: 48px; -fx-pref-width: 48px; -fx-padding: 8px 0; -fx-spacing: 8px;
+    -fx-min-width: 48px; -fx-pref-width: 48px; -fx-padding: 8px 0;
     -fx-background-color: -forge-raised; -fx-background-radius: 11px; -fx-border-color: -forge-border; -fx-border-radius: 11px;
 }
 .prism .nav-button { -fx-min-width: 34px; -fx-pref-width: 34px; -fx-min-height: 34px; -fx-pref-height: 34px; }

@@ -144,3 +144,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-137](aivrelon-137/spec.md) | Honest diagnostics and every finding of the UI/UX audit | Done, not merged |
 | [aivrelon-138](aivrelon-138/spec.md) | Fix two tests that fail on Windows | Done, not merged |
 | [aivrelon-139](aivrelon-139/spec.md) | Fix six bugs found in the code review | Done, not merged |
+| [aivrelon-140](aivrelon-140/spec.md) | Make AppWindowTest stable on Linux | Done, not merged |
