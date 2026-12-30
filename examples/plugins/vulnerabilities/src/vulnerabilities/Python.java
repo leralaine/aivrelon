@@ -63,6 +63,25 @@ public final class Python extends Ecosystem {
         return text.length();
     }
 
+    /** Where the last value of the inside of an array ends (after a comma, if it has one): comments do not count. */
+    static int lastValue(String inside) {
+        int last = 0;
+        for (int i = 0; i < inside.length(); i++) {
+            char c = inside.charAt(i);
+            if (c == '"' || c == '\'') {
+                int end = inside.indexOf(c, i + 1);
+                if (end < 0) return inside.length();
+                i = end;
+                last = end + 1;
+            } else if (c == '#') {
+                int end = inside.indexOf('\n', i);
+                if (end < 0) break;
+                i = end;
+            } else if (!Character.isWhitespace(c)) last = i + 1;
+        }
+        return last;
+    }
+
     /** Names of Python libraries differ only in signs and case. */
     static String plain(String name) {
         return name.toLowerCase(Locale.ROOT).replaceAll("[-_.]+", "-");
@@ -248,11 +267,18 @@ public final class Python extends Ecosystem {
         int end = closing(clean, at);
         String inside = clean.substring(at, end);
         boolean lines = inside.contains("\n");
-        String trimmed = inside.stripTrailing();
-        boolean empty = trimmed.isBlank();
-        StringBuilder body = new StringBuilder(trimmed.endsWith(",") ? trimmed.substring(0, trimmed.length() - 1) : trimmed);
+        // The separator goes after the last value, not after a comment that follows it: "a" # pinned → "a", # pinned
+        int valuesEnd = lastValue(inside);
+        String values = inside.substring(0, valuesEnd);
+        String comment = inside.substring(valuesEnd).stripTrailing();
+        boolean empty = values.isBlank();
+        StringBuilder body = new StringBuilder(values.endsWith(",") ? values.substring(0, values.length() - 1) : values);
+        boolean first = true;
         for (Model.Change change : forced) {
-            body.append(empty && body.toString().isBlank() ? "" : ",").append(lines ? "\n    " : empty ? "" : " ")
+            body.append(empty && body.toString().isBlank() ? "" : ",");
+            if (first) body.append(comment);
+            first = false;
+            body.append(lines ? "\n    " : empty ? "" : " ")
                     .append('"').append(change.name()).append(">=").append(change.to()).append('"');
             done.add(plain(change.name()));
         }

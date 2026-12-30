@@ -29,6 +29,10 @@ public final class VulnerabilitiesCheck {
     }
 
     private static void pythonProjects() throws Exception {
+        // A comment after the last value keeps its place, and the comma goes before it.
+        String commented = "[project]\nname = \"demo\"\ndependencies = [\n    \"requests==2.0\" # pinned\n]\n";
+        same(Python.changedPyproject(commented, List.of(forced("idna", "3.7")), new HashSet<>()),
+                "[project]\nname = \"demo\"\ndependencies = [\n    \"requests==2.0\", # pinned\n    \"idna>=3.7\"\n]\n");
         // A direct library written in pyproject.toml and requirements.txt is changed in both.
         Path both = Files.createTempDirectory("vulnerabilities-python-");
         try {
@@ -273,6 +277,11 @@ public final class VulnerabilitiesCheck {
                 }
                 """)), List.of("Serilog.Sinks.File 5.0.0", "Serilog 2.10.0 < Serilog.Sinks.File"));
         // Each framework may resolve a package to a version of its own: both are checked.
+        // A closing tag on the line of other XML leaves that XML where it is.
+        String inline = Dotnet.forced("<Project><ItemGroup><PackageReference Include=\"A\" Version=\"1.0\" /></ItemGroup></Project>",
+                Map.of("B", "2.0"), false);
+        same(inline.contains("<Project><ItemGroup><PackageReference Include=\"A\" Version=\"1.0\" />"), true);
+        same(inline.contains("<PackageReference Include=\"B\" Version=\"2.0\" />"), true);
         same(names(Dotnet.locked("""
                 {
                   "version": 1,

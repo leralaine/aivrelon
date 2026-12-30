@@ -182,8 +182,10 @@ public final class Dotnet extends Ecosystem {
             int end = result.indexOf("</ItemGroup>", group.end());
             String before = result.substring(0, end);
             int lineStart = before.lastIndexOf('\n') + 1;
-            String indent = before.substring(lineStart).isBlank() ? before.substring(lineStart) : "  ";
-            return before.substring(0, lineStart) + lines + indent + result.substring(end);
+            // Only blanks before the closing tag are its indentation; anything else on its line stays where it is.
+            if (before.substring(lineStart).isBlank())
+                return before.substring(0, lineStart) + lines + before.substring(lineStart) + result.substring(end);
+            return before + "\n" + lines + "  " + result.substring(end);
         }
         int end = result.lastIndexOf("</Project>");
         return result.substring(0, end) + "  <ItemGroup>\n" + lines + "  </ItemGroup>\n" + result.substring(end);

@@ -119,7 +119,8 @@ object Watcher:
       flags: MemorySegment,
       ids: MemorySegment
     ): Unit =
-      try
+      // Nothing may leave the call of the system; what fails is noted once, so that a missed change can be traced.
+      Problems.ignore("A change of files from macOS could not be read") {
         Option(watched.get(number.address)).foreach { (root, changed) =>
           val all = paths.reinterpret(count * address.byteSize)
           val some = (0L until count.min(200)).exists(i =>
@@ -127,7 +128,7 @@ object Watcher:
           )
           if some || count > 200 then changed()
         }
-      catch case scala.util.control.NonFatal(_) => ()
+      }
 
     // One entrance for every folder, never taken away: a late call of the system must find it.
     private lazy val entrance: MemorySegment =
