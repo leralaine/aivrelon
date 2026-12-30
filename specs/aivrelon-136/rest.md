@@ -43,3 +43,11 @@ Marked here when it is done and checked.
 - [x] MySQL; PostgreSQL and a running Docker checked — MySQL and MariaDB are done; `DatabaseTest` ran on 30.12 against real `postgres:17` and `mysql:8.4` containers in Docker 28.3.2 (6 tests, none skipped, 8 s)
 - [x] Compiler hints for Scala (Code → Check Scala Project: scala-cli or sbt; the three ways the compiler writes are read; checked with a real compilation)
 - [x] The vulnerability plugin: pyproject.toml, yarn and pnpm lock files, .NET (checked by `VulnerabilityPluginTest` on written files)
+
+## Left for later (Codex on PR 9, 30.12.2026)
+Small remarks of the last review round, written down instead of another round:
+- [ ] Vulnerability plugin, `Python.changedPyproject`: a forced version goes into the first dependency table found; when
+  `[project.optional-dependencies]` or a Poetry dev group stands before the main table, it lands there instead of the
+  runtime dependencies. Choose the runtime table by its name, not by order.
+- [ ] Vulnerability plugin, `Python.apply`: `poetry.lock` and `uv.lock` are not refreshed after an update, so the next
+  scan still reads the old version from the lock. Regenerate the lock and add it to `files()` so undo covers it.
