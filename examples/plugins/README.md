@@ -1,6 +1,10 @@
 # Plugin examples
 
-How to install: in aivrelon open **Settings → Plugins → Install folder…** and choose the folder of the example.
+How to install: in aivrelon open **Settings → Plugins → Catalog…**, where every example is offered as a package, or
+**Install folder…** and choose the folder of the example.
+
+After changing an example, raise its `version` and run `scripts/catalog.sh`: it writes `catalog.json` from these
+folders ([docs/plugins/packages.md](../../docs/plugins/packages.md)).
 
 | Example | What it shows |
 |---|---|

@@ -23,6 +23,7 @@ case class VariableRow(name: String, value: String)
 object Main:
   def main(args: Array[String]): Unit =
     if args.headOption.contains("--check-plugin") then System.exit(PluginCheck.main(args.toVector.tail))
+    else if args.headOption.contains("--write-catalog") then System.exit(PluginPublish.main(args.toVector.tail))
     else if args.headOption.contains("--cli") then System.exit(Cli.main(args.toVector.tail))
     else if args.headOption.contains("--mcp") then System.exit(Mcp.main(args.toVector.tail))
     else if args.headOption.contains("--train") then
