@@ -369,3 +369,41 @@
 .workflow-waiting { -fx-border-color: -forge-warning; -fx-border-width: 2px; }
 .workflow-skipped { -fx-opacity: 0.6; }
 .workflow-arrow { -fx-text-fill: -forge-muted; -fx-font-size: 18px; }
+
+/* Settings: the sections are a list beside the page, a search above it finds a section by any setting it holds. */
+.settings-navigation {
+    -fx-padding: 16px 10px 12px 14px; -fx-background-color: -forge-raised;
+    -fx-border-color: transparent -forge-border transparent transparent;
+}
+.settings-sections, .settings-sections > .virtual-flow > .clipped-container > .sheet { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }
+.settings-sections .list-cell {
+    -fx-background-color: transparent; -fx-text-fill: -forge-text-soft; -fx-padding: 6px 10px;
+    -fx-background-radius: 7px; -fx-cursor: hand;
+}
+.settings-sections .list-cell:hover { -fx-background-color: -forge-control; }
+.settings-sections .list-cell:filled:selected {
+    -fx-background-color: -forge-selection; -fx-text-fill: -forge-text; -fx-font-weight: bold;
+    -fx-border-color: -forge-border; -fx-border-radius: 7px;
+}
+.settings-sections .list-cell:empty { -fx-background-color: transparent; }
+.settings-heading { -fx-padding: 18px 24px 2px 24px; }
+.settings-title { -fx-font-size: 1.38em; -fx-font-weight: bold; -fx-text-fill: -forge-text; }
+.settings-sheet .scroll-pane, .settings-sheet .scroll-pane > .viewport { -fx-background-color: transparent; -fx-background: transparent; }
+
+/* Prism: the tabs of the lower panel are quiet words, the chosen one underlined in the accent; the status bar is glass. */
+.prism .bottom-tabs > .tab-header-area .tab { -fx-background-radius: 0; -fx-border-radius: 0; -fx-padding: 2px 8px; }
+.prism .bottom-tabs > .tab-header-area .tab:selected {
+    -fx-background-color: transparent; -fx-border-color: transparent transparent -forge-accent transparent; -fx-border-width: 0 0 2px 0;
+}
+.prism .statusbar { -fx-background-color: -forge-raised; -fx-border-color: -forge-border transparent transparent transparent; }
+
+/* Tests: the run in numbers, each a small tile; the colour of a number says what it counts. */
+.test-metrics { -fx-padding: 6px 0 8px 0; }
+.test-metric {
+    -fx-padding: 8px 14px; -fx-min-width: 110px; -fx-background-color: -forge-control;
+    -fx-background-radius: 9px; -fx-border-color: -forge-border; -fx-border-radius: 9px;
+}
+.test-metric-number { -fx-font-size: 1.5em; -fx-font-weight: bold; -fx-text-fill: -forge-text; }
+.test-metric-number.passed { -fx-text-fill: -forge-success; }
+.test-metric-number.failed { -fx-text-fill: -forge-danger; }
+.test-metric-number.skipped { -fx-text-fill: -forge-text-soft; }

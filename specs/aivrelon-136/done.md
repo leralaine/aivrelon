@@ -7,8 +7,10 @@ Limits, so that nothing is taken for more than it is:
 - Battle asks an assistant once; it cannot read more files or fix its answer. At most the files the person names are shown.
 - The map shows only what a program sends; it was checked with messages built in a test, not with a real OpenTelemetry agent.
 - Workflows have six kinds of steps. Drawing steps with the mouse and steps for agents are not there.
-- Of the redesign: the start page, the way to the file, the tools on the rail and the new windows. The other screens of
-  the brief keep their layout with the Prism colours.
+- Of the redesign: the start page, the way to the file, the tools on the rail, the new windows, and on 30.12 Settings (a
+  list of sections with Find setting, as in the brief), the numbers of a test run and the quiet tabs of the lower panel.
+  The editor, Git, the database, the debugger and the services keep their layout in the Prism colours: their panels were
+  already where the brief puts them. The app icon stays as it is (asked on 30.12). Not looked at by a person.
 
 ## Found by checking it for a long-term release (29.12.2026)
 

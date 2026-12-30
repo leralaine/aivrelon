@@ -250,6 +250,25 @@ class AppEditingTest extends AppSuite:
       Thread.sleep(400)
   }
 
+  test("the settings find their section by a setting it holds") {
+    on(ide.openConstructor("Modules"))
+    val root = on(ide.settingsStage.getScene.getRoot)
+    val (find, sections) = on((
+      nodes(root).collectFirst {
+        case field: javafx.scene.control.TextField if field.getPromptText == "Find setting" =>
+          field
+      }.get,
+      nodes(root).collectFirst { case list: javafx.scene.control.ListView[?] => list }.get
+    ))
+    assertEquals(on(sections.getSelectionModel.getSelectedItem: Any), "Modules")
+    on(find.setText("interface size"))
+    assertEquals(on(sections.getItems.toArray.toVector: Vector[Any]), Vector[Any]("Appearance"))
+    assertEquals(on(sections.getSelectionModel.getSelectedItem: Any), "Appearance")
+    on(find.setText(""))
+    assert(on(sections.getItems.size) >= 8)
+    on(ide.settingsStage.close())
+  }
+
   test("several cursors are forgotten when another file takes the place of the text") {
     open("src/shop/Shop.java")
     put(7)

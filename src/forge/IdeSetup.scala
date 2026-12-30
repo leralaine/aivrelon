@@ -1,6 +1,6 @@
 package forge
 import javafx.collections.FXCollections
-import javafx.geometry.{Insets, Pos}
+import javafx.geometry.Pos
 import javafx.scene.control.*
 import javafx.scene.layout.*
 import scala.jdk.CollectionConverters.*
@@ -434,21 +434,70 @@ private[forge] trait IdeSetup:
     )
 
   private[forge] def openConstructor(chosen: String = ""): Unit =
-    val body = BorderPane()
-    val tabs = TabPane()
-    tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE)
-    tabs.getTabs.addAll(
-      Tab("Modules", constructorModules()),
-      Tab("Editor", constructorEditor()),
-      Tab("Performance", constructorPerformance()),
-      Tab("Appearance", constructorAppearance()),
-      Tab("AI Setup", constructorAiSetup()),
-      Tab("AI Access", constructorPermissions()),
-      Tab("Updates", constructorUpdates()),
-      Tab("Plugins", page(plugins.build(() => settingsStage)))
+    // Prism: the sections are a list beside the page, with a search that finds a section by any setting it holds.
+    val sections = Vector(
+      ("Modules", "The parts of aivrelon that are loaded", constructorModules()),
+      ("Editor", "Typing, indents, completion and checks", constructorEditor()),
+      ("Performance", "Speed and memory", constructorPerformance()),
+      ("Appearance", "Theme, glass, size and the colours of code", constructorAppearance()),
+      ("AI Setup", "The assistants and local models that answer", constructorAiSetup()),
+      ("AI Access", "What an assistant may read, change and run", constructorPermissions()),
+      ("Updates", "New versions of aivrelon", constructorUpdates()),
+      ("Plugins", "Installed plugins and the catalog", page(plugins.build(() => settingsStage)))
+    ) ++ Option.when(PlatformTools.mac)(("Downloads", "What aivrelon fetched, and where", constructorDownloads()))
+    def words(node: javafx.scene.Node): Vector[String] =
+      (node match
+        case labeled: Labeled => Vector(labeled.getText)
+        case _                => Vector.empty
+      ) ++
+        (node match
+          case scroll: ScrollPane          => Option(scroll.getContent).toVector.flatMap(words)
+          case parent: javafx.scene.Parent => parent.getChildrenUnmodifiable.asScala.toVector.flatMap(words)
+          case _                           => Vector.empty)
+    val found = sections.map((name, about, content) =>
+      name -> (name +: about +: words(content)).filter(_ != null).mkString("\n").toLowerCase
+    ).toMap
+    val title = label("", "settings-title")
+    val about = label("", "muted")
+    val content = StackPane()
+    VBox.setVgrow(content, Priority.ALWAYS)
+    val names = ListView[String](FXCollections.observableArrayList(sections.map(_._1)*))
+    names.getStyleClass.add("settings-sections")
+    names.setAccessibleText("Sections of the settings")
+    VBox.setVgrow(names, Priority.ALWAYS)
+    names.getSelectionModel.selectedItemProperty.addListener((_, _, name) =>
+      sections.find(_._1 == name).foreach { (name, line, page) =>
+        title.setText(name)
+        about.setText(line)
+        content.getChildren.setAll(page)
+      }
     )
-    if PlatformTools.mac then tabs.getTabs.add(Tab("Downloads", constructorDownloads()))
-    tabs.getTabs.asScala.find(_.getText == chosen).foreach(tabs.getSelectionModel.select)
+    val find = TextField()
+    find.setPromptText("Find setting")
+    find.setAccessibleText("Find setting")
+    find.getStyleClass.add("settings-find")
+    find.textProperty.addListener((_, _, typed) =>
+      val wanted = typed.trim.toLowerCase
+      val shown = sections.map(_._1).filter(name => wanted.isEmpty || found(name).contains(wanted))
+      val before = names.getSelectionModel.getSelectedItem
+      names.getItems.setAll(shown*)
+      names.getSelectionModel.select(if shown.contains(before) then before else shown.headOption.orNull)
+    )
+    // Down from the search goes into the list, as in a menu.
+    find.setOnKeyPressed(event =>
+      if event.getCode == javafx.scene.input.KeyCode.DOWN then
+        names.requestFocus()
+        event.consume()
+    )
+    names.getSelectionModel.select(sections.find(_._1 == chosen).fold(0)(sections.indexOf))
+    val navigation = VBox(8, find, names)
+    navigation.getStyleClass.add("settings-navigation")
+    navigation.setPrefWidth(210)
+    val heading = VBox(2, title, about)
+    heading.getStyleClass.add("settings-heading")
+    val sheet = VBox(heading, content)
+    sheet.getStyleClass.add("settings-sheet")
+    val body = BorderPane()
     val close = button("Done", "primary-button", () => settingsStage.close())
     val mine = button(
       "My setup…",
@@ -468,11 +517,11 @@ private[forge] trait IdeSetup:
       HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), presets, mine, close)
     footer.setAlignment(Pos.CENTER_LEFT)
     footer.getStyleClass.add("window-footer")
-    body.setCenter(tabs)
+    body.setLeft(navigation)
+    body.setCenter(sheet)
     body.setBottom(footer)
-    body.getStyleClass.add("flush")
-    BorderPane.setMargin(tabs, Insets(8, 16, 0, 16))
-    settingsStage = ui.window("Configure", body, 820, 680, root.getScene.getWindow)
+    body.getStyleClass.addAll("flush", "settings-window")
+    settingsStage = ui.window("Configure", body, 980, 700, root.getScene.getWindow)
     settingsStage.show()
 
   private[forge] def page(nodes: javafx.scene.Node*): ScrollPane =

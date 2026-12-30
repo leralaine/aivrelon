@@ -4,6 +4,7 @@ import javafx.scene.control.*
 import javafx.scene.layout.*
 import java.nio.file.Path
 import scala.util.{Failure, Success, Try}
+import scala.util.chaining.*
 
 /** Tests of a project: runs them, shows what failed and opens the place. */
 final class TestPanel(ide: TestPanel.Ide):
@@ -22,6 +23,15 @@ final class TestPanel(ide: TestPanel.Ide):
   private val stop = Ui.button("Stop")(running.foreach(_.stop()))
   private val repeat = Ui.button("Run again")(again.foreach(_()))
   private val onlyFailed = CheckBox("Only failed")
+  // Prism: the run in numbers above the tree. Coverage that was not measured is said to be so, not shown as 0.
+  private final class Metric(word: String, kind: String):
+    val number: Label = Ui.label("0", "test-metric-number " + kind)
+    val node: VBox = VBox(2, number, Ui.label(word, "muted small")).tap(_.getStyleClass.add("test-metric"))
+  private val passedMetric = Metric("passed", "passed")
+  private val failedMetric = Metric("failed", "failed")
+  private val skippedMetric = Metric("skipped", "skipped")
+  private val coveredMetric = Metric("lines covered", "covered")
+  private val metrics = HBox(8, passedMetric.node, failedMetric.node, skippedMetric.node, coveredMetric.node)
   val pane: VBox =
     tree.setShowRoot(false)
     tree.getStyleClass.add("test-tree")
@@ -86,7 +96,10 @@ final class TestPanel(ide: TestPanel.Ide):
       onlyFailed
     )
     bar.setAlignment(javafx.geometry.Pos.CENTER_LEFT)
-    val box = VBox(bar, split)
+    metrics.getStyleClass.add("test-metrics")
+    metrics.managedProperty.bind(metrics.visibleProperty)
+    metrics.setVisible(false)
+    val box = VBox(bar, metrics, split)
     box.getStyleClass.add("tool-view")
     box
   private def openSelected(): Unit = Option(tree.getSelectionModel.getSelectedItem).map(_.getValue).foreach {
@@ -168,6 +181,15 @@ final class TestPanel(ide: TestPanel.Ide):
     summary.setText("Run the tests to see them here.")
     cover(Map.empty)
   private def draw(): Unit =
+    val count = results.groupMapReduce(_.state)(_ => 1)(_ + _)
+    passedMetric.number.setText(count.getOrElse(TestState.Passed, 0).toString)
+    failedMetric.number.setText(count.getOrElse(TestState.Failed, 0).toString)
+    skippedMetric.number.setText(count.getOrElse(TestState.Skipped, 0).toString)
+    coveredMetric.number.setText(
+      if coverage.isEmpty then "not measured"
+      else Coverage.percent(coverage.values.map(_.run).sum, coverage.values.map(_.lines).sum).toString + "%"
+    )
+    metrics.setVisible(results.nonEmpty || coverage.nonEmpty)
     val root = TreeItem[Row]()
     val shown = if onlyFailed.isSelected then failed else results
     shown.groupBy(_.file).toVector.sortBy((file, tests) =>
