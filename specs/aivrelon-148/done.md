@@ -16,11 +16,15 @@
 - After a review of the window's threads (`javafx-review`): a run that works in the background updates only its row when
   another run is on screen; nothing that arrives after the window closed starts a run; the assistant is chosen on the
   thread of the window when a run starts.
+- After Codex's review of PR 18: the value of a switch or of Allow tests is taken when it is clicked (a later run on
+  screen does not change it); a look at the bots' comments is dropped when the person decided meanwhile; the window's
+  saves go one after another and a run starts only after them; one window per project is kept for every project.
 - `docs/guide.md` describes the window; R3 is marked done in `docs/roadmap.md`.
 
 ## Checks
 
-- `scripts/check.sh PipelineWindow PipelineWork Pipeline WindowRule`: 4 suites passed (`PipelineWindowTest`: an issue
+- `scripts/check.sh PipelineWindow PipelineWork Pipeline WindowRule`: 4 suites passed, and
+  `scripts/check.sh PipelineWindow Pipeline WindowRule` again after the fixes of the review (`PipelineWindowTest`: an issue
   runs through the stages with remarks, a switch, Merge and an archive that waits; saved runs come back).
 - `scripts/check.sh --all`: 149 suites (aivrelon-143 merged in), all passed but `LaunchTest` and `PlacesTest`, which
   keep their data in the Java preferences of the user while two other sessions ran `--all` on this computer; once they

@@ -108,12 +108,11 @@ private[forge] trait IdeViews:
   /** Tools → Issue to Pull Request: a GitHub issue made into a pull request in stages, with approvals. One window for a
     * project, so that two windows never decide on one run.
     */
-  private var pipelineWindow = Option.empty[(Path, Stage)]
+  private var pipelineWindows = Map.empty[Path, Stage]
   private[forge] def showPipeline(): Unit = project match
-    case None => setStatus("Open a project folder first")
-    case Some(open) if pipelineWindow.exists((root, window) => root == open.root && window.isShowing) =>
-      pipelineWindow.foreach(_._2.toFront())
-    case Some(open) =>
+    case None                                                             => setStatus("Open a project folder first")
+    case Some(open) if pipelineWindows.get(open.root).exists(_.isShowing) => pipelineWindows(open.root).toFront()
+    case Some(open)                                                       =>
       val window = ui.window(
         "Issue to Pull Request",
         PipelineWindow.content(
@@ -131,7 +130,8 @@ private[forge] trait IdeViews:
       )
       // Stages may take long: the editor stays usable beside the window.
       window.initModality(javafx.stage.Modality.NONE)
-      pipelineWindow = Some(open.root -> window)
+      pipelineWindows += open.root -> window
+      window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= open.root)
       window.show()
 
   private[forge] var startPage = Option.empty[javafx.scene.Node]

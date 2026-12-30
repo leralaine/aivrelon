@@ -158,7 +158,10 @@ object PipelineWindow:
     def chosenWaiting: Stage = shown.flatMap(_.current).map(_.stage).getOrElse(chosen)
 
     val allow = CheckBox("Allow tests (they run the code of the task)")
-    allow.setOnAction(_ => setting(run => run.copy(allowTests = allow.isSelected)))
+    allow.setOnAction { _ =>
+      val allowed = allow.isSelected
+      setting(_.copy(allowTests = allowed))
+    }
     val minutes = Spinner[Integer](0, 120, 10)
     minutes.setEditable(true)
     minutes.setPrefWidth(80)
@@ -183,7 +186,7 @@ object PipelineWindow:
           say("Merging…")
           InBackground(hands.merge(run)) {
             case Success(Right(merged)) =>
-              keep(merged)
+              if shown.contains(run) then keep(merged)
               say(s"Merged pull request #${run.pull}")
             case Success(Left(problem)) => say(problem)
             case Failure(problem)       => say(InBackground.message(problem))
@@ -216,11 +219,17 @@ object PipelineWindow:
             drive(next)
       }
 
+    /** Saves of the window, one after another, and the start of a run after them: a save that was asked for first is
+      * never written after what the run that works saves.
+      */
+    val saver = Threads.single("pipeline-window")
+
     def keep(run: Run): Unit =
-      InBackground(store.save(run)) {
-        case Failure(problem) => say("Not saved: " + InBackground.message(problem))
-        case Success(_)       => ()
-      }
+      saver.execute(() =>
+        Try(store.save(run)).failed.foreach(problem =>
+          Platform.runLater(() => say("Not saved: " + InBackground.message(problem)))
+        )
+      )
       show(run)
 
     /** A change of a run that works: shown when it is the run on screen, else only its row is brought up to date. */
@@ -235,22 +244,24 @@ object PipelineWindow:
         stops += run.id -> flag
         say("Working…")
         val work = hands.work(() => flag.get)
-        InBackground(Pipeline.drive(
-          run,
-          work,
-          next => { store.save(next); Platform.runLater(() => arrived(next)) },
-          () => flag.get,
-          steer
-        )) { result =>
-          if stops.get(run.id).contains(flag) then stops -= run.id
-          result match
-            case Success(last) if closed || !shown.forall(_.id == last.id) => arrived(last)
-            case Success(last)                                             =>
-              show(last)
-              say(last.waiting.fold(if flag.get then "Stopped" else "")(step => step.stage.title + " waits for you"))
-            case Failure(problem) => say(InBackground.message(problem))
-          refresh()
-        }
+        saver.execute(() =>
+          InBackground(Pipeline.drive(
+            run,
+            work,
+            next => { store.save(next); Platform.runLater(() => arrived(next)) },
+            () => flag.get,
+            steer
+          )) { result =>
+            if stops.get(run.id).contains(flag) then stops -= run.id
+            result match
+              case Success(last) if closed || !shown.forall(_.id == last.id) => arrived(last)
+              case Success(last)                                             =>
+                show(last)
+                say(last.waiting.fold(if flag.get then "Stopped" else "")(step => step.stage.title + " waits for you"))
+              case Failure(problem) => say(InBackground.message(problem))
+            refresh()
+          }
+        )
         refresh()
 
     def box(run: Run, step: Pipeline.Step): Node =
@@ -265,7 +276,10 @@ object PipelineWindow:
       ))
       trusted.setAccessibleText(s"${step.stage.title}: the AI goes on by itself")
       trusted.setDisable(run.archived)
-      trusted.setOnAction(_ => setting(Pipeline.trust(_, step.stage, trusted.isSelected)))
+      trusted.setOnAction { _ =>
+        val on = trusted.isSelected
+        setting(Pipeline.trust(_, step.stage, on))
+      }
       val card = VBox(4, title, state, trusted)
       card.getStyleClass.add("workflow-step")
       step.status match
@@ -387,7 +401,8 @@ object PipelineWindow:
           run.pull > 0 && !run.archived && !Pipeline.underWay(run) && run.current.exists(_.stage == Stage.Apply)
         ).foreach { run =>
           InBackground(hands.refresh(run)) {
-            case Success(Right(found)) if !closed && found != run && shown.exists(_.id == found.id) =>
+            // Only when nothing changed since the look began: a decision taken meanwhile is never undone.
+            case Success(Right(found)) if !closed && found != run && shown.contains(run) =>
               keep(found)
               drive(found)
             case _ => ()
@@ -429,6 +444,7 @@ object PipelineWindow:
     gate.setManaged(false)
     Ui.whenClosed(whole) {
       closed = true
+      saver.shutdown()
       watch.stop()
       stops.values.foreach(_.set(true))
     }
