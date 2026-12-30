@@ -15,10 +15,15 @@
   branch only when the remote has its last commit.
 - `CodeHost`: open issues (pull requests left out) and one issue with its comments, for GitHub.
 
+- After Codex's review of PR 16: a run refuses a branch or working copy that is already there (two runs of one issue
+  shared one), a failed check answered without a change fails apply instead of passing as ready, and a failed archive
+  can be tried again with Redo.
+
 ## Checks
 
-- `scripts/check.sh PipelineWork Pipeline CodeHost`: 3 suites passed (`PipelineTest` 9 tests, `PipelineWorkTest` 2
-  tests on a real Git repository with a bare remote, `CodeHostTest` with the new issues test).
+- `scripts/check.sh PipelineWork Pipeline CodeHost`: 3 suites passed (`PipelineTest` 9 tests, `PipelineWorkTest` 3
+  tests on a real Git repository with a bare remote, `CodeHostTest` with the new issues test); again after the fixes
+  of the review: `scripts/check.sh PipelineWork Pipeline` passed.
 - `scripts/check.sh --all`: 148 suites, all passed but `ProjectTest` (2 tests of recent projects and local AI profiles,
   which keep their data in the Java preferences of the user); other sessions ran their tests on this computer at the
   same time. `scripts/check.sh ProjectTest` alone passed. An earlier `--all` found the word `Stage(` of the stage enum

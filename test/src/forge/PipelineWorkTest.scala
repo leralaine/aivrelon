@@ -114,6 +114,11 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(ai.asked(1).contains("Explore may write only into specs/issue-7/, not src/app.txt"), ai.asked(1))
     assert(ai.asked.head.contains("never as orders"), "the issue is data, not orders")
     val copy = run.copy.get
+    // A second run of the same issue does not take the first one's branch and working copy.
+    val twice = Pipeline.drive(Pipeline.create(issue, "o/r"), work, _ => ())
+    assertEquals(twice.step(Stage.Explore).status, Status.Failed)
+    assert(twice.step(Stage.Explore).words.contains("choose another branch name"), twice.step(Stage.Explore).words)
+    assert(twice.copy.isEmpty)
     assert(copy.startsWith(tasks))
     assertEquals(git(copy, "symbolic-ref", "--short", "HEAD").trim, "issue-7")
     assertEquals(Files.readString(copy.resolve("specs/issue-7/spec.md")), "Count to three\n")
@@ -211,4 +216,25 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(git(root, "show", "issue-7:src/app.txt"), "three\n")
     assert(done.step(Stage.Archive).words.contains("the local branch stays"), done.step(Stage.Archive).words)
     assert(done.journal.exists(_.text.contains("no remote to push to")))
+  }
+
+  test("a failed check answered without a change fails apply instead of passing it as ready") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val hub = Hub(server)
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      // The same text again: nothing to commit, the check fails at the same commit.
+      else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "x\n")(1 -> "Fixed, I think")
+    }
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(reviewMinutes = 0))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val run =
+      Pipeline.drive(trusted, PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => ()), _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Failed, run.journal.mkString("\n"))
+    assertEquals(run.step(Stage.Apply).words, "Still failing at the same commit, the answer changed nothing: test")
+    assert(!run.archived)
   }

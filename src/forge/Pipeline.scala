@@ -178,11 +178,22 @@ object Pipeline:
 
   /** The stage starts again from its beginning; its remarks are dropped. */
   def redo(run: Run, stage: Stage): Run =
-    require(!stage.waitsBefore, "Archive cannot be done again")
-    asked(run, stage, Set(Status.Waiting, Status.Failed), "done again")
+    // Archive is tried again only when it failed, for example over a file left in the working copy.
+    asked(
+      run,
+      stage,
+      if stage.waitsBefore then Set(Status.Failed) else Set(Status.Waiting, Status.Failed),
+      "done again"
+    )
     note(
       change(run, stage)(step =>
-        step.copy(status = Status.Pending, words = "", remarks = Vector.empty, attempts = step.attempts + 1)
+        step.copy(
+          status = Status.Pending,
+          words = "",
+          remarks = Vector.empty,
+          attempts = step.attempts + 1,
+          cleared = step.cleared || stage.waitsBefore
+        )
       ),
       stage,
       "to be done again"
