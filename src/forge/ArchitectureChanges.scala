@@ -92,38 +92,68 @@ object ArchitectureChanges:
           kotlinHidden.findFirstIn(found.group(1)).isEmpty && !local(found.start(1))
         ).toVector
       else javaPublic.findAllMatchIn(bare).toVector
+    // Each with its place, so that the members of an interface fall under it in the order of the text.
+    val placed = found.map(one => one.start(1) -> one.group(1)) ++
+      (if kotlin then Vector.empty else javaInterfaceMembers(bare))
     var owner = pack + file
-    found.map { one =>
-      val text = one.group(1).replaceAll("@\\w+(\\([^)]*\\))?\\s+", "").replaceAll("\\s+", " ").trim
+    placed.sortBy(_._1).map { (at, written) =>
+      val text = written.replaceAll("@\\w+(\\([^)]*\\))?\\s+", "").replaceAll("\\s+", " ").trim
       typeName.findFirstMatchIn(text).foreach(kind => owner = pack + kind.group(1))
-      Declaration(owner, text, bare.substring(0, one.start(1)).count(_ == '\n') + 1)
+      Declaration(owner, text, bare.substring(0, at).count(_ == '\n') + 1)
     }
+
+  /** The blocks of code in braces: where each opens and closes, and what stands before its brace since the last brace
+    * or semicolon (not since the line end: the parameters of a class may take several lines).
+    */
+  private def blocks(bare: String): Vector[(Int, Int, String)] =
+    val opened = scala.collection.mutable.Stack.empty[(Int, String)]
+    val found = Vector.newBuilder[(Int, Int, String)]
+    var statement = 0
+    for (char, at) <- bare.zipWithIndex do
+      char match
+        case '{' =>
+          opened.push(at -> bare.substring(statement, at))
+          statement = at + 1
+        case '}' =>
+          if opened.nonEmpty then
+            val (start, head) = opened.pop()
+            found += ((start, at, head))
+          statement = at + 1
+        case ';' => statement = at + 1
+        case _   => ()
+    found.result()
+
+  private val typeHead = """\b(class|interface|object)\b""".r
 
   /** Whether a place of Kotlin code lies inside a function, an init block or a lambda: what is declared there is local,
     * whatever it says of itself. A block is the body of a type when what stands before its brace declares a class, an
     * interface or an object.
     */
   private def kotlinLocal(bare: String): Int => Boolean =
-    val opened = scala.collection.mutable.Stack.empty[(Int, Boolean)]
-    val inner = Vector.newBuilder[(Int, Int)]
-    var statement = 0
-    for (char, at) <- bare.zipWithIndex do
-      char match
-        case '{' =>
-          val head = bare.substring(statement, at)
-          opened.push(at -> """\b(class|interface|object)\b""".r.findFirstIn(head).isEmpty)
-          statement = at + 1
-        case '}' =>
-          if opened.nonEmpty then
-            val (start, body) = opened.pop()
-            // Only the outermost body of code counts: what lies in it is local already.
-            if body && !opened.exists(_._2) then inner += start -> at
-          statement = at + 1
-        // Not at a line end: the parameters of a class may take several lines before its brace.
-        case ';' => statement = at + 1
-        case _   => ()
-    val blocks = inner.result()
-    at => blocks.exists((start, end) => start < at && at < end)
+    val code = blocks(bare).filter((_, _, head) => typeHead.findFirstIn(head).isEmpty)
+    at => code.exists((start, end, _) => start < at && at < end)
+
+  private val javaMember =
+    """(?m)^[ \t]*((?:@\w+(?:\([^)]*\))?\s+)*(?:(?:static|default|abstract|final)\s+)*(?:<[^>]*>\s*)?[\w.$]+(?:<[^;{=()]*>)?(?:\[\])*\s+[A-Za-z_$][\w$]*\s*(?:\([^)]*\)[^;{=]*)?)(?:;|\{|=)""".r
+
+  /** The members of a public Java interface that say nothing of themselves: they are public all the same. Each is told
+    * with `public` before it, as if written so, and with its place in the text.
+    */
+  private def javaInterfaceMembers(bare: String): Vector[(Int, String)] =
+    val all = blocks(bare)
+    val interfaces = all.filter((_, _, head) =>
+      """\binterface\b""".r.findFirstIn(head).nonEmpty &&
+        """\bpublic\b""".r.findFirstIn(head).nonEmpty
+    )
+    def innermost(at: Int) = all.filter((start, end, _) => start < at && at < end).maxByOption(_._1)
+    javaMember.findAllMatchIn(bare).toVector.flatMap { one =>
+      val text = one.group(1)
+      val words = text.replaceAll("@\\w+(\\([^)]*\\))?\\s+", "")
+      Option.when(
+        innermost(one.start(1)).exists(interfaces.contains) &&
+          !"""^\s*(public|private|protected|return|throw|new|else)\b""".r.findFirstIn(words).nonEmpty
+      )(one.start(1) -> ("public " + words.trim))
+    }
 
   private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")
 

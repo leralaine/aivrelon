@@ -66,6 +66,41 @@ public class Pay {
     )
   }
 
+  test("the members of a public Java interface are public without saying so") {
+    val before = """package shop.api;
+public interface Refunds {
+  int LIMIT = 10;
+  void refund(int cents);
+  @Deprecated
+  default String why(String order) {
+    String local = order;
+    return local;
+  }
+  private void helper() {}
+}
+"""
+    val gone = ArchitectureChanges.apiChanges(
+      rules,
+      "src/shop/api/Refunds.java",
+      Some(before),
+      Some(before.replace("  void refund(int cents);\n", ""))
+    )
+    assertEquals(
+      gone.map(_.message.takeWhile(_ != '(').trim),
+      Vector("The public API lost shop.api.Refunds: public void refund")
+    )
+    val names = ArchitectureChanges.declarations("src/shop/api/Refunds.java", before).map(_.text)
+    assert(names.contains("public int LIMIT"), names.mkString("\n"))
+    assert(names.exists(_.startsWith("public default String why")), names.mkString("\n"))
+    assert(!names.exists(name => name.contains("local") || name.contains("helper")), names.mkString("\n"))
+    // Saying public where it was implied changes nothing.
+    val said = before.replace("  void refund(int cents);", "  public void refund(int cents);")
+    assertEquals(
+      ArchitectureChanges.apiChanges(rules, "src/shop/api/Refunds.java", Some(before), Some(said)),
+      Vector.empty
+    )
+  }
+
   test("what a Kotlin function declares inside itself is not public API") {
     val before = """package shop.api
 

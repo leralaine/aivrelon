@@ -37,28 +37,45 @@ final class LargeFile(val path: Path, stopped: () => Boolean = () => false):
   private val pieces = new java.util.LinkedHashMap[Int, Vector[String]](16, 0.75f, true):
     override def removeEldestEntry(eldest: java.util.Map.Entry[Int, Vector[String]]): Boolean = size() > 40
 
-  /** A line that goes on for megabytes is cut: nobody reads it on one line, and the screen would stop. */
-  private def piece(number: Int): Vector[String] = synchronized {
-    Option(pieces.get(number)).getOrElse {
-      file.seek(places(number))
-      val input = java.io.BufferedInputStream(java.nio.channels.Channels.newInputStream(file.getChannel), 1 << 16)
-      val found = Vector.newBuilder[String]
-      val line = java.io.ByteArrayOutputStream()
-      var (count, byte) = (0, input.read())
-      while count < every && byte >= 0 do
-        if byte == '\n' then
-          found += String(line.toByteArray, UTF_8).stripSuffix("\r")
-          line.reset()
-          count += 1
-        else if line.size < longest then line.write(byte)
-        byte = input.read()
-      if count < every && line.size > 0 then found += String(line.toByteArray, UTF_8)
-      val made = found.result()
-      pieces.put(number, made)
-      made
-    }
-  }
-  def line(number: Int): String = piece(number / every).lift(number % every).getOrElse("")
+  private def cached(number: Int): Option[Vector[String]] = pieces.synchronized(Option(pieces.get(number)))
+
+  /** A line that goes on for megabytes is cut: nobody reads it on one line, and the screen would stop. Reading it to
+    * its end still takes time, so the window asks for pieces off its thread; `stopped` ends a reading that is no longer
+    * wanted, and nothing of it is kept.
+    */
+  private def piece(number: Int, stopped: () => Boolean = () => false): Option[Vector[String]] =
+    cached(number).orElse(synchronized {
+      cached(number).orElse {
+        file.seek(places(number))
+        val input = java.io.BufferedInputStream(java.nio.channels.Channels.newInputStream(file.getChannel), 1 << 16)
+        val found = Vector.newBuilder[String]
+        val line = java.io.ByteArrayOutputStream()
+        var (count, byte, read) = (0, input.read(), 0L)
+        var dropped = stopped()
+        while count < every && byte >= 0 && !dropped do
+          if byte == '\n' then
+            found += String(line.toByteArray, UTF_8).stripSuffix("\r")
+            line.reset()
+            count += 1
+          else if line.size < longest then line.write(byte)
+          read += 1
+          if read % (1 << 20) == 0 then dropped = stopped()
+          byte = input.read()
+        if dropped then None
+        else
+          if count < every && line.size > 0 then found += String(line.toByteArray, UTF_8)
+          val made = found.result()
+          pieces.synchronized(pieces.put(number, made))
+          Some(made)
+      }
+    })
+  def line(number: Int): String = piece(number / every).flatMap(_.lift(number % every)).getOrElse("")
+
+  /** The line if its piece was read already; the thread of the window asks only this. */
+  def ready(number: Int): Option[String] = cached(number / every).map(_.lift(number % every).getOrElse(""))
+
+  /** Reads the piece of a line, unless `stopped` says it is no longer wanted. */
+  def load(number: Int, stopped: () => Boolean): Unit = piece(number / every, stopped)
 
   /** The next line from `from` that has the text, whatever its case; it goes round to the start once. */
   def find(wanted: String, from: Int, stopped: () => Boolean): Option[Int] =
@@ -135,12 +152,29 @@ object LargeFile:
             val numbers = new java.util.AbstractList[Integer]:
               def get(index: Int): Integer = index
               def size(): Int = large.lines
+            // A piece not read yet is read in the background, and the list is drawn again when it is there.
+            val asked = mutable.Set.empty[Int]
+            def ask(number: Int): Unit =
+              if asked.add(number / every) then
+                Threads.io(
+                  "large-file",
+                  () =>
+                    large.load(number, () => closed)
+                    javafx.application.Platform.runLater(() =>
+                      asked -= number / every
+                      if !closed then lines.refresh()
+                    )
+                )
             lines.setCellFactory(_ =>
               new ListCell[Integer]:
                 override def updateItem(item: Integer, empty: Boolean): Unit =
                   super.updateItem(item, empty)
                   setText(if empty || item == null then null
-                  else f"${item.intValue + 1}%8d  ${large.line(item.intValue)}")
+                  else
+                    f"${item.intValue + 1}%8d  " + large.ready(item.intValue).getOrElse {
+                      ask(item.intValue)
+                      "…"
+                    })
             )
             lines.setItems(FXCollections.observableList(numbers))
             said.setText(
