@@ -128,7 +128,12 @@ object PluginDelivery:
       else
         PluginManifest.read(folder).left.map(_.map(_.toString)).flatMap { manifest =>
           val more = beyond(entry, manifest)
-          if more.nonEmpty then Left("The download is not what the catalog says:" +: more)
+          // The plugin's own list of systems counts too, as for a repository (PluginRepositories.finish).
+          val elsewhere = manifest.source.filterNot(_.supports(system)).map(source =>
+            s"This plugin works on ${source.platforms.mkString(", ")}, not on $system."
+          )
+          if elsewhere.nonEmpty then Left(elsewhere.toVector)
+          else if more.nonEmpty then Left("The download is not what the catalog says:" +: more)
           else
             PluginSource.writeRecord(folder, record)
             Right(folder)

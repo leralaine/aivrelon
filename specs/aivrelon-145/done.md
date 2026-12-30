@@ -106,3 +106,7 @@ existing target folder, the strict parsers.
   404 follows from their `validRef` and Git's rule on `.lock`, checked by a test of `validRef` only.
 - The window by eye; Windows and Linux (the Linux check of the branch runs on push).
 - The API needed by a script plugin is not derived from its script (1.5 added `column`); examples need 1.0 there.
+
+Codex on PR 19 (P2, fixed): a folder entry did not check the plugin's own `source.platforms`; `PluginDelivery.fetch`
+now refuses it as `PluginRepositories.finish` does (test: "a folder whose plugin.json names other systems is refused",
+which fails without the fix). `scripts/check.sh PluginDelivery PluginCatalog AppCatalog Packages PluginPublish`: exit 0.

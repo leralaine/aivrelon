@@ -201,6 +201,28 @@ class PluginDeliveryTest extends munit.FunSuite:
     assert(install(dir, store, missing, network).left.exists(_.head.contains("no folder")))
   }
 
+  test("a folder whose plugin.json names other systems is refused") {
+    val dir = Files.createTempDirectory("aivrelon-elsewhere-")
+    try
+      val example = Files.readString(Path.of(PluginPublish.examples, "explain-simply", "plugin.json")).trim
+      val source = "\"source\": {\"repository\": \"https://github.com/leralaine/aivrelon\", \"ref\": \"main\", " +
+        "\"build\": \"none\", \"platforms\": [\"windows\"]}"
+      val manifest = example.stripSuffix("}") + ", " + source + "}"
+      val network = new CatalogNetwork:
+        def catalog(): String = throw java.io.IOException("No network in tests")
+        def download(url: String, file: Path, limit: Long): Unit = throw java.io.IOException("No network in tests")
+        def archive(repository: String, ref: String, into: Path): Option[String] =
+          val folder = Files.createDirectories(into.resolve("code").resolve("windows-only"))
+          Files.writeString(folder.resolve("plugin.json"), manifest)
+          None
+      val folder = entry("explain-simply").copy(source =
+        CatalogOrigin.Folder("https://github.com/leralaine/aivrelon", "main", "windows-only")
+      )
+      val answer = PluginDelivery.fetch(folder, network, Files.createDirectories(dir.resolve("staging")), "mac")
+      assert(answer.left.exists(_.exists(_.contains("not on mac"))), answer.toString)
+    finally PluginRepositories.deleteTree(dir)
+  }
+
   place.test("a record that comes inside a package is not believed") { (dir, store) =>
     val copy = Files.createDirectories(dir.resolve("copy"))
     val example = Path.of(PluginPublish.examples, "explain-simply")
