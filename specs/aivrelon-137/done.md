@@ -91,6 +91,28 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
   Git row test, which read the row before it was laid out; the test waits for it now and passes.
 - Not checked: the look in the window (stage 9); the width of 1100 with the side panels open, beyond the status bar.
 
+## Stage 6 (findings 19, 20, 21, 24, 25, 26, 32, 35)
+
+- 19 Every record of Logs ends with its line end; the next one was glued to the last line.
+- 20 The start page says "The assistant is on: it is in the panel on the right." when it is, and that it stays off
+  until it is turned on otherwise.
+- 21 The window of settings is "Settings" in the menu, the toolbar, the rail, its title and every text that points to
+  it ("Settings → My Setup", "Settings → AI Access", `docs/guide.md`); File → "Open Project…" as on the start page.
+- 24 Keys are written as a Mac writes them ("⌘⌫"); the menu of the tree only shows its keys (`AppMenu.Shown`, which
+  matches no key: the tree reacts to them itself).
+- 25 A card of the start page is a bold title and a smaller muted line under it.
+- 26 About aivrelon and Settings… are handed to the menu of the app on a Mac through `java.awt.Desktop`, which already
+  sets the icon of the Dock; Help and File keep both.
+- 32 Appearance: "Colours of the window" (Theme, Accent, Darkness, Theme strength, Interface size), each slider with a
+  line saying what it changes, then "Liquid Glass" on its own with the note about Notepad; no heading twice.
+- 35 A whole setup is set at once (`IdeState.settingUp`): the listeners of languages and panels wait and the tree, the
+  rail and the assistant are made once after it (the tree was made again for every language of a preset).
+- Checked: `scripts/check.sh AppWords GitPanel AppMenu TreeMenu Presets SetupWindow AppEditing Watchdog Plugin`: passed.
+  `scripts/check.sh --all` after stage 6: 144 suites, 9 skipped, only ReformatTest failed (no ktfmt jar, as in main);
+  `scripts/format.sh --test`: clean.
+- Not checked: whether macOS shows About and Settings… in the menu of the app while JavaFX owns the menu bar (the
+  handlers are set; the look is for stage 9); the time a preset takes in the real window.
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

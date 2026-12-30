@@ -69,7 +69,7 @@ private[forge] trait IdeMenus:
       "File" -> Vector(
         item("New File…", "Shortcut+N")(newFile()),
         item("New Project…")(createProject()),
-        item("Open Folder…", "Shortcut+O")(chooseProject()),
+        item("Open Project…", "Shortcut+O")(chooseProject()),
         Sub(
           "Open Recent",
           if folders.isEmpty then nothing("No Recent Folders")

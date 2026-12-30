@@ -41,7 +41,40 @@ object AppMenu:
   def typing(title: String, keys: String)(action: => Unit): MenuEntry = Item(title, keys, true, true, () => action)
 
   /** Keys as people read them: ⌘3 and not ⌘Digit3. */
-  def shown(keys: String): String = KeyCombination.valueOf(keys).getDisplayText.replace("Digit", "")
+  def shown(keys: String): String =
+    val text = KeyCombination.valueOf(keys).getDisplayText.replace("Digit", "")
+    if !PlatformTools.mac then text.replace("Back_Space", "Backspace")
+    else macKeys.find((name, _) => text.endsWith(name)).fold(text)((name, sign) => text.dropRight(name.length) + sign)
+
+  /** The names of keys as the menus of a Mac write them: "⌘⌫", not "⌘Back_Space" (aivrelon-137). Longer names first. */
+  private val macKeys = Vector(
+    "Back_Space" -> "⌫",
+    "Backspace" -> "⌫",
+    "Page Down" -> "⇟",
+    "Page Up" -> "⇞",
+    "Escape" -> "⎋",
+    "Delete" -> "⌦",
+    "Enter" -> "↩",
+    "Right" -> "→",
+    "Left" -> "←",
+    "Down" -> "↓",
+    "Home" -> "↖",
+    "Tab" -> "⇥",
+    "End" -> "↘",
+    "Esc" -> "⎋",
+    "Up" -> "↑"
+  )
+
+  /** Keys a menu inside the window only shows, written as `shown` writes them; the part of the window that has the menu
+    * reacts to the keys itself, so these never run anything.
+    */
+  final class Shown(val keys: String) extends KeyCombination():
+    override def getDisplayText: String = shown(keys)
+    override def `match`(event: javafx.scene.input.KeyEvent): Boolean = false
+    override def equals(other: Any): Boolean = other match
+      case that: Shown => that.keys == keys
+      case _           => false
+    override def hashCode: Int = keys.hashCode
 
   /** Everything with keys, in the order of the menus. */
   def shortcuts(entries: Vector[MenuEntry]): Vector[(String, String)] = entries.flatMap {

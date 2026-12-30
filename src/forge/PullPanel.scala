@@ -401,7 +401,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     if !bridge.codeAllowed then
       ui.error(
         "Code access is off",
-        "Turn on Active file and selected code under Configure → AI Access to use AI on review comments."
+        "Turn on Active file and selected code under Settings → AI Access to use AI on review comments."
       )
     else
       file(t).filter(_ => jump(t)).flatMap(f => bridge.buffer(f).map(f -> _)) match

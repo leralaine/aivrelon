@@ -12,12 +12,15 @@ object StartPage:
     cloneRepository: () => Unit,
     recent: () => Vector[Path],
     openRecent: Path => Unit,
-    close: () => Unit
+    close: () => Unit,
+    assistantOn: () => Boolean = () => false
   )
 
+  /** A title and, smaller and quieter under it, what it does. */
   private def card(title: String, words: String, action: () => Unit): Button =
-    val button = Ui.button(title + "\n" + words, "start-card")(action())
-    button.setWrapText(true)
+    val button = Ui.button("", "start-card")(action())
+    button.setGraphic(VBox(4, Ui.label(title, "start-card-title"), Ui.label(words, "muted small wrap")))
+    button.setAccessibleText(title)
     button.setPrefSize(210, 84)
     button
 
@@ -41,7 +44,12 @@ object StartPage:
     val page = VBox(
       18,
       Ui.label("Make room for your work.", "start-title"),
-      Ui.label("Open a project, or go on in the editor. The assistant stays off until you turn it on.", "muted wrap"),
+      Ui.label(
+        "Open a project, or go on in the editor. " +
+          (if actions.assistantOn() then "The assistant is on: it is in the panel on the right."
+           else "The assistant stays off until you turn it on."),
+        "muted wrap"
+      ),
       cards,
       recent,
       Ui.button("Back to the Editor")(actions.close())

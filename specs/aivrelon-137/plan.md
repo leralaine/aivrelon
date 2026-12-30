@@ -113,30 +113,30 @@ Places are those of this branch on 30.12.2026; read them again before editing.
 
 ## Stage 6. Words, names and menus (findings 19, 20, 21, 24, 25, 26, 32, 35)
 
-- [ ] 19 Logs keep one record per line: `appendLog` (`ForgeIde.scala:359-362`) ends every record with its line end.
+- [x] 19 Logs keep one record per line: `appendLog` (`ForgeIde.scala:359-362`) ends every record with its line end.
   Test: `AppSuite` two records give two lines.
-- [ ] 20 The start page says what is true about the assistant: `StartPage.scala:44` always says it stays off, while
+- [x] 20 The start page says what is true about the assistant: `StartPage.scala:44` always says it stays off, while
   `refreshAiVisibility` (`IdeAssistant.scala:421-425`) shows the panel when it is on; `StartPage.content` gets the
   state and says "The assistant is on: …" or "… stays off until you choose one". Test: `AppSuite` both ways.
-- [ ] 21 One name for one window: "Settings" in the menu (`IdeMenus.scala:88`), the toolbar ("Configure",
+- [x] 21 One name for one window: "Settings" in the menu (`IdeMenus.scala:88`), the toolbar ("Configure",
   `IdeSides.scala:70`), the rail ("Modules & Settings", `:135`) and the title ("Configure", `IdeSetup.scala:524`);
   "My Setup…" and "Presets…" (`IdeMenus.scala:89-90`, title "My setup", `SetupWindow.scala:356`) stay as sections and
   say so; "Open Project…" in the menu instead of "Open Folder…" (`IdeMenus.scala:72`) as on the start page
   (`StartPage.scala:27`). Test: `AppMenuTest` and `AppSuite` read the names.
-- [ ] 24 Shortcuts are written as macOS writes them: "⌘⌫", not "⌘Back_Space" (`TreeMenu.scala:311`, set at `:270`),
+- [x] 24 Shortcuts are written as macOS writes them: "⌘⌫", not "⌘Back_Space" (`TreeMenu.scala:311`, set at `:270`),
   through one helper for every key name used in menus. Test: `TreeMenuTest`.
-- [ ] 25 The cards of the start page have a title and a smaller muted line under it: `StartPage.card`
+- [x] 25 The cards of the start page have a title and a smaller muted line under it: `StartPage.card`
   (`StartPage.scala:18-22`) puts both into one text with "\n"; two labels as the button's graphic. Test: `AppSuite`
   reads two labels with different classes.
-- [ ] 26 The macOS application menu gets About aivrelon and Settings… (⌘,). JavaFX has no API for it
+- [x] 26 The macOS application menu gets About aivrelon and Settings… (⌘,). JavaFX has no API for it
   (`AppMenu.scala:79` uses the system menu bar; About is in Help `IdeMenus.scala:308`, Settings in File `:88`):
   `java.awt.Desktop` About and Preferences handlers, checked that they start no second toolkit problem on Mac; Help
   and File keep their entries for Windows and Linux. Test: a test that the handlers are set when the platform has
   them; the look in stage 9.
-- [ ] 32 Appearance (`IdeSettings.scala:270-295`): one heading "Theme" (now twice); Darkness and Theme strength get a
+- [x] 32 Appearance (`IdeSettings.scala:270-295`): one heading "Theme" (now twice); Darkness and Theme strength get a
   line each saying what they change; the note at `:295` goes under the controls it speaks of; Liquid Glass in its own
   group. Test: `AppSuite` reads the headings of the section.
-- [ ] 35 Applying a preset does not stall the window ("The window did not answer", `Watchdog.scala:49`): `settle`
+- [x] 35 Applying a preset does not stall the window ("The window did not answer", `Watchdog.scala:49`): `settle`
   and `state.setup_=` (`IdeSetup.scala:18-23`, `IdeState.scala:73-89`) set every language, panel and tab one by one and
   each listener rebuilds the window; the changes are made as one, and the window is rebuilt once. Test: a test that
   counts the rebuilds when a preset is applied (one), and `WatchdogTest` stays green.

@@ -85,6 +85,7 @@ private[forge] trait IdeAppearance:
           iconWorker.execute(() =>
             Try {
               AppIcon.showInDock(look)
+              if first then MacAppMenu.install(() => showAbout(), () => openConstructor())
               if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then
                 AppIcon.keepInMenu(look, !first)
               // An untouched app is left as it was installed. After an update the chosen icon is put back.
@@ -198,8 +199,13 @@ private[forge] trait IdeAppearance:
       ).foreach(_.set(false))
       Settings.setupAsked(preferences) = "no"
     else Setup.read(Settings.setup(preferences)).foreach(state.kept)
-    state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
-    Seq(state.gitPanel, state.buildPanel).foreach(_.addListener((_, _, _) => refreshNavigation()))
+    state.languages.values.foreach(_.addListener((_, _, _) =>
+      if !state.settingUp then { refreshFileTree(); updateRelated() }
+    ))
+    Seq(
+      state.gitPanel,
+      state.buildPanel
+    ).foreach(_.addListener((_, _, _) => if !state.settingUp then refreshNavigation()))
     state.tabs.addListener((_, _, _) =>
       calledTabs = Set.empty
       refreshTabs()
@@ -209,11 +215,17 @@ private[forge] trait IdeAppearance:
     state.tool.addListener((_, _, _) => showProjectTool())
     watchChosenTool()
     state.framework.addListener((_, _, now) => now.foreach(pythonFrameworkCombo.setValue))
-    Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
+    def panelsChanged(): Unit =
       refreshNavigation()
       refreshAiVisibility()
       updateMetrics()
+    Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
+      if !state.settingUp then panelsChanged()
     ))
+    state.afterSetup = () =>
+      refreshFileTree()
+      updateRelated()
+      panelsChanged()
     state.performance.addListener((_, _, _) =>
       syncScripts()
       applyAppearance()

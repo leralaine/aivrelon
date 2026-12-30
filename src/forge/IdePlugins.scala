@@ -253,7 +253,7 @@ private[forge] trait IdePlugins:
     def aiReadsCode: Boolean = state.aiCodeAccess.get()
     def ask(plugin: PluginManifest, text: String)(done: Either[String, String] => Unit): Either[String, AiRequest] =
       val provider = state.provider.get()
-      if !state.aiEnabled.get() then Left("Turn on AI Assistant in Modules & Settings first.")
+      if !state.aiEnabled.get() then Left("Turn on AI Assistant in Settings first.")
       else
         providerAction(provider).toRight(provider + " was not found.").flatMap { requestModel =>
           setStatus(plugin.name + " · asking " + provider)
@@ -389,7 +389,7 @@ private[forge] trait IdePlugins:
                                            b
                                          }
     )*)
-    val own = Vector("My setup" -> (() => setup.detailed()), "Presets" -> (() => setup.presets())).filter((title, _) =>
+    val own = Vector("My Setup" -> (() => setup.detailed()), "Presets" -> (() => setup.presets())).filter((title, _) =>
       search.getText.trim.length > 2 && title.toLowerCase.contains(search.getText.trim.toLowerCase)
     )
     own.foreach((title, open) =>

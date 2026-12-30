@@ -70,11 +70,22 @@ final class IdeState:
     starter.get(),
     presets.get()
   )
+
+  /** True while a whole setup is set: what follows each language and panel waits, and `afterSetup` makes the window
+    * once. A preset changed twenty settings, and each made the tree and the rail again, until the watchdog said the
+    * window did not answer (aivrelon-137).
+    */
+  private[forge] var settingUp = false
+  private[forge] var afterSetup: () => Unit = () => ()
   def setup_=(next: Setup): Unit =
-    languages.foreach((language, on) => on.set(next.languages(language)))
-    panels.foreach((name, on) => on.set(next.panels(name)))
-    performance.set(next.mode.title)
-    kept(next)
+    settingUp = true
+    try
+      languages.foreach((language, on) => on.set(next.languages(language)))
+      panels.foreach((name, on) => on.set(next.panels(name)))
+      performance.set(next.mode.title)
+      kept(next)
+    finally settingUp = false
+    afterSetup()
 
   /** The part that has no setting of its own from earlier versions. */
   def kept(next: Setup): Unit =

@@ -358,7 +358,12 @@ final class ForgeIde extends Application,
 
   private[forge] def appendLog(level: String, message: String): Unit =
     val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
-    val updated = (logsOutput.getText + s"$time  $level  $message\n").linesIterator.toSeq.takeRight(300).mkString("\n")
+    // Every record ends with its line end, so the next one starts on a line of its own (aivrelon-137).
+    val updated = (logsOutput.getText + s"$time  $level  $message\n").linesIterator.toSeq.takeRight(300).mkString(
+      "",
+      "\n",
+      "\n"
+    )
     logsOutput.setText(updated)
 
   private[forge] def setStatus(text: String): Unit = state.status.set(text)

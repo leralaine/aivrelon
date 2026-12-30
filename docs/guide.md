@@ -19,13 +19,13 @@ The first start shows files and the editor, nothing more, and a small window wit
 - **Set it up in detail.** Languages, look, editor, panels, plugins, AI, accounts, Docker, build and keys, with simple questions, a search and a small picture of your window.
 - **Keep it simple.**
 
-Everything is there later too: **Configure → My setup** and **Presets**, or type "setup" in the search. A preset never turns on AI and never installs programs. If something is missing, it says so and shows where to get it. If you used aivrelon before, nothing changes until you ask.
+Everything is there later too: **Settings → My Setup** and **Presets**, or type "setup" in the search. A preset never turns on AI and never installs programs. If something is missing, it says so and shows where to get it. If you used aivrelon before, nothing changes until you ask.
 
 **New Project** also makes small projects in Python, Java, Kotlin, Go, Rust, C++ and Swift. Programs of a project run in its own folder, Python with the packages from its `.venv`.
 
 ## Workspace
 
-Select aivrelon under Configure → Appearance to follow the workspace profile.
+Select aivrelon under Settings → Appearance to follow the workspace profile.
 Balanced uses lavender panels and a console below the editor. Full IDE uses
 an indigo workspace with a full-width console and diagnostics in the assistant.
 Use the profile selector in the toolbar to switch. Press ⌘K to filter files,
@@ -62,7 +62,7 @@ The demo project exists only in memory. On the first change of a file aivrelon o
 
 ## Imports
 
-A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Configure → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
+A missing import appears by itself when only one class fits. With several, aivrelon shows a list: press Option+Return (Alt+Enter on Windows) and choose. The imports at the top of a file are folded into one line; click it or press Cmd+. (Ctrl+.) to see them. **Settings → Editor** turns both off and sets from how many imports of one package a star is written. The usual number is 100.
 
 **Finding your way** — **Edit → Find in Files** (Ctrl/⌘+Shift+F) searches and replaces across the project. **Navigate** has Recent Files (Ctrl/⌘+E) and bookmarks, **Git → Annotate Lines** shows who changed each line.
 

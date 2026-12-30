@@ -267,7 +267,8 @@ private[forge] trait IdeSettings:
     mood.setPromptText("e.g. calm light glass with blue accents")
     val generate = button("Generate theme with AI", "", () => generateTheme(mood.getText))
     page(
-      sectionHeader("Theme", "Applied to every window"),
+      // One heading for one thing, and every slider says what it changes (aivrelon-137).
+      sectionHeader("Colours of the window", "Applied to every window"),
       settingRow("Theme", themeChoice()),
       settingRow("Accent", accentChoice()),
       settingRow(
@@ -277,9 +278,16 @@ private[forge] trait IdeSettings:
           level(state.darkness, "Light", "Dark", "Darkness")
         )
       ),
+      label("How light or dark the panels are. Every theme remembers its own Darkness.", "muted small wrap"),
       settingRow("Theme strength", level(state.strength, "Muted", "Vivid", "Theme strength")),
-      settingRow("Liquid Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
+      label(
+        "How much colour the panels take from the theme. Text keeps its contrast whatever Darkness and strength say.",
+        "muted small wrap"
+      ),
       settingRow("Interface size", sizeChoice()),
+      sectionHeader("Liquid Glass", "How much of the colours behind shines through the panels"),
+      settingRow("Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
+      label("Notepad always uses flat panels. Text keeps its contrast at every level.", "muted small wrap"),
       sectionHeader("Code colours", "Apart from the colours of the window"),
       settingRow("Colours", codeColourChoice()),
       codeSample(),
@@ -290,11 +298,7 @@ private[forge] trait IdeSettings:
       settingRow("Match theme", linkedCheck(state.iconMatchesTheme, "Use the colours of the current theme")),
       sectionHeader("AI theme", "Validated JSON · contrast checked before applying"),
       mood,
-      generate,
-      label(
-        "Notepad always uses flat panels. Contrast ignores Darkness, Theme strength and Liquid Glass to keep text sharp. Every theme remembers its own Darkness.",
-        "muted small wrap"
-      )
+      generate
     )
 
   private[forge] def codeColourChoice(): ComboBox[String] =

@@ -64,7 +64,7 @@ final class SetupWindow(ui: Ui, ide: SetupWindow.Ide):
       12,
       label("Welcome to aivrelon", "window-title"),
       label(
-        "This is the most basic version: your files and the editor. Here you can add what you need. You can change your mind at any time in Configure → My setup.",
+        "This is the most basic version: your files and the editor. Here you can add what you need. You can change your mind at any time in Settings → My Setup.",
         "wrap soft"
       ),
       choice(
@@ -354,7 +354,7 @@ final class SetupWindow(ui: Ui, ide: SetupWindow.Ide):
       button("Done", "primary-button")(stage.close())
     )
     val body = VBox(14, label("Set up aivrelon", "window-title"), middle, foot)
-    stage = ui.window("My setup", body, 1000, 700)
+    stage = ui.window("My Setup", body, 1000, 700)
     val hidden = stage.getOnHidden
     stage.setOnHidden(event =>
       hidden.handle(event)

@@ -74,7 +74,7 @@ private[forge] trait IdeSides:
       ),
       pluginTools,
       moduleTools,
-      tool("Configure", "settings", () => openConstructor())
+      tool("Settings", "settings", () => openConstructor())
     )
     actions.setAlignment(Pos.CENTER_RIGHT)
     val top: Region =
@@ -148,7 +148,7 @@ private[forge] trait IdeSides:
     }
     val spacer = VBox()
     VBox.setVgrow(spacer, Priority.ALWAYS)
-    navRail.getChildren.addAll(spacer, navButton("Modules & Settings", "settings", false, () => openConstructor()))
+    navRail.getChildren.addAll(spacer, navButton("Settings", "settings", false, () => openConstructor()))
     if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get())
     then showSide("project")
     else if sideMode.startsWith(panelPrefix) && panelNode(sideMode).isEmpty then showSide("project")
@@ -243,7 +243,10 @@ private[forge] trait IdeSides:
   private[forge] var openBeforeFilter = Option.empty[Set[Path]]
   private[forge] val mostShown = 1000
 
+  /** How many times the tree was made: a preset makes it once (aivrelon-137). */
+  private[forge] var treeBuilds = 0
   private[forge] def refreshFileTree(filter: String = search.getText): Unit =
+    treeBuilds += 1
     val open = openBeforeFilter.getOrElse(Option(fileTree.getRoot).fold(Set.empty[Path])(folderTree.openUnder))
     openBeforeFilter = Option.when(filter.nonEmpty)(open)
     treeFiles.clear()

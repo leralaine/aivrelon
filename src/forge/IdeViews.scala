@@ -116,7 +116,8 @@ private[forge] trait IdeViews:
       () => vcs.cloneDialog(),
       () => recent.entries.filter(java.nio.file.Files.isDirectory(_)),
       folder => openProject(folder),
-      () => hideStartPage()
+      () => hideStartPage(),
+      () => state.aiEnabled.get() && state.mode != PerformanceMode.Notepad
     ))
     startPage = Some(page)
     editorArea.getChildren.add(page)
