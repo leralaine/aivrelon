@@ -194,6 +194,19 @@ Remarks:
 - The terminal needs `aivrelon-pty`, which a run from source does not have; the app menu says "forge.ForgeIde" there for
   the same reason. Both come from the way of running, not from the code.
 
+## The pictures of the front pages
+
+The six pictures in `docs/screenshots/` are drawn again from this branch, so the front pages show the window as it is
+now (the old ones had the profile list "Full IDE" as the only way to it, names cut in the tree, rows of Problems under
+the edge). `test/src/forge/ShowcaseShotsTest.scala` draws them: the window draws itself, invisibly, on a made-up coffee
+shop with two made-up authors and commits dated in UTC; the buttons of a Mac window are painted on. It is skipped
+unless `AIVRELON_SHOTS` names a folder: `AIVRELON_SHOTS=$PWD/docs/screenshots scripts/check.sh ShowcaseShots`
+(Prism for the full IDE, AIVRELON_SHOTS_THEME picks another). The script of aivrelon-123 was found in an old session and
+brought up to date; it is now in the repository.
+
+- Checked: the six pictures were looked at; without `AIVRELON_SHOTS` the suite is skipped.
+- Not checked: the pictures on another screen than this Mac's (2560×1600, a window of 1280×800 at 2x).
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

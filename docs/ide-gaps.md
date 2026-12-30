@@ -40,7 +40,7 @@ person was using. What those tasks found:
 | Rename in the background (aivrelon-75) | The rename window did not accept input and the Refactor list could not be chosen by a click | to check |
 | Python (aivrelon-31) | Errors are not visible before a run and there are no fixes ([table](../specs/aivrelon-31/done.md)) | to fix |
 | Many files at once (aivrelon-122) | Replace works on one line, and every file would have to be opened and pasted by hand: 250 translated documents were written by a script | to fix: apply a set of changed files at once |
-| A picture of the window (aivrelon-123) | aivrelon cannot save a picture of its own window; a temporary invisible test drew them | to fix |
+| A picture of the window (aivrelon-123) | aivrelon cannot save a picture of its own window; a temporary invisible test drew them | fixed in aivrelon-137: `ShowcaseShotsTest` draws the pictures of the front pages when `AIVRELON_SHOTS` names a folder |
 | npm scripts (aivrelon-102) | There is no way to run `uvicorn` or `ng serve` and see the output in one window; the Build tab does not know npm scripts as tasks | to fix |
 | Java 24 instead of 25 (aivrelon-124) | Without Java 25 installed `/usr/libexec/java_home -v 25` answers with Java 24 and no error; the build stops later with `UnsupportedClassVersionError` | worked around: `JAVA_HOME` is `.tools/jdk25` of the main checkout; `scripts/check.sh` does it |
 | Push from a worktree (aivrelon-124) | `Host key verification failed`: `core.sshCommand` looks for `github_known_hosts` in the worktree's git folder | worked around: `scripts/new-task.sh` copies the file |
