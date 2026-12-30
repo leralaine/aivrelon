@@ -44,6 +44,12 @@ class AppWindowTest extends AppSuite:
         root.resize(width, height)
         root.applyCss()
         root.layout()
+        // Then a pass of CSS at the same size, as when the focus moves: it took the gaps of the rail back to those of
+        // the stylesheet, and on Linux the last button ended under the status bar (aivrelon-140).
+        ide.navRail.getStyleClass.add("restyled")
+        ide.navRail.getStyleClass.remove("restyled")
+        root.applyCss()
+        root.layout()
         val (sceneWidth, sceneHeight) = (width, height)
         def box(node: Node) = node.localToScene(node.getLayoutBounds)
         val found = Vector.newBuilder[String]
