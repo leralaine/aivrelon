@@ -82,14 +82,13 @@ final class PipelineWork(
           Files.createDirectories(tasks)
           val target =
             tasks.resolve((top.getFileName.toString + "-" + run.branch).replaceAll("[^A-Za-z0-9._-]", "-")).normalize
-          val listed = vcs.invoke("worktree", "list", "--porcelain").linesIterator.collect {
-            case line if line.startsWith("worktree ") => Path.of(line.stripPrefix("worktree ")).normalize
-          }.toSet
-          // A copy made before the program ended is taken again.
-          if !listed.exists(path => Try(path.toRealPath() == target.toRealPath()).getOrElse(false)) then
-            require(!Files.exists(target), "Something else is already at " + target)
-            if exists(vcs, "refs/heads/" + run.branch) then vcs.invoke("worktree", "add", target.toString, run.branch)
-            else vcs.invoke("worktree", "add", "--no-track", "-b", run.branch, target.toString, start)
+          // A run owns its branch and its working copy: one that another run or the person made is never taken.
+          require(!Files.exists(target), "Something is already at " + target + ": choose another branch name")
+          require(
+            !exists(vcs, "refs/heads/" + run.branch),
+            s"The branch ${run.branch} exists already: choose another name"
+          )
+          vcs.invoke("worktree", "add", "--no-track", "-b", run.branch, target.toString, start)
           progress.keep(_.copy(copy = Some(target), base = base))
           progress.say(s"working copy of ${run.branch} from $start")
           target
@@ -321,8 +320,12 @@ final class PipelineWork(
             s"The check ${check.name} failed: ${check.url}$log",
             "check " + check.name
           )
-        }.filterNot((key, _) => run.seen(key))
-        if failed.nonEmpty || bots.nonEmpty then Right(failed ++ bots)
+        }
+        // A failure already answered at this very commit: the answer changed nothing, so it is not ready.
+        val unchanged = failed.filter((key, _) => run.seen(key)).map(_._2.from.stripPrefix("check "))
+        if unchanged.nonEmpty then
+          Left("Still failing at the same commit, the answer changed nothing: " + unchanged.mkString(", "))
+        else if failed.nonEmpty || bots.nonEmpty then Right(failed ++ bots)
         else if clock() - pushedAt >= run.reviewMinutes * 60_000L then Right(Vector.empty)
         else
           once("checks passed; waits for the review of bots")

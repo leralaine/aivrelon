@@ -34,7 +34,11 @@ the pull request, read the bots' review, ask again. Nothing joins these into one
   3. Remarks: the person writes remarks; the AI must answer every one and say it fixed it. An answer missing, or a
      remark not fixed, goes back to the AI once; if it is still not answered and fixed, the stage fails with the reason,
      and the person decides again. The stage cannot ask for approval while a remark is open.
-- Archive has only Approve (there is nothing to redo in putting away).
+- Archive that waits has only Approve (there is nothing to redo in putting away); archive that failed, for example
+  over a file left in the working copy, can be tried again with Redo.
+- A run owns its branch and working copy: a branch or folder that is already there (another run of the same issue,
+  the person's own branch) is refused, and a name of its own is asked for.
+- A failed check that was answered but fails again at the same commit (the answer changed nothing) fails apply.
 - Merging stays a person's decision: the pipeline never merges by itself. `Pipeline.merge` is offered only on the
   person's word and only when `Check.blocker` finds nothing against it and no remark is open.
 - Bots' review: inline review threads whose first comment is by a bot (a login that ends with `[bot]`, or `Copilot`)

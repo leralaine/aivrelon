@@ -60,6 +60,12 @@ class PipelineTest extends munit.FunSuite:
     intercept[IllegalArgumentException](Pipeline.redo(waits, Stage.Archive))
     intercept[IllegalArgumentException](Pipeline.remark(waits, Stage.Archive, Vector("no")))
     assert(Pipeline.drive(Pipeline.approve(waits, Stage.Archive), work, _ => ()).archived)
+    // A failed archive is tried again with Redo, without asking a second time.
+    val broken = new Pipeline.Work:
+      def perform(stage: Stage, progress: Progress): Outcome = Outcome(Some("a file is left"), "")
+    val failed = Pipeline.drive(Pipeline.approve(waits, Stage.Archive), broken, _ => ())
+    assertEquals(failed.step(Stage.Archive).status, Status.Failed)
+    assert(Pipeline.drive(Pipeline.redo(failed, Stage.Archive), work, _ => ()).archived)
   }
 
   test("Remarks: the AI must answer and fix each one before the stage may ask again") {
