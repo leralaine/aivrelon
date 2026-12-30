@@ -181,9 +181,7 @@ private[forge] trait IdeRunning:
     if HttpRequests.isFile(currentFile.name) then sendHttpRequest() else whenClear(() => runProgram())
 
   private[forge] def runProgram(): Unit =
-    val dotnetHere = currentFile.language == Language.CSharp &&
-      dotnet.exists(all => project.flatMap(_.paths.get(currentFile)).flatMap(all.of).nonEmpty)
-    if dotnetHere then runDotnet()
+    if byBuild(currentFile) then runDotnet()
     else if EntryPoint.runnable(currentFile) then run(currentFile)
     else
       programs { found =>
@@ -268,9 +266,7 @@ private[forge] trait IdeRunning:
     if !state.languageEnabled(file.language) then
       setStatus("Language module disabled: " + file.language.title)
       return
-    if file.language == Language.CSharp &&
-      dotnet.exists(all => project.flatMap(_.paths.get(file)).flatMap(all.of).nonEmpty)
-    then
+    if byBuild(file) then
       runDotnet()
       return
     val unreadable = Try(project.foreach(_.load(file))).failed.toOption
@@ -278,34 +274,38 @@ private[forge] trait IdeRunning:
       setStatus("Cannot read " + file.name + ": " + unreadable.get.getMessage)
       return
     val path = project.flatMap(_.paths.get(file))
-    if path.nonEmpty && (file.language == Language.JavaScript || file.language == Language.TypeScript) then
-      // It may use its neighbours and packages, so it runs where it lies.
-      whenSaved:
-        val folder = path.flatMap(NodeProject.of(nodes, _)).map(_.folder).getOrElse(project.get.root)
-        runs.runTool("node " + file.name, folder, Vector(Vector("node", folder.relativize(path.get).toString)))(_ => ())
-    else
-      val opened = project
-      val others =
-        files.filter(_.language == file.language).flatMap(other => opened.flatMap(_.paths.get(other)).map(other -> _))
-      val text = textsBeside
-      path match
-        case None     => runs.runFile(file)
-        case Some(at) =>
-          placing(_ =>
-            InPlace.of(
-              file,
-              at,
-              opened.get.root,
-              others.map((other, path) => SourceFile(other.name, other.language, text(other)) -> path)
-            )
-          ) { placed =>
-            if project == opened then
-              placed.toOption.flatten match
-                case Some((folder, commands)) =>
-                  whenSaved:
-                    runs.runTool(file.name, folder, commands)(_ => ())
-                case None => runs.runFile(file)
-          }
+    val opened = project
+    val others =
+      files.filter(_.language == file.language).flatMap(other => opened.flatMap(_.paths.get(other)).map(other -> _))
+    val text = textsBeside
+    val models = projectModels
+    path match
+      case None     => runs.runFile(file)
+      case Some(at) =>
+        placing(_ =>
+          InPlace.of(
+            file,
+            at,
+            opened.get.root,
+            others.map((other, path) => SourceFile(other.name, other.language, text(other)) -> path),
+            models
+          )
+        ) { placed =>
+          if project == opened then
+            placed.toOption.flatten match
+              case Some((folder, commands)) =>
+                whenSaved:
+                  runs.runTool(LanguageSupport.of(file.language).running.title(file), folder, commands)(_ => ())
+              case None => runs.runFile(file)
+        }
+
+  /** The builds of the project that the window knows, for a language to choose how its file runs. */
+  private[forge] def projectModels: ProjectModels = ProjectModels(nodes, dotnet)
+
+  /** Whether a build of the project (a .NET project) starts the program instead of the file. */
+  private def byBuild(file: SourceFile): Boolean =
+    val path = project.flatMap(_.paths.get(file))
+    path.nonEmpty && LanguageSupport.of(file.language).running.byBuild(path, projectModels)
 
   private lazy val placing = Tasks.Latest()
 
@@ -345,12 +345,13 @@ private[forge] trait IdeRunning:
 
   /** Shows what every line of the open Scala file gives. */
   private[forge] def runWorksheet(): Unit =
-    project.flatMap(open => open.paths.get(currentFile).map(open -> _)) match
-      case Some((open, path)) if currentFile.language == Language.Scala =>
+    val worksheet = LanguageSupport.of(currentFile.language).running.worksheet
+    project.flatMap(open => open.paths.get(currentFile).map(open -> _)).zip(worksheet) match
+      case Some(((open, path), show)) =>
         whenSaved:
           setStatus("Running the worksheet…")
           val name = currentFile.name
-          InBackground(Worksheet.run(path, open.root)) { done =>
+          InBackground(show(path, open.root)) { done =>
             val result = done.toEither.left.map(InBackground.message).flatten
             setStatus(if result.isRight then "Worksheet finished" else "The worksheet did not run")
             val text = TextArea(result.fold(identity, identity))

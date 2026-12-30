@@ -13,8 +13,4 @@ object FindMain:
     val same = all.filter(file => open.contains(file.language))
     if same.nonEmpty then same else all
 
-  private def starts(file: SourceFile): Boolean = file.language match
-    // Almost every script runs, so only the usual names of a start count.
-    case Language.JavaScript | Language.TypeScript =>
-      file.name.split('/').last.matches("(index|main|app|server)\\.[cm]?[jt]s") && EntryPoint.runnable(file)
-    case _ => EntryPoint.runnable(file)
+  private def starts(file: SourceFile): Boolean = LanguageSupport.of(file.language).running.starts(file)

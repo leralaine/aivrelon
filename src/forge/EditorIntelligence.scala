@@ -357,6 +357,7 @@ object CompletionEngine:
 
   /** Nothing is offered by itself inside a comment or a string. `before` is the line up to the cursor. */
   def inText(language: Language, before: String): Boolean =
+    val rules = LanguageSupport.of(language).lexing
     var quote = 0.toChar
     var i = 0
     var comment = false
@@ -364,9 +365,9 @@ object CompletionEngine:
       val char = before(i)
       if quote != 0 then
         if char == '\\' then i += 1 else if char == quote then quote = 0
-      else if char == '"' || char == '\'' && language != Language.Rust then quote = char
+      else if char == '"' || char == '\'' && rules.charQuotes then quote = char
       else
-        comment = before.startsWith("//", i) || before.startsWith("/*", i) || char == '#' && language == Language.Python
+        comment = before.startsWith("//", i) || before.startsWith("/*", i) || char == '#' && rules.hashComments
       i += 1
     comment || quote != 0 || before.trim.startsWith("*")
 
@@ -402,7 +403,7 @@ object DiagnosticsEngine:
   def analyze(code: String, language: Language): Vector[Diagnostic] =
     val lexemes = Lexer.read(language, code)
     // C# also has code inside its strings, which its own masker knows.
-    val read = if language == Language.CSharp then CSharp.mask(code) else Lexer.mask(code, lexemes)
+    val read = LanguageSupport.of(language).masker.fold(Lexer.mask(code, lexemes))(_(code))
     val strings = lexemes.filter(found => found.open && !found.comment).map { found =>
       val line = code.take(found.from).count(_ == '\n') + 1
       // What closes a string of many lines goes to the end of the text, any other to the end of its line.
