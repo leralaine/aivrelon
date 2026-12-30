@@ -317,6 +317,10 @@ class PluginDocsTest extends munit.FunSuite:
       """"events":["saved"],"commands":[{"id":"a","title":"A","insert":"y"}]""" -> false,
       """"runtime":["x"],"commands":[{"id":"a","title":"A","insert":"y"}]""" -> false,
       """"main":"a.py","jar":"a.jar","class":"A"""" -> false,
+      """"jar":"src/a.jar","class":"A"""" -> false,
+      """"jar":"../a.jar","class":"A"""" -> false,
+      """"jar":"lib/../../a.jar","class":"A"""" -> false,
+      """"jar":"lib/a.jar","class":"A"""" -> true,
       """"jar":"a.jar"""" -> false,
       """"class":"A","main":"a.py"""" -> false,
       """"jar":"a.jar","class":"A"""" -> true,
@@ -454,6 +458,72 @@ class PluginDocsTest extends munit.FunSuite:
       spare.ok && spare.toString.contains("not used in this check") && spare.toString.contains("run"),
       spare.toString
     )
+    // Every item of the longest panel is pressed, not only the first ones.
+    val many =
+      "if e['event'] == 'panel':\n        assert e['control'] != 'b199', 'the last button'\n    else: " +
+        "print(json.dumps({'do':'panel','title':'P','items':[{'type':'button','id':'b%d' % n,'text':'B'} for n in range(200)]}))"
+    val last = report("", many)
+    assert(!last.ok && last.toString.contains("the last button"), last.toString)
+    // Only ordinary variables reach a script that is checked: its report may go to an AI.
+    assert(!Vector(
+      "GITHUB_TOKEN",
+      "DB_PASS",
+      "DATABASE_URL",
+      "GITHUB_KEY",
+      "SSH_AUTH_SOCK",
+      "LC_API_KEY",
+      "PROCESSOR_TOKEN",
+      "PROGRAMFILES_KEY"
+    ).exists(PluginScript.ordinary))
+    assert(Vector("PATH", "Path", "HOME", "LANG", "LC_ALL", "TMPDIR", "SystemRoot").forall(PluginScript.ordinary))
+    val named = report("", "import os; print('names ' + ' '.join(os.environ))")
+    val got =
+      named.toString.linesIterator.filter(_.contains("names ")).flatMap(_.split("names ").last.split(" ")).toVector
+    assert(named.ok && got.contains("PATH") && got.forall(PluginScript.ordinary), named.toString)
+    val rows = report(
+      "",
+      "print(json.dumps({'do':'panel','title':'P','items':[{'type':'list','id':'r','rows':[{'id':'1','text':'a'},{'id':'2','text':'b'}]}]}))"
+    )
+    assert(rows.toString.contains("only the first of the 2 rows"), rows.toString)
+    // A check that hangs ends when the window that wanted it closes.
+    folder("plugin.json" -> plugin(""), "main.py" -> "import time\nprint('started', flush=True)\ntime.sleep(600)\n") {
+      dir =>
+        val began = System.nanoTime()
+        val stop = PluginCheck.Stop()
+        val check = java.util.concurrent.CompletableFuture.supplyAsync(() =>
+          PluginCheck(dir, scala.concurrent.duration.Duration(120, "s"), stop = stop)
+        )
+        Thread.sleep(700)
+        stop()
+        check.get(20, java.util.concurrent.TimeUnit.SECONDS)
+        assert(System.nanoTime() - began < 25e9.toLong)
+        assert(!ProcessHandle.current().descendants().anyMatch(p =>
+          p.info().commandLine().map(_.contains(dir.toString)).orElse(false)
+        ))
+    }
+    // A stop before the start: nothing of the plugin runs.
+    folder("plugin.json" -> plugin(""), "main.py" -> "open('ran', 'w').close()\n") { dir =>
+      val stop = PluginCheck.Stop()
+      stop()
+      assert(!PluginCheck(dir, stop = stop).ok)
+      assert(!Files.exists(dir.resolve("ran")))
+      // Neither does a program that the user did not see.
+      val other = PluginCheck(dir, agreed = Some(Vector("python3", "other.py")))
+      assert(!other.ok && other.toString.contains("Nothing was started"), other.toString)
+      assert(!Files.exists(dir.resolve("ran")))
+    }
+    // A child that has left its parent ends with the check too.
+    if !PlatformTools.windows then
+      val away =
+        "import subprocess, sys, time\n" +
+          "subprocess.Popen(['sh', '-c', 'sleep 611 & sleep 0.5'], start_new_session=True)\ntime.sleep(1.5)\n"
+      folder("plugin.json" -> plugin(""), "main.py" -> away) { dir =>
+        assert(!PluginCheck(dir).ok)
+        Thread.sleep(300)
+        assert(
+          !ProcessHandle.allProcesses().anyMatch(_.info().commandLine().map(_.endsWith("sleep 611")).orElse(false))
+        )
+      }
     val silent = report("", "sys.stdin.read()")
     assert(!silent.ok && silent.toString.contains("done"), silent.toString)
     folder("plugin.json" -> plugin(""), "main.py" -> loop.replace("BODY", "pass")) { dir =>

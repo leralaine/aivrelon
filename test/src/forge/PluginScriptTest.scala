@@ -223,6 +223,51 @@ def send(**a): print(json.dumps(a), flush=True)
       assert(fake.scripts.trouble("demo").nonEmpty)
     }
   }
+  test("A script that was switched off a moment before aivrelon ends does not outlive it") {
+    script(
+      "",
+      """import os
+print(os.getpid(), file=sys.stderr, flush=True)
+for line in sys.stdin: send(do='done')
+time.sleep(60)
+"""
+    ) { fake =>
+      val pid = fake.next("log ").stripPrefix("log ").trim.toLong
+      val program = ProcessHandle.of(pid).get
+      fake.on(fake.scripts.stop("demo"))
+      // The pools end with the program; only a thread that is no daemon holds it until the script is gone.
+      val holders = Thread.getAllStackTraces.keySet.asScala.filter(_.getName == "aivrelon-end-plugin")
+      assert(holders.nonEmpty && holders.forall(!_.isDaemon), holders)
+      program.onExit().get(10, TimeUnit.SECONDS)
+    }
+  }
+  test("A script that is switched on again waits until the one before it is gone") {
+    script(
+      "",
+      "import os\nprint(os.getpid(), file=sys.stderr, flush=True)\nfor line in sys.stdin: send(do='done')\ntime.sleep(60)\n"
+    ) {
+      fake =>
+        def started() = ProcessHandle.of(fake.next("log ").stripPrefix("log ").trim.toLong)
+        val first = started().get
+        fake.on {
+          fake.scripts.sync(Vector.empty, true)
+          fake.scripts.sync(fake.installed, true)
+          assert(!fake.scripts.isRunning("demo"), "both would write the same files")
+        }
+        started()
+        assert(!first.isAlive)
+        // Switched off while it waits: it does not come at all. Whoever replaces the plugin gets the one that ends.
+        val left = fake.on {
+          fake.scripts.sync(Vector.empty, true)
+          fake.scripts.sync(fake.installed, true)
+          fake.scripts.release("demo")
+        }
+        assertEquals(left.size, 1)
+        assert(PluginScript.stopNow(left))
+        Thread.sleep(500)
+        assert(!fake.on(fake.scripts.isRunning("demo")))
+    }
+  }
   test("A crash shows what the script printed last") {
     script("", "raise ValueError('oops')\n") { fake =>
       val reason = fake.next("off")

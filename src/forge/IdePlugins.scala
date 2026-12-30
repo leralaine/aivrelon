@@ -23,12 +23,15 @@ private[forge] trait IdePlugins:
     showPlugins,
     id => scripts.trouble(id).orElse(modules.trouble(id)),
     id =>
-      val found = CompletableFuture[Option[PluginScript]]()
+      val found = CompletableFuture[Vector[PluginScript]]()
       Platform.runLater(() =>
         modules.stop(id)
         found.complete(scripts.release(id))
       )
-      found.get().foreach(_.stopNow())
+      if !PluginScript.stopNow(found.get()) then
+        throw IllegalStateException(
+          "The script of the plugin does not end. Close aivrelon, start it again and try once more."
+        )
     ,
     () =>
       Option.when(careful && installedPlugins.exists(resting))(() =>

@@ -44,7 +44,7 @@ class PluginModuleTest extends munit.FunSuite:
     result
   private def ready(root: Path, id: String, java: String, manifest: String = ""): InstalledPlugin =
     val made = folder(root, id, java, manifest)
-    PluginBuild.update(made, "plugin.jar", true).left.foreach(problems => fail(problems.mkString("\n")))
+    PluginBuild.update(made, "plugin.jar").left.foreach(problems => fail(problems.mkString("\n")))
     InstalledPlugin(id, made, PluginManifest.read(made).toOption, PluginState.On)
 
   private case class Now(file: String, language: String, text: String, selection: String, line: Int, project: Path)

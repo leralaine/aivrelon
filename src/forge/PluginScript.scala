@@ -21,7 +21,13 @@ final class PluginScript(
   answer: FiniteDuration,
   act: JsonObject => Unit,
   failed: String => Unit,
-  log: String => Unit
+  log: String => Unit,
+  /** Which variables of the environment the script gets, by name. */
+  keeps: String => Boolean = _ => true,
+  /** Remembers every program that the script starts, so that none is left when the script has ended. For checks:
+    * looking at all programs of the computer again and again is too much for a script that runs all day.
+    */
+  watched: Boolean = false
 ):
   import PluginScript.*
   private val queue = mutable.ArrayDeque.empty[JsonObject]
@@ -30,7 +36,11 @@ final class PluginScript(
   private var current = Option.empty[JsonObject]
   private var deadline = Option.empty[ScheduledFuture[?]]
   private var closed = false
+  private val family = java.util.concurrent.ConcurrentHashMap.newKeySet[ProcessHandle]()
   @volatile private var handling = false
+
+  /** Held while the program is being started: whoever stops the script then finds the program or prevents it. */
+  private val starting = Object()
 
   def start(): Unit = background(run())
 
@@ -84,15 +94,19 @@ final class PluginScript(
     try
       val builder = Processes.builder(command*).directory(dir.toFile)
       val environment = builder.environment()
+      environment.keySet.removeIf(name => !keeps(name))
       PlatformTools.putPath(environment, PlatformTools.search.mkString(java.io.File.pathSeparator))
       Seq("PYTHONUTF8", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE").foreach(environment.put(_, "1"))
-      val process = builder.start()
-      val wanted = synchronized {
-        child = Some(process)
-        next()
-        !closed
+      val process = starting.synchronized {
+        if synchronized(closed) then throw IllegalStateException("It was stopped before it started.")
+        val started = builder.start()
+        if watched then watchFamily(started)
+        synchronized {
+          child = Some(started)
+          next()
+        }
+        started
       }
-      if !wanted then kill(process)
       val errors = background(lines(process.getErrorStream)(note))
       var second = 0L
       var count = 0
@@ -110,6 +124,28 @@ final class PluginScript(
       fail(if code == 0 then "The script ended. It should keep reading events until its input closes."
       else s"The script stopped with exit code $code.")
     catch case NonFatal(error) => fail(InBackground.message(error))
+
+  /** A child whose parent has ended is not among the descendants any more, so it must be seen while the parent lives.
+    */
+  private def watchFamily(process: Process): Unit =
+    family.add(process.toHandle)
+    var task: ScheduledFuture[?] = null
+    task = timer.scheduleWithFixedDelay(
+      () =>
+        family.asScala.toVector.foreach(_.descendants().forEach(family.add(_)))
+        if family.asScala.forall(!_.isAlive) then task.cancel(false)
+      ,
+      0,
+      40,
+      TimeUnit.MILLISECONDS
+    )
+  private def kill(process: Process): Unit =
+    process.descendants().iterator().asScala.toVector.foreach(child => Try(child.destroyForcibly()))
+    process.destroyForcibly()
+    family.asScala.toVector.foreach { member =>
+      member.descendants().forEach(child => { child.destroyForcibly(); () })
+      Try(member.destroyForcibly())
+    }
 
   private def receive(line: String): Unit =
     // Anything that is not JSON is ordinary debug output.
@@ -161,7 +197,7 @@ final class PluginScript(
         Some(tail.mkString("\n"))
     }
     output.foreach { text =>
-      child.foreach(kill)
+      running.foreach(kill)
       failed(if text.isEmpty then reason else reason + "\n" + text)
     }
 
@@ -170,34 +206,129 @@ final class PluginScript(
     queue.clear()
     deadline.foreach(_.cancel(false))
 
-  /** Closing the input lets a script finish by itself; what is still alive is ended soon after. */
-  def stop(): Unit =
+  /** The program, also when it is being started at this moment. */
+  private def running: Option[Process] = starting.synchronized(synchronized(child))
+
+  /** Closing the input lets a script finish by itself; what is still alive is ended soon after, also when aivrelon ends
+    * in that moment. `gone` hears when nothing of it runs any more.
+    */
+  def stop(gone: () => Unit = () => ()): Unit =
     synchronized { if !closed then close() }
-    child.foreach { process =>
+    val process = running
+    if process.isEmpty then gone()
+    process.foreach { process =>
       background(Problems.ignore("The input of a script that ended is closed with it")(process.getOutputStream.close()))
-      timer.schedule((() => kill(process)): Runnable, 300, TimeUnit.MILLISECONDS)
+      Threads.lasting(
+        "end-plugin",
+        () =>
+          try
+            process.waitFor(300, TimeUnit.MILLISECONDS)
+            val family = process.descendants().iterator().asScala.toVector :+ process.toHandle
+            kill(process)
+            // A program that cannot be ended must not keep the plugin off for good.
+            PluginScript.ended(family, 10)
+          finally gone()
+      )
     }
 
   /** For closing the app and for replacing the plugin folder. */
-  def stopNow(): Unit =
+  def stopNow(): Boolean = PluginScript.stopNow(Vector(this))
+
+  /** Ends the program and returns everything that has to be gone. */
+  private def end(): Vector[ProcessHandle] =
     synchronized { if !closed then close() }
-    child.foreach { process =>
-      // The whole tree must be gone, otherwise Windows does not let the plugin folder be deleted.
+    running.toVector.flatMap { process =>
       val tree = process.descendants().iterator().asScala.toVector :+ process.toHandle
       kill(process)
-      tree.foreach(part => Try(part.onExit().get(2, TimeUnit.SECONDS)))
+      tree
     }
 
 object PluginScript:
+  /** All of them at once, and one time limit for all: the whole tree must be gone, otherwise Windows does not let the
+    * plugin folder be deleted. False when something still runs after that.
+    */
+  def stopNow(scripts: Vector[PluginScript]): Boolean = ended(scripts.flatMap(_.end()), 2)
+  private def ended(programs: Vector[ProcessHandle], seconds: Int): Boolean =
+    Problems.ignore("What still runs is counted below")(
+      java.util.concurrent.CompletableFuture.allOf(programs.map(_.onExit())*).get(seconds, TimeUnit.SECONDS)
+    )
+    !programs.exists(_.isAlive)
   private val maxWaiting = 200
   private val maxPerSecond = 300
   private val maxLine = 4 * 1024 * 1024
   private val timer = Threads.scheduled("plugins")
 
+  /** The variables that ordinary programs need, each by its whole name: with a beginning such as "LC_" anybody may name
+    * a key. A script that is only being checked gets no others: any of them may hold a key, and what the script prints
+    * goes into a report that may be sent to an AI.
+    */
+  def ordinary(name: String): Boolean = usual(name.toUpperCase(java.util.Locale.ROOT))
+  private val usual = Set(
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_COLLATE",
+    "LC_MESSAGES",
+    "LC_MONETARY",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LC_ADDRESS",
+    "LC_IDENTIFICATION",
+    "LC_MEASUREMENT",
+    "LC_NAME",
+    "LC_PAPER",
+    "LC_TELEPHONE",
+    "TERM",
+    "TZ",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "PWD",
+    "SYSTEMROOT",
+    "SYSTEMDRIVE",
+    "WINDIR",
+    "COMSPEC",
+    "PATHEXT",
+    "OS",
+    "NUMBER_OF_PROCESSORS",
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_ARCHITEW6432",
+    "PROCESSOR_IDENTIFIER",
+    "PROCESSOR_LEVEL",
+    "PROCESSOR_REVISION",
+    "PROGRAMFILES",
+    "PROGRAMFILES(X86)",
+    "PROGRAMW6432",
+    "USERNAME",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "PUBLIC",
+    "ALLUSERSPROFILE",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_DATA_DIRS",
+    "JAVA_HOME",
+    "PYTHONUTF8",
+    "PYTHONUNBUFFERED",
+    "PYTHONDONTWRITEBYTECODE",
+    "__CF_USER_TEXT_ENCODING"
+  )
+
   private def background(work: => Any): Thread = Threads.io(() => { work; () })
-  private def kill(process: Process): Unit =
-    process.descendants().iterator().asScala.toVector.foreach(child => Try(child.destroyForcibly()))
-    process.destroyForcibly()
 
   /** The program for this script. `runtime` from plugin.json wins over the file extension. */
   def command(
@@ -213,6 +344,19 @@ object PluginScript:
       case None          => Left(
           s"${names.headOption.getOrElse("The program")} was not found on this computer. Install it, restart aivrelon and turn the plugin on again."
         )
+
+  /** The command as one line in which every part can be told from the next. Signs that cannot be seen, or that turn the
+    * text around them, are written as their numbers.
+    */
+  def shown(command: Vector[String]): String =
+    command.map(part =>
+      if part.nonEmpty && part.forall(char => char.isLetterOrDigit || "-_./\\:=+@,".contains(char)) then part
+      else
+        "\"" + part.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").flatMap(char =>
+          if char.isControl || Character.getType(char) == Character.FORMAT then f"\\u${char.toInt}%04x"
+          else char.toString
+        ) + "\""
+    ).mkString(" ")
 
   def programs(file: String): Vector[String] = file.split('.').last.toLowerCase match
     case "py" => if PlatformTools.windows then Vector("py", "python", "python3") else Vector("python3", "python")

@@ -1,0 +1,16 @@
+# aivrelon-149: done
+
+Everything in [spec.md](spec.md) is done.
+
+- Checked: `scripts/check.sh --all`: exit 0, 155 suites; the tests of Plugin Studio after `sync.sh` pass.
+- The tests for P1-06 and P2-01 were seen failing on the old code first.
+- A person who already tries a plugin from Studio is asked once more: the folder was not remembered before.
+- A program that a script starts and detaches may outlive the check when it does so between two looks at the family of the
+  process. The looks are 40 ms apart, which is no upper bound on a busy computer: Java has no process groups.
+- A request names the folder, not a copy of it, so two quick saves may arrive as one. Only an older aivrelon gets a copy.
+- An older aivrelon still switches a plugin on without asking. Studio recognizes it, asks before it sends anything there and
+  sends it no updates by itself. This version should be out before the new Studio.
+- A plugin that an earlier aivrelon installed has no list of its files. The first start writes one down from what is there and
+  takes that as installed. Its data and its own files cannot be told apart then, so the next version keeps every file of it that is not a program.
+- A question that is already open can still install its copy after Studio took the request back: the answer decides.
+- Not checked: Try between the two installed programs, Windows and Linux.

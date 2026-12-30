@@ -20,6 +20,8 @@
 .accent-text { -fx-text-fill: -forge-accent-text; }
 .danger-text { -fx-text-fill: -forge-danger; }
 .warning-text { -fx-text-fill: -forge-warning; }
+/* What must be read before a decision stands on a solid surface, not on the colours of the window. */
+.warning-box { -fx-background-color: -forge-panel-solid; -fx-background-radius: 9px; -fx-border-color: -forge-danger; -fx-border-radius: 9px; -fx-padding: 8px 12px; }
 
 /* Controls */
 .button, .menu-button, .combo-box, .text-field {
@@ -38,13 +40,13 @@
 }
 .button:pressed { -fx-opacity: 0.8; }
 .button:focus-visible, .menu-button:focus-visible, .combo-box:focus-visible, .text-field:focused, .text-area:focused { -fx-border-color: -forge-accent; }
-.button:disabled, .menu-button:disabled, .combo-box:disabled, .text-field:disabled { -fx-opacity: 0.45; }
+.button:disabled, .menu-button:disabled, .combo-box:disabled, .text-field:disabled { -fx-opacity: 0.6; }
 .primary-button, .dialog-pane .button:default {
     -fx-background-color: -forge-accent-strong; -fx-border-color: -forge-highlight;
     -fx-text-fill: -forge-on-accent; -fx-font-weight: bold;
 }
 .primary-button:hover, .dialog-pane .button:default:hover { -fx-background-color: derive(-forge-accent-strong, 14%); }
-.dialog-pane .button.danger-button, .button.danger-button { -fx-background-color: transparent; -fx-border-color: -forge-danger; -fx-text-fill: -forge-danger; }
+.dialog-pane .button.danger-button, .button.danger-button { -fx-background-color: -forge-panel-solid; -fx-border-color: -forge-danger; -fx-text-fill: -forge-danger; }
 .dialog-pane .button.danger-button:hover, .button.danger-button:hover { -fx-background-color: -forge-control-hover; }
 .link-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -forge-accent-text; -fx-padding: 4px 8px; }
 .chip-button { -fx-background-radius: 15px; -fx-border-radius: 15px; }
@@ -52,6 +54,10 @@
 .icon-button { -fx-min-width: 30px; -fx-pref-width: 30px; }
 .nav-button { -fx-min-width: 38px; -fx-pref-width: 38px; -fx-min-height: 38px; -fx-pref-height: 38px; }
 .nav-button.selected { -fx-background-color: -forge-accent-strong; -fx-border-color: -forge-highlight; }
+/* The focus of the keyboard is seen on every kind of button. The line grows outwards, so nothing moves. */
+.app-root .button:focus-visible, .app-root .menu-button:focus-visible, .app-root .combo-box:focus-visible, .app-root .check-box:focus-visible > .box {
+    -fx-border-color: -forge-text; -fx-border-width: 2px; -fx-border-insets: -1px;
+}
 .line-icon { -fx-fill: transparent; -fx-stroke: -forge-text; -fx-stroke-width: 1.6; -fx-stroke-line-cap: round; -fx-stroke-line-join: round; }
 .icon-more { -fx-stroke-width: 2.4; }
 .nav-button.selected .line-icon, .primary-button .line-icon { -fx-stroke: -forge-on-accent; }

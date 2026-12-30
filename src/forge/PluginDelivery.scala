@@ -45,6 +45,11 @@ object PluginDelivery:
       command.headOption
     }.flatten).distinct
 
+  /** Everything that a plugin starts, argument by argument: for the decision whether the user agreed to it already. */
+  def starts(manifest: PluginManifest): Vector[Vector[String]] =
+    manifest.commands.collect { case PluginCommand(_, _, _, _, PluginAction.Run(command)) => command } ++
+      manifest.main.map(manifest.runtime :+ _) ++ manifest.entryClass.map(Vector("class", _))
+
   /** The programs the commands of a plugin start, as the user will see them. */
   def runs(manifest: PluginManifest): Vector[String] =
     manifest.commands.collect { case PluginCommand(_, _, _, _, PluginAction.Run(command)) => command.mkString(" ") }

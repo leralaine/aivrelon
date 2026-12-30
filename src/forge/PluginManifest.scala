@@ -68,6 +68,11 @@ case class PluginManifest(
       case PluginAction.Run(_) => PluginPermission.Run
     } ++ Option.when(jar.nonEmpty)(PluginPermission.Full)
 
+  /** One line for the person: the kind of the plugin, its version and its author. */
+  def details: String =
+    (Vector(level.title, "version " + version) ++
+      Vector(author).filter(_.nonEmpty).map("by " + _)).mkString(" · ")
+
 /** One mistake in plugin.json: where it is and how to fix it. */
 case class PluginProblem(field: String, message: String):
   override def toString: String = if field.isEmpty then message else s"$field: $message"
@@ -92,16 +97,29 @@ object PluginManifest:
     else if Files.size(file) > maxBytes then Left(Vector(PluginProblem("", "plugin.json is larger than 1 MB.")))
     else
       Try(Files.readString(file)).toEither.left.map(_ => Vector(PluginProblem("", "plugin.json is not UTF-8 text.")))
-        .flatMap(parse(
-          _,
-          name =>
-            insideFile(dir, name) ||
-              // The jar of a plugin with sources is built when it is installed.
-              name.matches("[A-Za-z0-9._-]+\\.jar") && PluginBuild.sources(dir).nonEmpty
-        ))
+        // The jar of a plugin with sources is built when it is installed.
+        .flatMap(parse(_, insideFile(dir, _), PluginBuild.sources(dir).nonEmpty))
 
-  /** `exists` tells whether the plugin folder has the file. */
-  def parse(json: String, exists: String => Boolean = _ => true): Either[Vector[PluginProblem], PluginManifest] =
+  private[forge] val jarRule =
+    "Name a .jar file inside the plugin folder and outside of \"src\", for example \"my-plugin.jar\"."
+
+  /** The jar as a plain path inside the plugin folder, however it is written. None for a name that a build may not
+    * write to: the folder also holds plugin.json and the sources.
+    */
+  def jarPath(name: String): Option[String] =
+    if name.startsWith("/") || name.exists(char => char < ' ' || "\\:*?\"<>|".contains(char)) then None
+    else
+      Try(Path.of(name).normalize.toString.replace('\\', '/')).toOption.filter { path =>
+        val lower = path.toLowerCase(java.util.Locale.ROOT)
+        lower.matches("(.*/)?[^/]+\\.jar") && !path.startsWith("..") && !lower.startsWith("src/")
+      }
+
+  /** `exists` tells whether the plugin folder has the file, `built` that the jar comes from the sources there. */
+  def parse(
+    json: String,
+    exists: String => Boolean = _ => true,
+    built: Boolean = false
+  ): Either[Vector[PluginProblem], PluginManifest] =
     strict(json).left.map(message => Vector(PluginProblem("", message))).flatMap { root =>
       val problems = mutable.ArrayBuffer.empty[PluginProblem]
       val reader = Reader(root, "", problems)
@@ -118,11 +136,15 @@ object PluginManifest:
       if version.nonEmpty && !version.matches(PluginFormat.versionPattern) then
         reader.fail("version", "Use three numbers, for example \"1.0.0\".")
       def file(key: String): Option[String] = reader.optional(key).map { name =>
-        if !exists(name) then reader.fail(key, s"The plugin folder has no file \"$name\".")
+        if !exists(name) && !(built && key == "jar" && jarPath(name).nonEmpty) then
+          reader.fail(key, s"The plugin folder has no file \"$name\".")
         name
       }
       val main = file("main")
-      val jar = file("jar")
+      val written = file("jar")
+      if written.exists(jarPath(_).isEmpty) && !problems.exists(_.field == "jar") then reader.fail("jar", jarRule)
+      // From here on there is one way to write it, for the build, the loader and the package.
+      val jar = written.map(name => jarPath(name).getOrElse(name))
       val entry = reader.optional("class")
       val source = reader.obj("source").flatMap(sourceOf)
       if source.exists(_.build == "javac") && jar.isEmpty then
@@ -386,7 +408,7 @@ object PluginManifest:
       case Some(value: JsonArray) if value.size <= limit => value.asScala.toVector
       case Some(_: JsonArray)                            => fail(key, s"Keep it to $limit items."); Vector.empty
       case Some(_)                                       => fail(key, "Write a list in square brackets."); Vector.empty
-    def texts(key: String, limit: Int = 200): Vector[String] =
+    def texts(key: String, limit: Int = PluginFormat.maxItems): Vector[String] =
       array(key, limit).zipWithIndex.flatMap { (value, index) =>
         val found = string(value)
         if found.isEmpty then fail(s"$key[$index]", "Write text in quotes.")
@@ -405,8 +427,9 @@ object PluginManifest:
       case value: JsonObject => Some(Reader(value, if path.isEmpty then key else s"$path.$key", problems))
       case _                 => fail(key, "Write an object in curly brackets."); None
     }
-    def objects(key: String, limit: Int = 200): Vector[Reader] = array(key, limit).zipWithIndex.flatMap {
-      case (value: JsonObject, index) =>
-        Some(Reader(value, if path.isEmpty then s"$key[$index]" else s"$path.$key[$index]", problems))
-      case (_, index) => fail(s"$key[$index]", "Write an object in curly brackets."); None
-    }
+    def objects(key: String, limit: Int = PluginFormat.maxItems): Vector[Reader] =
+      array(key, limit).zipWithIndex.flatMap {
+        case (value: JsonObject, index) =>
+          Some(Reader(value, if path.isEmpty then s"$key[$index]" else s"$path.$key[$index]", problems))
+        case (_, index) => fail(s"$key[$index]", "Write an object in curly brackets."); None
+      }

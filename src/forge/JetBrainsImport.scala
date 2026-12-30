@@ -29,7 +29,9 @@ case class PortReport(
   paid: Boolean,
   parts: Vector[PortPart],
   notes: Vector[String],
-  manifest: Option[String]
+  manifest: Option[String],
+  /** The file that the licence was read from. */
+  licenceFrom: Option[String] = None
 ):
   def text: String =
     val head = Vector(
@@ -37,7 +39,7 @@ case class PortReport(
       if paid then "This is a paid plugin. Only its author may allow you to port its code."
       else
         licence.fold("No licence was found in the file. Ask the author before you give the result to others.")(
-          "Licence: " + _
+          "Licence: " + _ + licenceFrom.fold("")(file => s" (the first line of $file)")
         )
     )
     val groups = PortLevel.values.toVector.flatMap { level =>
@@ -68,13 +70,18 @@ object JetBrainsImport:
       !has(source, entry => entry.count(_ == '/') <= 1 && entry.split('/').last == PluginManifest.fileName)
   private val descriptors =
     Vector("META-INF/plugin.xml", "resources/META-INF/plugin.xml", "src/main/resources/META-INF/plugin.xml")
+
+  /** The folder of the plugin that this descriptor belongs to, "" for the chosen folder itself. */
+  def module(descriptor: String): Option[String] = descriptors.sortBy(-_.length).find(place =>
+    descriptor == place || descriptor.endsWith("/" + place)
+  ).map(place => descriptor.stripSuffix(place).stripSuffix("/"))
   private def has(zip: Path, test: String => Boolean): Boolean =
     Try(Using.resource(java.util.zip.ZipFile(zip.toFile))(_.entries().asScala.exists(entry =>
       test(entry.getName)
     ))).getOrElse(false)
 
   /** Only the files that can matter, by their path inside the jar or the resources folder. */
-  private def load(source: Path): Map[String, Array[Byte]] =
+  private def load(source: Path, own: String => Boolean, beside: Vector[(String, Path)]): Map[String, Array[Byte]] =
     val found = mutable.LinkedHashMap.empty[String, Array[Byte]]
     var entries = 0
     var total = 0L
@@ -101,19 +108,31 @@ object JetBrainsImport:
     if Files.isDirectory(source) then
       val root = source.toRealPath()
       val base = descriptors.map(root.resolve).find(Files.isRegularFile(_)).map(_.getParent.getParent).getOrElse(root)
-      Using.resource(Files.walk(base))(_.iterator().asScala.filter(Files.isRegularFile(
+      val all = Using.resource(Files.walk(base))(_.iterator().asScala.filter(Files.isRegularFile(
         _,
         LinkOption.NOFOLLOW_LINKS
-      )).take(maxEntries).toVector).foreach { file =>
-        val name = base.relativize(file).toString.replace('\\', '/')
-        if wanted(name) then found(name) = Using.resource(Files.newInputStream(file))(limited)
+      )).take(maxEntries).toVector)
+      def place(file: Path) = root.relativize(file).toString.replace('\\', '/')
+      // A plugin in a folder inside this one is another plugin.
+      val others = all.map(place).flatMap(module).filter(other =>
+        other.nonEmpty && !base.startsWith(root.resolve(other))
+      ).distinct
+      all.filter(file => own(place(file)) && !others.exists(other => place(file).startsWith(other + "/"))).foreach {
+        file =>
+          val name = base.relativize(file).toString.replace('\\', '/')
+          if wanted(name) then found(name) = Using.resource(Files.newInputStream(file))(limited)
       }
-      Vector("LICENSE", "LICENSE.txt", "LICENSE.md").map(root.resolve).find(Files.isRegularFile(_)).foreach(file =>
-        found("LICENSE") = Using.resource(Files.newInputStream(file))(limited)
-      )
+      // The one of the whole folder counts for a module without its own. A link could lead to any file.
+      Vector("LICENSE", "LICENSE.txt", "LICENSE.md").filterNot(found.contains).map(root.resolve)
+        .find(Files.isRegularFile(_, LinkOption.NOFOLLOW_LINKS)).foreach(file =>
+          found(file.getFileName.toString) = Using.resource(Files.newInputStream(file))(limited)
+        )
     else if Vector(".jar", ".zip").exists(source.toString.toLowerCase.endsWith) then
       Using.resource(Files.newInputStream(source))(archive(_, 0))
     else found(source.getFileName.toString) = Using.resource(Files.newInputStream(source))(limited)
+    beside.foreach { (name, file) =>
+      if wanted(name) && !found.contains(name) then found(name) = Using.resource(Files.newInputStream(file))(limited)
+    }
     found.toMap
 
   // XML without doors to the outside: no DTD, no other files, no network.
@@ -143,8 +162,15 @@ object JetBrainsImport:
   private[forge] def option(element: Element, name: String): Option[String] =
     element.named("option").find(_.getAttribute("name") == name).map(_.getAttribute("value")).filter(_.nonEmpty)
 
-  def read(source: Path): PortReport =
-    val files = load(source)
+  /** `own` tells which files of a folder belong to the plugin, by their path inside the folder. `beside` are resources
+    * of modules that lie elsewhere, by their names inside the jar; the files of the plugin itself come first.
+    */
+  def read(
+    source: Path,
+    own: String => Boolean = _ => true,
+    beside: Vector[(String, Path)] = Vector.empty
+  ): PortReport =
+    val files = load(source, own, beside)
     val plugins = files.toVector.filter(_._1.matches("(.*/)?META-INF/[^/]+\\.xml")).sortBy((name, _) =>
       !name.endsWith("META-INF/plugin.xml")
     ).flatMap((_, bytes) => xml(bytes)).filter(_.getTagName == "idea-plugin")
@@ -159,10 +185,13 @@ object JetBrainsImport:
     val (snippets, snippetNotes) = JetBrainsTemplates.convert(files, xml(_))
     val commands = JetBrainsTools.convert(files, xml(_))
     notes ++= themeNotes ++= snippetNotes
-    def cut[A](list: Vector[A], what: String): Vector[A] =
-      if list.size > 200 then notes += s"Only the first 200 of ${list.size} $what fit into one plugin."
-      list.take(200)
-    val (kept, sets, tools) = (cut(themes, "themes"), cut(snippets, "snippets"), cut(commands, "commands"))
+    def cut[A](list: Vector[A], what: String)(called: A => String): Vector[A] =
+      if list.size > PluginFormat.maxItems then
+        notes +=
+          s"Only the first ${PluginFormat.maxItems} of ${list.size} $what fit into one plugin. Left out: ${list.drop(PluginFormat.maxItems).map(called).mkString(", ")}."
+      list.take(PluginFormat.maxItems)
+    val (kept, sets, tools) =
+      (cut(themes, "themes")(_.name), cut(snippets, "snippets")(_.name), cut(commands, "commands")(_.title))
     val actions = plugins.flatMap(_.named("actions")).map(count(_, "action")).sum
     def isCheck(t: String) = t == "localInspection" || t == "globalInspection" || t == "annotator" ||
       t == "externalAnnotator"
@@ -213,12 +242,13 @@ object JetBrainsImport:
       )
     ).filter(_.count > 0)
     // Deeper ones belong to libraries inside the plugin.
-    val licence = files.collect {
+    val (licence, licenceFrom) = files.toVector.sortBy((path, _) => (path.count(_ == '/'), path)).collectFirst {
       case (path, bytes)
-          if path.matches("([^/]+/|META-INF/)?[^/]+") &&
-            path.split('/').last.toLowerCase.matches("(licen[sc]e|copying)(\\.(txt|md))?") => String(bytes, UTF_8)
-    }
-      .headOption.flatMap(licenceName)
+          if path.matches("([^/.][^/]*/|META-INF/)?[^/]+") &&
+            !path.toLowerCase.matches("(libs?|vendor|vendors|third[-_ ]?party|node_modules|external|deps)/.*") &&
+            path.split('/').last.toLowerCase.matches("(licen[sc]e|copying)(\\.(txt|md))?") &&
+            licenceName(String(bytes, UTF_8)).nonEmpty => (licenceName(String(bytes, UTF_8)), Some(path))
+    }.getOrElse((None, None))
     val vendor = main.map(_.value("vendor")).getOrElse("").take(60)
     val version = "\\d{1,6}(\\.\\d{1,6}){0,2}".r.findFirstIn(
       main.map(_.value("version")).getOrElse("")
@@ -233,7 +263,8 @@ object JetBrainsImport:
       plugins.exists(_.child("product-descriptor").nonEmpty),
       parts,
       notes.toVector,
-      manifest
+      manifest,
+      licenceFrom
     )
 
   /** The first line that says something: "MIT License", "Apache License". */
@@ -672,7 +703,7 @@ object JetBrainsTools:
           text.replace(pair._1, pair._2)
         )
         // A macro that has no counterpart would reach the program as it is, so such a tool stays behind.
-        val arguments = if line.isBlank then Some(Seq.empty) else Try(Service.arguments(line)).toOption
+        val arguments = if line.isBlank then Some(Seq.empty) else Try(CommandLine.arguments(line)).toOption
         val unknown = "\\$[A-Za-z]+\\$".r.findFirstIn(program + line).nonEmpty
         Option.when(name.nonEmpty && program.nonEmpty && !unknown && arguments.nonEmpty) {
           val base = JetBrainsImport.slug(name).stripSuffix("-jb")

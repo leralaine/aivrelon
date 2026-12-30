@@ -189,13 +189,23 @@ final class ForgeIde extends Application,
     )
     diagnosticsWatcher.scheduleWithFixedDelay(() => memoryHistory.record(), 0, 2, TimeUnit.SECONDS)
     val fromStudio = PluginTry.default
-    diagnosticsWatcher.execute(() =>
-      Option(System.getProperty("jpackage.app-path")).foreach(path => Try(fromStudio.installedAt(Path.of(path))))
-    )
+    // Read once: a new version that is put in the place of this one while it runs has its own requests.
+    lazy val program = Option(System.getProperty("jpackage.app-path")).map(Path.of(_))
+      .flatMap(path => Try(PluginTry.Target(path, fromStudio.version(path))).toOption)
+    diagnosticsWatcher.execute(() => program.foreach(own => Try(fromStudio.installedAt(own.program, own.version))))
     diagnosticsWatcher.scheduleWithFixedDelay(
       () =>
-        Try(fromStudio.take()).foreach(_.foreach(folder =>
-          Platform.runLater(() => plugins.tryOut(folder))
+        Try(fromStudio.take(program = program)).foreach(_.foreach(request =>
+          Platform.runLater(() =>
+            plugins.tryOut(
+              request.folder,
+              outcome =>
+                Threads.io(() => Problems.ignore("Plugin Studio is not told")(fromStudio.answer(request, outcome))),
+              Some(request.id),
+              () => fromStudio.withdrawn(request),
+              request.updates
+            )
+          )
         )),
       1,
       1,

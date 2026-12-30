@@ -26,6 +26,11 @@ class ThemeTest extends munit.FunSuite:
           t.backgrounds.foreach(surface =>
             assert(Theme.contrast(t.text, surface) >= 4.5, s"text on the window $at ${Theme.contrast(t.text, surface)}")
           )
+        val danger =
+          "-forge-danger: ([^;]+);".r.findFirstMatchIn(t.variables).map(found => Color.web(found.group(1))).get
+        t.surfaces.foreach(surface =>
+          assert(Theme.contrast(danger, surface) >= 4.5, s"a warning $at ${Theme.contrast(danger, surface)}")
+        )
         t.surfaces.foreach(surface =>
           assert(Theme.contrast(t.accentText, surface) >= 4.5, s"link $at ${Theme.contrast(t.accentText, surface)}")
         )

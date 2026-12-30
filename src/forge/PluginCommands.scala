@@ -2,8 +2,7 @@ package forge
 
 import java.nio.file.Path
 import java.util.regex.Matcher
-import javafx.scene.input.{KeyCharacterCombination, KeyCodeCombination, KeyCombination}
-import scala.util.Try
+import javafx.scene.input.KeyCombination
 
 /** What the editor offers a command at the moment it is started. */
 case class PluginContext(
@@ -84,37 +83,6 @@ object PluginCall:
       case PluginAction.Run(command) =>
         Run(command.map(filled), context.project.getOrElse(Path.of(System.getProperty("user.home"))))
 
-object PluginShortcut:
-  /** Keys of aivrelon itself and of ordinary text editing. */
-  private val taken = (AppMenu.keys ++ Vector("Shortcut+Y", "Shortcut+Q", "Shortcut+H", "Ctrl+Space"))
-    .map(keys => normal(KeyCombination.valueOf(keys))).toSet
-
-  /** The same keys give the same value, however they were written. */
-  def normal(keys: KeyCombination): (String, Set[String]) =
-    val main = keys match
-      case code: KeyCodeCombination      => code.getCode.getName
-      case char: KeyCharacterCombination => char.getCharacter
-      case other                         => other.getName
-    val down = KeyCombination.ModifierValue.DOWN
-    val held = Vector(
-      "shift" -> keys.getShift,
-      "alt" -> keys.getAlt,
-      "ctrl" -> keys.getControl,
-      "meta" -> keys.getMeta,
-      (if PlatformTools.mac then "meta" else "ctrl") -> keys.getShortcut
-    ).collect { case (name, `down`) => name }.toSet
-    (main.toUpperCase, held)
-
-  /** Shift alone would take a capital letter away from typing. */
-  def valid(text: String): Boolean = text.contains("+") && Try(KeyCombination.valueOf(text)).toOption.exists { keys =>
-    val function = keys match
-      case code: KeyCodeCombination => code.getCode.isFunctionKey
-      case _                        => false
-    function || normal(keys)._2.exists(_ != "shift")
-  }
-
-  def reserved(keys: KeyCombination): Boolean = taken(normal(keys))
-
 case class ActiveCommand(
   plugin: PluginManifest,
   command: PluginCommand,
@@ -153,6 +121,12 @@ case class ActivePlugins(
     }
 
 object ActivePlugins:
+  /** Keys of aivrelon itself and of ordinary text editing. */
+  private val taken = (AppMenu.keys ++ Vector("Shortcut+Y", "Shortcut+Q", "Shortcut+H", "Ctrl+Space"))
+    .map(keys => PluginShortcut.normal(KeyCombination.valueOf(keys))).toSet
+
+  def reserved(keys: KeyCombination): Boolean = taken(PluginShortcut.normal(keys))
+
   val none: ActivePlugins = ActivePlugins(Vector.empty, Vector.empty, Vector.empty, Map.empty)
   val themePrefix = "plugin:"
 
@@ -163,7 +137,7 @@ object ActivePlugins:
     val commands =
       for (dir, plugin) <- on; command <- plugin.commands yield
         val keys = command.shortcut.map(KeyCombination.valueOf).filter { keys =>
-          val owner = if PluginShortcut.reserved(keys) then Some("aivrelon") else used.get(PluginShortcut.normal(keys))
+          val owner = if reserved(keys) then Some("aivrelon") else used.get(PluginShortcut.normal(keys))
           owner.foreach(name =>
             conflicts += plugin.id ->
               (conflicts.getOrElse(plugin.id, Vector.empty) :+
