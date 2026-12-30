@@ -179,3 +179,19 @@ class PipelineTest extends munit.FunSuite:
     assertEquals(inner.map(Pipeline.said), Some("This run is already under way"))
     assert(!Pipeline.underWay(run))
   }
+
+  test("a switch the person changes while a stage works is taken at the next step") {
+    var steered = false
+    val work = new Pipeline.Work:
+      def perform(stage: Stage, progress: Progress): Outcome =
+        // The person makes propose trusted while explore works.
+        steered = true
+        Outcome(None, "done")
+    val run = Pipeline.drive(
+      Pipeline.create(issue, "o/r"),
+      work,
+      _ => (),
+      steer = run => if steered then Pipeline.trust(run, Stage.Propose, true) else run
+    )
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Apply))
+  }

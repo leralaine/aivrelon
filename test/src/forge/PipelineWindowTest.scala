@@ -1,0 +1,108 @@
+package forge
+
+import java.nio.file.Files
+import javafx.scene.control.{Button, CheckBox, ComboBox, Label, TextArea}
+import javafx.scene.layout.VBox
+import Pipeline.{Outcome, Progress, Run, Stage}
+
+/** The window of the issue-to-PR pipeline with stand-ins for GitHub and the AI. */
+class PipelineWindowTest extends UiSuite:
+  private val seven = Issue(7, "Count to three", "app.txt must say three", "ann", "https://github.com/o/r/issues/7")
+
+  private final class Played extends PipelineWindow.Hands:
+    @volatile var done = Vector.empty[(Stage, Int)]
+    @volatile var merged = 0
+    def repo = "o/r"
+    def issues() = Vector(seven)
+    def issue(number: Int) = seven.copy(comments = Vector(ReviewComment("bob", "me too", "t")))
+    def work(stopped: () => Boolean) = new Pipeline.Work:
+      def perform(stage: Stage, progress: Progress): Outcome =
+        val open = progress.now.step(stage).open
+        done :+= stage -> open.size
+        progress.keep(run => Pipeline.answered(run, stage, open.map(_.id -> ("done", true)).toMap))
+        if stage == Stage.Apply then progress.keep(_.copy(pull = 9, pullUrl = "https://github.com/o/r/pull/9"))
+        Outcome(None, stage.title + " done", Vector(s"specs/issue-7/${stage.title.toLowerCase}.md"))
+    def refresh(run: Run) = Right(run)
+    def merge(run: Run) =
+      merged += 1
+      Right(run)
+
+  private def card(view: VBox, stage: Stage) =
+    nodes(view).collectFirst { case box: VBox if box.getUserData == stage => box }.get
+  private def classes(view: VBox, stage: Stage) = on(card(view, stage).getStyleClass.toArray.toVector)
+
+  /** What the stage that waits asks; read on the thread of the window, as in `waitFor`. */
+  private def gate(view: VBox) = nodes(view).collectFirst {
+    case label: Label
+        if label.getStyleClass.contains("window-title") && label.getText.contains("wait") &&
+          label.getParent.isVisible => label.getText
+  }.getOrElse("")
+  private def disabled(view: VBox, title: String) =
+    on(nodes(view).collectFirst { case found: Button if found.getText == Ui.shown(title) => found.isDisabled }.get)
+
+  test("an issue runs stage by stage: remarks are answered, switches hold, merging asks and archive puts it away") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Played()
+    var questions = Vector.empty[String]
+    val view = on(PipelineWindow.content(root, hands, words => { questions :+= words; true }))
+    shown(view)
+    press(view, "Load issues")
+    waitFor("the issues are read")(nodes(view).collectFirst {
+      case box: ComboBox[?] if box.getAccessibleText == "Issue" =>
+        box.getValue != null
+    }.contains(true))
+    assertEquals(
+      on(nodes(view).collectFirst {
+        case f: javafx.scene.control.TextField
+            if f.getAccessibleText == "Branch" => f.getText
+      }),
+      Some("issue-7")
+    )
+    press(view, "Start")
+    waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))
+    assert(classes(view, Stage.Explore).contains("workflow-passed"))
+    assert(classes(view, Stage.Propose).contains("workflow-waiting"))
+    assertEquals(hands.done, Vector(Stage.Explore -> 0, Stage.Propose -> 0))
+
+    press(view, "Remarks…")
+    on(nodes(view).collectFirst { case area: TextArea if area.getAccessibleText == "Remarks" => area }.get
+      .setText("Name the test\n\nKeep the old file\n"))
+    press(view, "Send remarks")
+    waitFor("propose answered the remarks")(hands.done.size == 3 && gate(view).startsWith("Propose waits"))
+    assertEquals(hands.done.last, Stage.Propose -> 2)
+    val detail = on(nodes(view).collectFirst {
+      case area: TextArea if area.getAccessibleText == "What the stage did" =>
+        area.getText
+    }.get)
+    assert(detail.contains("1. (person) Name the test\n   fixed: done"), detail)
+
+    // Archive is made to wait: the switch holds through the stages.
+    on(nodes(view).collectFirst {
+      case box: CheckBox if box.getAccessibleText.startsWith("Archive:") => box
+    }.get.fire())
+    press(view, "Approve")
+    waitFor("apply waits")(gate(view).startsWith("Apply waits for you"))
+    assert(!disabled(view, "Merge…"))
+    press(view, "Merge…")
+    waitFor("merged")(hands.merged == 1)
+    assert(questions.head.contains("Merge pull request #9"), questions.head)
+    press(view, "Approve")
+    waitFor("archive waits before it starts")(gate(view).startsWith("Archive waits for your approval"))
+    assert(disabled(view, "Redo"))
+    assert(!hands.done.exists(_._1 == Stage.Archive))
+    press(view, "Approve")
+    waitFor("archived")(Pipeline.Store(root).archived.nonEmpty)
+    assertEquals(Pipeline.Store(root).runs, Vector.empty)
+    assert(Pipeline.Store(root).archived.head.archived)
+    assertEquals(hands.done.map(_._1), Vector(Stage.Explore, Stage.Propose, Stage.Propose, Stage.Apply, Stage.Archive))
+  }
+
+  test("runs saved before are shown again when the window opens") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val store = Pipeline.Store(root)
+    store.save(Pipeline.drive(Pipeline.create(seven, "o/r"), Played().work(() => false), _ => ()))
+    val view = on(PipelineWindow.content(root, Played(), _ => false))
+    shown(view)
+    waitFor("the run is shown")(gate(view).startsWith("Propose waits for you"))
+    assert(disabled(view, "Merge…"), "no pull request yet")
+  }

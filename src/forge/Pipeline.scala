@@ -247,11 +247,18 @@ object Pipeline:
   case class Outcome(problem: Option[String], words: String, files: Vector[String] = Vector.empty)
 
   /** Runs stages one after another until one waits or fails, all passed or `stopped` says so. Every change is given to
-    * `save` at once, so a window sees it and nothing is lost when the program ends.
+    * `save` at once, so a window sees it and nothing is lost when the program ends. `steer` puts in what the person
+    * changed meanwhile (a switch, Allow tests), so that the next step goes by it.
     */
-  def drive(start: Run, work: Work, save: Run => Unit, stopped: () => Boolean = () => false): Run =
+  def drive(
+    start: Run,
+    work: Work,
+    save: Run => Unit,
+    stopped: () => Boolean = () => false,
+    steer: Run => Run = identity
+  ): Run =
     require(driven.add(start.id), "This run is already under way")
-    try going(start, work, save, stopped)
+    try going(steer(start), work, save, stopped, steer)
     finally
       driven.remove(start.id)
       ()
@@ -260,9 +267,9 @@ object Pipeline:
   private val driven = java.util.concurrent.ConcurrentHashMap.newKeySet[String]()
   def underWay(run: Run): Boolean = driven.contains(run.id)
 
-  private def going(start: Run, work: Work, save: Run => Unit, stopped: () => Boolean): Run =
+  private def going(start: Run, work: Work, save: Run => Unit, stopped: () => Boolean, steer: Run => Run): Run =
     var run = start
-    def put(next: Run): Unit = synchronized { run = next; save(next) }
+    def put(next: Run): Unit = synchronized { run = steer(next); save(run) }
     var going = true
     while going && !stopped() do
       run.current match

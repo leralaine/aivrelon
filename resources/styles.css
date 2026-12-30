@@ -388,6 +388,8 @@
 .workflow-waiting { -fx-border-color: -forge-warning; -fx-border-width: 2px; }
 .workflow-skipped { -fx-opacity: 0.6; }
 .workflow-arrow { -fx-text-fill: -forge-muted; -fx-font-size: 18px; }
+.workflow-running { -fx-border-color: -forge-accent; -fx-border-width: 2px; }
+.workflow-chosen { -fx-background-color: -forge-selection; }
 
 /* Settings: the sections are a list beside the page, a search above it finds a section by any setting it holds. */
 .settings-navigation {

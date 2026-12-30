@@ -263,6 +263,7 @@ private[forge] trait IdeMenus:
         item("Agents and Battle…")(showBattle()),
         item("Live Backend Map…")(showTraces()),
         item("Workflows…")(showWorkflows()),
+        item("Issue to Pull Request…")(showPipeline()),
         Line,
         item("Install Java Code Help…")(if !offerJvmHelp(Language.Java) then setStatus("Java code help is installed")),
         item("Install Kotlin Code Help…")(if !offerJvmHelp(Language.Kotlin) then
