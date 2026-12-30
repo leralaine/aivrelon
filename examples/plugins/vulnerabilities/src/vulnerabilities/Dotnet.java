@@ -70,7 +70,9 @@ public final class Dotnet extends Ecosystem {
 
     /** packages.lock.json: every framework lists Direct and Transitive packages with what each needs. */
     public static List<Model.Dep> locked(String lock) {
-        Map<String, String> versions = new LinkedHashMap<>();
+        // A project for several frameworks may resolve a package to another version in each: every version is kept.
+        Map<String, String> names = new LinkedHashMap<>();
+        Map<String, Set<String>> versions = new LinkedHashMap<>();
         Map<String, Set<String>> needs = new HashMap<>();
         Set<String> direct = new LinkedHashSet<>();
         Json.map(Json.map(Json.parse(lock)).get("dependencies")).forEach((framework, packages) ->
@@ -80,7 +82,8 @@ public final class Dotnet extends Ecosystem {
                     // Other projects of the solution are not packages.
                     if (type.equals("Project")) return;
                     String key = name.toLowerCase(Locale.ROOT);
-                    versions.putIfAbsent(key, name + " " + Json.text(one.get("resolved")));
+                    names.putIfAbsent(key, name);
+                    versions.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(Json.text(one.get("resolved")));
                     if (type.equals("Direct")) direct.add(key);
                     needs.computeIfAbsent(key, k -> new LinkedHashSet<>()).addAll(Json.map(one.get("dependencies")).keySet().stream().map(n -> n.toLowerCase(Locale.ROOT)).toList());
                 }));
@@ -92,18 +95,17 @@ public final class Dotnet extends Ecosystem {
         }
         while (!open.isEmpty()) {
             String key = open.poll();
-            String root = through.get(key).isEmpty() ? versions.get(key).split(" ")[0] : through.get(key);
+            String root = through.get(key).isEmpty() ? names.get(key) : through.get(key);
             for (String need : needs.getOrDefault(key, Set.of()))
-                if (versions.containsKey(need) && !through.containsKey(need)) {
+                if (names.containsKey(need) && !through.containsKey(need)) {
                     through.put(need, root);
                     open.add(need);
                 }
         }
         List<Model.Dep> found = new ArrayList<>();
-        versions.forEach((key, both) -> {
-            String[] parts = both.split(" ");
-            if (parts.length == 2 && !parts[1].isEmpty()) found.add(new Model.Dep("NuGet", parts[0], parts[1], through.getOrDefault(key, "another package")));
-        });
+        versions.forEach((key, all) -> all.forEach(version -> {
+            if (!version.isEmpty()) found.add(new Model.Dep("NuGet", names.get(key), version, through.getOrDefault(key, "another package")));
+        }));
         return unique(found);
     }
 

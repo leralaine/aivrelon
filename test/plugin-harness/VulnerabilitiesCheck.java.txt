@@ -29,6 +29,19 @@ public final class VulnerabilitiesCheck {
     }
 
     private static void pythonProjects() throws Exception {
+        // A direct library written in pyproject.toml and requirements.txt is changed in both.
+        Path both = Files.createTempDirectory("vulnerabilities-python-");
+        try {
+            Files.writeString(both.resolve("pyproject.toml"), "[project]\nname = \"demo\"\ndependencies = [\"flask==2.0.0\"]\n");
+            Files.writeString(both.resolve("requirements.txt"), "flask==2.0.0\n");
+            same(new Python(both).apply(List.of(direct("flask", "3.0.0")), (folder, command) -> new Ecosystem.Result(true, "")), List.of());
+            same(Files.readString(both.resolve("requirements.txt")), "flask==3.0.0\n");
+            same(Files.readString(both.resolve("pyproject.toml")).contains("flask==3.0.0"), true);
+        } finally {
+            Files.deleteIfExists(both.resolve("pyproject.toml"));
+            Files.deleteIfExists(both.resolve("requirements.txt"));
+            Files.deleteIfExists(both);
+        }
         String pep621 = """
                 [build-system]
                 requires = ["hatchling>=1.0"]
@@ -259,6 +272,16 @@ public final class VulnerabilitiesCheck {
                   }
                 }
                 """)), List.of("Serilog.Sinks.File 5.0.0", "Serilog 2.10.0 < Serilog.Sinks.File"));
+        // Each framework may resolve a package to a version of its own: both are checked.
+        same(names(Dotnet.locked("""
+                {
+                  "version": 1,
+                  "dependencies": {
+                    "net8.0": { "Example.Package": { "type": "Direct", "resolved": "2.0.0" } },
+                    "net6.0": { "Example.Package": { "type": "Direct", "resolved": "1.0.0" } }
+                  }
+                }
+                """)), List.of("Example.Package 2.0.0", "Example.Package 1.0.0"));
         same(names(Dotnet.listed("""
                 {"version":1,"projects":[{"path":"a.csproj","frameworks":[{"framework":"net8.0",
                 "topLevelPackages":[{"id":"Newtonsoft.Json","requestedVersion":"12.0.1","resolvedVersion":"12.0.1"}],

@@ -268,7 +268,8 @@ public final class Python extends Ecosystem {
             Files.writeString(pyproject(), changedPyproject(read(pyproject()), here, done));
         }
         if (Files.isRegularFile(requirements()) || !Files.isRegularFile(pyproject())) {
-            List<Model.Change> rest = changes.stream().filter(change -> !done.contains(plain(change.name()))).toList();
+            // A direct library written in both files is changed in both: pip installs from requirements.txt.
+            List<Model.Change> rest = changes.stream().filter(change -> change.direct() || !done.contains(plain(change.name()))).toList();
             Files.writeString(requirements(), changed(read(requirements()), rest, done));
         }
         return changes.stream().filter(change -> !done.contains(plain(change.name())))
