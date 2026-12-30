@@ -9,6 +9,16 @@ class EditingFixTest extends munit.FunSuite:
     assertEquals(DiagnosticsEngine.analyze(broken, Language.Scala).map(_.message), Vector("Unclosed bracket '('"))
   }
 
+  test("an unclosed bracket has no ready fix") {
+    // The case of the audit: closing the class on its own line would throw its members out of it.
+    val java = "public class Customer {\n    private String name;\n    public int bad() { return 1;\n}\n"
+    val found = DiagnosticsEngine.analyze(java, Language.Java)
+    assertEquals(found.map(_.message), Vector("Unclosed bracket '{'"))
+    assertEquals(found.head.line, 1)
+    assertEquals(found.head.fixedCode, None)
+    assert(found.head.suggestion.contains("missing"), found.head.suggestion)
+  }
+
   test("comments after # and quoted strings of Python are not read as code") {
     def check(code: String) = DiagnosticsEngine.analyze(code, Language.Python).map(_.message)
     val python =

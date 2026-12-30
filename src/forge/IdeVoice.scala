@@ -16,8 +16,8 @@ private[forge] trait IdeVoice:
         Problems.ignore("Whisper that has ended needs no line")(execution.process.getOutputStream.write("\n".getBytes))
         Try(execution.process.getOutputStream.flush())
       )
-      voiceButton.setText("Processing…")
-      aiInput.setPromptText("Recognizing speech…")
+      voiceButton.setText("Processing...")
+      aiInput.setPromptText("Recognizing speech...")
       voiceButton.setDisable(true)
     else
       val helper = nativeHelper()
@@ -43,7 +43,7 @@ private[forge] trait IdeVoice:
                 Platform.runLater(() =>
                   event match
                     case DictationEvent.Ready =>
-                      aiInput.setPromptText("Listening… Speak, then press Stop recording")
+                      aiInput.setPromptText("Listening... Speak, then press Stop recording")
                       setStatus("Listening · speak English or Russian for up to 2 minutes")
                     case DictationEvent.Loading => setStatus("macOS is installing its speech model · this happens once")
                     case DictationEvent.Heard(text, _) => show(text)
@@ -56,7 +56,7 @@ private[forge] trait IdeVoice:
           aiInput.setEditable(false)
           sendButton.setDisable(true)
           voiceButton.setText("Stop recording")
-          aiInput.setPromptText("Starting the microphone…")
+          aiInput.setPromptText("Starting the microphone...")
           execution.result.whenComplete((result, error) =>
             Platform.runLater(() =>
               activeVoice = None
@@ -112,7 +112,7 @@ private[forge] trait IdeVoice:
       sendButton.setDisable(activeAi.nonEmpty)
     (Voice.program(folder, AiSetup.here, PlatformTools.program), Voice.modelFile(folder)) match
       case (Some(program), Some(model)) if !Voice.silent(samples) =>
-        voiceButton.setText("Recognizing…")
+        voiceButton.setText("Recognizing...")
         voiceButton.setDisable(true)
         setStatus("Whisper writes down what you said · this takes a while without a fast video card")
         val written = aiInput.getText

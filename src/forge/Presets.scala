@@ -177,7 +177,9 @@ case class Preset(
 
 object Preset:
   import Language.*
-  private val always = Set("Terminal", "Output", "Problems", "Services", "Git", "Pull requests")
+  // Every kind of programming keeps its tests and its debugger: a preset that promised tests put them away
+  // (aivrelon-137).
+  private val always = Set("Terminal", "Output", "Problems", "Services", "Git", "Pull requests", "Tests", "Debug")
   private val plain = Set[Language](Text, Json)
   private val pages = Set[Language](Html, Css, JavaScript)
   private def make(
@@ -567,6 +569,23 @@ object Preset:
         chosen.flatMap(_.starter).headOption,
         chosen.map(_.id)
       )
+
+  /** What the chosen presets disagree about, said so instead of taken silently from the first one ticked: the build
+    * tool, the web framework, the start of new projects.
+    */
+  def disagreements(chosen: Vector[Preset]): Vector[String] =
+    def one[A](what: String, of: Preset => Option[A], name: A => String): Option[String] =
+      val named = chosen.flatMap(preset => of(preset).map(value => (value, preset.title)))
+      Option.when(named.map(_._1).distinct.size > 1) {
+        val each = named.distinctBy(_._1).map((value, title) => s"${name(value)} ($title)").mkString(", ")
+        s"$what: $each. ${name(named.head._1)} is used, because it was ticked first."
+      }
+    Vector(
+      one("Build tool", _.tool, (tool: BuildTool) => tool.displayName).map(_ + " An open project uses its own tool."),
+      one("Web framework", _.framework, (framework: PythonFramework) => framework.title),
+      one("New projects", _.starter, identity[String])
+    ).flatten
+
   def needs(chosen: Vector[Preset]): Vector[Need] = chosen.flatMap(_.needs).distinctBy(_.title)
 
   /** Pieces of the chosen kits that begin with this word. */

@@ -43,12 +43,38 @@ final class FindWindow(ide: FindWindow.Ide):
     ))
     val summary = Label()
     summary.getStyleClass.add("soft")
+    val explained = Label("Spaces and line ends do not matter; $a$ stands for any part of an expression, as in " +
+      "assertEquals($a$, $b$)")
+    explained.getStyleClass.addAll("muted", "small", "wrap")
+    explained.visibleProperty.bind(shape.selectedProperty)
+    explained.managedProperty.bind(explained.visibleProperty)
     val results = ListView[Hit]()
+    // The first line of each file carries its header, so that the path is written once a file.
+    var counts = Map.empty[String, Int]
+    var firsts = Set.empty[Hit]
+    var length = 0
     results.setCellFactory(_ =>
       new ListCell[Hit]:
         override def updateItem(hit: Hit, empty: Boolean): Unit =
           super.updateItem(hit, empty)
-          setText(if empty || hit == null then null else s"${hit.file}:${hit.line}   ${hit.text}")
+          setText(null)
+          setGraphic(if empty || hit == null then null
+          else
+            val (before, found, after) = FindInFiles.parts(hit, length)
+            val matched = javafx.scene.text.Text(found)
+            matched.getStyleClass.add("find-hit")
+            val words = Vector(
+              javafx.scene.text.Text(s"${hit.line}   " + before.stripLeading),
+              matched,
+              javafx.scene.text.Text(after)
+            ).tapEach(_.getStyleClass.add("find-line"))
+            val line = javafx.scene.text.TextFlow(words*)
+            if !firsts(hit) then line
+            else
+              val name = hit.file.split('/').last
+              val header = Label(s"$name   ${hit.file}   (${counts.getOrElse(hit.file, 0)})")
+              header.getStyleClass.add("row-title")
+              VBox(2, header, line))
     )
     // A newer question stops the older one, which may be in the middle of a large project.
     val searching = Tasks.Latest()
@@ -57,7 +83,7 @@ final class FindWindow(ide: FindWindow.Ide):
       val (wanted, exactly, structural) = (query.getText, matchCase.isSelected, shape.isSelected)
       // What is open is searched as the editor has it, the rest as it is on disk.
       val all = ide.files.map(file => (file, open.loaded(file)))
-      summary.setText("Searching…")
+      summary.setText("Searching...")
       searching { ticket =>
         def texts = all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) =>
           file.name -> known.getOrElse(Try(open.peek(file)).getOrElse(""))
@@ -79,10 +105,16 @@ final class FindWindow(ide: FindWindow.Ide):
           found
       } { found =>
         val hits = found.getOrElse(Vector.empty)
+        counts = FindInFiles.files(hits).toMap
+        firsts = hits.groupBy(_.file).values.map(_.head).toSet
+        // A structural match has no fixed length: only the beginning of its line is known.
+        length = if structural then 0 else wanted.length
         results.getItems.setAll(hits*)
         summary.setText(if wanted.isEmpty then ""
         else if hits.size >= FindInFiles.limit then s"First ${FindInFiles.limit} lines"
-        else s"${hits.size} line${if hits.size == 1 then "" else "s"}")
+        else
+          val many = counts.size
+          s"${hits.size} line${if hits.size == 1 then "" else "s"} in $many file${if many == 1 then "" else "s"}")
       }
     def show(): Unit = Option(results.getSelectionModel.getSelectedItem).filter(_ => ide.current(open)).foreach { hit =>
       ide.files.find(_.name == hit.file).foreach(ide.open(_, hit.line))
@@ -133,7 +165,7 @@ final class FindWindow(ide: FindWindow.Ide):
         (query.getText, replacement.getText, matchCase.isSelected, shape.isSelected)
       val all = ide.files.map(file => (file, open.loaded(file)))
       apply.setDisable(true)
-      summary.setText("Counting…")
+      summary.setText("Counting...")
       InBackground(Replacement.plan(open, all, wanted, next, exactly, structural)) { result =>
         val confirmed = result.toOption.filter(_ => ide.current(open)).filter { plan =>
           if plan.changes.isEmpty then
@@ -168,7 +200,7 @@ final class FindWindow(ide: FindWindow.Ide):
     apply.setOnAction(_ => replaceAll())
     val bottom = HBox(10, replacement, apply)
     HBox.setHgrow(replacement, Priority.ALWAYS)
-    val box = VBox(8, query, bottom, HBox(12, matchCase, shape, summary), results)
+    val box = VBox(8, query, bottom, HBox(12, matchCase, shape, summary), explained, results)
     box.setPadding(Insets(14))
     VBox.setVgrow(results, Priority.ALWAYS)
     val window = ide.ui.window("Find in Files", box, 720, 520)

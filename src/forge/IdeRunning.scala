@@ -219,28 +219,34 @@ private[forge] trait IdeRunning:
     case None    => setStatus("Open a project folder first")
     case Some(_) => programs(choose(_, ask))
 
-  private def choose(found: Vector[SourceFile], ask: Boolean): Unit = project.foreach { open =>
+  /** `start` runs the program chosen: `run`, or the debugger, which looks for its program the same way. */
+  private[forge] def choose(
+    found: Vector[SourceFile],
+    ask: Boolean,
+    start: SourceFile => Unit = run(_),
+    word: String = "Run"
+  ): Unit = project.foreach { open =>
     val chosen = Settings.main(open.root)
     val remembered = found.find(_.name == chosen(preferences))
     if found.isEmpty then setStatus("No main entry point in this project")
-    else if found.size == 1 then run(found.head)
-    else if !ask && remembered.nonEmpty then run(remembered.get)
+    else if found.size == 1 then start(found.head)
+    else if !ask && remembered.nonEmpty then start(remembered.get)
     else
       val list = ListView[String]()
       list.getItems.setAll(found.map(_.name)*)
       list.getSelectionModel.select(remembered.fold(0)(found.indexOf))
       list.setPrefHeight(260)
-      val start = ButtonType("Run", ButtonBar.ButtonData.OK_DONE)
-      val dialog = ui.dialog("Run", "Which program?", list, 460, null, start, ButtonType.CANCEL)
+      val go = ButtonType(word, ButtonBar.ButtonData.OK_DONE)
+      val dialog = ui.dialog(word, "Which program?", list, 460, null, go, ButtonType.CANCEL)
       list.setOnMouseClicked(event =>
         if event.getClickCount == 2 then
-          dialog.setResult(start)
+          dialog.setResult(go)
           dialog.close()
       )
-      if dialog.showAndWait().filter(_ == start).isPresent then
+      if dialog.showAndWait().filter(_ == go).isPresent then
         found.find(_.name == list.getSelectionModel.getSelectedItem).foreach { file =>
           chosen(preferences) = file.name
-          run(file)
+          start(file)
         }
   }
 

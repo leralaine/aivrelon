@@ -57,13 +57,17 @@ final class RunPanel(
   show: () => Unit,
   status: String => Unit,
   remember: java.nio.file.Path => Unit,
-  browse: String => Unit = _ => ()
+  browse: String => Unit = _ => (),
+  /** A program ended with an exit code: its name, the code, the last lines it wrote, and whether whoever started it
+    * hears of the end on their own (`runTool`) and tells the person themselves.
+    */
+  exited: (String, Int, String, Boolean) => Unit = (_, _, _, _) => ()
 ):
   private val store = prefs.node("launchServices")
   private var services = ServiceStore.read(store)
   private val current = "Current file"
   private val group = "Startup group"
-  private val configure = "Edit services…"
+  private val configure = "Edit services..."
   val target = ComboBox[String]()
   target.getStyleClass.add("launch-target")
   target.setTooltip(Tooltip("Choose a file, service or startup group"))
@@ -97,6 +101,7 @@ final class RunPanel(
       Platform.runLater(() =>
         var refresh = false
         val lines = StringBuilder()
+        val over = mutable.ArrayBuffer.empty[(String, Int, Boolean)]
         var n = 0
         while n < 300 && !queue.isEmpty do
           val (name, state, text) = queue.poll()
@@ -105,7 +110,11 @@ final class RunPanel(
             refresh = true
             status(name + " · " + state)
             if state == "Queued" then addresses.remove(name)
+            val told = RunPanel.over(state) && ended.contains(name)
             if RunPanel.over(state) then ended.remove(name).foreach(_(state == "Exit 0"))
+            state.stripPrefix("Exit ").toIntOption.filter(_ => state.startsWith("Exit ")).foreach(code =>
+              over += ((name, code, told))
+            )
           val history = logs.getOrElseUpdate(name, mutable.ArrayDeque.empty[String])
           if state == "Queued" then
             history.clear()
@@ -121,6 +130,8 @@ final class RunPanel(
           while history.size > 500 do history.removeHead()
           if selected == name then lines.append(line).append('\n')
           n += 1
+        // Told after the lines of this round are kept, so that the last words of the program are in what is told.
+        over.foreach((name, code, told) => exited(name, code, logs.get(name).fold("")(_.mkString("\n")), told))
         if refresh then
           names.refresh()
           showAddress()

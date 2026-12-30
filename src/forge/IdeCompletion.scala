@@ -213,16 +213,48 @@ private[forge] trait IdeCompletion:
       appendLog("FIX", s"Line ${mended.get.line}: ${mended.get.suggestion}")
       setStatus(mended.get.suggestion)
     else if exact.nonEmpty && offered(exact.get) then ()
-    // The fix on the line of the caret first, then the first one in the file.
+    // Only the line of the caret: a fix somewhere else in the file would change what the person does not look at.
     else
-      diagnostics.find(item => item.fixedCode.nonEmpty && item.line - 1 == line).orElse(diagnostics.find(
-        _.fixedCode.nonEmpty
-      )) match
-        case Some(diagnostic) =>
-          codeArea.replaceText(diagnostic.fixedCode.get)
-          appendLog("FIX", s"Line ${diagnostic.line}: ${diagnostic.suggestion}")
-          setStatus("Quick fix applied")
-        case None => setStatus("No fixes needed")
+      diagnostics.find(item => item.fixedCode.nonEmpty && item.line - 1 == line) match
+        case Some(diagnostic) => mend(diagnostic)
+        case None             =>
+          setStatus(
+            if diagnostics.exists(_.line - 1 == line) then "There is no ready fix for this problem"
+            else "No problem on this line"
+          )
+
+  private def mend(diagnostic: Diagnostic): Unit =
+    codeArea.replaceText(diagnostic.fixedCode.get)
+    appendLog("FIX", s"Line ${diagnostic.line}: ${diagnostic.suggestion}")
+    setStatus(s"Fixed line ${diagnostic.line}: ${diagnostic.suggestion}")
+
+  /** Whether the Problems tab can fix this row: it has a ready fix, or the language's program knows the problem. */
+  private[forge] def fixable(item: Diagnostic): Boolean =
+    item.fixedCode.nonEmpty && (item.file.isEmpty || item.file.contains(currentFile.name)) ||
+      item.file.forall(_ == currentFile.name) && exactProblems.exists(_.exists(_.from.line == item.line - 1))
+
+  /** The button of the Problems tab says what it will fix, and is off when there is nothing to fix. */
+  private[forge] def showFixable(): Unit =
+    val chosen = Option(problemsList.getSelectionModel.getSelectedItem)
+    // A row without a fix says so; "Fix line 16" on a button that was off read as a promise (aivrelon-137, in the window).
+    problemsFix.setText(chosen.fold("Quick Fix")(item =>
+      if fixable(item) then s"Fix line ${item.line}" else s"No fix for line ${item.line}"
+    ))
+    problemsFix.setDisable(problemsList.getItems.isEmpty || chosen.exists(!fixable(_)))
+
+  /** Quick Fix of the Problems tab: the selected row, or the line of the caret when no row is selected. */
+  private[forge] def fixSelected(): Unit =
+    Option(problemsList.getSelectionModel.getSelectedItem) match
+      case None       => applyQuickFix()
+      case Some(item) =>
+        openProblem(item)
+        val exact = exactProblems.toVector.flatten.filter(_.from.line == item.line - 1).minByOption(found =>
+          (found.from.column - (item.column - 1)).abs
+        )
+        if !fixable(item) then setStatus("There is no ready fix for this problem")
+        else if item.fixedCode.nonEmpty then mend(item)
+        else if exact.nonEmpty && offered(exact.get) then ()
+        else setStatus("There is no ready fix for this problem")
 
   private[forge] def openProblem(item: Diagnostic): Unit =
     val here = item.file.forall { name =>

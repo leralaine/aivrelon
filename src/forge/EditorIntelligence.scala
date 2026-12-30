@@ -438,14 +438,16 @@ object DiagnosticsEngine:
             Some(removeAt(code, i))
           )
       i += 1
+    // Where the block was meant to end nobody can tell from the brackets: a closing bracket at the end of the line that
+    // opened it once made `class A {` into `class A {}` and threw the members out (aivrelon-137). So there is no fix.
     stack.toVector.reverse.foreach((char, errorLine, errorColumn) =>
       val closing = pairs.find(_._2 == char).map(_._1).get
       diagnostics += Diagnostic(
         errorLine,
         errorColumn,
         s"Unclosed bracket '$char'",
-        s"Add '$closing' at the end of the line",
-        Some(insertAtLineEnd(code, errorLine, closing.toString))
+        s"It opens here; its '$closing' is missing further down",
+        None
       )
     )
     diagnostics.toVector.distinctBy(d => (d.line, d.column, d.message))

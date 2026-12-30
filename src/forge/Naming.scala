@@ -226,22 +226,36 @@ object Naming:
     ranges: Vector[(Int, Int)],
     length: Int
   ): StyleSpans[java.util.Collection[String]] =
+    marked(spans, ranges.map((from, to) => (from, to, "naming-warning")), length)
+
+  /** Classes laid over the colours of the code in ranges of the text: `(from, until, class)`. Ranges that overlap keep
+    * the earlier one, so that the builder always moves forward.
+    */
+  def marked(
+    spans: StyleSpans[java.util.Collection[String]],
+    ranges: Vector[(Int, Int, String)],
+    length: Int
+  ): StyleSpans[java.util.Collection[String]] =
     if ranges.isEmpty then spans
     else
       val marks = new StyleSpansBuilder[java.util.Collection[String]]()
-      val warning: java.util.Collection[String] = java.util.List.of("naming-warning")
       val nothing: java.util.Collection[String] = java.util.Collections.emptyList[String]()
       var at = 0
-      ranges.sortBy(_._1).foreach { (from, to) =>
-        if from > at then marks.add(nothing, from - at)
-        marks.add(warning, to - from)
-        at = to
+      ranges.sortBy(_._1).foreach { (start, end, style) =>
+        val from = start.max(at)
+        val to = end.min(length)
+        if to > from then
+          if from > at then marks.add(nothing, from - at)
+          marks.add(java.util.List.of(style), to - from)
+          at = to
       }
-      if length > at then marks.add(nothing, length - at)
-      spans.overlay(
-        marks.create(),
-        (a, b) =>
-          val both = java.util.ArrayList[String](a)
-          both.addAll(b)
-          both
-      )
+      if at == 0 then spans
+      else
+        if length > at then marks.add(nothing, length - at)
+        spans.overlay(
+          marks.create(),
+          (a, b) =>
+            val both = java.util.ArrayList[String](a)
+            both.addAll(b)
+            both
+        )

@@ -91,12 +91,14 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
   private val push = Ui.button("Push")(sync("Push", push = true)((vc, r, b) => vc.push(r, b)))
   Seq(fetch, pull, push).foreach { b => b.setMaxWidth(Double.MaxValue); b.setMinWidth(40); grow(b) }
   private val message = TextArea()
-  message.setPromptText("Commit message")
+  message.setPromptText("Write a commit message")
   message.setWrapText(true)
   message.setPrefRowCount(3)
   message.setMinHeight(66)
   private val commit = Ui.button("Commit", "primary-button")(save(false))
   private val commitPush = Ui.button("Commit & push")(save(true))
+  // Commit waits for a message: the button said nothing of it and answered in the status bar (aivrelon-137).
+  message.textProperty.addListener((_, _, _) => commitReady())
   commit.setMaxWidth(Double.MaxValue)
   grow(commit)
   private val changes = ListView[Line]()
@@ -176,10 +178,14 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
                   case _         => "modified")
             )
             val path = Path.of(c.path)
-            val name = Ui.label(path.getFileName.toString)
-            name.setMinWidth(0)
+            // The name is what the row is for: the folder gives way first, from its start, so the folder nearest to the
+            // file stays (aivrelon-137). A name longer than most of the row is still cut, and the tooltip has it all.
+            val name = new Label(path.getFileName.toString):
+              override protected def computeMinWidth(height: Double): Double =
+                computePrefWidth(height).min((changes.getWidth - 90).max(40) * .75)
             val where = Ui.label(Option(path.getParent).fold("")(_.toString), "muted tiny")
             where.setMinWidth(0)
+            where.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS)
             val flip = if c.staged then iconButton("Unstage", "minus")(flipStage(c))
             else iconButton("Stage", "plus")(flipStage(c))
             val line = row(code, name, grow(where), flip)
@@ -428,7 +434,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
 
   def cloneDialog(): Unit =
     val url = TextField()
-    url.setPromptText("https://… · git@… · owner/repo")
+    url.setPromptText("https://... · git@... · owner/repo")
     val list = ListView[String]()
     list.getStyleClass.add("framed")
     list.setPlaceholder(Ui.label("Load your repositories or paste an address", "muted small"))
@@ -454,7 +460,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       }))
     )
     val parent = TextField(prefs.get("cloneFolder", sys.props("user.home")))
-    val browse = Ui.button("Browse…")(bridge.chooseFolder("Clone into").foreach(p => parent.setText(p.toString)))
+    val browse = Ui.button("Browse...")(bridge.chooseFolder("Clone into").foreach(p => parent.setText(p.toString)))
     var stage: javafx.stage.Stage = null
     lazy val go: Button = Ui.button("Clone", "primary-button") {
       error.setText("")
@@ -467,7 +473,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
         case Failure(e)                   => error.setText(InBackground.message(e))
         case Success((source, dir, name)) =>
           go.setDisable(true)
-          go.setText("Cloning…")
+          go.setText("Cloning...")
           InBackground(VersionControl(dir, Vcs.Git).cloneInto(source, name)) {
             case Success(path) =>
               prefs.put("cloneFolder", dir.toString)
@@ -568,6 +574,11 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
     VBox.setVgrow(body, Priority.ALWAYS)
     side.getChildren.setAll(header, body)
 
+  private def commitReady(): Unit = state.foreach { s =>
+    commit.setDisable(s.changes.isEmpty && !s.merging || message.getText.trim.isEmpty)
+    commitPush.setDisable(commit.isDisable)
+  }
+
   private def show(): Unit =
     val s = state
     badge.setVisible(s.nonEmpty)
@@ -580,8 +591,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       pull.setText(if s.behind > 0 then "Pull " + s.behind else "Pull")
       push.setText(if s.ahead > 0 then "Push " + s.ahead else "Push")
       commit.setText(if s.changes.nonEmpty && !s.changes.exists(_.staged) && !s.merging then "Commit all" else "Commit")
-      commit.setDisable(s.changes.isEmpty && !s.merging)
-      commitPush.setDisable(commit.isDisable)
+      commitReady()
       merge.setVisible(s.merging)
       notice.setText(if s.conflicts.nonEmpty then
         s"Merge paused: ${s.conflicts.size} files conflict. Fix and save them, mark each as resolved, then commit."

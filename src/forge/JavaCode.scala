@@ -40,6 +40,39 @@ object JavaCode:
         file = Some(source.name)
       )
 
+  /** The mistakes of syntax that the parser of javac finds in one file, with its own words. None when this Java has no
+    * compiler: then nobody has looked, which is not the same as no mistakes.
+    */
+  def syntax(text: String): Option[Vector[Diagnostic]] =
+    Option(ToolProvider.getSystemJavaCompiler).flatMap(compiler =>
+      Try {
+        val found = Vector.newBuilder[Diagnostic]
+        val heard = new DiagnosticListener[JavaFileObject]:
+          def report(note: javax.tools.Diagnostic[? <: JavaFileObject]): Unit =
+            if note.getKind == javax.tools.Diagnostic.Kind.ERROR && note.getLineNumber > 0 then
+              found += Diagnostic(
+                note.getLineNumber.toInt,
+                note.getColumnNumber.toInt.max(1),
+                note.getMessage(java.util.Locale.ENGLISH).linesIterator.nextOption().getOrElse("").trim,
+                "",
+                None,
+                "javac"
+              )
+        val source = new SimpleJavaFileObject(URI.create("string:///Source.java"), JavaFileObject.Kind.SOURCE):
+          override def getCharContent(ignoreEncodingErrors: Boolean): CharSequence = text
+        compiler.getTask(
+          java.io.Writer.nullWriter,
+          null,
+          heard,
+          java.util.List.of("-proc:none"),
+          null,
+          java.util.List.of(source)
+        )
+          .asInstanceOf[JavacTask].parse()
+        found.result().distinctBy(item => (item.line, item.message))
+      }.toOption
+    )
+
   /** `attributed`: also find out what every name means, as far as the project and the JDK tell. */
   private def parse(files: Vector[Analyzer.Source], attributed: Boolean = false): Vector[Unit_] =
     if files.isEmpty then Vector.empty

@@ -51,7 +51,7 @@ final class DockerPanel(ide: DockerPanel.Ide):
   private def refresh(): Unit =
     asked += 1
     val number = asked
-    status.setText("Asking Docker…")
+    status.setText("Asking Docker...")
     InBackground(Docker.containers()) { done =>
       if number == asked then
         list.getChildren.clear()

@@ -77,6 +77,19 @@ class PresetsTest extends munit.FunSuite:
     assertEquals((notes.mode, notes.console), (PerformanceMode.Notepad, false))
     assertEquals(Preset.setup(Vector.empty), Setup.simple)
   }
+  test("every preset for code keeps Tests and Debug") {
+    Preset.all.filter(_.mode != PerformanceMode.Notepad).foreach(preset =>
+      assert(Set("Tests", "Debug").subsetOf(preset.tabs), preset.title + ": " + preset.tabs)
+    )
+  }
+  test("presets that name different tools say which one is used") {
+    val chosen = Vector("python", "java-web").flatMap(Preset.find)
+    val said = Preset.disagreements(chosen)
+    assertEquals(said.size, 1, said.toString)
+    assert(said.head.startsWith("Build tool: Python (") && said.head.contains("Maven ("), said.head)
+    assert(said.head.contains("An open project uses its own tool."))
+    assertEquals(Preset.disagreements(Vector("java-web").flatMap(Preset.find)), Vector.empty)
+  }
   test("a setup is written, read and compared") {
     val next = Preset.setup(Vector("python-web", "net-web").flatMap(Preset.find))
     assertEquals(Setup.read(next.json), Some(next))

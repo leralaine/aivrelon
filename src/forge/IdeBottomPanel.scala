@@ -57,28 +57,53 @@ private[forge] trait IdeBottomPanel:
         override protected def updateItem(item: Diagnostic, empty: Boolean): Unit =
           super.updateItem(item, empty)
           getStyleClass.remove("warning")
-          if empty || item == null then setText(null)
+          if empty || item == null then
+            setText(null)
+            setTooltip(null)
           else
             if item.warning then getStyleClass.add("warning")
-            setText(item.file.fold("Line ")(_ + ":") + item.line + "   " + item.message +
-              (if item.suggestion.isEmpty then "" else " — " + item.suggestion) +
-              (if item.source.isEmpty then "" else "   " + item.source))
+            setText(ProblemText.row(item, currentFile.name))
+            setTooltip(Tooltip(item.file.getOrElse(currentFile.name) + ":" + item.line))
     )
     problemsList.setOnMouseClicked(event =>
       if event.getButton == javafx.scene.input.MouseButton.PRIMARY then
         Option(problemsList.getSelectionModel.getSelectedItem).foreach(openProblem)
     )
-    val ruleSettings = MenuItem("Inspection settings…")
+    val ruleSettings = MenuItem("Inspection settings...")
     ruleSettings.setOnAction(_ =>
       showInspections(Option(problemsList.getSelectionModel.getSelectedItem).flatMap(Inspections.of).map(_.id))
     )
     problemsList.setContextMenu(ContextMenu(ruleSettings))
-    val fix = button("Quick Fix", "primary-button", () => applyQuickFix())
+    problemsList.getSelectionModel.selectedItemProperty.addListener((_, _, _) => showFixable())
     val ask = button("Ask AI", "", () => askAiAboutError())
-    val problemToolbar = HBox(6, fix, ask)
-    val problemBox = VBox(problemToolbar, problemsList)
+    val problemToolbar = HBox(6, problemsFix, ask)
+    showFixable()
+    checkerWords.getStyleClass.addAll("muted", "small", "wrap")
+    checkerWords.setMaxWidth(Double.MaxValue)
+    HBox.setHgrow(checkerWords, Priority.ALWAYS)
+    val install = button(
+      "Install…",
+      "",
+      () => checkerSeen.missingHelp.foreach(language => if !offerJvmHelp(language) then showProblems())
+    )
+    install.setAccessibleText("Install the code help of this language")
+    val later = button(
+      "Not now",
+      "link-button",
+      () =>
+        helpLater ++= checkerSeen.missingHelp
+        showProblems()
+    )
+    checkerNotice.getChildren.setAll(checkerWords, install, later)
+    checkerNotice.setAlignment(Pos.CENTER_LEFT)
+    checkerNotice.getStyleClass.add("checker-notice")
+    checkerNotice.managedProperty().bind(checkerNotice.visibleProperty())
+    checkerNotice.setVisible(false)
+    val problemBox = VBox(problemToolbar, checkerNotice, problemsList)
     problemBox.getStyleClass.add("tool-view")
-    problemsList.setPlaceholder(label("No problems found", "muted"))
+    problemsEmpty.setText("No problems found")
+    problemsEmpty.getStyleClass.add("muted")
+    problemsList.setPlaceholder(problemsEmpty)
     VBox.setVgrow(problemsList, Priority.ALWAYS)
 
     logsOutput.setEditable(false)

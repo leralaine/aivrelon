@@ -267,7 +267,7 @@ final class TreeMenu(ui: Ui, tree: TreeView[String], ide: TreeMenu.Ide):
     def item(title: String, keys: String = "", disabled: Boolean = false)(action: => Unit): MenuItem =
       val result = Ui.item(title, disabled)(action)
       // Only shown: the tree itself reacts to the keys.
-      if keys.nonEmpty then result.setAccelerator(javafx.scene.input.KeyCombination.valueOf(keys))
+      if keys.nonEmpty then result.setAccelerator(AppMenu.Shown(keys))
       result
     def sub(title: String, entries: MenuItem*): Menu =
       val result = Menu(title)

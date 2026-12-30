@@ -116,7 +116,8 @@ private[forge] trait IdeViews:
       () => vcs.cloneDialog(),
       () => recent.entries.filter(java.nio.file.Files.isDirectory(_)),
       folder => openProject(folder),
-      () => hideStartPage()
+      () => hideStartPage(),
+      () => state.aiEnabled.get() && state.mode != PerformanceMode.Notepad
     ))
     startPage = Some(page)
     editorArea.getChildren.add(page)
@@ -139,17 +140,18 @@ private[forge] trait IdeViews:
         640
       ).show()
 
-  private[forge] def goToLine(): Unit = ui.prompt("Go to line", s"1–${codeArea.getParagraphs.size()}", "Go").foreach {
-    text =>
-      text.toIntOption match
-        case Some(line) => showLine(line)
-        case None       => setStatus("Write the number of a line")
-  }
+  private[forge] def goToLine(): Unit = inEditor(findBar.open(findBar.Mode.Line))
+
+  /** Goes to a line, from 1; past the end it says so instead of stopping at the last line in silence. */
   private[forge] def showLine(line: Int): Unit =
-    imports.reveal(line - 1)
-    codeArea.moveTo((line - 1).max(0).min(codeArea.getParagraphs.size() - 1), 0)
+    val count = codeArea.getParagraphs.size()
+    val row = (line - 1).max(0).min(count - 1)
+    imports.reveal(row)
+    codeArea.moveTo(row, 0)
     codeArea.requestFollowCaret()
     codeArea.requestFocus()
+    if line > count then setStatus(s"Line $line does not exist, went to $count")
+    else if line < 1 then setStatus(s"Line $line does not exist, went to 1")
   private[forge] var annotating = false
   private[forge] var authors = (Option.empty[SourceFile], Vector.empty[BlameLine])
   private[forge] val annotatePause = javafx.animation.PauseTransition(javafx.util.Duration.millis(500))
@@ -300,7 +302,7 @@ private[forge] trait IdeViews:
           }
           sent += 1
           val mine = sent
-          view.setText(s"${request.method} ${request.url}\n\nSending…")
+          view.setText(s"${request.method} ${request.url}\n\nSending...")
           window.show()
           window.toFront()
           InBackground(HttpRequests.send(request)) { result =>
@@ -417,10 +419,10 @@ private[forge] trait IdeViews:
           )
     case Some(open) =>
       showSide("build")
-      BuildTool.values.find(BuildService.descriptorExists(_, open.root)) match
+      BuildService.of(open.root) match
         case None       => setStatus("No Maven, Gradle, CMake, Cargo, Python or .NET project file in this folder")
         case Some(tool) =>
-          buildToolCombo.setValue(tool)
+          showTool(tool)
           buildTaskCombo.setValue(task)
           runBuildTask()
 

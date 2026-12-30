@@ -212,7 +212,13 @@ object Theme:
     val g = if l <= .0031308 then l * 12.92 else 1.055 * math.pow(l, 1 / 2.4) - .055
     alpha(c.interpolate(Color.gray(g.max(0).min(1)), 1 - amount), c.getOpacity)
   private def readable(c: Color, against: Color, towards: Color, ratio: Double): Color =
-    Iterator.tabulate(21)(i => c.interpolate(towards, i / 20.0)).find(contrast(_, against) >= ratio).getOrElse(towards)
+    readableOn(c, Vector(against), towards, ratio)
+
+  /** The colour moved towards `towards` until it can be read on every one of the surfaces. */
+  private def readableOn(c: Color, surfaces: Vector[Color], towards: Color, ratio: Double): Color =
+    Iterator.tabulate(21)(i => c.interpolate(towards, i / 20.0)).find(made =>
+      surfaces.forall(contrast(made, _) >= ratio)
+    ).getOrElse(towards)
 
   /** Darkens towards a richer tone instead of grey until white text is readable on it. */
   private def deepen(c: Color): Color =
@@ -236,14 +242,63 @@ object Theme:
     /** The violet of the Prism glass and lines. */
     private val prismLine = Color.web(if p.light then "#6850bb" else "#b6a0fa")
     val text = Color.web(p.text)
-    val soft = Color.web(p.soft)
+    private val softGiven = Color.web(p.soft)
     val muted = Color.web(p.muted)
     val code = tint(p.code)
     val accent = fade(Color.web(accentHex), mix(.45, 1, strengthLevel.max(0).min(1)))
     private val coolAccent = contrast(accent, Color.WHITE) >= 2.3 && luminance(accent) < .42
     val accentStrong = if coolAccent then deepen(accent) else accent
     val onAccent = if coolAccent then Color.WHITE else Color.web("#14181f")
-    val accentText = readable(accent, solid, if p.light then Color.BLACK else Color.WHITE, 4.5)
+
+    /** What a panel looks like where the window's colours shine through it, and the solid panel. Text that stands on
+      * panels must be read on all of them: a link measured 2.7:1 on the glass of a light window (aivrelon-137).
+      */
+    private def glow(c: String, a: Double) = alpha(tint(c), a * glass)
+
+    /** The glow of the lower corner, where the links at the foot of a window stand. It is as strong as the theme wants
+      * while text keeps 4.5:1 on it; dark themes with much glass made it a middle tone where no colour of text could be
+      * read (aivrelon-137: the links there measured 3.1:1 in the window).
+      */
+    private[forge] val bottomGlow =
+      val wanted = if p.light then .36 else .38
+      Iterator.tabulate(21)(i => glow(p.glowBottom, wanted * (1 - i / 20.0)))
+        .find(made => stops.forall(stop => contrast(text, over(made, stop)) >= 4.5))
+        .getOrElse(glow(p.glowBottom, 0))
+
+    /** The window itself: its gradient, and the glow of its lower corner over it. The glow at the top is behind the
+      * title, not behind links.
+      */
+    val backgrounds: Vector[Color] = stops.flatMap(stop => Vector(stop, over(bottomGlow, stop)))
+
+    /** Where links stand. The bare window of a dark theme is a middle tone at full glass with no strength (4.4:1 for
+      * its own text), so there links are made for the panels and the window as before; see done.md of aivrelon-137.
+      */
+    val surfaces: Vector[Color] =
+      ((if p.light then backgrounds else Vector.empty) ++ backgrounds.map(over(panel, _))) :+ solid
+
+    /** Panels as text stands on them: over every part of the window, and solid. */
+    private val sides: Vector[Color] = backgrounds.map(over(panel, _)) :+ solid
+
+    /** The quieter words of lists and labels, kept at 4.5:1 on the panels (one theme gave 4.48). */
+    val soft = readableOn(softGiven, sides, if p.light then Color.BLACK else Color.WHITE, 4.5)
+
+    /** The chosen row. On a dark theme the accent made the row a middle tone, and its light text measured 3.1:1; there
+      * the row takes the deep tone of the accent, and on every theme it is as strong as text keeps 4.5:1 on it
+      * (aivrelon-137, seen in Settings in the window).
+      */
+    val selection =
+      val base = if p.light then accent else deepen(accent)
+      val wanted = if p.prism then (if p.light then .20 else .24) else if p.light then .34 else .32
+      Iterator.tabulate(21)(i => alpha(base, wanted * (1 - i / 20.0)))
+        .find(made => sides.forall(side => contrast(text, over(made, side)) >= 4.5))
+        .getOrElse(alpha(base, 0))
+    private val ends = if p.light then Color.BLACK else Color.WHITE
+    val accentText = readableOn(accent, surfaces, ends, 4.5)
+
+    /** The terminal draws on the console, a veil over the panels: its text is made for that, not for the editor. */
+    val console = alpha(if p.light then Color.WHITE else Color.web("#0c1229"), if p.light then .28 else .34)
+    val consoleSurfaces: Vector[Color] = surfaces.map(over(console, _))
+    val consoleText = readableOn(text, consoleSurfaces, ends, 4.5)
     private def signal(s: String) = readable(Color.web(s), solid, if p.light then Color.BLACK else Color.WHITE, 4.5)
     private val codeLight = luminance(code) > .4
     // Colours of a theme stay as they are while they can be read; on a lighter or darker editor they follow it.
@@ -268,7 +323,7 @@ object Theme:
              )),
         "control" -> alpha(if p.light then Color.WHITE else ink, if p.light then .42 else if p.flat then .12 else .10),
         "control-hover" -> alpha(if p.light then tint("#5f72dc") else ink, if p.light then .18 else .20),
-        "selection" -> alpha(accent, if p.prism then (if p.light then .20 else .24) else if p.light then .34 else .32),
+        "selection" -> selection,
         "border" -> (if p.prism then alpha(prismLine, .26) else alpha(ink, border)),
         "border-strong" -> (if p.prism then alpha(prismLine, .48) else alpha(ink, border + .16)),
         "highlight" -> alpha(Color.WHITE, if p.flat then 0 else glass * (if p.light then .75 else .34)),
@@ -280,7 +335,8 @@ object Theme:
         "text" -> text,
         "text-soft" -> soft,
         "muted" -> muted,
-        "console" -> alpha(if p.light then Color.WHITE else Color.web("#0c1229"), if p.light then .28 else .34),
+        "console" -> console,
+        "console-text" -> consoleText,
         "code-bg" -> code,
         "code-gutter" -> Color.color(code.getRed, code.getGreen, code.getBlue),
         "code-text" -> codeText,
@@ -303,9 +359,9 @@ object Theme:
       values.map((k, c) => s"-forge-$k: ${css(c)};").mkString(" ")
 
     def style(fontSize: String): String =
-      def glow(c: String, a: Double) = css(alpha(tint(c), a * glass))
+      def glow(c: String, a: Double) = css(this.glow(c, a))
       val background =
         s"linear-gradient(to bottom right,${css(stops(0))},${css(stops(1))} 33%,${css(stops(2))} 62%,${css(stops(3))})," +
           s"radial-gradient(center 92% 0%,radius 44%,${glow(p.glowTop, if p.light then .75 else .42)},transparent)," +
-          s"radial-gradient(center 6% 92%,radius 46%,${glow(p.glowBottom, if p.light then .36 else .38)},transparent)"
+          s"radial-gradient(center 6% 92%,radius 46%,${css(bottomGlow)},transparent)"
       variables + s" -fx-background-color: $background; -fx-font-size: ${fontSize}px;"

@@ -89,7 +89,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
   notice.setVisible(false)
   private val talk = VBox(10)
   private val reply = TextArea()
-  reply.setPromptText("Reply to this comment…")
+  reply.setPromptText("Reply to this comment...")
   reply.setWrapText(true)
   reply.setPrefRowCount(2)
   reply.setMinHeight(52)
@@ -185,7 +185,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     val code = thread.exists(_.path.nonEmpty)
     ai.foreach(_.setDisable(!code))
     send.setText(if thread.exists(_.path.nonEmpty) then "Send reply" else "Comment")
-    reply.setPromptText(if thread.exists(_.path.nonEmpty) then "Reply to this comment…"
+    reply.setPromptText(if thread.exists(_.path.nonEmpty) then "Reply to this comment..."
     else "Comment on the pull request…")
     send.setDisable(selected.isEmpty || thread.exists(!_.canReply))
 
@@ -220,7 +220,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
             session = Some(s)
             shown = Some(repo)
             connect.setVisible(false)
-            state.setText("Loading…")
+            state.setText("Loading...")
             ticket += 1
             val mine = ticket
             val before = selected.map(_.number)
@@ -302,7 +302,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     verdict.setVisible(true)
 
   private def showLog(s: Session, repo: RemoteRepo, c: Check): Unit =
-    state.setText("Reading the log of " + c.name + "…")
+    state.setText("Reading the log of " + c.name + "...")
     InBackground(s.api.log(repo.path, c)) {
       case Failure(e)    => state.setText(InBackground.message(e))
       case Success(text) =>
@@ -334,7 +334,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
         danger = true
       )
     then
-      state.setText("Merging…")
+      state.setText("Merging...")
       InBackground {
         // Checks may have changed while the question was open.
         Check.blocker(p, s.api.checks(repo.path, p)).foreach(why => throw IllegalStateException(why))
@@ -401,7 +401,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
     if !bridge.codeAllowed then
       ui.error(
         "Code access is off",
-        "Turn on Active file and selected code under Configure → AI Access to use AI on review comments."
+        "Turn on Active file and selected code under Settings → AI Access to use AI on review comments."
       )
     else
       file(t).filter(_ => jump(t)).flatMap(f => bridge.buffer(f).map(f -> _)) match
@@ -439,7 +439,7 @@ final class PullPanel(ui: Ui, git: GitPanel, bridge: IdeBridge):
   private def newPull(): Unit = for s <- session; repo <- shown; now <- git.current do
     if now.branch.isEmpty then ui.error("No branch is checked out", "Switch to a branch first.")
     else
-      state.setText("Reading branches…")
+      state.setText("Reading branches...")
       InBackground(s.api.defaultBranch(repo.path)) {
         case Failure(e)    => state.setText(InBackground.message(e))
         case Success(main) =>

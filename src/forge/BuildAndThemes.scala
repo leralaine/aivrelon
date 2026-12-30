@@ -39,6 +39,9 @@ object BuildService:
       standard)
       .find(Files.isExecutable(_)).map(_.toString).orElse(PlatformTools.locate(tool.executable))
 
+  /** The tool of a project, from its own files: the first whose project file is there (aivrelon-137). */
+  def of(project: Path): Option[BuildTool] = BuildTool.values.find(descriptorExists(_, project))
+
   def descriptorExists(tool: BuildTool, project: Path): Boolean = tool match
     case BuildTool.Gradle => Files.isRegularFile(project.resolve("build.gradle")) ||
       Files.isRegularFile(project.resolve("build.gradle.kts"))

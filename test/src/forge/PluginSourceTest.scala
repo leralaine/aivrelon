@@ -236,3 +236,13 @@ class PluginSourceTest extends munit.FunSuite:
     assert(PluginRepositories.unpack(archive, target).isLeft)
     assertEquals(Files.exists(parent.resolve("escape.txt")), false)
   }
+
+  test("an empty catalog says why and where else plugins come from") {
+    val unread = PluginCatalog.nothingShown(Left("The catalog is not available. Check the network."))
+    assert(unread.head.startsWith("The catalog could not be read"), unread)
+    assert(unread.exists(_.contains("Try again")), unread)
+    val nothing = PluginCatalog.nothingShown(Right((Vector.empty, false)))
+    assertEquals(nothing.head, "Nothing is published in the catalog yet.")
+    assert(nothing.last.contains("Install folder") && nothing.last.contains("docs/plugins"), nothing)
+    assert(PluginCatalog.nothingShown(Right((Vector.empty, true))).head.contains("network is not available"))
+  }

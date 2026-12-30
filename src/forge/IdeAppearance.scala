@@ -85,6 +85,8 @@ private[forge] trait IdeAppearance:
           iconWorker.execute(() =>
             Try {
               AppIcon.showInDock(look)
+              if first then
+                Platform.runLater(() => MacAppMenu.installWhenReady(() => showAbout(), () => openConstructor()))
               if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then
                 AppIcon.keepInMenu(look, !first)
               // An untouched app is left as it was installed. After an update the chosen icon is put back.
@@ -198,20 +200,33 @@ private[forge] trait IdeAppearance:
       ).foreach(_.set(false))
       Settings.setupAsked(preferences) = "no"
     else Setup.read(Settings.setup(preferences)).foreach(state.kept)
-    state.languages.values.foreach(_.addListener((_, _, _) => { refreshFileTree(); updateRelated() }))
-    Seq(state.gitPanel, state.buildPanel).foreach(_.addListener((_, _, _) => refreshNavigation()))
+    state.languages.values.foreach(_.addListener((_, _, _) =>
+      if !state.settingUp then { refreshFileTree(); updateRelated() }
+    ))
+    Seq(
+      state.gitPanel,
+      state.buildPanel
+    ).foreach(_.addListener((_, _, _) => if !state.settingUp then refreshNavigation()))
     state.tabs.addListener((_, _, _) =>
       calledTabs = Set.empty
       refreshTabs()
     )
     state.consoleAtStart.addListener((_, _, now) => bottomTabs.setVisible(now))
-    state.tool.addListener((_, _, now) => now.foreach(buildToolCombo.setValue))
+    // The setup's tool counts only where the project does not tell its own.
+    state.tool.addListener((_, _, _) => showProjectTool())
+    watchChosenTool()
     state.framework.addListener((_, _, now) => now.foreach(pythonFrameworkCombo.setValue))
-    Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
+    def panelsChanged(): Unit =
       refreshNavigation()
       refreshAiVisibility()
       updateMetrics()
+    Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
+      if !state.settingUp then panelsChanged()
     ))
+    state.afterSetup = () =>
+      refreshFileTree()
+      updateRelated()
+      panelsChanged()
     state.performance.addListener((_, _, _) =>
       syncScripts()
       applyAppearance()

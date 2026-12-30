@@ -38,3 +38,12 @@ class FindInFilesTest extends munit.FunSuite:
     assertEquals(Replacement.write(project, plan.changes), Vector.empty)
     assertEquals(Files.readString(root.resolve("B.java")), "\ufeffpin\r\n")
   }
+
+  test("results are grouped by file and the match is cut out of its line") {
+    val hits =
+      Vector(Hit("a/A.java", 1, 5, "int price;"), Hit("a/A.java", 3, 1, "price++"), Hit("B.java", 2, 3, "a price"))
+    assertEquals(FindInFiles.files(hits), Vector("a/A.java" -> 2, "B.java" -> 1))
+    assertEquals(FindInFiles.parts(hits.head, 5), ("int ", "price", ";"))
+    assertEquals(FindInFiles.parts(hits(1), 0), ("", "", "price++"), "a structural match has no length")
+    assertEquals(FindInFiles.parts(Hit("C", 1, 40, "short"), 3), ("short", "", ""))
+  }

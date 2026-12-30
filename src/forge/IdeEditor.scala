@@ -35,7 +35,8 @@ private[forge] trait IdeEditor:
     notice.setAlignment(Pos.CENTER_LEFT)
     notice.setVisible(false)
     notice.setManaged(false)
-    val editorShell = VBox(notice, predictionBar, scroller)
+    findBar.query.textProperty.addListener((_, _, now) => if now.nonEmpty && !findBar.lineMode then searched = now)
+    val editorShell = VBox(notice, predictionBar, findBar.pane, scroller)
     editorShell.getStyleClass.add("editor-shell")
     VBox.setVgrow(scroller, Priority.ALWAYS)
     hintLabel.getStyleClass.add("line-hint")
@@ -55,6 +56,36 @@ private[forge] trait IdeEditor:
 
   private[forge] def configureEditor(): Unit =
     codeArea.pasted = cursors.paste
+    // The cross of a tab is 8 by 9 points, and in the window the skin kept its button that small whatever size was
+    // asked for (a test window gave 24, the real one did not). So the row of tabs takes a press in the square of 24
+    // around a cross itself and closes that tab (aivrelon-137).
+    def closeAt(event: javafx.scene.input.MouseEvent): Option[Tab] =
+      if event.getButton != javafx.scene.input.MouseButton.PRIMARY then None
+      else
+        editorTabs.lookupAll(".tab-close-button").asScala.iterator
+          .filter(close => close.isVisible && close.getScene != null)
+          .find { close =>
+            val box = close.localToScene(close.getLayoutBounds)
+            (event.getSceneX - box.getCenterX).abs <= 12 && (event.getSceneY - box.getCenterY).abs <= 12
+          }
+          .flatMap(close =>
+            Iterator.iterate(close.getParent)(_.getParent).takeWhile(_ != null)
+              .flatMap(node => Option(node.getProperties.get(classOf[Tab])).collect { case tab: Tab => tab })
+              .nextOption()
+          )
+          .filter(_.isClosable)
+    editorTabs.addEventFilter(
+      javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+      event => if closeAt(event).nonEmpty then event.consume()
+    )
+    editorTabs.addEventFilter(
+      javafx.scene.input.MouseEvent.MOUSE_RELEASED,
+      event =>
+        closeAt(event).foreach { tab =>
+          event.consume()
+          closeTab(tab)
+        }
+    )
     editorTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
       if !switching && tab != null && tab.getUserData != currentFile then
         openFile(tab.getUserData.asInstanceOf[SourceFile])
@@ -98,7 +129,9 @@ private[forge] trait IdeEditor:
           case MenuEntry.Sub(_, entries) => entries; case entry => Vector(entry)
         }.flatten
           .collect {
-            case item @ MenuEntry.Item(title, _, _, _, _) if title.endsWith("Line") || title.startsWith("Move Line") =>
+            // Go to Line too: on a Mac its key did not reach the menu from the editor (aivrelon-137).
+            case item @ MenuEntry.Item(title, _, _, _, _)
+                if title.endsWith("Line") || title.startsWith("Move Line") || title == "Go to Line…" =>
               item
           }
         if Keymap.run(lines, event, menuKeys.allows, true) then event.consume()
@@ -213,7 +246,7 @@ private[forge] trait IdeEditor:
     quickFix.setOnAction(_ => applyQuickFix())
     val breakpoint = MenuItem("Toggle breakpoint on current line")
     breakpoint.setOnAction(_ => toggleBreakpoint())
-    val condition = MenuItem("Breakpoint condition…")
+    val condition = MenuItem("Breakpoint condition...")
     condition.setOnAction(_ => if project.nonEmpty then imports.editCondition(codeArea.getCurrentParagraph))
     menu.getItems.addAll(
       sendSelection,
@@ -294,6 +327,7 @@ private[forge] trait IdeEditor:
     selectedCode = None
     exactProblems = None
     lintProblems = Vector.empty
+    problemUnderlines = Vector.empty
     scheduleHighlight()
     scheduleDiagnostics()
     showNotice()
@@ -396,11 +430,16 @@ private[forge] trait IdeEditor:
       val found = analyzerProblems.filter(_.file.contains(name))
       // The names are looked through beside the window, with the colours. A text that is already older is not coloured.
       val rules = moduleSyntax.get(name.split('.').last.toLowerCase)
+      val marks = problemUnderlines ++ findMarks.map((from, to) => (from, to, "find-match"))
       colouring { _ =>
         val spans = SyntaxHighlighter.spans(name, kind, text, rules)
-        Naming.overlay(
-          spans,
-          Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, found),
+        Naming.marked(
+          Naming.overlay(
+            spans,
+            Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, found),
+            text.length
+          ),
+          marks,
           text.length
         )
       } { made =>
@@ -428,22 +467,45 @@ private[forge] trait IdeEditor:
       showProblems()
     else
       checking(_ =>
-        // Plain words in a page may hold any bracket or quote.
-        if kind == Language.Html then Vector.empty
-        else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
-        else
-          DiagnosticsEngine.analyze(text, kind) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++
-            Naming.semicolons(text, kind, name) ++ Specs.problems(name, text)
+        val jvm = kind == Language.Java || kind == Language.Kotlin
+        // Whether its code help is unpacked walks folders, so it is asked here, once a language.
+        val unpacked = Option.when(jvm && !helpKnown(kind))(kind -> JvmHelp.installed(kind))
+        (CheckerState.look(name, kind, text), unpacked)
       ) { found =>
         if ticket == generation then
-          found.foreach { problems =>
+          found.foreach { case ((problems, checker), unpacked) =>
+            unpacked.foreach(helpHere += _)
             plainProblems = problems
+            plainChecker = checker
             showProblems()
           }
       }
 
   /** What aivrelon sees by itself: brackets and quotes. */
   private[forge] var plainProblems = Vector.empty[Diagnostic]
+
+  /** The places of the problems of the open file, underlined over the colours of the code: an error is not told by the
+    * colour of its line alone (aivrelon-137).
+    */
+  private[forge] var problemUnderlines = Vector.empty[(Int, Int, String)]
+
+  /** Who found `plainProblems`: "javac" for Java, "aivrelon" where only brackets and quotes are looked at. */
+  private[forge] var plainChecker = "aivrelon"
+
+  /** Who looks at the file in front now. */
+  private[forge] def checkerSeen: CheckerState.Seen =
+    val language = currentFile.language
+    val jvm = language == Language.Java || language == Language.Kotlin
+    CheckerState.Seen(
+      language,
+      plainChecker,
+      server = exactProblems.nonEmpty,
+      // Until it is known, nothing is said about it.
+      installed = jvm && helpHere.getOrElse(language, true),
+      later = helpLater(language),
+      notepad = state.mode == PerformanceMode.Notepad,
+      large = plain && state.mode != PerformanceMode.Notepad
+    )
 
   /** What the program of the language says. It knows more, so then the others are not needed. */
   private[forge] var exactProblems = Option.empty[Vector[ServerProblem]]
@@ -563,7 +625,9 @@ private[forge] trait IdeEditor:
         )
       case _ => plainProblems
     // A fresh look at the open file replaces what the check of the whole project said about it.
-    val elsewhere = projectProblems.filter(item => !item.file.contains(currentFile.name) || exactProblems.isEmpty)
+    val elsewhere = (projectProblems ++ buildProblems).filter(item =>
+      !item.file.contains(currentFile.name) || exactProblems.isEmpty
+    ).distinctBy(item => (item.file, item.line, item.message))
     val here = if state.mode == PerformanceMode.Notepad then diagnostics
     else if exactProblems.nonEmpty && currentFile.language == Language.Python then
       PythonHelp.merge(diagnostics, lintProblems)
@@ -587,4 +651,23 @@ private[forge] trait IdeEditor:
         Option.when(shown.size > errors)(many(shown.size - errors, "warning"))
       ).flatten.mkString(", "))
     if problemsList.getItems.asScala.toVector != shown then problemsList.getItems.setAll(shown*)
-    imports.showErrors(diagnostics.filterNot(_.warning).map(_.line - 1).toSet)
+    val seen = checkerSeen
+    problemsEmpty.setText(CheckerState.empty(seen))
+    CheckerState.notice(seen).foreach(checkerWords.setText)
+    checkerNotice.setVisible(CheckerState.notice(seen).nonEmpty)
+    showFixable()
+    val text = editorText
+    val underlines = diagnostics.flatMap(item =>
+      ProblemText.range(text, item.line, item.column).map((from, to) =>
+        (from, to, if item.warning then "warning-underline" else "error-underline")
+      )
+    ).distinct
+    if underlines != problemUnderlines then
+      problemUnderlines = underlines
+      scheduleHighlight()
+    imports.showErrors(
+      diagnostics.filterNot(_.warning).map(_.line - 1).toSet,
+      diagnostics.groupBy(_.line - 1).view.mapValues(found =>
+        found.map(_.message).distinct.mkString("\n") -> found.forall(_.warning)
+      ).toMap
+    )

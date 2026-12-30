@@ -46,7 +46,7 @@ object PluginCall:
     val used = names(action).toSet
     val needsFile = used("file") || used("fileName") || used("language")
     val first = action match
-      case PluginAction.Ask(_) if !context.aiOn => Some("turn on AI Assistant in Modules & Settings first")
+      case PluginAction.Ask(_) if !context.aiOn => Some("turn on AI Assistant in Settings first")
       case PluginAction.Ask(_) if used("selection") && !context.aiReadsCode =>
         Some("allow code access in AI Access first")
       case PluginAction.Insert(_) if !context.editable => Some("open a file first")

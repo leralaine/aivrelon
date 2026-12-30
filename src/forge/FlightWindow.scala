@@ -48,7 +48,7 @@ object FlightWindow:
     // A large project takes long to copy, so the window goes on meanwhile.
     def copied(make: => Either[String, Path], note: String = ""): Unit = if !copying then
       copying = true
-      said.setText("Copying…")
+      said.setText("Copying...")
       InBackground(make) { result =>
         copying = false
         result.fold(problem => Left(Problems.text(problem)), identity).fold(
@@ -76,7 +76,7 @@ object FlightWindow:
       }
     )
     val reports = Ui.row(
-      Ui.button("Bug Report…")(details.setText(FlightRecorder.report(root, version))),
+      Ui.button("Bug Report...")(details.setText(FlightRecorder.report(root, version))),
       Ui.button("Save Recording")(said.setText(OwnFiles.write(
         root,
         ".aivrelon/flight/recording.txt",

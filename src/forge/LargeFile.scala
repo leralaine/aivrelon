@@ -126,7 +126,7 @@ object LargeFile:
   /** Shows the file in a window of its own, read only. */
   def show(path: Path, name: String, ui: Ui): Unit =
     var closed = false
-    val said = Label("Reading " + name + "…")
+    val said = Label("Reading " + name + "...")
     said.getStyleClass.add("muted")
     val lines = ListView[Integer]()
     lines.getStyleClass.add("diff-lines")
@@ -186,7 +186,7 @@ object LargeFile:
               val text = wanted.getText
               val from = lines.getSelectionModel.getSelectedIndex + 1
               if text.nonEmpty then
-                said.setText("Searching…")
+                said.setText("Searching...")
                 searching(ticket => large.find(text, from, () => ticket.cancelled || closed)) { found =>
                   found.toOption.flatten match
                     case Some(number) =>

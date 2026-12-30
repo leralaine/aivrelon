@@ -22,7 +22,7 @@ private[forge] trait IdeSetup:
         setStatus(words)
       def take(next: Setup): Unit =
         Settings.setupBefore(preferences) = state.setup.json
-        settle(next, "Your setup is ready. Undo is in Configure → My setup")
+        settle(next, "Your setup is ready. Undo is in Settings → My Setup")
       def before: Option[Setup] = Setup.read(Settings.setupBefore(preferences))
       def undo(): Unit = before.foreach { old =>
         Settings.setupBefore.remove(preferences)
@@ -416,7 +416,7 @@ private[forge] trait IdeSetup:
               title,
               () => label(AppMenu.shown(keys), "muted"),
               rare = !Set(
-                "Open Folder…",
+                "Open Project…",
                 "Save",
                 "Run",
                 "Find…",
@@ -521,7 +521,7 @@ private[forge] trait IdeSetup:
     body.setCenter(sheet)
     body.setBottom(footer)
     body.getStyleClass.addAll("flush", "settings-window")
-    settingsStage = ui.window("Configure", body, 980, 700, root.getScene.getWindow)
+    settingsStage = ui.window("Settings", body, 980, 700, root.getScene.getWindow)
     settingsStage.show()
 
   private[forge] def page(nodes: javafx.scene.Node*): ScrollPane =

@@ -91,6 +91,33 @@ object Checks:
       )
   }.toVector.distinct
 
+  // A path ends where its place begins, not at a space: a project in "my project" gave no problems (Codex on
+  // aivrelon-137).
+  private val mavenPlace =
+    """^\[(ERROR|WARNING)\]\s+(?:file:)?(.+?\.(?:java|kt|kts|groovy)):\[(\d+),(\d+)\]\s*(.*)$""".r
+  private val javacPlace = """^(.+?\.java):(\d+):\s*(error|warning):\s*(.*)$""".r
+  private val kotlinPlace = """^([ew]):\s+(file://)?(.+?\.kts?):(\d+):(\d+)\s+(.*)$""".r
+  private val kotlinOld = """^([ew]):\s+(.+?\.kts?):\s*\((\d+),\s*(\d+)\):\s*(.*)$""".r
+
+  /** A file address (`file:///C:/my%20project/A.kt`) as a path of this system. */
+  private def unaddressed(path: String): String =
+    Try(Path.of(java.net.URI("file://" + path.replace(" ", "%20"))).toString).getOrElse(path)
+
+  /** What Maven, javac (also through Gradle) and kotlinc print about a file that does not compile:
+    * `[ERROR] /src/A.java:[16,38] ';' expected`, `/src/A.java:16: error: ';' expected`,
+    * `e: file:///src/A.kt:16:38 Unresolved reference: x`. Paths become relative to `root` where they lie inside it.
+    */
+  def jvm(root: Path, output: String): Vector[Diagnostic] =
+    def made(file: String, row: String, column: String, words: String, warning: Boolean, source: String) =
+      Diagnostic(row.toInt, column.toInt.max(1), words.trim, "", None, source, warning, Some(inside(root, file)))
+    output.replaceAll("\u001b\\[[0-9;]*m", "").linesIterator.map(_.trim).collect {
+      case mavenPlace(level, file, row, column, words) => made(file, row, column, words, level == "WARNING", "Maven")
+      case javacPlace(file, row, level, words)         => made(file, row, "1", words, level == "warning", "javac")
+      case kotlinPlace(level, address, file, row, column, words) =>
+        made(if address == null then file else unaddressed(file), row, column, words, level == "w", "kotlinc")
+      case kotlinOld(level, file, row, column, words) => made(file, row, column, words, level == "w", "kotlinc")
+    }.toVector.filter(_.message.nonEmpty).distinctBy(item => (item.file, item.line, item.message))
+
   /** `[error] ./src/Main.scala:3:5` with the words on the next lines (scala-cli), or
     * `[error] /src/Main.scala:3:5: words` on one line (sbt). The code and the marks under it that follow are not part
     * of the words.

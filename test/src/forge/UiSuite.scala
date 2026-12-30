@@ -54,7 +54,10 @@ abstract class UiSuite extends munit.FunSuite:
   /** The button of a part of the window by what is written on it, or what a screen reader says of it. */
   protected def press(root: Node, title: String): Unit = on {
     val found = nodes(root).collectFirst {
-      case button: ButtonBase if button.getText == title || button.getAccessibleText == title => button
+      // The window writes "..." where the menu of a Mac writes "…" (Ui.shown).
+      case button: ButtonBase
+          if button.getText == title || button.getText == Ui.shown(title) || button.getAccessibleText == title =>
+        button
     }.getOrElse(fail("no button " + title + " among " + nodes(root).collect { case button: ButtonBase =>
       button.getText
     }))

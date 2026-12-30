@@ -106,14 +106,16 @@ private[forge] trait IdeFiles:
       javafx.event.Event.fireEvent(stage, event)
       if !event.isConsumed && stage.isShowing then stage.close()
     case None => Option(editorTabs.getSelectionModel.getSelectedItem).foreach { tab =>
-        if editorTabs.getTabs.size < 2 then setStatus("The last file stays open")
-        else
-          val event = javafx.event.Event(Tab.TAB_CLOSE_REQUEST_EVENT)
-          Option(tab.getOnCloseRequest).foreach(_.handle(event))
-          if !event.isConsumed then
-            editorTabs.getTabs.remove(tab)
-            Option(tab.getOnClosed).foreach(_.handle(javafx.event.Event(Tab.CLOSED_EVENT)))
+        if editorTabs.getTabs.size < 2 then setStatus("The last file stays open") else closeTab(tab)
       }
+
+  /** Closes a tab of the editor as its cross does: unsaved changes are asked about first. */
+  private[forge] def closeTab(tab: Tab): Unit =
+    val event = javafx.event.Event(Tab.TAB_CLOSE_REQUEST_EVENT)
+    Option(tab.getOnCloseRequest).foreach(_.handle(event))
+    if !event.isConsumed then
+      editorTabs.getTabs.remove(tab)
+      Option(tab.getOnClosed).foreach(_.handle(javafx.event.Event(Tab.CLOSED_EVENT)))
   private[forge] def switchTab(by: Int): Unit =
     val count = editorTabs.getTabs.size
     if count > 1 then
@@ -122,46 +124,22 @@ private[forge] trait IdeFiles:
   private[forge] var searched = ""
   private[forge] def oneLineSelection: String =
     Option(codeArea.getSelectedText).filter(text => text.nonEmpty && !text.contains('\n')).getOrElse("")
-  private[forge] def findInFile(): Unit =
-    ui.prompt(
-      "Find in " + shortName(currentFile),
-      "Text",
-      "Find",
-      Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched)
-    ).foreach { text =>
-      searched = text
-      jumpTo(codeArea.getSelection.getStart, forward = true)
-    }
+  private[forge] def findInFile(): Unit = inEditor {
+    findBar.open(findBar.Mode.Find, Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched))
+  }
   private[forge] def findAgain(forward: Boolean): Unit =
-    if searched.isEmpty then findInFile()
-    else jumpTo(if forward then codeArea.getSelection.getEnd else codeArea.getSelection.getStart, forward)
-  private[forge] def jumpTo(from: Int, forward: Boolean): Unit =
-    TextTools.find(editorText, searched, from, forward) match
-      case Some(at) =>
-        codeArea.selectRange(at, at + searched.length)
-        codeArea.showParagraphAtTop((codeArea.getCurrentParagraph - 8).max(0))
-        codeArea.requestFollowCaret()
-        codeArea.requestFocus()
-        setStatus("Found \"" + searched + "\"")
-      case None => setStatus("\"" + searched + "\" is not in this file")
+    val query = if findBar.lineMode then "" else findBar.query.getText
+    if query.isEmpty && searched.isEmpty then findInFile()
+    else if !findBar.showing then
+      // Opening takes the first place at the caret or after it. A place that was chosen before the bar closed is passed
+      // over forward, and backward goes before the caret (Codex on aivrelon-137: both took the same place again).
+      val before = (codeArea.getSelection.getStart, codeArea.getSelection.getEnd)
+      findBar.open(findBar.Mode.Find, if query.isEmpty then searched else query)
+      val now = (codeArea.getSelection.getStart, codeArea.getSelection.getEnd)
+      if !forward || (now == before && before._1 < before._2) then findBar.next(forward)
+    else findBar.next(forward)
   private[forge] def replaceInFile(): Unit = inEditor {
-    val from = TextField(Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched))
-    val to = TextField()
-    val ok = ButtonType("Replace all", ButtonBar.ButtonData.OK_DONE)
-    val dialog = ui.dialog(
-      "Replace",
-      "Replace in " + shortName(currentFile),
-      VBox(12, Ui.field("Find", from), Ui.field("Replace with", to)),
-      420,
-      null,
-      ButtonType.CANCEL,
-      ok
-    )
-    dialog.getDialogPane.lookupButton(ok).disableProperty().bind(from.textProperty().isEmpty)
-    dialog.setOnShown(_ => (if from.getText.isEmpty then from else to).requestFocus())
-    if dialog.showAndWait().orElse(ButtonType.CANCEL) == ok then
-      searched = from.getText
-      changed(TextTools.replaceAll(editorText, from.getText, to.getText), "Replaced")
+    findBar.open(findBar.Mode.Replace, Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched))
   }
   private[forge] def renameInFile(): Unit =
     val word = Some(oneLineSelection).filter(TextTools.isName).getOrElse {

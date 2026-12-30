@@ -20,15 +20,20 @@ object Ui:
         )
     )
 
+  /** Text as the window draws it. JavaFX draws "…" in its System font at 13 and 14 points as two dots ("Rename..");
+    * three periods it draws as three (aivrelon-137, a test counts the dots). The menu of the Mac draws its own text.
+    */
+  def shown(text: String): String = if text == null then null else text.replace("…", "...")
+
   def label(text: String, classes: String = ""): Label =
-    val l = Label(text)
+    val l = Label(shown(text))
     l.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)
     if classes.contains("wrap") then
       l.setWrapText(true)
       l.setMinHeight(Region.USE_PREF_SIZE)
     l
   def button(text: String, classes: String = "")(action: => Unit): Button =
-    val b = Button(text)
+    val b = Button(shown(text))
     // Names of files and methods stand on buttons: an underscore in them is a letter, not a keyboard shortcut.
     b.setMnemonicParsing(false)
     b.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)
@@ -51,7 +56,7 @@ object Ui:
     h
   def field(title: String, control: Node): VBox = VBox(5, label(title, "field-label"), control)
   def item(title: String, disabled: Boolean = false)(action: => Unit): MenuItem =
-    val m = MenuItem(title)
+    val m = MenuItem(shown(title))
     m.setMnemonicParsing(false)
     m.setDisable(disabled)
     m.setOnAction(_ => action)
@@ -86,8 +91,11 @@ object Ui:
       case "refresh" => "M14 8 A6 6 0 1 1 12 3.5 M12 0 V4 H8"
       case "more"    => "M3 8 H3.2 M8 8 H8.2 M13 8 H13.2"
       case "agents" => "M5 4 A3 3 0 1 1 4.9 4 M19 4 A3 3 0 1 1 18.9 4 M1 18 C1 11 11 11 11 18 M13 18 C13 11 23 11 23 18"
-      case "flight" => "M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 M12 6 V12 L16 15"
-      case "map"    => "M8 4 H2 V10 H8 Z M22 14 H16 V20 H22 Z M8 14 H2 V20 H8 Z M8 7 H19 V14 M5 10 V14"
+      // A line of a recording with a mark where it stops; a clock looked like history.
+      case "flight" => "M1 12 H5 L8 5 L12 19 L15 9 L17 12 H20 M23 12 A1.6 1.6 0 1 1 19.8 12 A1.6 1.6 0 1 1 23 12"
+      // Services as dots joined by lines; Workflows keeps the boxes of steps.
+      case "map" =>
+        "M7 5 A2.5 2.5 0 1 1 2 5 A2.5 2.5 0 1 1 7 5 M22 5 A2.5 2.5 0 1 1 17 5 M14.5 19 A2.5 2.5 0 1 1 9.5 19 A2.5 2.5 0 1 1 14.5 19 M7 5 H17 M5.5 7 L10.5 17 M18.5 7 L13.5 17"
       case "workflow" => "M2 9 H7 V15 H2 Z M17 2 H22 V8 H17 Z M17 16 H22 V22 H17 Z M7 12 H12 V5 H17 M12 12 V19 H17"
       case "tasks"    => "M2 5 L4 7 L8 3 M11 5 H22 M2 12 L4 14 L8 10 M11 12 H22 M3 19 H7 M11 19 H22"
       case "plus"     => "M8 2 V14 M2 8 H14"
@@ -124,7 +132,8 @@ final class Ui(main: () => Parent):
     adopt(content)
     content.getStyleClass.add("window-body")
     val screen = javafx.stage.Screen.getPrimary.getVisualBounds
-    val scene = Scene(content, width, height.min(screen.getHeight - 80))
+    val (shownWidth, shownHeight) = WindowSize.dialog(width, height, screen.getWidth, screen.getHeight)
+    val scene = Scene(content, shownWidth, shownHeight)
     scene.getStylesheets.setAll(main().getScene.getStylesheets)
     scene.addEventHandler(
       javafx.scene.input.KeyEvent.KEY_PRESSED,
