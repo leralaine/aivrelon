@@ -205,7 +205,9 @@ private[forge] trait IdeAppearance:
       refreshTabs()
     )
     state.consoleAtStart.addListener((_, _, now) => bottomTabs.setVisible(now))
-    state.tool.addListener((_, _, now) => now.foreach(buildToolCombo.setValue))
+    // The setup's tool counts only where the project does not tell its own.
+    state.tool.addListener((_, _, _) => showProjectTool())
+    watchChosenTool()
     state.framework.addListener((_, _, now) => now.foreach(pythonFrameworkCombo.setValue))
     Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
       refreshNavigation()

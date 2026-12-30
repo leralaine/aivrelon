@@ -309,9 +309,36 @@ private[forge] trait IdeSides:
     def ui = app.ui
     def log(text: String) = appendLog("DOCKER", text))
 
+  /** Tools chosen by hand in the Build panel, for the projects of this run. */
+  private[forge] var chosenTools = Map.empty[java.nio.file.Path, BuildTool]
+  private var settingTool = false
+
+  /** A tool chosen by hand stays for its project; one set by aivrelon is not a choice. */
+  private[forge] def watchChosenTool(): Unit =
+    buildToolCombo.valueProperty.addListener((_, _, now) =>
+      if !settingTool && now != null then project.foreach(open => chosenTools += open.root -> now)
+    )
+
+  /** The tool of the open project: chosen by hand, else from its files, else the one of the setup. */
+  /** Puts a tool into the panel without taking it for a choice of the person. */
+  private[forge] def showTool(tool: BuildTool): Unit =
+    settingTool = true
+    try buildToolCombo.setValue(tool)
+    finally settingTool = false
+
+  private[forge] def projectTool: BuildTool =
+    project.flatMap(open => chosenTools.get(open.root).orElse(BuildService.of(open.root)))
+      .orElse(state.tool.get()).getOrElse(BuildTool.Maven)
+
+  private[forge] def showProjectTool(): Unit =
+    showTool(projectTool)
+    // The end of the path is the project's name: it stays in sight, the whole path is the tooltip.
+    projectPathInput.end()
+    projectPathInput.setTooltip(Tooltip(projectPathInput.getText))
+
   private[forge] def buildView(): VBox =
     buildToolCombo.setItems(FXCollections.observableArrayList(BuildTool.values*))
-    if buildToolCombo.getValue == null then buildToolCombo.setValue(state.tool.get().getOrElse(BuildTool.Maven))
+    if buildToolCombo.getValue == null then showProjectTool()
     buildTaskCombo.setItems(FXCollections.observableArrayList(BuildTask.values*))
     if buildTaskCombo.getValue == null then buildTaskCombo.setValue(BuildTask.Build)
     pythonFrameworkCombo.setItems(FXCollections.observableArrayList(PythonFramework.values*))
@@ -340,7 +367,8 @@ private[forge] trait IdeSides:
     )
     val actions = HBox(6, run, stop)
     val descriptor = label(
-      "Real CLI execution. A matching project descriptor is required.\nPython Run uses the selected Django, Flask or FastAPI profile.",
+      "Runs the project's own tool. It needs its project file: pom.xml, build.gradle, pyproject.toml, Cargo.toml, " +
+        "CMakeLists.txt, a .csproj or project.scala.\nFor Python, Run starts the chosen Django, Flask or FastAPI app.",
       "muted small wrap"
     )
     Seq(buildToolCombo, buildTaskCombo, pythonFrameworkCombo).foreach(_.setMaxWidth(Double.MaxValue))

@@ -116,6 +116,7 @@ final class SetupWindow(ui: Ui, ide: SetupWindow.Ide):
           shown += label(all.map(_.text).mkString(", "), "small wrap")
         part("You get", changes.filter(_.on))
         part("Put away", changes.filterNot(_.on))
+        Preset.disagreements(chosen.toVector).foreach(words => shown += label(words, "warning-text small wrap"))
         if changes.isEmpty then shown += label("This is what you have now.", "muted small wrap")
         if next.languages.size < Language.values.length then
           shown += label(

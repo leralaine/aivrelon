@@ -34,6 +34,22 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
 - Checked: `scripts/check.sh ProblemText Completion AppProblems EditingFix Stylesheet Theme AppEditing`: passed.
 - Not checked: the look of the dashes in the window.
 
+## Stage 3 (findings 4, 6, 7, 15, 27)
+
+- 4 The Build panel shows the tool of the open project (`BuildService.of`, the same detection the menu used): a tool
+  chosen by hand in the panel is kept for that project during the run, then the project's files, then the setup's
+  tool. A change of the setup's tool no longer overwrites the project's.
+- 6 `Tests` and `Debug` are among the tabs every preset keeps (Notepad excepted, which is no preset of `make`).
+- 7 When the ticked presets name different build tools, frameworks or starters, the presets window says which one is
+  used and why ("Build tool: Python (Python developer), Maven (Java · Backend). Python is used, because it was ticked
+  first. An open project uses its own tool."). No menu to choose: with finding 4 the open project decides anyway.
+- 15 Debug with a Java, Kotlin or Scala file without `main` finds the program as Run does (`programs`, then `choose`,
+  which takes the action to start).
+- 27 The Build panel says "Runs the project's own tool. It needs its project file: …"; the project folder field shows
+  its end and has the whole path as a tooltip.
+- Checked: `scripts/check.sh AppBuild ProjectTool Presets FindMain AppProblems AppTabs AppMenu WindowRule`: passed.
+- Not checked: a hand choice is not kept after a restart.
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

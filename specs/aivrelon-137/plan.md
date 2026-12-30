@@ -38,7 +38,7 @@ Places are those of this branch on 30.12.2026; read them again before editing.
 
 ## Stage 3. The build tool comes from the project (findings 4, 6, 7, 15, 27)
 
-- [ ] 4 The Build panel takes the tool of the open project. Detection exists already
+- [x] 4 The Build panel takes the tool of the open project. Detection exists already
   (`IdeViews.scala:420`: `BuildTool.values.find(BuildService.descriptorExists(_, root))`, `BuildAndThemes.scala:42`)
   but runs only when a task starts from the menu; the panel shows `state.tool` (`IdeSides.scala:313-314`) and a
   listener copies every change of it in (`IdeAppearance.scala:208`). One function `projectTool` used by the panel,
@@ -46,19 +46,19 @@ Places are those of this branch on 30.12.2026; read them again before editing.
   panel is kept for that project. The setting "Usual tool" then says the truth (`IdeSetup.scala:357`). Tests: unit
   test of `projectTool` on folders with `pom.xml`, `build.gradle.kts`, `pyproject.toml`, `package.json`, `*.csproj`,
   `project.scala`, none; `AppSuite` on a Maven project with the Python preset shows Maven.
-- [ ] 6 No preset puts away Tests and Debug: the tabs of a preset are the 7th argument of `make`
+- [x] 6 No preset puts away Tests and Debug: the tabs of a preset are the 7th argument of `make`
   (`Presets.scala:183`), `always` (`:180`) has neither, so every preset loses them, also those that promise tests
   (Python developer `:216-225`, Scala developer `:303-312`, Java · Backend `:325-335`). Tests and Debug go into
   `always`. Test: `PresetsTest` "every preset keeps Tests and Debug".
-- [ ] 7 With two presets checked the tool, framework and starter are not taken silently from the first
+- [x] 7 With two presets checked the tool, framework and starter are not taken silently from the first
   (`Presets.scala:565-567`, `headOption`): when they differ the presets window shows the choice in its right column
   ("Build tool: Maven, from Java · Backend" with a menu of the others), and an open project decides first (finding 4).
   `PresetsTest:74` pins the old way and changes. Test: `PresetsTest` on two presets with different tools.
-- [ ] 15 Debug finds the program the way Run does: `debugFile` (`IdeDebugging.scala:57` refuses without an open file
+- [x] 15 Debug finds the program the way Run does: `debugFile` (`IdeDebugging.scala:57` refuses without an open file
   that has `main`) uses `programs` (`IdeRunning.scala:196`, `FindMain.in`, then `choose`) as `runProgram`
   (`IdeRunning.scala:183`). Test: `AppSuite` on a project whose open file has no `main`: Debug picks the same target
   as Run (the start of the debugger is stubbed).
-- [ ] 27 Build panel words without jargon (`IdeSides.scala:341-344`): "Runs the project's own tool. It needs its
+- [x] 27 Build panel words without jargon (`IdeSides.scala:341-344`): "Runs the project's own tool. It needs its
   project file: pom.xml, build.gradle, pyproject.toml…". "Project directory" (`:351`, a separate `projectPathInput`)
   shows the open project and is cut at its start, so the project's name stays seen, the whole path as a tooltip.
   Test: `AppSuite` reads the words and the field.

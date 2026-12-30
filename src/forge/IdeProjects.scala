@@ -741,6 +741,7 @@ private[forge] trait IdeProjects:
     access.refresh()
     next.foreach(p => recent.touch(p.root))
     projectPathInput.setText(next.map(_.root.toString).getOrElse(sys.props("user.dir")))
+    showProjectTool()
     projectButton.setText(projectName)
     projectButton.setTooltip(Tooltip(next.map(_.root.toString).getOrElse("Open a project")))
     root.getScene.getWindow.asInstanceOf[Stage].setTitle("aivrelon — " + projectName)

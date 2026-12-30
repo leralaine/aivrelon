@@ -17,6 +17,7 @@
 .greeting { -fx-font-size: 1.2em; }
 .accent-text { -fx-text-fill: -forge-accent-text; }
 .danger-text { -fx-text-fill: -forge-danger; }
+.warning-text { -fx-text-fill: -forge-warning; }
 
 /* Controls */
 .button, .menu-button, .combo-box, .text-field {

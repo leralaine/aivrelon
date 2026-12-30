@@ -54,22 +54,28 @@ private[forge] trait IdeDebugging:
           showConsole("Debug")
           debugger.startPython(PythonProgram.of(file, editorText, open.root), open.root)
     else if Set(Language.Java, Language.Kotlin, Language.Scala)(currentFile.language) then
-      if !EntryPoint.runnable(currentFile) then setStatus("Open the file that has main, then start the debugger")
+      // The program is found as Run finds it: the open file when it has main, else the main of the project.
+      if EntryPoint.runnable(currentFile) then debugJava(currentFile)
       else
-        for open <- project; file <- path do
-          whenSaved:
-            showConsole("Debug")
-            val known = files.flatMap(other => open.paths.get(other).map(other -> _))
-            val sources = known.map(_._2).filter(at => at.toString.endsWith(".java") || at.toString.endsWith(".kt"))
-            Try(JavaProgram.of(currentFile, file, open.root, known)) match
-              case scala.util.Success(program) => debugger.startJava(program, sources)
-              case scala.util.Failure(error)   => setStatus(Problems.text(error))
+        val jvm = Set(Language.Java, Language.Kotlin, Language.Scala)
+        programs(found => choose(found.filter(file => jvm(file.language)), ask = false, debugJava, "Debug"))
     else if !EntryPoint.runnable(currentFile) then
       setStatus("This file runs in a browser. Debug a file or a command of Node.js")
     else
       path.foreach(file =>
         debugProgram(Vector(file.toString), NodeProject.of(nodes, file).map(_.folder).getOrElse(project.get.root))
       )
+
+  /** Starts the debugger on a Java, Kotlin or Scala file that has main. */
+  private[forge] def debugJava(program: SourceFile): Unit =
+    for open <- project; file <- open.paths.get(program) do
+      whenSaved:
+        showConsole("Debug")
+        val known = files.flatMap(other => open.paths.get(other).map(other -> _))
+        val sources = known.map(_._2).filter(at => at.toString.endsWith(".java") || at.toString.endsWith(".kt"))
+        Try(JavaProgram.of(program, file, open.root, known)) match
+          case scala.util.Success(started) => debugger.startJava(started, sources)
+          case scala.util.Failure(error)   => setStatus(Problems.text(error))
 
   private[forge] def startDebug(): Unit = if project.nonEmpty then debugFile()
   else

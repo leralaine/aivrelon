@@ -417,10 +417,10 @@ private[forge] trait IdeViews:
           )
     case Some(open) =>
       showSide("build")
-      BuildTool.values.find(BuildService.descriptorExists(_, open.root)) match
+      BuildService.of(open.root) match
         case None       => setStatus("No Maven, Gradle, CMake, Cargo, Python or .NET project file in this folder")
         case Some(tool) =>
-          buildToolCombo.setValue(tool)
+          showTool(tool)
           buildTaskCombo.setValue(task)
           runBuildTask()
 
