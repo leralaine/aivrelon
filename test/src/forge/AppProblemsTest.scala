@@ -36,6 +36,17 @@ class AppProblemsTest extends AppSuite:
     assertEquals(on(mark(4).getText), "")
   }
 
+  test("an error is underlined at its column, not only its line coloured") {
+    open("src/shop/Customer.java")
+    waitFor("the error is underlined")(ide.problemUnderlines.exists(_._3 == "error-underline"))
+    val (from, _, _) = on(ide.problemUnderlines.find(_._3 == "error-underline").get)
+    assertEquals(
+      on(ide.codeArea.offsetToPosition(from, org.fxmisc.richtext.model.TwoDimensional.Bias.Forward).getMajor),
+      7
+    )
+    waitFor("the editor draws it")(ide.codeArea.getStyleAtPosition(from + 1).contains("error-underline"))
+  }
+
   test("an empty list says who looked, and Quick Fix is off") {
     open("src/shop/Good.java")
     waitFor("the list is empty")(listed.isEmpty && ide.plainChecker == "javac")

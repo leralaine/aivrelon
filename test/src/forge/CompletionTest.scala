@@ -38,3 +38,14 @@ class CompletionTest extends munit.FunSuite:
     val index = ClassIndex(Map("ContentView" -> Vector("app.ContentView"), "Color" -> Vector("java.awt.Color")))
     assertEquals(index.matching("co", 10, Set("ContentView")).map(_._1), Vector("ContentView", "Color"))
   }
+
+  test("the list stays inside the editor: moved left at its right edge, above the caret at its bottom") {
+    val editor = javafx.geometry.BoundingBox(100, 100, 800, 600)
+    def caret(x: Double, y: Double) = javafx.geometry.BoundingBox(x, y, 2, 18)
+    assertEquals(CompletionList.place(caret(300, 200), 460, 250, editor), (292.0, 223.0))
+    val (x, _) = CompletionList.place(caret(850, 200), 460, 250, editor)
+    assertEquals(x, 900.0 - 460, "it ends at the editor's right edge, not over the panel beside it")
+    val (_, y) = CompletionList.place(caret(300, 600), 460, 250, editor)
+    assertEquals(y, 600.0 - 5 - 250, "above the caret when there is no room under it")
+    assertEquals(CompletionList.place(caret(300, 150), 460, 650, editor)._2, 173.0, "under it when above is no room")
+  }

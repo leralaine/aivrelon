@@ -60,11 +60,18 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
     dress(list)
     fill()
     if !list.getItems.isEmpty then
+      val bounds = Option(area.localToScreen(area.getBoundsInLocal))
       val at = area.getCaretBounds
-      if at.isPresent then popup.show(area, at.get.getMinX - 8, at.get.getMaxY + 5)
-      else
-        val bounds = area.localToScreen(area.getBoundsInLocal)
-        popup.show(area, bounds.getMinX + 90, bounds.getMinY + 100)
+      // Inside the editor: a list over its right edge covered the assistant panel (aivrelon-137).
+      bounds.foreach(editor => list.setPrefWidth(460.0.min(editor.getWidth - 16).max(220)))
+      val (x, y) = bounds.fold(
+        if at.isPresent then (at.get.getMinX - 8, at.get.getMaxY + 5) else (90.0, 100.0)
+      ) { editor =>
+        if at.isPresent then
+          CompletionList.place(at.get, list.getPrefWidth, list.getPrefHeight, editor)
+        else (editor.getMinX + 90, editor.getMinY + 100)
+      }
+      popup.show(area, x, y)
   private def fill(): Unit =
     val typed = prefix.toLowerCase
     val fitting = CompletionList.order(all, typed)
@@ -125,6 +132,21 @@ final class CompletionList(area: EditorArea, dress: javafx.scene.Parent => Unit,
   )
 
 object CompletionList:
+  /** Where the list stands on the screen: under the caret, moved left so that it ends inside the editor, and above the
+    * caret when there is no room under it.
+    */
+  def place(
+    caret: javafx.geometry.Bounds,
+    width: Double,
+    height: Double,
+    editor: javafx.geometry.Bounds
+  ): (Double, Double) =
+    val x = (caret.getMinX - 8).min(editor.getMaxX - width).max(editor.getMinX)
+    val below = caret.getMaxY + 5
+    val above = caret.getMinY - 5 - height
+    val y = if below + height <= editor.getMaxY || above < editor.getMinY then below else above
+    (x, y)
+
   /** The list for what is typed. Names with the same fit keep the order they came in. */
   def order(words: Vector[Completion], typed: String): Vector[Completion] =
     if typed.isEmpty then words

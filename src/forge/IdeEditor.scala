@@ -294,6 +294,7 @@ private[forge] trait IdeEditor:
     selectedCode = None
     exactProblems = None
     lintProblems = Vector.empty
+    problemUnderlines = Vector.empty
     scheduleHighlight()
     scheduleDiagnostics()
     showNotice()
@@ -396,11 +397,16 @@ private[forge] trait IdeEditor:
       val found = analyzerProblems.filter(_.file.contains(name))
       // The names are looked through beside the window, with the colours. A text that is already older is not coloured.
       val rules = moduleSyntax.get(name.split('.').last.toLowerCase)
+      val marks = problemUnderlines
       colouring { _ =>
         val spans = SyntaxHighlighter.spans(name, kind, text, rules)
-        Naming.overlay(
-          spans,
-          Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, found),
+        Naming.marked(
+          Naming.overlay(
+            spans,
+            Naming.withAnalyzer(Naming.hits(text, kind, name).map(hit => (hit.from, hit.to)), text, found),
+            text.length
+          ),
+          marks,
           text.length
         )
       } { made =>
@@ -444,6 +450,11 @@ private[forge] trait IdeEditor:
 
   /** What aivrelon sees by itself: brackets and quotes. */
   private[forge] var plainProblems = Vector.empty[Diagnostic]
+
+  /** The places of the problems of the open file, underlined over the colours of the code: an error is not told by the
+    * colour of its line alone (aivrelon-137).
+    */
+  private[forge] var problemUnderlines = Vector.empty[(Int, Int, String)]
 
   /** Who found `plainProblems`: "javac" for Java, "aivrelon" where only brackets and quotes are looked at. */
   private[forge] var plainChecker = "aivrelon"
@@ -612,6 +623,15 @@ private[forge] trait IdeEditor:
     CheckerState.notice(seen).foreach(checkerWords.setText)
     checkerNotice.setVisible(CheckerState.notice(seen).nonEmpty)
     showFixable()
+    val text = editorText
+    val underlines = diagnostics.flatMap(item =>
+      ProblemText.range(text, item.line, item.column).map((from, to) =>
+        (from, to, if item.warning then "warning-underline" else "error-underline")
+      )
+    ).distinct
+    if underlines != problemUnderlines then
+      problemUnderlines = underlines
+      scheduleHighlight()
     imports.showErrors(
       diagnostics.filterNot(_.warning).map(_.line - 1).toSet,
       diagnostics.groupBy(_.line - 1).view.mapValues(found =>

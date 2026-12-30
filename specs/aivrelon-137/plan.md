@@ -21,17 +21,17 @@ Places are those of this branch on 30.12.2026; read them again before editing.
   (`Checks.jvm`, `buildEnded`); Quick Fix is off on an empty list. `ChecksTest`, `RunPanelTest`, `AppProblemsTest`.
 - [x] 8 Quick Fix fixes the selected row and says "Fix line N"; Alt+Enter only the caret line.
 - [x] 9 (part) A mark before the line number with the words of the problem.
-- [ ] Commit stage 1 before stage 2 starts.
+- [x] Commit stage 1 before stage 2 starts (12834ce).
 
 ## Stage 2. The rest of diagnostics (findings 9, 30, 31)
 
-- [ ] 9 The place of an error is underlined, not only its line: the column range of each problem is laid over the
+- [x] 9 The place of an error is underlined, not only its line: the column range of each problem is laid over the
   code's colours with the overlay that already underlines names (`Naming.overlay`, applied at `IdeEditor.scala:413`),
   classes `error-underline` and `warning-underline`. Test: `AppProblemsTest` "an error is underlined at its column".
-- [ ] 30 One format for every row of Problems (`IdeBottomPanel.scala:54-65`): `file:line:column  message —
+- [x] 30 One format for every row of Problems (`IdeBottomPanel.scala:54-65`): `file:line:column  message —
   suggestion  (source)`, the open file named too, the column always there. The text moves into a pure function. Test:
   unit test of the row of a plain, a server, a build and a lint problem.
-- [ ] 31 The completion list stays inside the editor (`CompletionList.scala:63-67` shows its `Popup` at the caret and
+- [x] 31 The completion list stays inside the editor (`CompletionList.scala:63-67` shows its `Popup` at the caret and
   never limits it): it moves left or above the caret when it would cross the editor's right or bottom edge, so it
   does not cover the assistant panel. The placement is a pure function of the caret, the list's size and the editor's
   bounds. Test: `CompletionTest` for the placement near each edge.

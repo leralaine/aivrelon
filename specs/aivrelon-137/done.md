@@ -22,6 +22,18 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
 - AC-137.6 A line with a problem has a mark before its number (● error, ▲ warning) with the words as a tooltip and as
   accessible text.
 
+## Stage 2 (findings 9, 30, 31)
+
+- 9 The place of each problem of the open file is underlined over the colours of the code (`ProblemText.range`: the
+  word at the column, a space skipped; `Naming.marked` lays any class over the spans): red dashes for an error, yellow
+  for a warning (`-rtfx-underline-*`; RichTextFX draws no wavy line).
+- 30 Every row of Problems reads `File.java:8:9  words — what to do  (source)`; the whole path is the tooltip
+  (`ProblemText.row`).
+- 31 The completion list stays inside the editor: moved left at its right edge, above the caret at its bottom, and
+  narrower in a narrow editor (`CompletionList.place`).
+- Checked: `scripts/check.sh ProblemText Completion AppProblems EditingFix Stylesheet Theme AppEditing`: passed.
+- Not checked: the look of the dashes in the window.
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

@@ -57,12 +57,13 @@ private[forge] trait IdeBottomPanel:
         override protected def updateItem(item: Diagnostic, empty: Boolean): Unit =
           super.updateItem(item, empty)
           getStyleClass.remove("warning")
-          if empty || item == null then setText(null)
+          if empty || item == null then
+            setText(null)
+            setTooltip(null)
           else
             if item.warning then getStyleClass.add("warning")
-            setText(item.file.fold("Line ")(_ + ":") + item.line + "   " + item.message +
-              (if item.suggestion.isEmpty then "" else " — " + item.suggestion) +
-              (if item.source.isEmpty then "" else "   " + item.source))
+            setText(ProblemText.row(item, currentFile.name))
+            setTooltip(Tooltip(item.file.getOrElse(currentFile.name) + ":" + item.line))
     )
     problemsList.setOnMouseClicked(event =>
       if event.getButton == javafx.scene.input.MouseButton.PRIMARY then
