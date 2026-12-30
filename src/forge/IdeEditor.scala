@@ -227,8 +227,9 @@ private[forge] trait IdeEditor:
     val runSeparator = SeparatorMenuItem()
     runEntry.setOnAction(_ => runCurrentFile())
     menu.setOnShowing(_ =>
+      val running = LanguageSupport.of(currentFile.language).running
       val enabled = state.languageEnabled(currentFile.language) &&
-        (EntryPoint.runnable(currentFile) || currentFile.language == Language.CSharp && dotnet.nonEmpty)
+        (running.runnable(currentFile) || running.byBuild(None, projectModels))
       runEntry.setText("▶  Run " + currentFile.name)
       runEntry.setVisible(enabled)
       runSeparator.setVisible(enabled)

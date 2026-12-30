@@ -33,6 +33,18 @@ current structure adds races like the one fixed in aivrelon-140.
 
 - 2.3 one contract per language: finish `LanguageSupport`. Running, completion and diagnostics still name languages in
   about 300 places; each language becomes one implementation behind the contract.
+  - Done in aivrelon-142: `LanguageSupport` is a trait with one implementation per language in `src/forge/languages/`
+    and a registry keyed by `Language`; running (`Running`: `main`, commands alone, in the project, several files, the
+    JVM main class, a .NET project, the worksheet) moved there from `Launch`, `FindMain`, `IdeRunning` and the editor's
+    Run entry.
+  - Left, one branch each, in this order: debugging (`JavaProgram`, `IdeDebugging`, the breakpoint hint of
+    `IdeEditor`); diagnostics and code servers (`Analyzer`, `CheckerState`, `Naming`, `JvmHelp`, `Firewall`,
+    `IdeEditor`, `IdeProjects`, `IdeCodeNavigation`, `IdeMenus`, `IdeRunning.analyze` and `checkScala`, the language
+    set written out in `IdeRunning`, `Cli` and `Workflow`); lexing (`Lexer`, `Folds`, `WebCode`, `SyntaxHighlighter`,
+    `Outline`, `TextTools.commentMark`, `Replacement`) with `DiagnosticsEngine` on `Lexer` tokens; completion
+    (`EditorIntelligence`, `IdeCompletion`); imports (`Imports`, `EditorImports`); formatting and refactoring
+    (`Reformat`, `IdeSettings`, `IdeRefactoring`, `IdeFiles`, `JavaCode.change`). `CodeServer` becomes a shared service
+    in the diagnostics branch.
 - 2.1 components instead of mixins: leaves first (`IdeVoice`, `IdeDownloads`, `IdeAppearance`, `IdeSettings`), then
   running and debugging, then the editor, `IdeProjects` last. Window-independent state moves to a `Workbench` model
   without JavaFX. One `AppSuite` test per component before it moves.
