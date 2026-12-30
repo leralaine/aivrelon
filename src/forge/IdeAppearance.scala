@@ -85,7 +85,8 @@ private[forge] trait IdeAppearance:
           iconWorker.execute(() =>
             Try {
               AppIcon.showInDock(look)
-              if first then MacAppMenu.install(() => showAbout(), () => openConstructor())
+              if first then
+                Platform.runLater(() => MacAppMenu.installWhenReady(() => showAbout(), () => openConstructor()))
               if PlatformTools.linux && System.getProperty("jpackage.app-path") != null then
                 AppIcon.keepInMenu(look, !first)
               // An untouched app is left as it was installed. After an update the chosen icon is put back.

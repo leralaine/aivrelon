@@ -106,14 +106,16 @@ private[forge] trait IdeFiles:
       javafx.event.Event.fireEvent(stage, event)
       if !event.isConsumed && stage.isShowing then stage.close()
     case None => Option(editorTabs.getSelectionModel.getSelectedItem).foreach { tab =>
-        if editorTabs.getTabs.size < 2 then setStatus("The last file stays open")
-        else
-          val event = javafx.event.Event(Tab.TAB_CLOSE_REQUEST_EVENT)
-          Option(tab.getOnCloseRequest).foreach(_.handle(event))
-          if !event.isConsumed then
-            editorTabs.getTabs.remove(tab)
-            Option(tab.getOnClosed).foreach(_.handle(javafx.event.Event(Tab.CLOSED_EVENT)))
+        if editorTabs.getTabs.size < 2 then setStatus("The last file stays open") else closeTab(tab)
       }
+
+  /** Closes a tab of the editor as its cross does: unsaved changes are asked about first. */
+  private[forge] def closeTab(tab: Tab): Unit =
+    val event = javafx.event.Event(Tab.TAB_CLOSE_REQUEST_EVENT)
+    Option(tab.getOnCloseRequest).foreach(_.handle(event))
+    if !event.isConsumed then
+      editorTabs.getTabs.remove(tab)
+      Option(tab.getOnClosed).foreach(_.handle(javafx.event.Event(Tab.CLOSED_EVENT)))
   private[forge] def switchTab(by: Int): Unit =
     val count = editorTabs.getTabs.size
     if count > 1 then

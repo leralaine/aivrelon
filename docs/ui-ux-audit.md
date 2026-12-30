@@ -52,16 +52,16 @@ Areas: 1 first start, 2 project and files, 3 editor, 4 search and navigation, 5 
 | 2 | Critical | cognitive | 3, 11 | Java without Java Code Help: no compiler errors, the window is silent | no | stage 1 |
 | 3 | Critical | usability | 5, 11 | A failed build does not reach Problems; Quick Fix is active with an empty list | no | stage 1 |
 | 4 | Critical | usability | 5 | Build: Tool = Python/FastAPI in a Maven project | no | stage 3 |
-| 5 | Critical | visual | 6, 9 | Light theme: terminal text 1.53:1 | no | stage 5 |
+| 5 | Critical | visual | 6, 9 | Light theme: terminal text 1.53:1 | no | stages 5, 9 |
 | 6 | Serious | cognitive | 1, 5 | The Java Backend and Python developer presets put away Tests and Debug | no | stage 3 |
 | 7 | Serious | cognitive | 1 | Two presets: the build tool of the first ticked one is used, silently | no | stage 3 |
 | 8 | Serious | usability | 3 | Quick Fix fixes the line of the caret or the first in the file, not the row selected in Problems | no | stage 1 |
 | 9 | Serious | visual | 3 | An error in the editor is seen only as a faint red line background | no | stages 1, 2 |
-| 10 | Serious | visual | 9 | At the smallest window, 1100×700, the status bar is cut in half | known (aivrelon-49/52), came back | stage 5 |
+| 10 | Serious | visual | 9 | At the smallest window, 1100×700, the status bar is cut in half | known (aivrelon-49/52), came back | stages 5, 9 |
 | 11 | Serious | usability | 4 | Find is a modal window for one search: no count, no marks, no Match case; Replace has only "Replace all" | known in part ("Replace accepts only one line") | stage 4 |
 | 12 | Serious | cognitive | 4 | Find ignores capitals, Replace with the same field does not | no | stage 4 |
 | 13 | Serious | visual | 1, 9 | Light theme: link buttons 2.7–3.0:1 | no | stage 5 |
-| 14 | Serious | usability | 3 | The close button of a tab is about 9×10 points; a click missed it | no | stage 5 |
+| 14 | Serious | usability | 3 | The close button of a tab is about 9×10 points; a click missed it | no | stages 5, 9 |
 | 15 | Serious | cognitive | 5 | Debug wants the file with main to be open, Run finds it by itself | no | stage 3 |
 | 16 | Serious | usability | 4 | File search filters the tree and does not clear the filter; an empty result says nothing | no | stage 4 |
 | 17 | Serious | cognitive | 8 | The plugin catalog is empty: "The catalog is empty." with no reason and no way on | no | stage 7 |
@@ -73,10 +73,10 @@ Areas: 1 first start, 2 project and files, 3 editor, 4 search and navigation, 5 
 | 23 | Minor | visual | 12 | "…" drawn as two dots ("Edit services..", "React..", "Rename..") | no | stage 5 |
 | 24 | Minor | cognitive | 10 | Context menu: "⌘Back_Space" instead of "⌘⌫" | no | stage 6 |
 | 25 | Minor | visual | 1 | Start page cards: title and line in one style | no | stage 6 |
-| 26 | Minor | cognitive | 10 | The macOS application menu has no About and no Settings… | no | stage 6 |
+| 26 | Minor | cognitive | 10 | The macOS application menu has no About and no Settings… | no | stages 6, 9 |
 | 27 | Minor | cognitive | 5, 12 | Build: "Real CLI execution. A matching project descriptor is required."; the path is shown from its start | no | stage 3 |
 | 28 | Minor | visual | 7 | Git: both the file name and the path are cut | no | stage 5 |
-| 29 | Minor | visual | 2 | Tree: a file name cut without an ellipsis | no | stage 5 |
+| 29 | Minor | visual | 2 | Tree: a file name cut without an ellipsis | no | stages 5, 9 |
 | 30 | Minor | visual | 3 | Problems: rows in different formats | no | stage 2 |
 | 31 | Minor | visual | 3 | The completion list goes past the editor and covers the assistant panel | no | stage 2 |
 | 32 | Minor | cognitive | 9 | Appearance: Theme, Darkness, Theme strength, Liquid Glass, four controls of one thing | no | stage 6 |

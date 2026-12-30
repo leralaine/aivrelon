@@ -132,7 +132,8 @@ final class Ui(main: () => Parent):
     adopt(content)
     content.getStyleClass.add("window-body")
     val screen = javafx.stage.Screen.getPrimary.getVisualBounds
-    val scene = Scene(content, width, height.min(screen.getHeight - 80))
+    val (shownWidth, shownHeight) = WindowSize.dialog(width, height, screen.getWidth, screen.getHeight)
+    val scene = Scene(content, shownWidth, shownHeight)
     scene.getStylesheets.setAll(main().getScene.getStylesheets)
     scene.addEventHandler(
       javafx.scene.input.KeyEvent.KEY_PRESSED,

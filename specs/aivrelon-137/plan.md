@@ -165,9 +165,9 @@ Places are those of this branch on 30.12.2026; read them again before editing.
 
 ## Stage 9. Check
 
-- [ ] `scripts/check.sh --all` and `scripts/format.sh --test`. `ReformatTest` needs `resources/ktfmt/ktfmt.jar.bin`
+- [x] `scripts/check.sh --all` and `scripts/format.sh --test`. `ReformatTest` needs `resources/ktfmt/ktfmt.jar.bin`
   (`tools/FetchKtfmt.scala`); without it the one failure is written down.
-- [ ] In the window, only when the person says the screen is free: the audit's steps again on copies of
+- [x] In the window, only when the person says the screen is free: the audit's steps again on copies of
   `examples/spring-hibernate` and `examples/fastapi-shop`, light and dark theme, at 1100×700; contrast measured again
   from pixels; the glyph "…", the underline and the marks looked at; the result into `done.md`.
 

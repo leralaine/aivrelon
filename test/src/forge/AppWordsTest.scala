@@ -97,9 +97,14 @@ class AppWordsTest extends AppSuite:
   }
 
   test("About and Settings are in the menu of the app on a Mac") {
-    val set = MacAppMenu.install(() => (), () => ())
-    if !PlatformTools.mac then assert(!set, "only a Mac has that menu")
-    else if java.awt.Desktop.isDesktopSupported then assert(set, "the desktop of AWT takes both")
+    // The window puts them there itself; AWT's handlers were set before and the menu stayed without them.
+    if !PlatformTools.mac then assert(!on(MacAppMenu.install(() => (), () => ())), "only a Mac has that menu")
+    else
+      waitFor("the menu of the app has About and Settings")(
+        MacAppMenu.titles.take(2) == Vector(MacAppMenu.about, MacAppMenu.settings)
+      )
+      assert(on(MacAppMenu.install(() => (), () => ())), "a second time adds nothing")
+      assertEquals(on(MacAppMenu.titles.count(_ == MacAppMenu.about)), 1)
   }
 
   test("the tools of a task stand apart at the bottom of the rail") {

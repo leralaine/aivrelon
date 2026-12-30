@@ -13,7 +13,19 @@ class ThemeTest extends munit.FunSuite:
           assert(Theme.contrast(t.text, surface) >= 4.5, s"text $at ${Theme.contrast(t.text, surface)}")
           assert(Theme.contrast(t.muted, surface) >= 3, s"muted $at ${Theme.contrast(t.muted, surface)}")
         }
+        // The list of sections of Settings: a panel over the window, its words soft, the chosen one on the selection.
+        for stop <- t.backgrounds do
+          val side = Theme.over(t.panel, stop)
+          val soft = Theme.contrast(t.soft, side)
+          val chosen = Theme.contrast(t.text, Theme.over(t.selection, side))
+          assert(soft >= 4.5, f"soft words on a side panel $at $soft%.2f")
+          assert(chosen >= 4.5, f"the chosen row $at $chosen%.2f")
+          assert(t.selection.getOpacity >= .12, s"the chosen row is still seen $at ${t.selection.getOpacity}")
         assert(Theme.contrast(t.onAccent, t.accentStrong) >= 4.5, s"button $at")
+        if palette.light then
+          t.backgrounds.foreach(surface =>
+            assert(Theme.contrast(t.text, surface) >= 4.5, s"text on the window $at ${Theme.contrast(t.text, surface)}")
+          )
         t.surfaces.foreach(surface =>
           assert(Theme.contrast(t.accentText, surface) >= 4.5, s"link $at ${Theme.contrast(t.accentText, surface)}")
         )

@@ -56,18 +56,35 @@ private[forge] trait IdeEditor:
 
   private[forge] def configureEditor(): Unit =
     codeArea.pasted = cursors.paste
-    // The cross of a tab is drawn as a shape, and a shape is hit only where it is drawn: the whole square takes the
-    // click (aivrelon-137).
-    editorTabs.getTabs.addListener((_: javafx.collections.ListChangeListener.Change[? <: Tab]) =>
-      Platform.runLater(() =>
-        editorTabs.lookupAll(".tab-close-button").forEach {
-          case close: Region =>
-            // The skin makes it 16 by 16 by itself; 24 is the least for a pointer.
-            close.setPrefSize(24, 24)
-            close.setPickOnBounds(true)
-          case _ =>
+    // The cross of a tab is 8 by 9 points, and in the window the skin kept its button that small whatever size was
+    // asked for (a test window gave 24, the real one did not). So the row of tabs takes a press in the square of 24
+    // around a cross itself and closes that tab (aivrelon-137).
+    def closeAt(event: javafx.scene.input.MouseEvent): Option[Tab] =
+      if event.getButton != javafx.scene.input.MouseButton.PRIMARY then None
+      else
+        editorTabs.lookupAll(".tab-close-button").asScala.iterator
+          .filter(close => close.isVisible && close.getScene != null)
+          .find { close =>
+            val box = close.localToScene(close.getLayoutBounds)
+            (event.getSceneX - box.getCenterX).abs <= 12 && (event.getSceneY - box.getCenterY).abs <= 12
+          }
+          .flatMap(close =>
+            Iterator.iterate(close.getParent)(_.getParent).takeWhile(_ != null)
+              .flatMap(node => Option(node.getProperties.get(classOf[Tab])).collect { case tab: Tab => tab })
+              .nextOption()
+          )
+          .filter(_.isClosable)
+    editorTabs.addEventFilter(
+      javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+      event => if closeAt(event).nonEmpty then event.consume()
+    )
+    editorTabs.addEventFilter(
+      javafx.scene.input.MouseEvent.MOUSE_RELEASED,
+      event =>
+        closeAt(event).foreach { tab =>
+          event.consume()
+          closeTab(tab)
         }
-      )
     )
     editorTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
       if !switching && tab != null && tab.getUserData != currentFile then

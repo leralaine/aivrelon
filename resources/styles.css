@@ -237,6 +237,8 @@
 .find-line { -fx-fill: -forge-text; }
 .find-bar { -fx-padding: 6px 10px; -fx-background-color: -forge-panel; -fx-border-color: transparent transparent -forge-border transparent; }
 .find-toggle { -fx-font-family: "Menlo"; -fx-font-size: 11px; -fx-min-width: 28px; -fx-min-height: 24px; }
+/* A switch that is on looks on: in the window Aa on and W off looked the same (aivrelon-137). */
+.find-toggle:selected { -fx-background-color: -forge-accent-strong; -fx-text-fill: -forge-on-accent; -fx-border-color: -forge-accent-strong; }
 .code-area .paragraph-box .error-underline { -rtfx-underline-color: -forge-danger; -rtfx-underline-width: 1.5px; -rtfx-underline-dash-array: 3 2; }
 .code-area .paragraph-box .warning-underline { -rtfx-underline-color: -forge-warning; -rtfx-underline-width: 1px; -rtfx-underline-dash-array: 2 2; }
 .code-area .has-error { -fx-background-color: rgba(255, 98, 104, 0.16); }
@@ -375,7 +377,7 @@
 .start-page .muted { -fx-text-fill: -forge-code-text; -fx-opacity: 0.72; }
 .start-page .button { -fx-background-color: derive(-forge-code-bg, 16%); -fx-text-fill: -forge-code-text; -fx-border-color: derive(-forge-code-bg, 34%); }
 .start-page .button:hover { -fx-border-color: -forge-accent; }
-.start-page .link-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -forge-accent; }
+.start-page .link-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -forge-accent-text; }
 
 /* Workflows: a step is a card, an arrow stands between columns, the colour says how the step ended. */
 .workflow-step { -fx-background-color: -forge-control; -fx-background-radius: 10px; -fx-border-color: -forge-border; -fx-border-radius: 10px; -fx-padding: 8px 14px; -fx-min-width: 110px; -fx-text-fill: -forge-text; -fx-cursor: hand; }
@@ -388,7 +390,7 @@
 
 /* Settings: the sections are a list beside the page, a search above it finds a section by any setting it holds. */
 .settings-navigation {
-    -fx-padding: 16px 10px 12px 14px; -fx-background-color: -forge-raised;
+    -fx-padding: 16px 10px 12px 14px; -fx-background-color: -forge-panel;
     -fx-border-color: transparent -forge-border transparent transparent;
 }
 .settings-sections, .settings-sections > .virtual-flow > .clipped-container > .sheet { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 0; }

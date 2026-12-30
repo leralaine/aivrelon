@@ -99,6 +99,16 @@ private[forge] trait IdeSides:
     rail.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER)
     rail.setMinHeight(0)
     rail.setFocusTraversable(false)
+    // The gaps between the buttons give way first: at a height of 700 the last button was cut by the window's edge.
+    def fitRail(): Unit =
+      val shown = navRail.getChildren.asScala.filter(_.isManaged).toVector
+      val needed = shown.map(_.prefHeight(-1)).sum + navRail.getPadding.getTop + navRail.getPadding.getBottom
+      val gaps = (shown.size - 1).max(1)
+      navRail.setSpacing(((rail.getViewportBounds.getHeight - needed) / gaps).max(2).min(9))
+    rail.viewportBoundsProperty().addListener((_, _, _) => fitRail())
+    navRail.getChildren.addListener((_: javafx.collections.ListChangeListener.Change[? <: javafx.scene.Node]) =>
+      fitRail()
+    )
     val container = HBox(rail, sideContent, docks.projectGrip)
     container.getStyleClass.add("workspace-navigation")
     container

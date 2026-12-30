@@ -236,7 +236,10 @@ private[forge] trait IdeCompletion:
   /** The button of the Problems tab says what it will fix, and is off when there is nothing to fix. */
   private[forge] def showFixable(): Unit =
     val chosen = Option(problemsList.getSelectionModel.getSelectedItem)
-    problemsFix.setText(chosen.fold("Quick Fix")(item => s"Fix line ${item.line}"))
+    // A row without a fix says so; "Fix line 16" on a button that was off read as a promise (aivrelon-137, in the window).
+    problemsFix.setText(chosen.fold("Quick Fix")(item =>
+      if fixable(item) then s"Fix line ${item.line}" else s"No fix for line ${item.line}"
+    ))
     problemsFix.setDisable(problemsList.getItems.isEmpty || chosen.exists(!fixable(_)))
 
   /** Quick Fix of the Problems tab: the selected row, or the line of the caret when no row is selected. */

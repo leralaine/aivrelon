@@ -85,7 +85,7 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
   picture at the scale of a Retina screen (on a Mac only: the fonts of Linux differ).
 - 28 A change in Git keeps its file name (up to three quarters of the row); the folder gives way from its start, so
   the folder nearest to the file stays.
-- 29 The project tree cuts a long name in its middle, so its end stays, and its tooltip is the path in the project.
+- 29 The project tree cuts a long name and its tooltip is the path in the project (stage 9 keeps the start of the name).
 - Checked: `scripts/check.sh AppWindow Theme GitPanel FileTree Stylesheet Terminal AppTabs ProjectPanels`: passed;
   `scripts/check.sh --all`: 143 suites, 9 skipped, only ReformatTest failed (no ktfmt jar here, as in main) and the new
   Git row test, which read the row before it was laid out; the test waits for it now and passes.
@@ -142,6 +142,58 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
   no personal data or home paths in them.
 - Not checked: the guide against the running window (stage 9).
 
+## Stage 9 (check in the window, screen sizes)
+
+The branch ran from source in a window of its own (its own home folder and settings node, removed afterwards) on copies
+of `examples/spring-hibernate` and `examples/fastapi-shop`. The window showed these, now fixed:
+
+- The close target of a tab was the cross itself, 8 by 9 points, in the real window, whatever size the button was given
+  (a test window reported 24 by 24). The row of tabs now takes a press in the square of 24 around a cross and closes
+  that tab; checked in the window with a press 7 points under the cross.
+- Match case and the other switches of the find bar looked the same on and off; a switch that is on is now filled.
+- The Quick Fix button said "Fix line 16" while it was off for a row without a fix; it now says "No fix for line 16".
+- Names in the project tree ran under the edge of the panel past their ellipsis; at the least window they then all read
+  "Ord...ava". A row now takes the width of the tree and keeps the start of its name (finding 29 said "its end").
+- At a height of 700 the last button of the rail was cut by the window's edge; the gaps between the buttons now give
+  way first, and the rail scrolls only below that.
+- The list of sections of Settings measured 3.99:1 in Rose (a raised layer over a light part of the window), and the
+  chosen row 4.09:1. In every dark theme the chosen row, the accent over a panel, went down to 3.1:1 in the theme
+  test. The list stands on a panel now; the chosen row takes the deep tone of the accent on dark themes and is only as
+  strong as text keeps 4.5:1 on it; soft words keep 4.5:1 on panels. Measured again: 6.72:1 and 6.97:1.
+- The links at the foot of a window stood on the glow of its lower corner and measured 3.09:1 and 3.42:1. The glow is
+  now as strong as text keeps 4.5:1 on it, and the links of the start page use the readable accent.
+- About and Settings were not in the menu of the app on a Mac: the handlers of AWT were set, but JavaFX makes that menu
+  itself. Both items are now put into it through JavaFX's own classes; seen in the window, About opens.
+
+Screens of other sizes: the least window was 1100 by 700 points on every screen, so on a laptop of 1280 by 720, or a
+1920 by 1080 screen at 150 %, the window was taller than the screen. `WindowSize` keeps the least size and the first
+size inside the screen, opens a large window on a large screen (80 % of a 21:9 screen of 3440), and keeps windows of
+settings inside the screen. `AppWindowTest` lays the window out at 1024×576, 1280×680, 1100×700, 1440×875 (16:10),
+1920×1040 (16:9), 2560×1040 and 3440×1400 (21:9) and 1080×1500 (upright): the status bar stays inside, the parts of
+the top bar neither leave the window nor overlap, the editor keeps at least 300×120 and a third of the width, and from
+700 on every button of the rail is seen. The side panels keep their width and the editor takes the rest (1914 points
+wide at 3440).
+
+Seen in the window and as expected: the underline and the gutter mark of an error; the checker line ("Java: only syntax
+is checked (javac). Types and names need Java Code Help (51 MB).") with Install... and Not now; the row format
+`Customer.java:16:9  illegal start of expression  (javac)`; a failed Maven build in Problems with "Build failed: 2
+errors" in the status; the find bar with "5 of 6" and every match marked; Go to Line 100 saying "Line 100 does not
+exist, went to 27"; Tool Python and Framework FastAPI for the FastAPI copy; the least window of 1100×700 with the status
+bar inside; the window zoomed to the whole screen (1920×1205).
+
+Contrast from pixels (window captures at 2x, darkest stroke against the most common pixel): light theme: terminal 11.97,
+assistant's muted words 8.16, status 7.40, tree 9.49, outline 8.62. Graphite: 12.93, 6.76, 7.78, 9.55, 9.79, the path
+above the editor 5.54. Rose: 13.90, 7.11, 8.04, 10.50, 10.28, 5.98; Settings in Rose: sections 6.72, chosen 6.97, the
+foot's links 5.90 and 5.24, details of a row 4.78.
+
+Remarks:
+- A dark theme at full glass and no strength makes the bare window itself a middle tone: its own text measures
+  4.38–4.4:1 there. Text stands on panels, where it keeps 4.5:1; the bare window is checked for light themes only.
+- ⌘L could not be sent from the check tools (the system took the keys); Go to Line ran from the Navigate menu. The key
+  is covered by the test of stage 4.
+- The terminal needs `aivrelon-pty`, which a run from source does not have; the app menu says "forge.ForgeIde" there for
+  the same reason. Both come from the way of running, not from the code.
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.
@@ -149,6 +201,8 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
   `resources/ktfmt/ktfmt.jar.bin` is not fetched on this computer (it is missing in the main checkout too, and the
   script says so before the run). Nothing else failed.
 - `scripts/format.sh --test`: clean.
+- Stage 9: with `resources/ktfmt/ktfmt.jar.bin` fetched (`tools/FetchKtfmt.scala`), `scripts/check.sh --all`: 145
+  suites, 9 skipped, no failure; `scripts/format.sh --test`: clean.
 
 ## Not checked
 
@@ -157,3 +211,7 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
   the last 500 lines of a program, so errors printed before a very long tail are missed.
 - Any exit 0 in Services clears the build problems, also of a program that is not a build.
 - Kotlin without its server still has only the bracket look.
+- Stage 9, not looked at in the window (each has its test from its stage): Find in Files groups, ⌘K clearing the
+  search, Commit off with an empty message, the empty plugin catalog, Logs one record per line, "⌘⌫" in the context
+  menu, the Appearance headings. Windows and Linux at other sizes: only the layout test, run on a Mac. A real screen of
+  21:9 or below 1100 points: laid out in the test, not seen.
