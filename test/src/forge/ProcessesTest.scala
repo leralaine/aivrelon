@@ -48,13 +48,25 @@ class ProcessesTest extends munit.FunSuite:
         // Lines of code only: snippets for the person's own programs are in quotes.
         case (line, at)
             if !line.trim.startsWith("\"") &&
-              "Thread\\.of(Virtual|Platform)|new Thread\\(|(?<![\\w.])Thread\\((r|work|run)\\b|Executors\\.new".r.findFirstIn(
+              "Thread\\.of(Virtual|Platform)|new Thread\\(|(?<![\\w.])Thread\\((r|work|run)\\b|Executors\\.new|parallelStream\\(|\\.parallel\\(\\)|ForkJoinPool".r.findFirstIn(
                 line
               ).nonEmpty =>
           s"$file:${at + 1}"
       }
     )
     assertEquals(past, Vector.empty)
+  }
+
+  test("work side by side runs every item on the pool of Threads and throws the first error again") {
+    val seen = java.util.concurrent.ConcurrentHashMap.newKeySet[String]()
+    Threads.parallel(1 to 20)(_ => seen.add(Thread.currentThread.getName))
+    assertEquals(seen.asScala.toSet, Set("aivrelon-cores"))
+    val count = java.util.concurrent.atomic.AtomicInteger()
+    val error = intercept[IllegalStateException](Threads.parallel(1 to 5)(item =>
+      count.incrementAndGet()
+      if item == 3 then throw IllegalStateException("three")
+    ))
+    assertEquals(error.getMessage, "three")
   }
 
   test("an empty command is refused before anything starts") {

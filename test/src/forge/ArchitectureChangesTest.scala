@@ -101,6 +101,15 @@ public interface Refunds {
     )
   }
 
+  test("the members of a Kotlin type that is not public are not public API") {
+    val before =
+      "package shop.api\n\ninternal class Helper {\n  fun cached(): Int = 1\n}\n\nclass Open {\n  fun kept(): Int = 1\n  private class Inner {\n    fun hidden() = 2\n  }\n}\n"
+    val now = before.replace("cached", "fresh").replace("hidden", "gone")
+    assertEquals(ArchitectureChanges.apiChanges(rules, "src/shop/api/Helper.kt", Some(before), Some(now)), Vector.empty)
+    val names = ArchitectureChanges.declarations("src/shop/api/Helper.kt", before).map(_.text)
+    assert(names.exists(_.startsWith("fun kept")), names.mkString("\n"))
+  }
+
   test("a Kotlin signature is read past default values and over several lines") {
     val before =
       "package shop.api\n\nclass Pay {\n  fun pay(currency: String = \"USD\", cents: Int): Int = 1\n  fun split(\n    parts: Int,\n    rest: Int = 0\n  ): Int {\n    return parts\n  }\n}\n"

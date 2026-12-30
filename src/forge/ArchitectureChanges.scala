@@ -144,13 +144,22 @@ object ArchitectureChanges:
 
   private val typeHead = """\b(class|interface|object)\b""".r
 
-  /** Whether a place of Kotlin code lies inside a function, an init block or a lambda: what is declared there is local,
-    * whatever it says of itself. A block is the body of a type when what stands before its brace declares a class, an
-    * interface or an object.
+  /** Whether a place of Kotlin code lies inside a function, an init block, a lambda or a type that is not public: what
+    * is declared there is not public API, whatever it says of itself. A block is the body of a type when what stands
+    * before its brace declares a class, an interface or an object.
     */
   private def kotlinLocal(bare: String): Int => Boolean =
-    val code = blocks(bare).filter((_, _, head) => typeHead.findFirstIn(head).isEmpty)
+    val code = blocks(bare).filter((_, _, head) => typeHead.findFirstIn(head).isEmpty || hiddenType(head))
     at => code.exists((start, end, _) => start < at && at < end)
+
+  /** A type that is private, internal or protected keeps its members out of the public API too: the line that declares
+    * it is read, not what stood before it.
+    */
+  private def hiddenType(head: String): Boolean =
+    typeHead.findAllMatchIn(head).toVector.lastOption.exists { kind =>
+      val line = head.substring(head.lastIndexOf('\n', kind.start) + 1, kind.start)
+      kotlinHidden.findFirstIn(line).nonEmpty
+    }
 
   private val javaMember =
     """(?m)^[ \t]*((?:@\w+(?:\([^)]*\))?\s+)*(?:(?:static|default|abstract|final)\s+)*(?:<[^>]*>\s*)?[\w.$]+(?:<[^;{=()]*>)?(?:\[\])*\s+[A-Za-z_$][\w$]*\s*(?:\([^)]*\)[^;{=]*)?)(?:;|\{|=)""".r

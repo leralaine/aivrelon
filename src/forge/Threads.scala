@@ -39,6 +39,33 @@ object Threads:
   def pool(name: String, size: Int, priority: Int = Thread.NORM_PRIORITY): ExecutorService =
     kept(Executors.newFixedThreadPool(size, threads(name, priority)))
   def cached(name: String): ExecutorService = kept(Executors.newCachedThreadPool(threads(name)))
+
+  private var shared = Option.empty[ExecutorService]
+  private def cores: ExecutorService = synchronized {
+    shared.filterNot(_.isShutdown).getOrElse {
+      val made = pool("cores", Runtime.getRuntime.availableProcessors.max(1))
+      shared = Some(made)
+      made
+    }
+  }
+
+  /** Work for each of `items` side by side on the cores, back when all is done; the first error is thrown again. On a
+    * thread of the cores already, or once the pools are closed, the items go one after another, so nothing waits for
+    * itself.
+    */
+  def parallel[A](items: Seq[A])(work: A => Unit): Unit =
+    if items.size <= 1 || Thread.currentThread.getName == named("cores") then items.foreach(work)
+    else
+      val running = scala.util.Try(items.map(item => cores.submit((() => work(item)): Runnable)))
+      running match
+        case scala.util.Failure(_: java.util.concurrent.RejectedExecutionException) => items.foreach(work)
+        case scala.util.Failure(error)                                              => throw error
+        case scala.util.Success(futures)                                            =>
+          futures.foreach(future =>
+            try future.get()
+            catch
+              case wrapped: java.util.concurrent.ExecutionException => throw Option(wrapped.getCause).getOrElse(wrapped)
+          )
   def scheduled(name: String): ScheduledExecutorService =
     kept(Executors.newSingleThreadScheduledExecutor(threads(name)))
 

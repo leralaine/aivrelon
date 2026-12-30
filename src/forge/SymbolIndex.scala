@@ -73,7 +73,7 @@ final class SymbolIndex(most: Int = Outline.shown):
     val changed = asked.filter((_, _, at, stamp) => Option(known.get(at)).forall(_._1 != stamp))
     // Many files to one run of the compiler, and as many runs at once as there are cores: a run for each file costs
     // more than reading it.
-    changed.grouped(SymbolIndex.batch).toVector.asJava.parallelStream().forEach { group =>
+    Threads.parallel(changed.grouped(SymbolIndex.batch).toVector) { group =>
       val read = group.map((file, held, at, stamp) => (file, at, stamp, held.orElse(Try(peek(file)).toOption)))
       val java = read.collect {
         case (file, _, _, Some(text)) if file.language == Language.Java =>

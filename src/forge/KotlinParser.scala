@@ -35,8 +35,7 @@ object KotlinParser:
     */
   def parseAll(files: Vector[(String, String)]): Vector[KtFile] =
     val made = files.map((name, text) => parse(name, text))
-    if made.size > 1 then
-      java.util.Arrays.stream(made.toArray).parallel().forEach(tree => { all(tree).foreach(_ => ()); () })
+    if made.size > 1 then Threads.parallel(made)(tree => all(tree).foreach(_ => ()))
     made
 
   /** The element and everything inside it, in the order of the text. */
