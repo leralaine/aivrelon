@@ -89,6 +89,17 @@ object Check:
       ).mkString("Checks: ", ", ", "")
 case class ReviewComment(author: String, body: String, at: String)
 
+/** An issue of a repository, with its conversation oldest first. */
+case class Issue(
+  number: Int,
+  title: String,
+  body: String,
+  author: String,
+  url: String,
+  comments: Vector[ReviewComment] =
+    Vector.empty
+)
+
 /** A conversation. Comments are oldest first; path and line are set when it is attached to code. */
 case class ReviewThread(
   id: String,
@@ -229,7 +240,7 @@ abstract class CodeHost(val kind: HostKind, http: HttpCall):
 
   /** Whether checks and merging are there for this service. */
   def checking: Boolean = false
-  private def onlyGitHub = throw IllegalArgumentException("Checks and merging are there for GitHub only so far")
+  private def onlyGitHub = throw IllegalArgumentException("Checks, merging and issues are there for GitHub only so far")
   def pull(repo: String, number: Int): PullRequest =
     pulls(repo).find(_.number == number).getOrElse(throw IllegalArgumentException("No open " + kind.pullName + " " +
       number))
@@ -239,6 +250,12 @@ abstract class CodeHost(val kind: HostKind, http: HttpCall):
 
   /** Merges `pull` as it was read: the service refuses when commits were added since. Returns the way it was merged. */
   def merge(repo: String, pull: PullRequest): String = onlyGitHub
+
+  /** Open issues, newest first, without their conversation. */
+  def issues(repo: String): Vector[Issue] = onlyGitHub
+
+  /** One issue with its comments. */
+  def issue(repo: String, number: Int): Issue = onlyGitHub
 
 final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.http("", keepEnd = true))
     extends CodeHost(HostKind.GitHub, http):
@@ -355,6 +372,17 @@ final class GitHubHost(host: String, http: HttpCall, plain: HttpCall = CodeHost.
     call("POST", s"/repos/$r/issues/$n/comments", Some(json("body" -> text)))
     ()
   def forkRef(n: Int) = Some((s"refs/pull/$n/head", s"pr-$n"))
+  private def issueOf(o: JsonObject) =
+    Issue(o.int("number").get, o.text("title"), o.text("body"), o.at("user/login"), o.text("html_url"))
+  // GitHub lists pull requests among the issues: they carry a pull_request field.
+  override def issues(r: String) =
+    items(get(s"/repos/$r/issues?state=open&per_page=100")).filter(_.opt("pull_request").isEmpty).map(issueOf)
+  override def issue(r: String, n: Int) =
+    val found = get(s"/repos/$r/issues/$n").getAsJsonObject
+    require(found.opt("pull_request").isEmpty, s"#$n is a pull request, not an issue")
+    issueOf(found).copy(comments =
+      paged(10)(p => items(get(s"/repos/$r/issues/$n/comments?per_page=100&page=$p"))).map(note)
+    )
 
 final class GitLabHost(host: String, http: HttpCall) extends CodeHost(HostKind.GitLab, http):
   protected val api = "https://" + host + "/api/v4"

@@ -1,0 +1,181 @@
+package forge
+
+import java.nio.file.Files
+import Pipeline.{Outcome, Progress, Remark, Run, Stage, Status}
+
+/** The rules of the issue-to-PR pipeline, without Git, GitHub or an AI. */
+class PipelineTest extends munit.FunSuite:
+  private val issue =
+    Issue(7, "Crash on save", "It crashes when the disk is full", "ann", "https://github.com/o/r/issues/7")
+
+  /** Does every stage at once; answers each open remark when `answering` says so. */
+  private final class Done(answering: Remark => Option[(String, Boolean)] = one => Some("done" -> true))
+      extends Pipeline.Work:
+    var stages = Vector.empty[Stage]
+    def perform(stage: Stage, progress: Progress): Outcome =
+      stages :+= stage
+      val open = progress.now.step(stage).open
+      progress.keep(Pipeline.answered(_, stage, open.flatMap(one => answering(one).map(one.id -> _)).toMap))
+      Outcome(None, stage.title + " done", Vector(s"specs/issue-7/${stage.title.toLowerCase}.md"))
+
+  private def statuses(run: Run) = run.steps.map(_.status)
+
+  test("explore and archive are trusted, propose and apply wait for the person") {
+    val run = Pipeline.create(issue, "o/r")
+    assertEquals(run.branch, "issue-7")
+    assertEquals(run.folder, "specs/issue-7")
+    assertEquals(run.steps.map(_.trusted), Vector(true, false, false, true))
+    intercept[IllegalArgumentException](Pipeline.create(issue, "o/r", branch = "-x"))
+    intercept[IllegalArgumentException](Pipeline.create(issue, "o/r", branch = "a..b"))
+  }
+
+  test("a trusted stage goes on, an untrusted one waits, and Approve goes on to the end") {
+    val work = Done()
+    var saved = Vector.empty[Run]
+    var run = Pipeline.drive(Pipeline.create(issue, "o/r"), work, saved :+= _)
+    assertEquals(work.stages, Vector(Stage.Explore, Stage.Propose))
+    assertEquals(statuses(run), Vector(Status.Passed, Status.Waiting, Status.Pending, Status.Pending))
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose))
+    assert(saved.exists(_.step(Stage.Explore).status == Status.Running), "every change is saved at once")
+    intercept[IllegalArgumentException](Pipeline.approve(run, Stage.Apply))
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, _ => ())
+    assertEquals(statuses(run), Vector(Status.Passed, Status.Passed, Status.Waiting, Status.Pending))
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Apply), work, _ => ())
+    assertEquals(statuses(run), Vector.fill(4)(Status.Passed))
+    assert(run.archived)
+    assertEquals(work.stages, Vector(Stage.Explore, Stage.Propose, Stage.Apply, Stage.Archive))
+    intercept[IllegalArgumentException](Pipeline.redo(run, Stage.Apply))
+  }
+
+  test("every stage trusted runs to the end by itself; archive waits before it when it is not trusted") {
+    val all = Stage.values.foldLeft(Pipeline.create(issue, "o/r"))((run, stage) => Pipeline.trust(run, stage, true))
+    assert(Pipeline.drive(all, Done(), _ => ()).archived)
+    val careful = Stage.values.foldLeft(Pipeline.create(issue, "o/r"))((run, stage) =>
+      Pipeline.trust(run, stage, stage != Stage.Archive)
+    )
+    val work = Done()
+    val waits = Pipeline.drive(careful, work, _ => ())
+    assertEquals(waits.waiting.map(_.stage), Some(Stage.Archive))
+    assert(!work.stages.contains(Stage.Archive), "archive waits before its work")
+    intercept[IllegalArgumentException](Pipeline.redo(waits, Stage.Archive))
+    intercept[IllegalArgumentException](Pipeline.remark(waits, Stage.Archive, Vector("no")))
+    assert(Pipeline.drive(Pipeline.approve(waits, Stage.Archive), work, _ => ()).archived)
+  }
+
+  test("Remarks: the AI must answer and fix each one before the stage may ask again") {
+    val waiting = Pipeline.drive(Pipeline.create(issue, "o/r"), Done(), _ => ())
+    intercept[IllegalArgumentException](Pipeline.remark(waiting, Stage.Propose, Vector(" ", "")))
+    val remarked = Pipeline.remark(waiting, Stage.Propose, Vector("Name the test", "  Keep the old file  "))
+    assertEquals(remarked.step(Stage.Propose).status, Status.Pending)
+    assertEquals(
+      remarked.step(Stage.Propose).remarks.map(r => r.id -> r.text),
+      Vector(
+        1 -> "Name the test",
+        2 -> "Keep the old file"
+      )
+    )
+    val answered = Pipeline.drive(remarked, Done(), _ => ())
+    assertEquals(answered.step(Stage.Propose).status, Status.Waiting)
+    assert(answered.step(Stage.Propose).remarks.forall(r => r.answer == "done" && r.fixed))
+    // A remark left without an answer, or answered but not fixed, fails the stage.
+    val half = Done(one => Option.when(one.id == 1)("done" -> true))
+    val failed = Pipeline.drive(remarked, half, _ => ())
+    assertEquals(failed.step(Stage.Propose).status, Status.Failed)
+    assertEquals(failed.step(Stage.Propose).words, "not answered and fixed: remark 2")
+    val notFixed = Pipeline.drive(remarked, Done(_ => Some("I would rather not" -> false)), _ => ())
+    assertEquals(notFixed.step(Stage.Propose).words, "not answered and fixed: remark 1, remark 2")
+    // A failed stage takes remarks too, and Redo drops them all.
+    val more = Pipeline.remark(failed, Stage.Propose, Vector("Answer remark 2"))
+    assertEquals(more.step(Stage.Propose).remarks.map(_.id), Vector(1, 2, 3))
+    val again = Pipeline.redo(failed, Stage.Propose)
+    assertEquals((again.step(Stage.Propose).status, again.step(Stage.Propose).remarks), (Status.Pending, Vector.empty))
+    assertEquals(again.step(Stage.Propose).attempts, 2)
+  }
+
+  test("a stage that throws or reports a problem fails, and Stop leaves the stages not begun") {
+    val broken = new Pipeline.Work:
+      def perform(stage: Stage, progress: Progress): Outcome = throw IllegalStateException("disk is full")
+    val run = Pipeline.drive(Pipeline.create(issue, "o/r"), broken, _ => ())
+    assertEquals(run.step(Stage.Explore).status -> run.step(Stage.Explore).words, Status.Failed -> "disk is full")
+    val work = Done()
+    val stopped = Pipeline.drive(Pipeline.create(issue, "o/r"), work, _ => (), () => true)
+    assertEquals(work.stages, Vector.empty)
+    assertEquals(statuses(stopped).toSet, Set(Status.Pending))
+  }
+
+  test("remarks of bots reopen apply, once each, and not before apply has worked or after archive") {
+    val found = Vector("thread:1" -> Remark(0, "a.scala:3: null here", "codex[bot]", thread = "1", path = "a.scala"))
+    val early = Pipeline.drive(Pipeline.create(issue, "o/r"), Done(), _ => ())
+    assertEquals(Pipeline.review(early, found), early)
+    val waiting =
+      Pipeline.drive(Pipeline.approve(early, Stage.Propose), Done(), _ => ()).copy(pull = 9)
+    assertEquals(waiting.step(Stage.Apply).status, Status.Waiting)
+    val reopened = Pipeline.review(waiting, found)
+    assertEquals(reopened.step(Stage.Apply).status, Status.Pending)
+    assertEquals(reopened.step(Stage.Apply).open.map(r => r.id -> r.from), Vector(1 -> "codex[bot]"))
+    assertEquals(reopened.seen, Set("thread:1"))
+    assertEquals(Pipeline.review(reopened, found), reopened)
+    // Approved apply is reopened too, while archive has not put the task away.
+    val approved = Pipeline.approve(waiting, Stage.Apply)
+    assertEquals(Pipeline.review(approved, found).current.map(_.stage), Some(Stage.Apply))
+    val archived = Pipeline.drive(approved, Done(), _ => ())
+    assert(archived.archived)
+    assertEquals(Pipeline.review(archived, found), archived)
+  }
+
+  test("merging is refused without a pull request, with an open remark, before apply ends or with a failed check") {
+    val pull = PullRequest(9, "Crash on save", "me", "issue-7", "main", "u", false, false, "abc1234")
+    val passed = Vector(Check("1", "build", CheckState.Passed, "u"))
+    val early = Pipeline.drive(Pipeline.create(issue, "o/r"), Done(), _ => ())
+    assertEquals(Pipeline.mergeBlocker(early, None, passed), Some("There is no pull request yet"))
+    assertEquals(Pipeline.mergeBlocker(early, Some(pull), passed), Some("Apply has not finished: it is pending"))
+    val waiting = Pipeline.drive(Pipeline.approve(early, Stage.Propose), Done(), _ => ()).copy(pull = 9)
+    assertEquals(Pipeline.mergeBlocker(waiting, Some(pull), passed), None)
+    assertEquals(
+      Pipeline.mergeBlocker(waiting, Some(pull), passed :+ Check("2", "test", CheckState.Failed, "u")),
+      Some("Failed checks: test")
+    )
+    val remarked = Pipeline.review(waiting, Vector("thread:1" -> Remark(0, "fix", "codex[bot]")))
+    assertEquals(Pipeline.mergeBlocker(remarked, Some(pull), passed), Some("Remarks are open: Apply remark 1"))
+  }
+
+  test("runs are saved, read back and moved to the archive, and the journal gets stage changes only") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    val store = Pipeline.Store(root)
+    val secret =
+      issue.copy(body = "password=hunter2 in the body", comments = Vector(ReviewComment("bob", "me too", "t")))
+    var run = Pipeline.create(secret, "o/r")
+    run = Pipeline.drive(run, Done(), store.save)
+    val back = store.runs
+    assertEquals(back, Vector(run))
+    assert(Files.readString(root.resolve(".aivrelon/.gitignore")) == "*\n")
+    val flight = FlightRecorder.events(root).filter(_.kind == "pipeline").map(_.text)
+    assert(flight.contains("#7 explore: passed"), flight)
+    assert(flight.contains("#7 propose: waiting"), flight)
+    assert(!flight.exists(_.contains("hunter2")) && !flight.exists(_.contains("Crash")), flight)
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), Done(), store.save)
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Apply), Done(), store.save)
+    assertEquals(store.runs, Vector.empty)
+    assertEquals(store.archived, Vector(run))
+    assert(Files.isRegularFile(root.resolve(s".aivrelon/pipelines/archive/${run.id}.json")))
+    // A stage that ran when the program ended is read back as one to do again.
+    val running = run.copy(archived = false, steps = run.steps.map(_.copy(status = Status.Running)))
+    assertEquals(
+      Pipeline.Store.read(Pipeline.Store.json(running).toString).steps.map(_.status).toSet,
+      Set(Status.Pending)
+    )
+  }
+
+  test("one run is driven once at a time") {
+    var inner = Option.empty[Throwable]
+    var during = false
+    lazy val work: Pipeline.Work = new Pipeline.Work:
+      def perform(stage: Stage, progress: Progress): Outcome =
+        during = Pipeline.underWay(progress.now)
+        inner = scala.util.Try(Pipeline.drive(progress.now, work, _ => ())).failed.toOption
+        Outcome(None, "done")
+    val run = Pipeline.drive(Pipeline.create(issue, "o/r"), work, _ => ())
+    assert(during)
+    assertEquals(inner.map(Pipeline.said), Some("This run is already under way"))
+    assert(!Pipeline.underWay(run))
+  }

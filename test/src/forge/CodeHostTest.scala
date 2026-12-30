@@ -178,3 +178,22 @@ class CodeHostTest extends munit.FunSuite:
     assertEquals(api.merge("o/r", PullRequest(7, "T", "a", "f", "main", "u", false, false, "abc1234")), "squash")
     assert(f.sent.last._3.contains("\"merge_method\":\"squash\""))
   }
+
+  test("GitHub issues leave pull requests out and come with their conversation") {
+    val f = Fake(
+      "GET https://api.github.com/repos/o/r/issues?state=open" ->
+        """[{"number":3,"title":"Crash on save","body":"It crashes","user":{"login":"ann"},"html_url":"https://github.com/o/r/issues/3"},
+        {"number":4,"title":"A fix","body":"","user":{"login":"bob"},"html_url":"u","pull_request":{"url":"x"}}]""",
+      "GET https://api.github.com/repos/o/r/issues/3/comments" ->
+        """[{"body":"Me too","user":{"login":"cid"},"created_at":"2026-01-01T10:00:00Z"}]""",
+      "GET https://api.github.com/repos/o/r/issues/3" ->
+        """{"number":3,"title":"Crash on save","body":"It crashes","user":{"login":"ann"},"html_url":"https://github.com/o/r/issues/3"}""",
+      "GET https://api.github.com/repos/o/r/issues/4" -> """{"number":4,"title":"A fix","pull_request":{"url":"x"}}"""
+    )
+    val api = CodeHost(HostKind.GitHub, "github.com", f.http)
+    assertEquals(api.issues("o/r").map(_.number), Vector(3))
+    val one = api.issue("o/r", 3)
+    assertEquals((one.title, one.author, one.comments.map(_.body)), ("Crash on save", "ann", Vector("Me too")))
+    intercept[IllegalArgumentException](api.issue("o/r", 4))
+    intercept[IllegalArgumentException](CodeHost(HostKind.GitLab, "gitlab.com", f.http).issues("o/r"))
+  }
