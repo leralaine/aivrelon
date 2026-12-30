@@ -16,6 +16,7 @@ class RunPanelTest extends UiSuite:
   private var shows = 0
   private var remembered = Vector.empty[Path]
   private var browsed = Vector.empty[String]
+  private var exits = Vector.empty[(String, Int, String, Boolean)]
   private val javaBin =
     Paths.get(System.getProperty("java.home"), "bin", if PlatformTools.windows then "java.exe" else "java").toString
 
@@ -27,7 +28,17 @@ class RunPanelTest extends UiSuite:
       folder.resolve("Echo.java"),
       "class Echo { public static void main(String[] a) throws Exception { System.out.println(\"Listening on http://0.0.0.0:8123/\"); var in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in)); System.out.println(\"got \" + in.readLine()); Thread.sleep(60000); } }\n"
     )
-    on { panel = RunPanel(ui, prefs, () => shows += 1, said :+= _, remembered :+= _, browsed :+= _) }
+    on {
+      panel = RunPanel(
+        ui,
+        prefs,
+        () => shows += 1,
+        said :+= _,
+        remembered :+= _,
+        browsed :+= _,
+        (name, code, output, told) => exits :+= ((name, code, output, told))
+      )
+    }
     shown(panel.pane)
 
   override def afterAll(): Unit =
@@ -70,6 +81,15 @@ class RunPanelTest extends UiSuite:
     on(panel.runTool("broken", folder, Vector(Vector(javaBin, "--no-such-option")))(ok => result = Some(ok)))
     waitFor("the program ended")(result.nonEmpty)
     assertEquals(result, Some(false))
+  }
+
+  test("the window hears the exit code and the last words of a program that failed") {
+    on(panel.runTool("told", folder, Vector(Vector(javaBin, "--no-such-option")))(_ => ()))
+    waitFor("the end is told")(exits.exists(_._1 == "told"))
+    val (_, code, words, told) = on(exits.find(_._1 == "told").get)
+    assertNotEquals(code, 0)
+    assert(words.contains("no-such-option"), words)
+    assert(told, "runTool tells its starter, so the window stays quiet")
   }
 
   test("a command that is over before the panel has listed it is still reported") {

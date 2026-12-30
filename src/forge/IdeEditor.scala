@@ -428,22 +428,40 @@ private[forge] trait IdeEditor:
       showProblems()
     else
       checking(_ =>
-        // Plain words in a page may hold any bracket or quote.
-        if kind == Language.Html then Vector.empty
-        else if WebKind.of(name).nonEmpty then DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text))
-        else
-          DiagnosticsEngine.analyze(text, kind) ++ Naming.hits(text, kind, name).map(_.diagnostic) ++
-            Naming.semicolons(text, kind, name) ++ Specs.problems(name, text)
+        val jvm = kind == Language.Java || kind == Language.Kotlin
+        // Whether its code help is unpacked walks folders, so it is asked here, once a language.
+        val unpacked = Option.when(jvm && !helpKnown(kind))(kind -> JvmHelp.installed(kind))
+        (CheckerState.look(name, kind, text), unpacked)
       ) { found =>
         if ticket == generation then
-          found.foreach { problems =>
+          found.foreach { case ((problems, checker), unpacked) =>
+            unpacked.foreach(helpHere += _)
             plainProblems = problems
+            plainChecker = checker
             showProblems()
           }
       }
 
   /** What aivrelon sees by itself: brackets and quotes. */
   private[forge] var plainProblems = Vector.empty[Diagnostic]
+
+  /** Who found `plainProblems`: "javac" for Java, "aivrelon" where only brackets and quotes are looked at. */
+  private[forge] var plainChecker = "aivrelon"
+
+  /** Who looks at the file in front now. */
+  private[forge] def checkerSeen: CheckerState.Seen =
+    val language = currentFile.language
+    val jvm = language == Language.Java || language == Language.Kotlin
+    CheckerState.Seen(
+      language,
+      plainChecker,
+      server = exactProblems.nonEmpty,
+      // Until it is known, nothing is said about it.
+      installed = jvm && helpHere.getOrElse(language, true),
+      later = helpLater(language),
+      notepad = state.mode == PerformanceMode.Notepad,
+      large = plain && state.mode != PerformanceMode.Notepad
+    )
 
   /** What the program of the language says. It knows more, so then the others are not needed. */
   private[forge] var exactProblems = Option.empty[Vector[ServerProblem]]
@@ -563,7 +581,9 @@ private[forge] trait IdeEditor:
         )
       case _ => plainProblems
     // A fresh look at the open file replaces what the check of the whole project said about it.
-    val elsewhere = projectProblems.filter(item => !item.file.contains(currentFile.name) || exactProblems.isEmpty)
+    val elsewhere = (projectProblems ++ buildProblems).filter(item =>
+      !item.file.contains(currentFile.name) || exactProblems.isEmpty
+    ).distinctBy(item => (item.file, item.line, item.message))
     val here = if state.mode == PerformanceMode.Notepad then diagnostics
     else if exactProblems.nonEmpty && currentFile.language == Language.Python then
       PythonHelp.merge(diagnostics, lintProblems)
@@ -587,4 +607,14 @@ private[forge] trait IdeEditor:
         Option.when(shown.size > errors)(many(shown.size - errors, "warning"))
       ).flatten.mkString(", "))
     if problemsList.getItems.asScala.toVector != shown then problemsList.getItems.setAll(shown*)
-    imports.showErrors(diagnostics.filterNot(_.warning).map(_.line - 1).toSet)
+    val seen = checkerSeen
+    problemsEmpty.setText(CheckerState.empty(seen))
+    CheckerState.notice(seen).foreach(checkerWords.setText)
+    checkerNotice.setVisible(CheckerState.notice(seen).nonEmpty)
+    showFixable()
+    imports.showErrors(
+      diagnostics.filterNot(_.warning).map(_.line - 1).toSet,
+      diagnostics.groupBy(_.line - 1).view.mapValues(found =>
+        found.map(_.message).distinct.mkString("\n") -> found.forall(_.warning)
+      ).toMap
+    )

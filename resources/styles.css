@@ -236,6 +236,8 @@
 .code-area .paragraph-box .lineno.breakpoint.conditional { -fx-background-color: #d98b1f; }
 .fold-mark { -fx-text-fill: -forge-code-muted; -fx-font-size: 12px; -fx-min-width: 12px; -fx-alignment: center; -fx-cursor: hand; }
 .fold-mark:hover { -fx-text-fill: -forge-code-text; }
+.problem-mark { -fx-text-fill: -forge-danger; -fx-font-size: 9px; -fx-min-width: 10px; -fx-pref-width: 10px; -fx-alignment: center; }
+.problem-mark.warning { -fx-text-fill: -forge-warning; }
 .fold-chip:hover { -fx-text-fill: -forge-code-text; }
 .import-question { -fx-text-fill: -forge-text-soft; -fx-font-size: 12px; -fx-padding: 4px 8px 0 8px; }
 

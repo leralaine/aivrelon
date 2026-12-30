@@ -388,7 +388,9 @@ private[forge] trait IdeSides:
               Platform.runLater(() =>
                 activeBuild = None
                 if error != null then appendTerminal(error.getMessage)
-                else appendTerminal(result.combinedOutput + s"\n${tool.displayName} finished · exit ${result.exitCode}")
+                else
+                  appendTerminal(result.combinedOutput + s"\n${tool.displayName} finished · exit ${result.exitCode}")
+                  buildEnded(s"${tool.displayName} $task", result.exitCode, result.combinedOutput, "Output")
               )
             )
           catch case error: Exception => appendTerminal(error.getMessage)

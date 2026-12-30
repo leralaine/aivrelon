@@ -91,6 +91,26 @@ object Checks:
       )
   }.toVector.distinct
 
+  private val mavenPlace =
+    """^\[(ERROR|WARNING)\]\s+(?:file:)?(\S+?\.(?:java|kt|kts|groovy)):\[(\d+),(\d+)\]\s*(.*)$""".r
+  private val javacPlace = """^(\S+?\.java):(\d+):\s*(error|warning):\s*(.*)$""".r
+  private val kotlinPlace = """^([ew]):\s+(?:file://)?(\S+?\.kts?):(\d+):(\d+)\s+(.*)$""".r
+  private val kotlinOld = """^([ew]):\s+(\S+?\.kts?):\s*\((\d+),\s*(\d+)\):\s*(.*)$""".r
+
+  /** What Maven, javac (also through Gradle) and kotlinc print about a file that does not compile:
+    * `[ERROR] /src/A.java:[16,38] ';' expected`, `/src/A.java:16: error: ';' expected`,
+    * `e: file:///src/A.kt:16:38 Unresolved reference: x`. Paths become relative to `root` where they lie inside it.
+    */
+  def jvm(root: Path, output: String): Vector[Diagnostic] =
+    def made(file: String, row: String, column: String, words: String, warning: Boolean, source: String) =
+      Diagnostic(row.toInt, column.toInt.max(1), words.trim, "", None, source, warning, Some(inside(root, file)))
+    output.replaceAll("\u001b\\[[0-9;]*m", "").linesIterator.map(_.trim).collect {
+      case mavenPlace(level, file, row, column, words)  => made(file, row, column, words, level == "WARNING", "Maven")
+      case javacPlace(file, row, level, words)          => made(file, row, "1", words, level == "warning", "javac")
+      case kotlinPlace(level, file, row, column, words) => made(file, row, column, words, level == "w", "kotlinc")
+      case kotlinOld(level, file, row, column, words)   => made(file, row, column, words, level == "w", "kotlinc")
+    }.toVector.filter(_.message.nonEmpty).distinctBy(item => (item.file, item.line, item.message))
+
   /** `[error] ./src/Main.scala:3:5` with the words on the next lines (scala-cli), or
     * `[error] /src/Main.scala:3:5: words` on one line (sbt). The code and the marks under it that follow are not part
     * of the words.

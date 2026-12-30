@@ -139,6 +139,7 @@ final class TestPanel(ide: TestPanel.Ide):
                   case Failure(error) => summary.setText("The tests could not finish: " + Problems.text(error))
                   case Success(_) if tool.stopped        => summary.setText("Stopped")
                   case Success((result, found, counted)) =>
+                    ide.ran(result.exit, result.all)
                     results = found
                     counted.foreach(_.foreach(cover))
                     draw()
@@ -236,3 +237,6 @@ object TestPanel:
 
     /** A run that had tests is over. */
     def tested(words: String): Unit = ()
+
+    /** A run is over, with tests or without: its exit code and all it wrote. */
+    def ran(exit: Int, output: String): Unit = ()

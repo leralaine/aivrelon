@@ -119,8 +119,7 @@ final class ServicesTest extends FunSuite:
   }
 
   test("Diagnostics produce a deterministic quick fix") {
-    val code = "func main() {\n    println(\"hello\")\n"
-    val found = DiagnosticsEngine.analyze(code)
-    assert(found.nonEmpty)
-    assert(found.head.fixedCode.exists(_.contains("func main() {}")))
+    val found = DiagnosticsEngine.analyze("val greeting = \"hello\nval next = 1\n")
+    assertEquals(found.map(_.message), Vector("Unclosed string"))
+    assertEquals(found.head.fixedCode, Some("val greeting = \"hello\"\nval next = 1\n"))
   }

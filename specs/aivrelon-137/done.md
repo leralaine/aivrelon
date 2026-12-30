@@ -1,0 +1,39 @@
+# aivrelon-137: what was done
+
+Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of the UI/UX audit of 30.12.2026 (findings
+1–3, 8, 9) now tells the truth.
+
+- AC-137.1 `JavaCode.syntax` gives the errors of the javac parser for one file. `CheckerState.look`, run beside the
+  window, uses them for Java instead of the bracket look, so an unclosed bracket is not said twice; a "';' expected"
+  of javac on a line that the semicolon check already marks (it has a fix) is left out.
+- AC-137.2 "Unclosed bracket" has no ready fix any more: its words say where the block opens and that its end is missing.
+  The test that pinned `func main() {}` checks a fix that stays safe (the closing quote of a string).
+- AC-137.3 `CheckerState`: above the list of Problems a line says what looks at Java or Kotlin while its code help is
+  missing ("Java: only syntax is checked (javac). Types and names need Java Code Help (51 MB)."), with Install… (the
+  existing download dialog) and Not now (until the next start). An empty list says who looked: javac, the code help,
+  aivrelon with brackets and quotes only, or that checks are off (Notepad, a very large file).
+- AC-137.4 `Checks.jvm` reads Maven, javac (also through Gradle) and kotlinc lines. A run in Services, a task of the
+  Build panel and a test run that end with a non-zero exit put them into Problems, open the tab and say "Build failed:
+  N errors"; with no line read the status names the tab that has the output (not for `runTool`, whose starter says it,
+  and not for tests, whose tab shows it). The next exit 0 clears them, as does another project.
+- AC-137.5 The Quick Fix button of Problems fixes the selected row and says "Fix line N"; it is off on an empty list and
+  on a row without a fix. With no row selected it works on the caret, as Alt+Enter. Alt+Enter no longer fixes the first
+  problem of the file when the caret line has none: it says so.
+- AC-137.6 A line with a problem has a mark before its number (● error, ▲ warning) with the words as a tooltip and as
+  accessible text.
+
+## Checked
+
+- `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.
+- `scripts/check.sh --all`: 138 suites, 9 skipped; one failure, `ReformatTest` (Kotlin), because
+  `resources/ktfmt/ktfmt.jar.bin` is not fetched on this computer (it is missing in the main checkout too, and the
+  script says so before the run). Nothing else failed.
+- `scripts/format.sh --test`: clean.
+
+## Not checked
+
+- Not looked at in the window by a person: the place and look of the checker line and of the marks, in both themes.
+- Real Maven, Gradle and kotlinc runs: the lines are taken from their usual formats, not from runs here. Services keeps
+  the last 500 lines of a program, so errors printed before a very long tail are missed.
+- Any exit 0 in Services clears the build problems, also of a program that is not a build.
+- Kotlin without its server still has only the bracket look.

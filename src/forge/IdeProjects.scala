@@ -503,6 +503,31 @@ private[forge] trait IdeProjects:
     ))
   private[forge] var projectProblems = Vector.empty[Diagnostic]
 
+  /** What the compiler said in the last failed build, run or test run. The next one that ends well clears it. */
+  private[forge] var buildProblems = Vector.empty[Diagnostic]
+
+  /** A build, a run or a test run is over: what its compiler said goes to Problems (aivrelon-137). `tab` holds the
+    * output. `quiet`: say nothing when no line was read, because the place of the output tells it already (tests).
+    */
+  private[forge] def buildEnded(name: String, exit: Int, output: String, tab: String, quiet: Boolean = false): Unit =
+    val found = project.fold(Vector.empty[Diagnostic])(open => Checks.jvm(open.root, output))
+    if exit == 0 then
+      if buildProblems.nonEmpty then
+        buildProblems = Vector.empty
+        showProblems()
+    else if found.nonEmpty then
+      buildProblems = found
+      showProblems()
+      showConsole("Problems")
+      val errors = found.count(!_.warning)
+      setStatus(
+        if errors == 0 then s"$name failed: see Problems"
+        else s"Build failed: $errors error${if errors == 1 then "" else "s"}"
+      )
+    else if !quiet then
+      showConsole(tab)
+      setStatus(s"$name failed, the output is in $tab")
+
   /** What the code analyzer found. It stays until it looks again. */
   private[forge] var analyzerProblems = Vector.empty[Diagnostic]
   private[forge] def checkProject(node: NodeProject): Unit =
@@ -551,6 +576,7 @@ private[forge] trait IdeProjects:
     def runFile(): Unit = runTests(None, project.flatMap(_.paths.get(currentFile)))
     def runCoverage(): Unit = runTests(None, None, coverage = true)
     override def tested(words: String): Unit = project.foreach(open => FlightRecorder.record(open.root, "tests", words))
+    override def ran(exit: Int, output: String): Unit = buildEnded("Tests", exit, output, "Tests", quiet = true)
     def covered(files: Map[Path, FileCoverage]): Unit = project.foreach { open =>
       InBackground(Coverage.texts(open.root, files)) { read =>
         if project.exists(_.root == open.root) then
@@ -689,6 +715,7 @@ private[forge] trait IdeProjects:
       nodes = Vector.empty
       dotnet = None
       projectProblems = Vector.empty
+      buildProblems = Vector.empty
       analyzerProblems = Vector.empty
       if sideMode == "node" || sideMode == "dotnet" then sideMode = "project"
       tests.clear()
@@ -806,7 +833,8 @@ private[forge] trait IdeProjects:
     () => showRuns(),
     setStatus,
     dir => recent.touch(dir),
-    url => getHostServices.showDocument(url)
+    url => getHostServices.showDocument(url),
+    (name, exit, output, told) => buildEnded(name, exit, output, "Services", quiet = told)
   )
   private[forge] lazy val servicesTab = Tab("Services", runs.pane)
   private[forge] lazy val vcs: GitPanel = GitPanel(ui, () => project.map(_.root), preferences.node("vcs"), bridge)
@@ -873,6 +901,23 @@ private[forge] trait IdeProjects:
   private[forge] val debugStopButton = Button("Stop")
   private[forge] val variableRows = FXCollections.observableArrayList[VariableRow]()
   private[forge] val problemsList = ListView[Diagnostic]()
+
+  /** Quick Fix of the Problems tab: it fixes the selected row and names it. */
+  private[forge] lazy val problemsFix: Button = button("Quick Fix", "primary-button", () => fixSelected())
+
+  /** What an empty list of problems says, and the line above the list while a code help is missing. */
+  private[forge] val problemsEmpty = Label()
+  private[forge] val checkerWords = Label()
+  private[forge] val checkerNotice = HBox(8)
+
+  /** Code helps the person put off with "Not now" until the next start. */
+  private[forge] var helpLater = Set.empty[Language]
+
+  /** Whether a code help is unpacked: looked up once beside the window, since it walks folders. Forgotten after an
+    * install. Read and written on the window's thread; the check beside it only asks whether a language is known.
+    */
+  @volatile private[forge] var helpHere = Map.empty[Language, Boolean]
+  private[forge] def helpKnown(language: Language): Boolean = helpHere.contains(language)
   private[forge] val logsOutput = TextArea()
   private[forge] val metricsLabel = Label()
   private[forge] val statusLabel = Label()

@@ -48,6 +48,7 @@ private[forge] trait IdeCodeNavigation:
     installingHelp += language
     InBackground(JvmHelp.install(wanted, text => Platform.runLater(() => setStatus(text)))) { done =>
       installingHelp -= language
+      helpHere = Map.empty
       done.failed.foreach(error => ui.error("Cannot install " + wanted.title, InBackground.message(error)))
       if done.isSuccess then
         help.restart()

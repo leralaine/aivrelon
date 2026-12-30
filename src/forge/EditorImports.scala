@@ -92,12 +92,33 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     blocks.filter((first, last) => line > first && line <= last).keys.toVector.foreach(openBlock)
     if folded.exists(block => line >= block.first && line <= block.last) then open()
 
-  def showErrors(lines: Set[Int]): Unit =
+  /** `lines` with an error, counted from 0; `notes`: the words of the problems of a line and whether all of them are
+    * only warnings, for the mark beside its number.
+    */
+  def showErrors(lines: Set[Int], notes: Map[Int, (String, Boolean)] = Map.empty): Unit =
     // Asked at every key: with nothing marked before and now there is no line to look at.
-    if lines.isEmpty && errors.isEmpty && folded.isEmpty && blocks.isEmpty && stands.isEmpty then return
+    if lines.isEmpty && errors.isEmpty && notes.isEmpty && problemMarks.isEmpty && folded.isEmpty && blocks.isEmpty &&
+      stands.isEmpty
+    then return
+    val changed = (problemMarks.keySet ++ notes.keySet).filter(line => problemMarks.get(line) != notes.get(line))
     errors = lines
+    problemMarks = notes
     blocks = blocks.filterNot((first, last) => (first to last).exists(errors))
     if folded.exists(block => (block.first to block.last).exists(errors)) then open(keep = false) else paint()
+    changed.filter(_ < area.getParagraphs.size).foreach(area.recreateParagraphGraphic)
+
+  /** The marks beside the numbers of lines with problems: an error is not told by colour alone (aivrelon-137). */
+  private var problemMarks = Map.empty[Int, (String, Boolean)]
+  private def problemMark(line: Int): Label =
+    val mark = Label()
+    mark.getStyleClass.setAll("problem-mark")
+    problemMarks.get(line).foreach { (words, warning) =>
+      mark.setText(if warning then "▲" else "●")
+      if warning then mark.getStyleClass.add("warning")
+      mark.setTooltip(Tooltip(words))
+      mark.setAccessibleText((if warning then "Warning: " else "Error: ") + words)
+    }
+    mark
 
   // Other blocks of code
 
@@ -214,8 +235,13 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
 
   private val numbers = LineNumberFactory.get(area)
 
-  /** The number of a line, and in front of folded imports the button that opens them. */
+  /** The mark of a problem, the number of a line, and in front of folded imports the button that opens them. */
   def graphic(line: Int): Node =
+    val row = HBox(problemMark(line), numbered(line))
+    row.setAlignment(Pos.CENTER_LEFT)
+    row
+
+  private def numbered(line: Int): Node =
     val number = numbers.apply(line)
     number.setStyle("")
     if points(line) then number.getStyleClass.add("breakpoint")
