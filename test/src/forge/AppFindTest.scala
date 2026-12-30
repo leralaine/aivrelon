@@ -46,6 +46,22 @@ class AppFindTest extends AppSuite:
     on { ide.findBar.matchCase.setSelected(false); ide.findBar.wholeWord.setSelected(false) }
   }
 
+  test("Find Next and Find Previous move on after the bar was closed") {
+    open("src/shop/Shop.java")
+    on(ide.codeArea.moveTo(0))
+    menu("Find…")
+    on(ide.findBar.query.setText("price"))
+    key(KeyCode.ENTER)
+    assertEquals(on(ide.findBar.count.getText), "2 of 5")
+    key(KeyCode.ESCAPE)
+    menu("Find Next")
+    assertEquals(on(ide.findBar.count.getText), "3 of 5", "the place chosen before is passed over")
+    key(KeyCode.ESCAPE)
+    menu("Find Previous")
+    assertEquals(on(ide.findBar.count.getText), "2 of 5", "backward goes back")
+    key(KeyCode.ESCAPE)
+  }
+
   test("Replace finds and replaces the same places, and says how many") {
     open("src/shop/Shop.java")
     on(ide.codeArea.moveTo(0))

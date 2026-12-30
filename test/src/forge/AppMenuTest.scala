@@ -98,8 +98,16 @@ class AppMenuTest extends munit.FunSuite:
     assertEquals(TextTools.replacement("x a1 y", (2, 4), "a(\\d)", "<$1>", FindOptions(regex = true)), "<1>")
   }
   test("Replace and rename change only what was meant") {
+    import TextTools.FindOptions
     assertEquals(TextTools.replaceAll("a.b axb a.b", "a.b", "$1\\"), ("$1\\ axb $1\\", 2))
     assertEquals(TextTools.replaceAll("abc", "", "x"), ("abc", 0))
+    assertEquals(TextTools.replaceAll("a1 b2", "x*\\d", "<$0>", FindOptions(regex = true)), ("a<1> b<2>", 2))
+    assertEquals(TextTools.replaceAll("ab", "b*", "-", FindOptions(regex = true)), ("a-", 1), "empty places are left")
+    // 100 000 places: one pass, not the text before every place copied again.
+    val many = "a" * 100_000
+    val started = System.nanoTime()
+    assertEquals(TextTools.replaceAll(many, "a", "b", FindOptions(regex = true)), ("b" * 100_000, 100_000))
+    assert(System.nanoTime() - started < 2_000_000_000L, "replacing 100 000 places took seconds")
     assertEquals(
       TextTools.rename("item items _item item.item $item", "item", "unit"),
       ("unit items _item unit.unit $item", 3)

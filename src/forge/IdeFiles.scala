@@ -130,8 +130,13 @@ private[forge] trait IdeFiles:
   private[forge] def findAgain(forward: Boolean): Unit =
     val query = findBar.query.getText
     if query.isEmpty && searched.isEmpty then findInFile()
-    // Opening looks from the caret and takes the next place already.
-    else if !findBar.showing then findBar.open(findBar.Mode.Find, if query.isEmpty then searched else query)
+    else if !findBar.showing then
+      // Opening takes the first place at the caret or after it. A place that was chosen before the bar closed is passed
+      // over forward, and backward goes before the caret (Codex on aivrelon-137: both took the same place again).
+      val before = (codeArea.getSelection.getStart, codeArea.getSelection.getEnd)
+      findBar.open(findBar.Mode.Find, if query.isEmpty then searched else query)
+      val now = (codeArea.getSelection.getStart, codeArea.getSelection.getEnd)
+      if !forward || (now == before && before._1 < before._2) then findBar.next(forward)
     else findBar.next(forward)
   private[forge] def replaceInFile(): Unit = inEditor {
     findBar.open(findBar.Mode.Replace, Some(oneLineSelection).filter(_.nonEmpty).getOrElse(searched))

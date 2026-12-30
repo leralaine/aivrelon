@@ -207,6 +207,18 @@ brought up to date; it is now in the repository.
 - Checked: the six pictures were looked at; without `AIVRELON_SHOTS` the suite is skipped.
 - Not checked: the pictures on another screen than this Mac's (2560×1600, a window of 1280×800 at 2x).
 
+## Codex review, round 1
+
+Codex reviewed the pull request and left three remarks (P2), all fixed:
+
+- Find Next after the bar was closed chose the same place again, and Find Previous looked forward. `findAgain` now
+  passes over the place chosen before and goes back before the caret (`AppFindTest`).
+- Replace all with a regular expression made a matcher for every place and copied the text before it each time; 100 000
+  places stopped the window. One matcher now makes one pass (`AppMenuTest`, 100 000 places under two seconds). A group
+  the expression does not have is written as it is, as one replacement did.
+- Compiler lines of Maven, javac and kotlinc lost a path with a space ("my project"). The path now ends where its place
+  begins, and a kotlinc file address has its %20 read back (`ChecksTest`).
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

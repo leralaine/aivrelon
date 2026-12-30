@@ -32,6 +32,21 @@ class ChecksTest extends munit.FunSuite:
     assert(found.forall(_.fixedCode.isEmpty))
   }
 
+  test("a path with spaces is read to its place") {
+    val spaced = Path.of("/work/my shop").toAbsolutePath
+    def in(name: String) = spaced.resolve(name).toString
+    val output = Vector(
+      s"[ERROR] ${in("src/A.java")}:[4,2] ';' expected",
+      s"${in("src/B.java")}:5: error: cannot find symbol",
+      s"e: file://${in("src/C.kt").replace(" ", "%20")}:6:3 Unresolved reference 'x'.",
+      s"w: ${in("src/D.kt")}: (7, 1): Variable 'y' is never used"
+    ).mkString("\n")
+    assertEquals(
+      Checks.jvm(spaced, output).map(item => (item.file.get, item.line)),
+      Vector(("src/A.java", 4), ("src/B.java", 5), ("src/C.kt", 6), ("src/D.kt", 7))
+    )
+  }
+
   test("a file outside the project keeps its whole path, and lines of other tools give nothing") {
     val outside = Path.of("/elsewhere/Lib.java").toAbsolutePath.toString
     assertEquals(Checks.jvm(root, s"$outside:2: error: oops").map(_.file.get), Vector(outside))

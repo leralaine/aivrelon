@@ -228,21 +228,33 @@ object TextTools:
       }
   private def escapes(replacement: String): String = replacement.replace("\\n", "\n").replace("\\t", "\t")
 
-  /** The new text and how many places changed. */
+  /** The new text and how many places changed. One pass of one matcher: a matcher made for every place copied the text
+    * before it each time, and 100 000 places stopped the window (Codex on aivrelon-137).
+    */
   def replaceAll(
     text: String,
     query: String,
     replacement: String,
     options: FindOptions = FindOptions()
   ): (String, Int) =
-    val places = matches(text, query, options).getOrElse(Vector.empty)
-    val result = StringBuilder()
-    var last = 0
-    places.foreach { at =>
-      result ++= text.substring(last, at._1) ++= this.replacement(text, at, query, replacement, options)
-      last = at._2
-    }
-    (result.append(text.substring(last)).toString, places.size)
+    pattern(query, options).fold(
+      _ => (text, 0),
+      found =>
+        def pass(written: String): (String, Int) =
+          val matcher = found.matcher(text)
+          val made = java.lang.StringBuilder(text.length)
+          var changed = 0
+          while matcher.find() do
+            if matcher.end > matcher.start then
+              matcher.appendReplacement(made, written)
+              changed += 1
+          matcher.appendTail(made)
+          (made.toString, changed)
+        val plain = java.util.regex.Matcher.quoteReplacement(replacement)
+        // A group that the expression does not have ($9) is written as it is, as in one replacement.
+        if !options.regex then pass(plain)
+        else scala.util.Try(pass(escapes(replacement))).getOrElse(pass(plain))
+    )
 
   /** Whole names only: `item` stays inside `items`. */
   def rename(text: String, from: String, to: String): (String, Int) =
