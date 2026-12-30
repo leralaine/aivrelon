@@ -78,7 +78,7 @@ public interface Refunds {
   }
   private void helper() {}
 }
-"""
+""".replace("\r\n", "\n") // a Windows checkout writes this file with CRLF
     val gone = ArchitectureChanges.apiChanges(
       rules,
       "src/shop/api/Refunds.java",

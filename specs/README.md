@@ -142,3 +142,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-134](aivrelon-134/spec.md) | Choose the model of Claude in the assistant | Done, not merged |
 | [aivrelon-136](aivrelon-136/spec.md) | The rest of the Prism plan: flight recorder, agents and battle, backend map, workflows, screens | Done, not merged |
 | [aivrelon-137](aivrelon-137/spec.md) | Honest diagnostics and every finding of the UI/UX audit | Done, not merged |
+| [aivrelon-138](aivrelon-138/spec.md) | Fix two tests that fail on Windows | Done, not merged |

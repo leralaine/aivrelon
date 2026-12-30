@@ -38,7 +38,8 @@ class ChecksTest extends munit.FunSuite:
     val output = Vector(
       s"[ERROR] ${in("src/A.java")}:[4,2] ';' expected",
       s"${in("src/B.java")}:5: error: cannot find symbol",
-      s"e: file://${in("src/C.kt").replace(" ", "%20")}:6:3 Unresolved reference 'x'.",
+      // As kotlinc writes it: file:///work/my%20shop/... here, file:///D:/work/my%20shop/... on Windows.
+      s"e: ${spaced.resolve("src/C.kt").toUri}:6:3 Unresolved reference 'x'.",
       s"w: ${in("src/D.kt")}: (7, 1): Variable 'y' is never used"
     ).mkString("\n")
     assertEquals(
