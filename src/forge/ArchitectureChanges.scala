@@ -87,8 +87,9 @@ object ArchitectureChanges:
     val file = name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.')
     val found =
       if kotlin then
+        val local = kotlinLocal(bare)
         kotlinDeclaration.findAllMatchIn(bare).filter(found =>
-          kotlinHidden.findFirstIn(found.group(1)).isEmpty
+          kotlinHidden.findFirstIn(found.group(1)).isEmpty && !local(found.start(1))
         ).toVector
       else javaPublic.findAllMatchIn(bare).toVector
     var owner = pack + file
@@ -97,6 +98,32 @@ object ArchitectureChanges:
       typeName.findFirstMatchIn(text).foreach(kind => owner = pack + kind.group(1))
       Declaration(owner, text, bare.substring(0, one.start(1)).count(_ == '\n') + 1)
     }
+
+  /** Whether a place of Kotlin code lies inside a function, an init block or a lambda: what is declared there is local,
+    * whatever it says of itself. A block is the body of a type when what stands before its brace declares a class, an
+    * interface or an object.
+    */
+  private def kotlinLocal(bare: String): Int => Boolean =
+    val opened = scala.collection.mutable.Stack.empty[(Int, Boolean)]
+    val inner = Vector.newBuilder[(Int, Int)]
+    var statement = 0
+    for (char, at) <- bare.zipWithIndex do
+      char match
+        case '{' =>
+          val head = bare.substring(statement, at)
+          opened.push(at -> """\b(class|interface|object)\b""".r.findFirstIn(head).isEmpty)
+          statement = at + 1
+        case '}' =>
+          if opened.nonEmpty then
+            val (start, body) = opened.pop()
+            // Only the outermost body of code counts: what lies in it is local already.
+            if body && !opened.exists(_._2) then inner += start -> at
+          statement = at + 1
+        // Not at a line end: the parameters of a class may take several lines before its brace.
+        case ';' => statement = at + 1
+        case _   => ()
+    val blocks = inner.result()
+    at => blocks.exists((start, end) => start < at && at < end)
 
   private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")
 

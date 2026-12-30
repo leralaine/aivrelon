@@ -66,6 +66,31 @@ public class Pay {
     )
   }
 
+  test("what a Kotlin function declares inside itself is not public API") {
+    val before = """package shop.api
+
+class Cart(
+  val owner: String
+) {
+  fun total(): Int {
+    val subtotal = 1
+    fun round(x: Int) = x
+    return round(subtotal)
+  }
+  init { val ready = true }
+  companion object {
+    fun empty() = Cart("")
+  }
+}
+"""
+    val now = before.replace("subtotal", "sum").replace("round", "even").replace("ready", "done")
+    assertEquals(ArchitectureChanges.apiChanges(rules, "src/shop/api/Cart.kt", Some(before), Some(now)), Vector.empty)
+    val names = ArchitectureChanges.declarations("src/shop/api/Cart.kt", before).map(_.text)
+    assert(names.exists(_.startsWith("fun total")) && names.exists(_.startsWith("fun empty")), names.mkString("\n"))
+    assert(names.exists(_.startsWith("val owner")), names.mkString("\n"))
+    assert(!names.exists(name => name.contains("subtotal") || name.contains("round") || name.contains("ready")))
+  }
+
   test("a new library is told where it stands, an old one and an exception are not") {
     val pom = """<project><dependencies>
   <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId></dependency>

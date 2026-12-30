@@ -64,6 +64,17 @@ class ReviewFixesLtsTest extends UiSuite:
     assert(!Files.exists(copy.resolve("build")) && !Files.exists(copy.resolve("module/target")))
   }
 
+  test("a copy shown in a window is held, and Delete Copies leaves it") {
+    val root = project()
+    val into = Files.createTempDirectory("aivrelon-copies").toRealPath()
+    val copy = Copies.make(root, "copy-shown", into).toOption.get
+    val held = Copies.hold(copy, into)
+    assert(held.nonEmpty, "the copy was not held")
+    assertEquals(Copies.kept(into, except = root), Vector.empty)
+    held.foreach(_.close())
+    assertEquals(Copies.kept(into, except = root), Vector(copy))
+  }
+
   test("keys of more kinds do not get into the journal") {
     for secret <- Vector(
         "-----BEGIN RSA PRIVATE KEY-----\nMIIabc",

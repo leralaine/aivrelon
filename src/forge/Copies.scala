@@ -145,17 +145,20 @@ object Copies:
   /** Held while a window shows a copy, so that another window or program does not delete it under the person. */
   private def mark(copy: Path): Path = copy.resolveSibling(copy.getFileName.toString + ".open")
   private def channel(at: Path) =
-    java.nio.channels.FileChannel.open(at, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+    // A shared lock needs a channel that can read: on one that only writes it fails, and nothing was held.
+    java.nio.channels.FileChannel.open(at, StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE)
   def hold(folder: Path, into: Path = usual): Option[AutoCloseable] =
     Try(folder.toRealPath()).toOption.filter(copy =>
       Try(copy.getParent == into.toRealPath()).getOrElse(false)
     ).flatMap { copy =>
-      Try {
-        val held = channel(mark(copy))
+      Try(channel(mark(copy))).toOption.flatMap { held =>
         // Shared by every window that shows it.
-        if held.tryLock(0, Long.MaxValue, true) == null then { held.close(); None }
-        else Some(held: AutoCloseable)
-      }.getOrElse(None)
+        Try(held.tryLock(0, Long.MaxValue, true)).toOption.flatMap(Option(_)) match
+          case Some(_) => Some(held: AutoCloseable)
+          case None    =>
+            Try(held.close())
+            None
+      }
     }
   private def shown(copy: Path): Boolean = Files.exists(mark(copy)) && Try {
     scala.util.Using.resource(channel(mark(copy))) { free =>
