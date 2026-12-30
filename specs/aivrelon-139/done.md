@@ -9,7 +9,9 @@
 - `Launch`: the output gate keeps the end of the last piece of a line (`OutputGate`), so `ready` that comes as `rea` +
   `dy` is found; nothing is joined across line ends.
 - `KotlinHome`: every `Files.list` goes through `Using.resource`.
-- `ArchitectureChanges`: inline tables of `libs.versions.toml` are read by key, in any order.
+- `ArchitectureChanges`: inline tables of `libs.versions.toml` are read by key, in any order, with their braces
+  counted, so a table inside (`version = { ref = "v" }`) before `group` and `name` does not hide them (Codex review
+  of PR #12). Braces in strings are text.
 - `Lexer` / `DiagnosticsEngine`: a lexeme knows its closing text and whether it spans lines. The fix of an unclosed
   raw string of Rust adds `"#` (C++ `)x"`) at the end of the text instead of `"` at the end of its first line. C#
   verbatim strings are now treated as many-line strings too.

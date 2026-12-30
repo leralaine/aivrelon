@@ -222,6 +222,36 @@ object ArchitectureChanges:
 
   // ---- new libraries
 
+  /** The outer inline tables of a line of TOML, each without its braces and without the tables inside it. Braces in
+    * strings are text.
+    */
+  private[forge] def tables(row: String): Vector[String] =
+    val found = Vector.newBuilder[String]
+    val table = StringBuilder()
+    var depth = 0
+    var quoted = false
+    var at = 0
+    while at < row.length do
+      val char = row(at)
+      if quoted then
+        if depth == 1 then table.append(char)
+        if char == '\\' && at + 1 < row.length then
+          if depth == 1 then table.append(row(at + 1))
+          at += 1
+        else if char == '"' then quoted = false
+      else if char == '"' then
+        quoted = true
+        if depth == 1 then table.append(char)
+      else if char == '{' then depth += 1
+      else if char == '}' && depth > 0 then
+        depth -= 1
+        if depth == 0 then
+          found += table.toString
+          table.clear()
+      else if depth == 1 then table.append(char)
+      at += 1
+    found.result()
+
   /** The libraries a build file asks for, each with the line where it stands. */
   def dependencies(file: String, text: String): Vector[(String, Int)] =
     val name = file.substring(file.lastIndexOf('/') + 1)
@@ -238,12 +268,13 @@ object ArchitectureChanges:
       case "build.gradle" | "build.gradle.kts" =>
         each("""["']([\w.-]+):([\w.-]+)(?::[^"']*)?["']""".r, found => s"${found.group(1)}:${found.group(2)}")
       case "libs.versions.toml" =>
-        // An inline table may name its keys in any order: `{ name = "core", group = "org.demo" }`.
+        // An inline table may name its keys in any order, and hold tables of its own:
+        // `{ version = { ref = "v" }, name = "core", group = "org.demo" }`.
         val key = """([\w.-]+)\s*=\s*"([^"]*)"""".r
         each("""module\s*=\s*"([\w.-]+):([\w.-]+)"""".r, found => s"${found.group(1)}:${found.group(2)}") ++
           lines.zipWithIndex.flatMap((row, index) =>
-            """\{([^}]*)\}""".r.findAllMatchIn(row).flatMap { table =>
-              val keys = key.findAllMatchIn(table.group(1)).map(found => found.group(1) -> found.group(2)).toMap
+            ArchitectureChanges.tables(row).flatMap { table =>
+              val keys = key.findAllMatchIn(table).map(found => found.group(1) -> found.group(2)).toMap
               for group <- keys.get("group"); name <- keys.get("name") yield s"$group:$name" -> (index + 1)
             }
           )

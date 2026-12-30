@@ -174,10 +174,18 @@ class Cart(
     )
     val toml = "[libraries]\nweb = { module = \"io.ktor:ktor-server\", version.ref = \"k\" }\n" +
       "core = { name = \"core\", group = \"org.demo\", version = \"1\" }\n" +
-      "util = { group = \"org.demo\", version = \"1\", name = \"util\" }\n"
+      "util = { group = \"org.demo\", version = \"1\", name = \"util\" }\n" +
+      "nest = { version = { ref = \"v\" }, group = \"org.demo\", name = \"nest\" }\n" +
+      "odd = { group = \"org.demo\", name = \"odd\", note = \"a } b\" }\n"
     assertEquals(
       ArchitectureChanges.dependencies("gradle/libs.versions.toml", toml),
-      Vector("io.ktor:ktor-server" -> 2, "org.demo:core" -> 3, "org.demo:util" -> 4)
+      Vector(
+        "io.ktor:ktor-server" -> 2,
+        "org.demo:core" -> 3,
+        "org.demo:util" -> 4,
+        "org.demo:nest" -> 5,
+        "org.demo:odd" -> 6
+      )
     )
   }
 
