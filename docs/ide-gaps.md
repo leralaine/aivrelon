@@ -1,8 +1,8 @@
 # What aivrelon lacks for developing itself
 
-Everything that made us leave aivrelon or struggle inside it is written here. It gets fixed by separate tasks.
-An entry says: what was being done, what happened, how it was worked around. Only what was seen is written.
-A fixed row is not removed: the branch goes into "Status".
+What got in the way while using aivrelon is written here, one row each: what, what happened, status. It gets fixed
+by separate tasks. Only what was seen is written. A fixed row is not removed: the branch goes into "Status".
+Working outside aivrelon is normal ([AGENTS.md](../AGENTS.md), section 5) and is not written down.
 
 ## Had to leave aivrelon
 
@@ -27,27 +27,23 @@ A fixed row is not removed: the branch goes into "Status".
 | False errors in Scala | On lines inside `"""..."""` it shows `Unclosed string` and extra brackets although the code builds | aivrelon-91 |
 | Fast typing | In a long text one letter was lost three times. Unknown whether aivrelon or the typing program is at fault | to check |
 
-## aivrelon-29 (26.12.2026): work outside aivrelon
+## Found while working outside aivrelon
 
-The code, tests and documents of this task were written outside aivrelon. The person was playing on this computer, and writing in aivrelon
-was possible only by taking over the screen: in the background it does not respond to everything. A click on a file in the tree goes through, the Problems tab does not open (it is reported
-as unavailable), Ctrl+Cmd+L does not fire; for a window on another desktop the list of accessibility elements is sometimes empty. The macOS
-system menu has only "aivrelon", so commands cannot be called through it either. **To fix:** put the IDE commands into the system menu and
-do not disable window elements when the window is not in front.
+Until 29.12.2026 every task was meant to be done inside aivrelon, and most were not (aivrelon-29, 31, 34–82, 102,
+107–109, 115, 122, 124, 125, 136): writing in it in the background was possible only by taking over the screen, which the
+person was using. What those tasks found:
 
-## aivrelon-31 (26.12.2026): Python
-
-Python errors are not visible before a run and there are no fixes ([table](../specs/aivrelon-31/done.md)). The application was written outside
-aivrelon for the same reason as in aivrelon-29: writing in it is possible only by taking over the screen.
-
-## aivrelon-34 – 82 (26.12.2026): work outside aivrelon
-
-The same reason as in aivrelon-29: writing in aivrelon is possible only by taking over the screen.
-
-## aivrelon-75: work outside aivrelon
-
-The code was written outside aivrelon: writing in it is possible only by taking over the screen. While checking in the background, the rename window did not accept
-input and the Refactor list could not be chosen by a click — screen control had to be taken.
+| What | What happened | Status |
+| --- | --- | --- |
+| The window in the background | A click on a file in the tree goes through, but the Problems tab is reported as unavailable, Ctrl+Cmd+L does not fire, and for a window on another desktop the list of accessibility elements is sometimes empty | to fix: do not disable window elements when the window is not in front |
+| The macOS menu | It has only "aivrelon", so IDE commands cannot be called through it | to fix: put the IDE commands into the system menu |
+| Rename in the background (aivrelon-75) | The rename window did not accept input and the Refactor list could not be chosen by a click | to check |
+| Python (aivrelon-31) | Errors are not visible before a run and there are no fixes ([table](../specs/aivrelon-31/done.md)) | to fix |
+| Many files at once (aivrelon-122) | Replace works on one line, and every file would have to be opened and pasted by hand: 250 translated documents were written by a script | to fix: apply a set of changed files at once |
+| A picture of the window (aivrelon-123) | aivrelon cannot save a picture of its own window; a temporary invisible test drew them | to fix |
+| npm scripts (aivrelon-102) | There is no way to run `uvicorn` or `ng serve` and see the output in one window; the Build tab does not know npm scripts as tasks | to fix |
+| Java 24 instead of 25 (aivrelon-124) | Without Java 25 installed `/usr/libexec/java_home -v 25` answers with Java 24 and no error; the build stops later with `UnsupportedClassVersionError` | worked around: `JAVA_HOME` is `.tools/jdk25` of the main checkout; `scripts/check.sh` does it |
+| Push from a worktree (aivrelon-124) | `Host key verification failed`: `core.sshCommand` looks for `github_known_hosts` in the worktree's git folder | worked around: `scripts/new-task.sh` copies the file |
 
 ## Checking new commands in the window (26.12.2026, aivrelon-47)
 
@@ -56,7 +52,6 @@ Noticed and not fixed at the time:
 - Enter does not repeat the indent of the line: a new line starts at the edge. **Fixed in aivrelon-91.**
 - Cmd+→ and Cmd+← on a Mac move by words, not to the end and start of the line. **Fixed in aivrelon-91**: by words is Option.
 - The first start of the debugger after a build once took about a minute; later ones a few seconds. The reason was not found.
-- These commands were not repeated in IntelliJ IDEA: differences for them are not recorded.
 
 ## aivrelon-49: noticed in the window
 
@@ -76,14 +71,6 @@ JavaFX 25.0.1 behaves the same, so this is JavaFX, not aivrelon code. Screen acc
 such buttons as unavailable; not checked with VoiceOver. **To fix:** no simple way was found in our code;
 check a newer JavaFX or report the bug to OpenJFX.
 
-## aivrelon-107…109 (27.12.2026): review remarks — work outside aivrelon
-
-Edits, build and tests were done from a terminal (the same reason as in aivrelon-29). No comparison with IntelliJ IDEA.
-
-## aivrelon-115 (27.12.2026): tests and review — work outside aivrelon
-
-Edits, build and tests were done from a terminal (the same reason as in aivrelon-29). No comparison with IntelliJ IDEA.
-
 ## `aivrelon-116` (27.12.2026): editing aivrelon inside aivrelon
 
 Code and documents were written in aivrelon built from the same branch. What got in the way:
@@ -92,26 +79,3 @@ Code and documents were written in aivrelon built from the same branch. What got
 - "Go to Line" (⌘L) could not be opened: on ⌘L Spotlight took the keyboard.
 - "Find" selects what it found but does not always scroll to it.
 - "Replace" accepts only one line.
-
-Outside aivrelon: build and tests of aivrelon itself, reading `git diff`, creating trial projects.
-
-## `aivrelon-122` (28.12.2026): translating the documentation — files written outside aivrelon
-
-About 250 documents had to be rewritten in English. aivrelon has no way to replace the content of many files at once (Replace works on one line, and every file would have to be opened and pasted by hand), so the translated files were written by a script from outside. Commit and push were done in aivrelon. **To fix:** a way to apply a set of changed files at once.
-
-## `aivrelon-123` (28.12.2026): pictures of the window
-
-aivrelon cannot save a picture of its own window. The pictures for the front pages were drawn by a temporary test that starts the program invisibly, run from a terminal.
-
-## `aivrelon-124` (28.12.2026): the whole task outside aivrelon
-
-While the task was running, the person asked to finish it without the IDE and without controlling the computer: the screen was in use. The rule of [AGENTS.md](../AGENTS.md) about working in aivrelon was lifted for this task. The fix, the documents, the commit and the push were done from a terminal. No comparison with IntelliJ IDEA.
-
-Noticed on the way:
-
-- `build-mac.sh` asks `/usr/libexec/java_home -v 25` for Java. Without Java 25 installed it answers with Java 24 and no error, and the build stops later with `UnsupportedClassVersionError`. Workaround: `JAVA_HOME` set to `.tools/jdk25` of the main checkout.
-- In a git worktree, fetch and push fail with `Host key verification failed`: `core.sshCommand` looks for `github_known_hosts` in the git directory of the worktree. Workaround: the file was copied there from the main `.git`.
-
-## `aivrelon-125` (28.12.2026): written without the IDE
-
-The owner was using the computer and asked not to use it or the IDE on the screen. The code of rolling releases and self-update was written, committed and pushed with ordinary tools in the background.

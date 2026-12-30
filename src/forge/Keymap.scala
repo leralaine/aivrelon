@@ -12,23 +12,31 @@ enum Keymap(val title: String):
   def keys(usual: String, mac: Boolean): String =
     val own = this match
       case Aivrelon => None
-      case VSCode => Keymap.vscode.get(usual)
+      case VSCode   => Keymap.vscode.get(usual)
       case IntelliJ => Keymap.intellij.get(usual)
-    own.orElse(Option.when(!mac)(usual).flatMap(Keymap.elsewhere.get)).map((onMac, other) => if mac then onMac else other).getOrElse(usual)
+    own.orElse(Option.when(!mac)(usual).flatMap(Keymap.elsewhere.get)).map((onMac, other) =>
+      if mac then onMac else other
+    ).getOrElse(usual)
 
   def apply(menus: Vector[(String, Vector[MenuEntry])], mac: Boolean): Vector[(String, Vector[MenuEntry])] =
     def change(entry: MenuEntry): MenuEntry = entry match
-      case item: MenuEntry.Item => if item.keys.isEmpty then item else item.copy(keys = keys(item.keys, mac))
+      case item: MenuEntry.Item          => if item.keys.isEmpty then item else item.copy(keys = keys(item.keys, mac))
       case MenuEntry.Sub(title, entries) => MenuEntry.Sub(title, entries.map(change))
-      case MenuEntry.Line => entry
+      case MenuEntry.Line                => entry
     menus.map((title, entries) => title -> entries.map(change))
 
 object Keymap:
   def of(title: String): Keymap = values.find(_.title == title).getOrElse(Aivrelon)
 
   private def both(keys: String) = keys -> keys
+
   /** Without a Mac, Ctrl and Shortcut are one key, so some usual keys would meet. */
-  private val elsewhere = Map("Ctrl+R" -> both("F5"), "Ctrl+D" -> both("F9"), "Ctrl+Shortcut+F" -> both("F11"), "Ctrl+Shortcut+L" -> both("Ctrl+Alt+L"))
+  private val elsewhere = Map(
+    "Ctrl+R" -> both("F5"),
+    "Ctrl+D" -> both("F9"),
+    "Ctrl+Shortcut+F" -> both("F11"),
+    "Ctrl+Shortcut+L" -> both("Ctrl+Alt+L")
+  )
 
   private val vscode: Map[String, (String, String)] = Map(
     "Shortcut+R" -> ("Shortcut+Alt+F", "Shortcut+H"),
@@ -58,7 +66,8 @@ object Keymap:
     "Ctrl+R" -> both("Ctrl+F5"),
     "Ctrl+D" -> both("F5"),
     "Shortcut+F8" -> both("F9"),
-    "Shortcut+D" -> both("Shift+Alt+Down"))
+    "Shortcut+D" -> both("Shift+Alt+Down")
+  )
 
   private val intellij: Map[String, (String, String)] = Map(
     "Shortcut+W" -> ("Shortcut+W", "Ctrl+F4"),
@@ -84,16 +93,19 @@ object Keymap:
     "Shortcut+D" -> both("Shortcut+D"),
     "Shortcut+Shift+K" -> ("Shortcut+Backspace", "Ctrl+Y"),
     "Alt+Up" -> both("Shift+Alt+Up"),
-    "Alt+Down" -> both("Shift+Alt+Down"))
+    "Alt+Down" -> both("Shift+Alt+Down")
+  )
 
   /** Runs the command whose keys were pressed. `allows` keeps one press from running twice. */
-  def run(entries: Vector[MenuEntry], event: KeyEvent, allows: (String, Boolean) => Boolean, free: Boolean): Boolean = entries.exists {
-    case MenuEntry.Item(_, keys, always, typing, action) if !typing && keys.nonEmpty && KeyCombination.valueOf(keys).`match`(event) =>
-      if (always || free) && allows(keys, false) then action()
-      true
-    case MenuEntry.Sub(_, inner) => run(inner, event, allows, free)
-    case _ => false
-  }
+  def run(entries: Vector[MenuEntry], event: KeyEvent, allows: (String, Boolean) => Boolean, free: Boolean): Boolean =
+    entries.exists {
+      case MenuEntry.Item(_, keys, always, typing, action)
+          if !typing && keys.nonEmpty && KeyCombination.valueOf(keys).`match`(event) =>
+        if (always || free) && allows(keys, false) then action()
+        true
+      case MenuEntry.Sub(_, inner) => run(inner, event, allows, free)
+      case _                       => false
+    }
 
 /** Commands on whole lines of the editor. `from` and `to` are the ends of the selection. */
 object LineEdit:
@@ -107,14 +119,17 @@ object LineEdit:
     val end = code.indexOf('\n', last)
     (if from == 0 then 0 else start, if end < 0 then code.length else end)
 
-  /** What Enter writes in place of `from` to `to`, and where in it the cursor lands. The new line starts where the old one did. */
+  /** What Enter writes in place of `from` to `to`, and where in it the cursor lands. The new line starts where the old
+    * one did.
+    */
   def newline(code: String, from: Int, to: Int, unit: String, python: Boolean): (String, Int) =
     val before = code.substring(code.lastIndexOf('\n', from - 1) + 1, from)
     val space = before.takeWhile(char => char == ' ' || char == '\t')
     val last = before.stripTrailing.lastOption
     val opens = last.exists(char => "{([".contains(char) || python && char == ':')
     val plain = "\n" + space + (if opens then unit else "")
-    val closes = opens && to < code.length && last.exists(open => "{([".indexOf(open) >= 0 && "})]".indexOf(code(to)) == "{([".indexOf(open))
+    val closes = opens && to < code.length &&
+      last.exists(open => "{([".indexOf(open) >= 0 && "})]".indexOf(code(to)) == "{([".indexOf(open))
     (if closes then plain + "\n" + space else plain, plain.length)
 
   /** Moves the lines of the selection one step of indentation right, or back. */
@@ -142,16 +157,18 @@ object LineEdit:
   def move(code: String, from: Int, to: Int, up: Boolean): Option[Change] =
     val (start, end) = block(code, from, to)
     val lines = code.substring(start, end)
-    if up then Option.when(start > 0) {
-      val before = code.lastIndexOf('\n', start - 2) + 1
-      val other = code.substring(before, start - 1)
-      val shift = other.length + 1
-      Change(before, end, lines + "\n" + other, from - shift, to - shift)
-    }
-    else Option.when(end < code.length) {
-      val next = code.indexOf('\n', end + 1)
-      val after = if next < 0 then code.length else next
-      val other = code.substring(end + 1, after)
-      val shift = other.length + 1
-      Change(start, after, other + "\n" + lines, from + shift, to + shift)
-    }
+    if up then
+      Option.when(start > 0) {
+        val before = code.lastIndexOf('\n', start - 2) + 1
+        val other = code.substring(before, start - 1)
+        val shift = other.length + 1
+        Change(before, end, lines + "\n" + other, from - shift, to - shift)
+      }
+    else
+      Option.when(end < code.length) {
+        val next = code.indexOf('\n', end + 1)
+        val after = if next < 0 then code.length else next
+        val other = code.substring(end + 1, after)
+        val shift = other.length + 1
+        Change(start, after, other + "\n" + lines, from + shift, to + shift)
+      }

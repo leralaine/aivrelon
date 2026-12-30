@@ -37,15 +37,21 @@ class JavaDebugTest extends munit.FunSuite:
     val events = LinkedBlockingQueue[DebugEvent]()
     val output = mutable.Buffer.empty[String]
     def next(): DebugEvent = events.poll(60, TimeUnit.SECONDS) match
-      case null => fail("the program is silent: " + output.mkString("\n"))
+      case null                    => fail("the program is silent: " + output.mkString("\n"))
       case DebugEvent.Output(text) => output += text; next()
-      case DebugEvent.Running => next()
-      case other => other
+      case DebugEvent.Running      => next()
+      case other                   => other
     def stopped(): DebugEvent.Paused = next() match
       case paused: DebugEvent.Paused => paused
-      case other => fail(s"$other: " + output.mkString("\n"))
+      case other                     => fail(s"$other: " + output.mkString("\n"))
     // Line 13 of the file is `int result = total(items);`, counted from 0.
-    val debug = JavaDebug(JavaProgram.of(file, path, root, Vector(file -> path)), Vector(path), Map(path -> Set(13)), atErrors = true, events.put(_))
+    val debug = JavaDebug(
+      JavaProgram.of(file, path, root, Vector(file -> path)),
+      Vector(path),
+      Map(path -> Set(13)),
+      atErrors = true,
+      events.put(_)
+    )
     // A kind above the one thrown by parseInt is enough to pass it by.
     debug.ignoreErrors(Set("IllegalArgumentException"))
     try
@@ -58,7 +64,10 @@ class JavaDebugTest extends munit.FunSuite:
       assertEquals(locals.map(_.name), Vector("args", "items", "counts"))
       val items = locals.find(_.name == "items").get
       assertEquals(items.value, "ArrayList · 1")
-      assertEquals(values(values(items.more.get).head.more.get).map(found => found.name -> found.value), Vector("name" -> "\"tea\"", "price" -> "3"))
+      assertEquals(
+        values(values(items.more.get).head.more.get).map(found => found.name -> found.value),
+        Vector("name" -> "\"tea\"", "price" -> "3")
+      )
       def read(text: String) = debug.evaluate(Some(first.frames.head.id), text).get(30, TimeUnit.SECONDS).value
       assertEquals(read("counts[1]"), "8")
       assertEquals(read("counts.length"), "2")
@@ -82,23 +91,31 @@ class JavaDebugTest extends munit.FunSuite:
       debug.resume()
       next() match
         case DebugEvent.Ended(exit) => assertEquals(exit, 1)
-        case other => fail(other.toString)
+        case other                  => fail(other.toString)
       assert(output.contains("total 3"), output)
     finally debug.stop()
   }
 
   test("a breakpoint with a condition stops only when it holds") {
-    val code = "public class Loop {\n  public static void main(String[] args) {\n    for (int one = 0; one < 10; one++) {\n      System.out.println(one);\n    }\n  }\n}\n"
+    val code =
+      "public class Loop {\n  public static void main(String[] args) {\n    for (int one = 0; one < 10; one++) {\n      System.out.println(one);\n    }\n  }\n}\n"
     val root = Files.createTempDirectory("aivrelon-debugged-").toRealPath()
     val path = root.resolve("Loop.java")
     Files.writeString(path, code)
     val file = SourceFile("Loop.java", Language.Java, code)
     val events = LinkedBlockingQueue[DebugEvent]()
-    val debug = JavaDebug(JavaProgram.of(file, path, root, Vector(file -> path)), Vector(path), Map(path -> Set(3)), atErrors = false, events.put(_), Map(path -> Map(3 -> "one >= 7")))
+    val debug = JavaDebug(
+      JavaProgram.of(file, path, root, Vector(file -> path)),
+      Vector(path),
+      Map(path -> Set(3)),
+      atErrors = false,
+      events.put(_),
+      Map(path -> Map(3 -> "one >= 7"))
+    )
     def stopped(): DebugEvent.Paused = events.poll(60, TimeUnit.SECONDS) match
-      case paused: DebugEvent.Paused => paused
+      case paused: DebugEvent.Paused                 => paused
       case DebugEvent.Output(_) | DebugEvent.Running => stopped()
-      case other => fail(s"not paused: $other")
+      case other                                     => fail(s"not paused: $other")
     try assertEquals(debug.evaluate(Some(stopped().frames.head.id), "one").get(30, TimeUnit.SECONDS).value, "7")
     finally debug.stop()
   }

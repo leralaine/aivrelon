@@ -9,7 +9,10 @@ class PassportTest extends munit.FunSuite:
       val file = folder.resolve(name)
       Files.createDirectories(file.getParent)
       Files.writeString(file, text)
-    write("specs/pay/requirements.md", "## R-1 Pay\n- AC-1.1 Money is taken once\n- AC-1.2 A refusal is said\n- AC-1.3 No test yet\n")
+    write(
+      "specs/pay/requirements.md",
+      "## R-1 Pay\n- AC-1.1 Money is taken once\n- AC-1.2 A refusal is said\n- AC-1.3 No test yet\n"
+    )
     write("src/main/java/Pay.java", "// spec: pay/AC-1.1\nclass Pay {}\n")
     write("src/test/java/PayTest.java", "// spec: pay/AC-1.1\n// spec: pay/AC-1.2\nclass PayTest {}\n")
     folder
@@ -20,11 +23,16 @@ class PassportTest extends munit.FunSuite:
     import Passport.State.*
     val root = project()
     assertEquals(states(root), Vector(NotRun, NotRun, NoTest))
-    def result(state: TestState) = TestResult(Some(root.resolve("src/test/java/PayTest.java")), "pays", state, 1, "", None)
-    val passed = Passport.verify(Project.scan(root), "pay", tests = files => {
-      assertEquals(files, Vector("src/test/java/PayTest.java"))
-      Right(Vector(result(TestState.Passed)))
-    })
+    def result(state: TestState) =
+      TestResult(Some(root.resolve("src/test/java/PayTest.java")), "pays", state, 1, "", None)
+    val passed = Passport.verify(
+      Project.scan(root),
+      "pay",
+      tests = files => {
+        assertEquals(files, Vector("src/test/java/PayTest.java"))
+        Right(Vector(result(TestState.Passed)))
+      }
+    )
     assertEquals(passed.map(_.items.map(_.state)), Right(Vector(Verified, Verified, NoTest)))
     Files.writeString(root.resolve("src/main/java/Pay.java"), "// spec: pay/AC-1.1\nclass Pay { int x; }\n")
     assertEquals(states(root), Vector(Stale, Verified, NoTest))
@@ -61,7 +69,11 @@ class PassportTest extends munit.FunSuite:
     Files.writeString(root.resolve(".gitignore"), "specs/pay/\n")
     def ask(words: String*) =
       val out = java.io.ByteArrayOutputStream()
-      val code = Cli.main(root.toString +: words.toVector, java.io.PrintStream(out), java.io.PrintStream(java.io.ByteArrayOutputStream()))
+      val code = Cli.main(
+        root.toString +: words.toVector,
+        java.io.PrintStream(out),
+        java.io.PrintStream(java.io.ByteArrayOutputStream())
+      )
       code -> out.toString
     assertEquals(ask("passport"), 0 -> "")
     assertEquals(ask("report", "pay")._1, 1)
@@ -86,4 +98,56 @@ class PassportTest extends munit.FunSuite:
     val said = Passport.verify(Project.scan(root), "out", tests = _ => Right(Vector(passed)))
     assert(said.isLeft, said)
     assert(!Files.exists(outside.resolve("verification.json")))
+  }
+
+  test("the part of a file that a mark names is the declaration under it and its body") {
+    val code = Vector(
+      "class Shop {",
+      "  // spec: shop/AC-1.1",
+      "  def pay(): Unit = {",
+      "    take()",
+      "  }",
+      "",
+      "  def refund(): Unit = give() // spec: shop/AC-1.2",
+      "  def other(): Unit = ()",
+      "}"
+    )
+    assertEquals(Passport.region(code, 2), code.slice(1, 5))
+    assertEquals(Passport.region(code, 7), Vector(code(6)))
+    val python =
+      Vector("# spec: shop/AC-2.1", "def pay():", "    take()", "", "    more()", "", "def other():", "    pass")
+    assertEquals(Passport.region(python, 1), python.slice(0, 5))
+  }
+
+  test("a change inside one file marks only the criterion whose part changed, and says where") {
+    import Passport.State.*
+    val root = Files.createTempDirectory("aivrelon-passport-drift").toRealPath()
+    def write(name: String, text: String) =
+      val file = root.resolve(name)
+      Files.createDirectories(file.getParent)
+      Files.writeString(file, text)
+    write("specs/shop/requirements.md", "## R-1 Shop\n- AC-1.1 Pay\n- AC-1.2 Refund\n")
+    val shop =
+      "class Shop {\n  // spec: shop/AC-1.1\n  void pay() {\n    take();\n  }\n\n  // spec: shop/AC-1.2\n  void refund() {\n    give();\n  }\n}\n"
+    write("src/main/java/Shop.java", shop)
+    write("src/test/java/ShopTest.java", "// spec: shop/AC-1.1\n// spec: shop/AC-1.2\nclass ShopTest {}\n")
+    val test = TestResult(Some(root.resolve("src/test/java/ShopTest.java")), "t", TestState.Passed, 1, "", None)
+    Passport.verify(Project.scan(root), "shop", tests = _ => Right(Vector(test)))
+    assertEquals(states(root), Vector(Verified, Verified))
+    write("src/main/java/Shop.java", shop.replace("give();", "give();\n    log();"))
+    val items = Passport.read(Project.scan(root)).head.items
+    assertEquals(items.map(_.state), Vector(Verified, Stale))
+    assert(items(0).why.contains("changed only elsewhere"), items(0).why)
+    assert(items(1).why.contains("src/main/java/Shop.java:7"), items(1).why)
+  }
+
+  test("the decisions about the files of a criterion come from the journal, the newest first") {
+    val root = project()
+    val start = System.currentTimeMillis() - 10_000
+    FlightRecorder.record(root, "proposed", "src/main/java/Pay.java, README.md", now = start)
+    FlightRecorder.record(root, "commit", "src/main/java/Pay.java", now = start + 1000)
+    FlightRecorder.record(root, "applied", "src/main/java/Pay.java", Some("c1"), now = start + 2000)
+    FlightRecorder.record(root, "rejected", "other.txt", now = start + 3000)
+    val item = Passport.read(Project.scan(root)).head.items.head
+    assertEquals(Passport.decisions(root, item).map(_.kind), Vector("applied", "proposed"))
   }

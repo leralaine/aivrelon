@@ -26,6 +26,7 @@ my-plugin/
   "description": "Counts the lines of the open file in a panel of its own.",
   "jar": "plugin.jar",
   "class": "example.Hello",
+  "thread": "background",
   "commands": [
     { "id": "show", "title": "Show hello", "show": ["toolbar", "search"] }
   ]
@@ -45,9 +46,11 @@ import javafx.scene.layout.VBox;
 
 public class Hello implements Plugin {
     private final Label lines = new Label();
+    private PluginContext context;
 
     @Override
     public void start(PluginContext context) {
+        this.context = context;
         VBox box = new VBox(lines);
         box.getStyleClass().add("side-view");
         context.addPanel("hello", "Hello", box);
@@ -57,8 +60,10 @@ public class Hello implements Plugin {
         count(context.current());
     }
 
+    // Counting happens on the plugin's thread; the label is changed on the window's.
     private void count(EditorState state) {
-        lines.setText(state.text().lines().count() + " lines");
+        String text = state.text().lines().count() + " lines";
+        context.ui(() -> lines.setText(text));
     }
 }
 ```
@@ -91,13 +96,14 @@ A plugin in Scala or Kotlin you build yourself and put the ready jar into the fo
 | `message(text)`, `log(text)` | A line at the bottom of the window and an entry in the Logs tab |
 | `folder()` | The folder of the installed plugin. It is replaced on update |
 | `stage()`, `root()`, `editor()` | The window itself, its content and the editor |
+| `ui(work)` | Runs your own changes of the window on the window thread and waits for them (API 1.6) |
 
 Methods that add something return a `Runnable`: call it to remove what was added earlier.
 
 ## What is important to know
 
 - **Turning off.** Everything added through `context` aivrelon removes itself. What you changed directly through `root()`, `stage()` or `editor()`, restore in the `stop()` method.
-- **The window does not wait.** `start`, events and buttons run on the window thread. Run long work on a separate thread and change the window through `Platform.runLater`.
+- **The window does not wait.** With `"thread": "background"` in `plugin.json`, `start`, `stop`, events and buttons run on a thread of the plugin's own, one after another, so a slow plugin never holds the window. Every method of `context` does its work on the window thread by itself, and the answer of `ask` comes back to the plugin's thread. Change what you made yourself (a label in your panel, `root()`, `editor()`) inside `context.ui(() -> ...)`. Without the field the plugin runs on the window thread as before: there never wait or sleep, and change the window through `Platform.runLater` from threads of your own.
 - **Errors.** A plugin that failed to start is turned off at once, others after the second error within 10 minutes. The reason is shown in **Settings → Plugins**.
 - **If aivrelon did not start.** If the program closed within the first 10 seconds after plugins started, next time it opens without them and asks what to do with them.
 - **Libraries.** Every plugin is loaded separately, so different versions of one library do not disturb each other. Other libraries have to be put inside the ready jar.

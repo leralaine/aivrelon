@@ -9,7 +9,10 @@ class ReliabilityTest extends munit.FunSuite:
 
   test("Output without end is cut, and the program is not left waiting") {
     assume(!PlatformTools.windows)
-    val result = CliRunner.start(Seq("/bin/sh", "-c", "head -c 9000000 /dev/zero | tr '\\0' x"), here).result.get(60, TimeUnit.SECONDS)
+    val result = CliRunner.start(
+      Seq("/bin/sh", "-c", "head -c 9000000 /dev/zero | tr '\\0' x"),
+      here
+    ).result.get(60, TimeUnit.SECONDS)
     assertEquals(result.exitCode, 0)
     assert(result.stdout.endsWith(CliRunner.cut), result.stdout.takeRight(100))
     assertEquals(result.stdout.length, CliRunner.most + CliRunner.cut.length)
@@ -18,12 +21,18 @@ class ReliabilityTest extends munit.FunSuite:
   test("A program that runs too long ends with its children") {
     assume(!PlatformTools.windows)
     val note = Files.createTempFile("child", ".pid")
-    val result = CliRunner.start(Seq("/bin/sh", "-c", s"sleep 60 & echo $$! > $note; wait"), here, 1.second).result.get(30, TimeUnit.SECONDS)
+    val result = CliRunner.start(
+      Seq("/bin/sh", "-c", s"sleep 60 & echo $$! > $note; wait"),
+      here,
+      1.second
+    ).result.get(30, TimeUnit.SECONDS)
     assert(result.timedOut)
     val child = ProcessHandle.of(Files.readString(note).trim.toLong)
     Thread.sleep(800)
     // In a container nobody collects an orphan: it has ended, and Linux still lists it, as a zombie.
-    def ended = scala.util.Try(Files.readString(Path.of(s"/proc/${child.get.pid}/stat"))).toOption.exists(stat => stat.substring(stat.lastIndexOf(')') + 2).startsWith("Z"))
+    def ended = scala.util.Try(Files.readString(Path.of(s"/proc/${child.get.pid}/stat"))).toOption.exists(stat =>
+      stat.substring(stat.lastIndexOf(')') + 2).startsWith("Z")
+    )
     assert(!child.isPresent || !child.get.isAlive || ended)
     Files.delete(note)
   }
@@ -42,7 +51,7 @@ class ReliabilityTest extends munit.FunSuite:
     val before = ServerProcess.report
     ServerProcess.report = (_, words) => said.put(words)
     try
-      val server = ServerProcess(Vector("/bin/sh", "-c", "echo no java here >&2; exit 1"), here, Map.empty, _ => (), () => ())
+      ServerProcess(Vector("/bin/sh", "-c", "echo no java here >&2; exit 1"), here, Map.empty, _ => (), () => ())
       assertEquals(said.poll(10, TimeUnit.SECONDS), "no java here")
     finally ServerProcess.report = before
   }
@@ -63,7 +72,12 @@ class ReliabilityTest extends munit.FunSuite:
   }
 
   test("Headers without end are not read without end") {
-    assertEquals(ServerProcess.read(java.io.ByteArrayInputStream(("X: y\r\n" * 10000 + "Content-Length: 2\r\n\r\n{}").getBytes("UTF-8"))), None)
+    assertEquals(
+      ServerProcess.read(
+        java.io.ByteArrayInputStream(("X: y\r\n" * 10000 + "Content-Length: 2\r\n\r\n{}").getBytes("UTF-8"))
+      ),
+      None
+    )
   }
 
   test("A FastAPI file is started by uvicorn unless it starts itself") {
@@ -92,7 +106,10 @@ class ProjectLimitsTest extends munit.FunSuite:
       assertEquals(project.files.head.code.length, 2_000_000)
       intercept[IllegalArgumentException](project.peek(project.files.head))
       intercept[IllegalArgumentException](project.load(project.files(1)))
-    finally scala.util.Using.resource(Files.walk(root))(_.sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete(_)))
+    finally
+      scala.util.Using.resource(Files.walk(root))(
+        _.sorted(java.util.Comparator.reverseOrder()).forEach(Files.delete(_))
+      )
   }
 
 class OutlineTest extends munit.FunSuite:

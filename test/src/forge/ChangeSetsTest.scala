@@ -11,7 +11,11 @@ class ChangeSetsTest extends munit.FunSuite:
 
   test("several files change as one and can be taken back") {
     val root = project()
-    val made = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("one\nthree\n"), "new/b.txt" -> Some("b\n"), "gone.txt" -> None)).toOption.get
+    val made = ChangeSets.propose(
+      root,
+      "Change",
+      Vector("a.txt" -> Some("one\nthree\n"), "new/b.txt" -> Some("b\n"), "gone.txt" -> None)
+    ).toOption.get
     assertEquals(Files.readString(root.resolve("a.txt")), "one\ntwo\n")
     assert(ChangeSets.diff(root, made).contains("-two\n+three"))
     assertEquals(ChangeSets.apply(root, made.id, Set("a.txt")).left.map(_.startsWith("Save or close")), Left(true))
@@ -26,7 +30,8 @@ class ChangeSetsTest extends munit.FunSuite:
 
   test("a file changed by somebody else stops the whole change, and also the way back") {
     val root = project()
-    val made = ChangeSets.propose(root, "Change", Vector("new.txt" -> Some("n\n"), "a.txt" -> Some("mine\n"))).toOption.get
+    val made =
+      ChangeSets.propose(root, "Change", Vector("new.txt" -> Some("n\n"), "a.txt" -> Some("mine\n"))).toOption.get
     Files.writeString(root.resolve("a.txt"), "theirs\n")
     assert(ChangeSets.apply(root, made.id).isLeft)
     assert(!Files.exists(root.resolve("new.txt")))
@@ -48,8 +53,15 @@ class ChangeSetsTest extends munit.FunSuite:
 
   test("only the tests that name what changed are chosen, unless versions can have changed") {
     val files = Vector("src/main/java/Shop.java", "src/test/java/ShopTest.java", "src/test/java/OtherTest.java")
-    val text = Map("src/test/java/ShopTest.java" -> "new Shop()", "src/test/java/OtherTest.java" -> "new Other()", "src/main/java/Shop.java" -> "")
-    assertEquals(AffectedTests.choose(Vector("src/main/java/Shop.java"), files, text).files, Some(Vector("src/test/java/ShopTest.java")))
+    val text = Map(
+      "src/test/java/ShopTest.java" -> "new Shop()",
+      "src/test/java/OtherTest.java" -> "new Other()",
+      "src/main/java/Shop.java" -> ""
+    )
+    assertEquals(
+      AffectedTests.choose(Vector("src/main/java/Shop.java"), files, text).files,
+      Some(Vector("src/test/java/ShopTest.java"))
+    )
     assertEquals(AffectedTests.choose(Vector("README.md"), files, text).files, Some(Vector.empty))
     assertEquals(AffectedTests.choose(Vector("pom.xml", "src/main/java/Shop.java"), files, text).files, None)
     assertEquals(AffectedTests.choose(Vector("app.properties"), files, text).files, None)
@@ -92,7 +104,10 @@ class ChangeSetsTest extends munit.FunSuite:
       Files.writeString(root.resolve(module).resolve("src/test/java/ATest.java"), "class ATest {}")
     }
     val builds = AffectedTests.builds(root, files).toOption.get
-    assertEquals(builds.map((_, folder, chosen) => folder -> chosen), files.map(file => root.resolve(root.relativize(file).getName(0)) -> Vector(file)))
+    assertEquals(
+      builds.map((_, folder, chosen) => folder -> chosen),
+      files.map(file => root.resolve(root.relativize(file).getName(0)) -> Vector(file))
+    )
   }
 
   test("an undo that cannot finish leaves the whole change in place") {
@@ -100,7 +115,8 @@ class ChangeSetsTest extends munit.FunSuite:
     val root = project()
     Files.createDirectories(root.resolve("locked"))
     Files.writeString(root.resolve("locked/b.txt"), "old\n")
-    val made = ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("new\n"), "locked/b.txt" -> Some("new\n"))).toOption.get
+    val made =
+      ChangeSets.propose(root, "Change", Vector("a.txt" -> Some("new\n"), "locked/b.txt" -> Some("new\n"))).toOption.get
     assertEquals(ChangeSets.apply(root, made.id), Right(()))
     val locked = root.resolve("locked").toFile
     locked.setWritable(false)
@@ -138,7 +154,11 @@ class ChangeSetsTest extends munit.FunSuite:
   }
 
   test("a test that cannot be read makes all tests run") {
-    val choice = AffectedTests.choose(Vector("src/A.java"), Vector("src/A.java", "test/BTest.java"), _ => throw IllegalStateException("too large"))
+    val choice = AffectedTests.choose(
+      Vector("src/A.java"),
+      Vector("src/A.java", "test/BTest.java"),
+      _ => throw IllegalStateException("too large")
+    )
     assertEquals(choice.files, None)
   }
 
@@ -190,7 +210,10 @@ class ChangeSetsTest extends munit.FunSuite:
 
   test("a note among the tests is not picked as one") {
     val files = Vector("src/widget.py", "tests/README.md", "tests/test_widget.py")
-    assertEquals(AffectedTests.choose(Vector("src/widget.py"), files, _ => "widget").files, Some(Vector("tests/test_widget.py")))
+    assertEquals(
+      AffectedTests.choose(Vector("src/widget.py"), files, _ => "widget").files,
+      Some(Vector("tests/test_widget.py"))
+    )
   }
 
   test("a file that became a folder by two proposals comes back when both are taken back") {

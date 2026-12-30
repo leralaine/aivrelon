@@ -4,15 +4,65 @@ on:
     branches: [main, "aivrelon-*"]
     tags: ["v*"]
   workflow_dispatch:
+  # A change somebody else proposes from a copy of the repository has no push here to check it.
+  pull_request:
+    branches: [main]
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+# Only the job that publishes may write.
 permissions:
-  contents: write
+  contents: read
 jobs:
+  # The code keeps one shape (.scalafmt.conf); a minute, apart from the long build.
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - name: Get scala-cli
+        run: |
+          curl -fsSL -o cli.gz https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-linux.gz
+          echo "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29  cli.gz" | sha256sum -c
+          gunzip -c cli.gz > /usr/local/bin/scala-cli && chmod +x /usr/local/bin/scala-cli && rm cli.gz
+      - name: Check the shape of the code
+        run: scripts/format.sh --test
+
+  # Every test on a plain Ubuntu, apart from the long build and the packages: the answer comes in a few minutes.
+  tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 25 }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/coursier
+          key: coursier-${{ hashFiles('project.scala') }}
+      - name: Get scala-cli and what the window tests need
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xauth libgtk-3-0t64 libxtst6 libxxf86vm1 libgl1 libasound2t64 fonts-dejavu-core > /dev/null
+          curl -fsSL -o cli.gz https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-linux.gz
+          echo "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29  cli.gz" | sha256sum -c
+          gunzip -c cli.gz | sudo tee /usr/local/bin/scala-cli > /dev/null && sudo chmod +x /usr/local/bin/scala-cli && rm cli.gz
+      - name: Test
+        run: |
+          scala-cli run tools/FetchKtfmt.scala --jvm system --server=false
+          xvfb-run -a -s "-screen 0 1600x1000x24" scripts/check.sh --all || { tail -300 "${TMPDIR:-/tmp}"/aivrelon-check-*.log; exit 1; }
+
   # A fresh Arch every time, because Arch changes every day.
   arch:
+    # Branches of this repository are checked when they are pushed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 30
+    permissions: { contents: write }
     steps:
       - name: Get what Arch needs
         run: pacman -Syu --noconfirm base-devel git xorg-server-xvfb xorg-xauth xdotool imagemagick github-cli nodejs npm python go gtk3 libxtst libxxf86vm libglvnd alsa-lib ttf-dejavu desktop-file-utils shared-mime-info
@@ -83,6 +133,8 @@ jobs:
 
   # A fresh download on a computer without Java and Scala: one command gets everything.
   setup:
+    # Branches of this repository are checked when they are pushed.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     container: archlinux:latest
     timeout-minutes: 30

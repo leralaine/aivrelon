@@ -63,11 +63,14 @@ class ProjectPanelsTest extends UiSuite:
     commands = Vector.empty
     succeed = true
 
-  private def buttons(pane: Pane): Vector[String] = on(nodes(pane).collect { case button: Button => Option(button.getText).filter(_.nonEmpty).getOrElse(button.getAccessibleText) })
+  private def buttons(pane: Pane): Vector[String] = on(nodes(pane).collect { case button: Button =>
+    Option(button.getText).filter(_.nonEmpty).getOrElse(button.getAccessibleText)
+  })
   private def pressAll(pane: Pane, skip: Set[String] = Set("Updates")): Unit =
     for title <- buttons(pane).filterNot(skip) do press(pane, title)
   // To be called on the thread of the window.
-  private def menuItems(pane: Pane) = nodes(pane).collect { case menu: MenuButton => menu }.flatMap(_.getItems.asScala.toVector)
+  private def menuItems(pane: Pane) =
+    nodes(pane).collect { case menu: MenuButton => menu }.flatMap(_.getItems.asScala.toVector)
 
   test("a folder without a project offers to make one") {
     val panel = shown { val made = NodePanel(ui, node); made.show(Vector.empty); made.pane }
@@ -82,11 +85,18 @@ class ProjectPanelsTest extends UiSuite:
 
   test("a Node.js project runs its scripts, and every other button does what it says") {
     val root = Files.createTempDirectory("aivrelon-node").toRealPath()
-    write(root, "package.json", """{"name":"site","scripts":{"start":"node server.js","build":"tsc"},"dependencies":{"react":"19.0.0"},"devDependencies":{"typescript":"6.0.0"}}""")
+    write(
+      root,
+      "package.json",
+      """{"name":"site","scripts":{"start":"node server.js","build":"tsc"},"dependencies":{"react":"19.0.0"},"devDependencies":{"typescript":"6.0.0"}}"""
+    )
     val panel = shown { val made = NodePanel(ui, node); made.show(NodeProject.find(root)); made.pane }
     press(panel, "Run start")
     press(panel, "Run build")
-    assertEquals(commands.map(_.takeRight(2)), Vector(Vector("run", "start"), Vector("run", "build")).map(_.takeRight(2)))
+    assertEquals(
+      commands.map(_.takeRight(2)),
+      Vector(Vector("run", "start"), Vector("run", "build")).map(_.takeRight(2))
+    )
     pressAll(panel)
     assert(Vector("test", "debug").forall(calls.contains), calls)
     on(nodes(panel).collect { case box: CheckBox => box }.foreach(_.fire()))
@@ -141,9 +151,17 @@ class ProjectPanelsTest extends UiSuite:
 
   test("a .NET solution builds, runs, tests and keeps its packages") {
     val root = Files.createTempDirectory("aivrelon-dotnet").toRealPath()
-    write(root, "Web/Web.csproj", """<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Dapper" Version="2.1.0" /></ItemGroup></Project>""")
+    write(
+      root,
+      "Web/Web.csproj",
+      """<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Dapper" Version="2.1.0" /></ItemGroup></Project>"""
+    )
     write(root, "Web/Program.cs", "var app = 1;\n")
-    write(root, "Web.Tests/Web.Tests.csproj", """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject></PropertyGroup><ItemGroup><PackageReference Include="xunit" Version="2.9.0" /></ItemGroup></Project>""")
+    write(
+      root,
+      "Web.Tests/Web.Tests.csproj",
+      """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><IsTestProject>true</IsTestProject></PropertyGroup><ItemGroup><PackageReference Include="xunit" Version="2.9.0" /></ItemGroup></Project>"""
+    )
     val found = Dotnet.find(root).getOrElse(fail("the projects are not found"))
     assertEquals(found.projects.size, 2)
     val made = on(DotnetPanel(ui, dotnet))

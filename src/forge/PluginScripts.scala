@@ -7,7 +7,16 @@ import scala.concurrent.duration.*
 import scala.util.Try
 
 /** What the editor shows right now. */
-case class EditorState(file: Option[String], language: String, version: Int, text: String, selection: String, line: Int, project: Option[Path], column: Int = 1)
+case class EditorState(
+  file: Option[String],
+  language: String,
+  version: Int,
+  text: String,
+  selection: String,
+  line: Int,
+  project: Option[Path],
+  column: Int = 1
+)
 
 /** What scripts can reach in the window. Everything is called on the interface thread; Left explains a refusal. */
 trait PluginHost:
@@ -20,20 +29,30 @@ trait PluginHost:
   def replaceSelection(plugin: PluginManifest, text: String): Either[String, Unit]
   def open(file: String, line: Option[Int]): Either[String, Unit]
   def run(plugin: PluginManifest, command: Vector[String]): Either[String, Unit]
+
   /** Whether the user lets the AI see code. */
   def aiReadsCode: Boolean
   def ask(plugin: PluginManifest, text: String)(done: Either[String, String] => Unit): Either[String, AiRequest]
   def panelChanged(plugin: PluginManifest, show: Boolean): Unit
+
   /** An action was refused. `answered` means that the script was told and may deal with it. */
   def refused(plugin: PluginManifest, reason: String, answered: Boolean): Unit
+
   /** The script failed for the first time and starts again. */
   def restarted(plugin: PluginManifest, reason: String): Unit
+
   /** The script failed twice and stays off. */
   def gaveUp(plugin: PluginManifest, reason: String): Unit
 
-/** Starts and stops the scripts of switched-on plugins, tells them what happens and does what they ask within their permissions. */
-final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: FiniteDuration = 10.seconds,
-                          locate: String => Option[String] = PlatformTools.locate):
+/** Starts and stops the scripts of switched-on plugins, tells them what happens and does what they ask within their
+  * permissions.
+  */
+final class PluginScripts(
+  host: PluginHost,
+  onUi: Runnable => Unit,
+  answer: FiniteDuration = 10.seconds,
+  locate: String => Option[String] = PlatformTools.locate
+):
   import PluginScripts.*
   private final class Running(val plugin: PluginManifest, val dir: Path, val stamp: Long):
     var script: PluginScript = null
@@ -50,6 +69,7 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
   def panels: Vector[(PluginManifest, Path, PluginPanel)] =
     running.values.toVector.sortBy(_.plugin.name.toLowerCase).flatMap(r => r.panel.map((r.plugin, r.dir, _)))
   def isRunning(id: String): Boolean = running.contains(id)
+
   /** The script finished every event and waits for no AI answer. */
   def idle(id: String): Boolean = running.get(id).exists(item => item.requests.isEmpty && item.script.idle)
   def wants(event: String): Boolean = running.values.exists(_.plugin.events(event))
@@ -57,7 +77,8 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
   /** Makes the running scripts match the installed plugins. */
   def sync(plugins: Vector[InstalledPlugin], enabled: Boolean): Unit =
     val wanted = plugins.collect {
-      case InstalledPlugin(_, dir, Some(manifest), PluginState.On) if enabled && manifest.level == PluginLevel.Script => (manifest, dir, stamp(manifest, dir))
+      case InstalledPlugin(_, dir, Some(manifest), PluginState.On) if enabled && manifest.level == PluginLevel.Script =>
+        (manifest, dir, stamp(manifest, dir))
     }
     running.values.filterNot(r => wanted.contains((r.plugin, r.dir, r.stamp))).toVector.foreach(r => stop(r.plugin.id))
     wanted.filterNot((manifest, _, _) => running.contains(manifest.id)).foreach { (manifest, dir, stamp) =>
@@ -71,18 +92,26 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
 
   private def launch(manifest: PluginManifest, dir: Path, stamp: Long): Unit =
     PluginScript.command(manifest, dir, locate) match
-      case Left(reason) => giveUp(manifest, reason)
+      case Left(reason)   => giveUp(manifest, reason)
       case Right(command) =>
         val item = Running(manifest, dir, stamp)
         def current: Boolean = running.get(manifest.id).exists(_ eq item)
-        item.script = PluginScript(command, dir, answer,
+        item.script = PluginScript(
+          command,
+          dir,
+          answer,
           message =>
             val finished = CountDownLatch(1)
-            onUi(() => try if current then perform(item, message) finally finished.countDown())
+            onUi(() =>
+              try if current then perform(item, message)
+              finally finished.countDown()
+            )
             // Ends the wait when the app is closing and the interface no longer answers.
-            while !finished.await(1, TimeUnit.SECONDS) && current do (),
+            while !finished.await(1, TimeUnit.SECONDS) && current do ()
+          ,
           reason => onUi(() => if current then failed(item, reason)),
-          line => onUi(() => if current then host.log(manifest, line)))
+          line => onUi(() => if current then host.log(manifest, line))
+        )
         running += manifest.id -> item
         item.script.send(event(item, "start"))
         item.script.start()
@@ -112,6 +141,7 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
     found
 
   def stop(id: String): Unit = drop(id).foreach(_.script.stop())
+
   /** Returns the script to wait for with `stopNow`, away from the interface thread. */
   def release(id: String): Option[PluginScript] = drop(id).map(_.script)
   def close(): Unit =
@@ -192,7 +222,8 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
     def nothing(result: Either[String, Unit]): Either[String, JsonElement] = result.map(_ => JsonPrimitive(true))
     val action = reader.text("do")
     // A panel names the mistakes inside its items by itself.
-    if action != "panel" then PluginFormat.actions.map(_._1).find(_.name == action).foreach(shape => reader.only(shape.keys))
+    if action != "panel" then
+      PluginFormat.actions.map(_._1).find(_.name == action).foreach(shape => reader.only(shape.keys))
     action match
       case "message" =>
         val text = reader.text("text", 300)
@@ -201,14 +232,17 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
         reply(PluginPanel.parse(message).left.map(_.mkString("\n")).map { panel =>
           item.panel = Option.when(panel.items.nonEmpty)(panel)
           // A panel may come forward only as an answer to the user, never in the middle of typing.
-          host.panelChanged(item.plugin, reader.flag("show") && item.panel.nonEmpty && System.nanoTime() - item.used < 10.seconds.toNanos)
+          host.panelChanged(
+            item.plugin,
+            reader.flag("show") && item.panel.nonEmpty && System.nanoTime() - item.used < 10.seconds.toNanos
+          )
           JsonPrimitive(true)
         })
       case "files" => reply(allowed(PluginPermission.ReadFiles) {
-        val list = JsonArray()
-        host.files.foreach(list.add)
-        Right(list)
-      })
+          val list = JsonArray()
+          host.files.foreach(list.add)
+          Right(list)
+        })
       case "read" =>
         val file = reader.text("file")
         reply(allowed(PluginPermission.ReadFiles)(host.read(file).map(JsonPrimitive(_))))
@@ -218,27 +252,33 @@ final class PluginScripts(host: PluginHost, onUi: Runnable => Unit, answer: Fini
         reply(allowed(PluginPermission.ReadFiles)(nothing(host.open(file, line))))
       case "edit" =>
         val whole = reader.has("text")
-        if whole == reader.has("selection") then reader.fail("", "Give either \"text\" for the whole file or \"selection\" for the selected part.")
+        if whole == reader.has("selection") then
+          reader.fail("", "Give either \"text\" for the whole file or \"selection\" for the selected part.")
         val text = reader.plain(if whole then "text" else "selection", 1024 * 1024)
-        if whole && !reader.has("version") then reader.fail("version", "Send back the \"version\" from the event that this text was made from.")
+        if whole && !reader.has("version") then
+          reader.fail("version", "Send back the \"version\" from the event that this text was made from.")
         val state = host.editor
         reply(allowed(PluginPermission.WriteFiles) {
           if state.file.isEmpty then Left("Open a file first.")
           else if reader.optional("file").exists(!state.file.contains(_)) then Left("Another file is open now.")
-          else if whole && reader.decimal("version", -1) != state.version then Left("The text changed in the meantime, so the edit was skipped.")
+          else if whole && reader.decimal("version", -1) != state.version then
+            Left("The text changed in the meantime, so the edit was skipped.")
           else nothing(if whole then host.replaceText(item.plugin, text) else host.replaceSelection(item.plugin, text))
         })
       case "run" =>
         val command = reader.texts("command")
-        if command.isEmpty || command.head.isBlank then reader.fail("command", "List the program and its arguments, for example [\"npm\", \"test\"].")
+        if command.isEmpty || command.head.isBlank then
+          reader.fail("command", "List the program and its arguments, for example [\"npm\", \"test\"].")
         reply(allowed(PluginPermission.Run)(nothing(host.run(item.plugin, command))))
       case "ask" =>
         val text = reader.text("text", 200000)
         if id.isEmpty then reader.fail("id", "Give an id, the answer comes back with it.")
         val started = allowed(PluginPermission.Ai) {
-          if item.plugin.permissions(PluginPermission.ReadFiles) && !host.aiReadsCode then Left("The AI may not see code. Allow code access in AI Access first.")
+          if item.plugin.permissions(PluginPermission.ReadFiles) && !host.aiReadsCode then
+            Left("The AI may not see code. Allow code access in AI Access first.")
           else if item.requests.nonEmpty then Left("Wait for the previous AI answer.")
-          else if item.asks <= 0 then Left("A plugin can ask the AI only after the user does something, up to five times.")
+          else if item.asks <= 0 then
+            Left("A plugin can ask the AI only after the user does something, up to five times.")
           else
             item.asks -= 1
             host.ask(item.plugin, text) { result =>

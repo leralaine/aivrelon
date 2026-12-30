@@ -1,6 +1,6 @@
 package forge
 
-import java.nio.file.{Files,Path}
+import java.nio.file.{Files, Path}
 import com.google.gson.JsonParser
 import scala.concurrent.duration.*
 import scala.util.Try
@@ -23,7 +23,12 @@ object Docker:
   }.toVector
 
   /** Waits for docker, so it is called beside the window. */
-  def run(arguments: Seq[String], folder: Path = Path.of(sys.props("user.home")), patience: FiniteDuration = 20.seconds, program: Option[String] = PlatformTools.program("docker")): Either[String, String] =
+  def run(
+    arguments: Seq[String],
+    folder: Path = Path.of(sys.props("user.home")),
+    patience: FiniteDuration = 20.seconds,
+    program: Option[String] = PlatformTools.program("docker")
+  ): Either[String, String] =
     program.toRight("Docker is not installed on this computer.").flatMap { docker =>
       Try {
         val result = CliRunner.start(docker +: arguments, folder, patience).result.get()
@@ -33,4 +38,5 @@ object Docker:
       }.toEither.left.map(InBackground.message).flatten
     }
 
-  def containers(): Either[String, Vector[DockerContainer]] = run(Vector("ps", "--all", "--no-trunc", "--format", "{{json .}}")).map(read)
+  def containers(): Either[String, Vector[DockerContainer]] =
+    run(Vector("ps", "--all", "--no-trunc", "--format", "{{json .}}")).map(read)

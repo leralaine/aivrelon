@@ -32,7 +32,19 @@ object DownloadService:
 
   def libraryCommand(scalaCli: Path, value: String): Either[String, Seq[String]] =
     if !validCoordinate(value) then Left("Use Maven coordinates: group:artifact:version")
-    else Right(Seq(scalaCli.toString, "--power", "run", "--dep", value.trim, "-e", "println(\"Dependency ready\")", "--jvm", "system", "--server=false"))
+    else
+      Right(Seq(
+        scalaCli.toString,
+        "--power",
+        "run",
+        "--dep",
+        value.trim,
+        "-e",
+        "println(\"Dependency ready\")",
+        "--jvm",
+        "system",
+        "--server=false"
+      ))
 
   def steps(resource: InstallResource, target: Path, scalaCli: Path): Either[String, Vector[Seq[String]]] =
     val directory = resourceDirectory(resource, target)
@@ -41,27 +53,30 @@ object DownloadService:
     def unpackTar: Seq[String] = Seq("tar", "-xzf", archive.toString, "-C", directory.toString, "--strip-components=1")
     resource match
       case InstallResource.Jdk25 => Right(Vector(
-        download("https://api.adoptium.net/v3/binary/latest/25/ga/mac/aarch64/jdk/hotspot/normal/eclipse"), unpackTar
-      ))
+          download("https://api.adoptium.net/v3/binary/latest/25/ga/mac/aarch64/jdk/hotspot/normal/eclipse"),
+          unpackTar
+        ))
       case InstallResource.Jdk21 => Right(Vector(
-        download("https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse"), unpackTar
-      ))
+          download("https://api.adoptium.net/v3/binary/latest/21/ga/mac/aarch64/jdk/hotspot/normal/eclipse"),
+          unpackTar
+        ))
       case InstallResource.GoSdk => Right(Vector(
-        download("https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz"), unpackTar
-      ))
+          download("https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz"),
+          unpackTar
+        ))
       case InstallResource.KotlinSdk => Right(Vector(
-        download("https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip"),
-        Seq("unzip", "-q", archive.toString, "-d", directory.toString)
-      ))
+          download("https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.zip"),
+          Seq("unzip", "-q", archive.toString, "-d", directory.toString)
+        ))
       case InstallResource.PythonSdk =>
         locateExecutable("uv") match
-          case None => Left("uv is required for managed Python installation: https://docs.astral.sh/uv/")
+          case None     => Left("uv is required for managed Python installation: https://docs.astral.sh/uv/")
           case Some(uv) => Right(Vector(Seq(uv, "python", "install", "3.15", "--install-dir", directory.toString)))
       case InstallResource.RustSdk => Right(Vector(
-        download("https://sh.rustup.rs"),
-        Seq("chmod", "+x", archive.toString),
-        Seq(archive.toString, "-y", "--no-modify-path", "--profile", "minimal", "--default-toolchain", "stable")
-      ))
+          download("https://sh.rustup.rs"),
+          Seq("chmod", "+x", archive.toString),
+          Seq(archive.toString, "-y", "--no-modify-path", "--profile", "minimal", "--default-toolchain", "stable")
+        ))
       case InstallResource.XcodeTools => Right(Vector(Seq("xcode-select", "--install")))
 
   def environment(resource: InstallResource, target: Path): Map[String, String] = resource match
@@ -77,9 +92,12 @@ object DownloadService:
     Map("COURSIER_CACHE" -> target.toAbsolutePath.normalize().resolve("maven-cache").toString)
 
   def xcodeToolchainInstalled: Boolean =
-    Files.isExecutable(Paths.get("/usr/bin/swiftc")) || Files.isDirectory(Paths.get("/Library/Developer/CommandLineTools"))
+    Files.isExecutable(Paths.get("/usr/bin/swiftc")) ||
+      Files.isDirectory(Paths.get("/Library/Developer/CommandLineTools"))
 
   def locateExecutable(name: String): Option[String] =
-    (Option(System.getenv("PATH")).getOrElse("").split(java.io.File.pathSeparator).toSeq.filter(_.nonEmpty).map(dir => Paths.get(dir, name)) ++
+    (Option(System.getenv("PATH")).getOrElse("").split(java.io.File.pathSeparator).toSeq.filter(_.nonEmpty).map(dir =>
+      Paths.get(dir, name)
+    ) ++
       Seq(Paths.get("/opt/homebrew/bin", name), Paths.get(sys.props("user.home"), ".local", "bin", name)))
       .find(Files.isExecutable(_)).map(_.toString)

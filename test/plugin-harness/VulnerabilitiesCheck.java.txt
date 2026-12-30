@@ -22,6 +22,318 @@ public final class VulnerabilitiesCheck {
         writing();
         update();
         goProxy();
+        pythonProjects();
+        yarnAndPnpm();
+        dotnet();
+        finding();
+    }
+
+    private static void pythonProjects() throws Exception {
+        // A comment after the last value keeps its place, and the comma goes before it.
+        String commented = "[project]\nname = \"demo\"\ndependencies = [\n    \"requests==2.0\" # pinned\n]\n";
+        same(Python.changedPyproject(commented, List.of(forced("idna", "3.7")), new HashSet<>()),
+                "[project]\nname = \"demo\"\ndependencies = [\n    \"requests==2.0\", # pinned\n    \"idna>=3.7\"\n]\n");
+        // A direct library written in pyproject.toml and requirements.txt is changed in both.
+        Path both = Files.createTempDirectory("vulnerabilities-python-");
+        try {
+            Files.writeString(both.resolve("pyproject.toml"), "[project]\nname = \"demo\"\ndependencies = [\"flask==2.0.0\"]\n");
+            Files.writeString(both.resolve("requirements.txt"), "flask==2.0.0\n");
+            same(new Python(both).apply(List.of(direct("flask", "3.0.0")), (folder, command) -> new Ecosystem.Result(true, "")), List.of());
+            same(Files.readString(both.resolve("requirements.txt")), "flask==3.0.0\n");
+            same(Files.readString(both.resolve("pyproject.toml")).contains("flask==3.0.0"), true);
+        } finally {
+            Files.deleteIfExists(both.resolve("pyproject.toml"));
+            Files.deleteIfExists(both.resolve("requirements.txt"));
+            Files.deleteIfExists(both);
+        }
+        String pep621 = """
+                [build-system]
+                requires = ["hatchling>=1.0"]
+
+                [project]
+                name = "demo"
+                dependencies = [
+                    "Flask[async]>=2.0,<3",
+                    "requests==2.31.0",  # pinned
+                    "click",
+                ]
+
+                [project.optional-dependencies]
+                test = ["pytest~=7.0"]
+                """;
+        same(names(Python.declared(pep621)), List.of("flask 2.0", "requests 2.31.0", "pytest 7.0"));
+        Set<String> done = new HashSet<>();
+        same(Python.changedPyproject(pep621, List.of(direct("flask", "2.3.3"), direct("pytest", "8.0"), forced("idna", "3.7")), done),
+                pep621.replace("Flask[async]>=2.0", "Flask[async]>=2.3.3").replace("pytest~=7.0", "pytest~=8.0")
+                        .replace("    \"click\",\n]", "    \"click\",\n    \"idna>=3.7\"\n]"));
+        same(done, Set.of("flask", "pytest", "idna"));
+        String poetry = """
+                [tool.poetry]
+                name = "demo"
+
+                [tool.poetry.dependencies]
+                python = "^3.11"
+                django = "^4.2"
+                pillow = { version = "~10.0", extras = ["webp"] }
+
+                [tool.poetry.group.dev.dependencies]
+                black = "23.1.0"
+                """;
+        same(names(Python.declared(poetry)), List.of("django 4.2", "pillow 10.0", "black 23.1.0"));
+        same(Python.changedPyproject(poetry, List.of(direct("Django", "4.2.11"), direct("pillow", "10.3"), forced("sqlparse", "0.5")), new HashSet<>()),
+                poetry.replace("\"^4.2\"", "\"^4.2.11\"").replace("\"~10.0\"", "\"~10.3\"")
+                        .replace("[tool.poetry.dependencies]\n", "[tool.poetry.dependencies]\nsqlparse = \">=0.5\"\n"));
+        same(names(Python.locked("""
+                [[package]]
+                name = "demo"
+                version = "0.1.0"
+                source = { editable = "." }
+
+                [[package]]
+                name = "Django"
+                version = "4.2.1"
+
+                [[package]]
+                name = "sqlparse"
+                version = "0.4.4"
+                """, Set.of("django"))), List.of("django 4.2.1", "sqlparse 0.4.4 < another library"));
+        // A project with only pyproject.toml is found, read and updated there.
+        Path root = Files.createTempDirectory("vulnerabilities-pyproject-");
+        try {
+            Files.writeString(root.resolve("pyproject.toml"), pep621);
+            Ecosystem python = Ecosystem.find(root).get(0);
+            same(python.title(), "Python");
+            Ecosystem.Runner none = (folder, command) -> new Ecosystem.Result(false, "");
+            same(names(python.dependencies(none)), List.of("flask 2.0", "requests 2.31.0", "pytest 7.0"));
+            same(python.apply(List.of(direct("requests", "2.32.0")), none), List.of());
+            same(Files.readString(root.resolve("pyproject.toml")).contains("\"requests==2.32.0\""), true);
+            same(python.build().get(1).getLast(), ".");
+            python.cleanup();
+        } finally {
+            Files.deleteIfExists(root.resolve("pyproject.toml"));
+            Files.deleteIfExists(root);
+        }
+    }
+
+    private static void yarnAndPnpm() {
+        String manifest = "{\"dependencies\":{\"a\":\"^1.0.0\",\"@s/b\":\"~2.0.0\"},\"devDependencies\":{\"d\":\"3\"}}";
+        same(names(Npm.yarnTree(manifest, """
+                # THIS IS AN AUTOGENERATED FILE.
+                # yarn lockfile v1
+
+
+                a@^1.0.0:
+                  version "1.2.0"
+                  resolved "https://registry.yarnpkg.com/a/-/a-1.2.0.tgz"
+                  dependencies:
+                    c "^4.0.0"
+
+                "@s/b@~2.0.0", "@s/b@~2.0.1":
+                  version "2.0.3"
+                  dependencies:
+                    "c" "^4.1.0"
+
+                c@^4.0.0, c@^4.1.0:
+                  version "4.1.2"
+
+                d@3:
+                  version "3.0.0"
+                """)), List.of("a 1.2.0", "@s/b 2.0.3", "c 4.1.2 < a", "d 3.0.0"));
+        same(names(Npm.yarnTree(manifest, """
+                __metadata:
+                  version: 8
+                  cacheKey: 10c0
+
+                "a@npm:^1.0.0":
+                  version: 1.2.0
+                  resolution: "a@npm:1.2.0"
+                  dependencies:
+                    c: "npm:^4.0.0"
+                  checksum: 10c0/abc
+
+                "@s/b@npm:~2.0.0":
+                  version: 2.0.3
+                  resolution: "@s/b@npm:2.0.3"
+
+                "c@npm:^4.0.0":
+                  version: 4.1.2
+                  resolution: "c@npm:4.1.2"
+
+                "demo@workspace:.":
+                  version: 0.0.0-use.local
+                  resolution: "demo@workspace:."
+                """)), List.of("a 1.2.0", "@s/b 2.0.3", "c 4.1.2 < a"));
+        same(names(Npm.pnpmTree(manifest, """
+                lockfileVersion: '9.0'
+
+                importers:
+
+                  .:
+                    dependencies:
+                      '@s/b':
+                        specifier: ~2.0.0
+                        version: 2.0.3
+                      a:
+                        specifier: ^1.0.0
+                        version: 1.2.0(react@18.2.0)
+                    devDependencies:
+                      d:
+                        specifier: '3'
+                        version: 3.0.0
+
+                packages:
+
+                  '@s/b@2.0.3':
+                    resolution: {integrity: sha512-x}
+
+                  a@1.2.0:
+                    resolution: {integrity: sha512-y}
+
+                  c@4.1.2:
+                    resolution: {integrity: sha512-z}
+
+                  d@3.0.0:
+                    resolution: {integrity: sha512-w}
+
+                snapshots:
+
+                  '@s/b@2.0.3': {}
+
+                  a@1.2.0(react@18.2.0):
+                    dependencies:
+                      c: 4.1.2
+
+                  c@4.1.2: {}
+
+                  d@3.0.0: {}
+                """)), List.of("@s/b 2.0.3", "a 1.2.0", "c 4.1.2 < a", "d 3.0.0"));
+        same(names(Npm.pnpmTree(manifest, """
+                lockfileVersion: '6.0'
+
+                dependencies:
+                  a:
+                    specifier: ^1.0.0
+                    version: 1.2.0
+
+                packages:
+
+                  /a@1.2.0:
+                    resolution: {integrity: sha512-y}
+                    dependencies:
+                      c: 4.1.2
+                    dev: false
+
+                  /c@4.1.2:
+                    resolution: {integrity: sha512-z}
+                    dev: false
+                """)), List.of("a 1.2.0", "c 4.1.2 < a"));
+        String json = "{\n  \"dependencies\": {\n    \"a\": \"^1.0.0\"\n  }\n}\n";
+        same(Npm.changed(json, List.of(direct("a", "1.3.0"), forced("c", "4.2.0")), new HashSet<>(), "yarn"),
+                "{\n  \"dependencies\": {\n    \"a\": \"^1.3.0\"\n  },\n  \"resolutions\": {\n    \"c\": \"4.2.0\"\n  }\n}\n");
+        same(Npm.changed(json, List.of(forced("c", "4.2.0")), new HashSet<>(), "pnpm"),
+                "{\n  \"dependencies\": {\n    \"a\": \"^1.0.0\"\n  },\n  \"pnpm\": {\n    \"overrides\": {\n      \"c\": \"4.2.0\"\n    }\n  }\n}\n");
+        String withPnpm = "{\n  \"pnpm\": {\n    \"overrides\": {\n      \"x\": \"1\"\n    }\n  }\n}\n";
+        same(Npm.changed(withPnpm, List.of(forced("c", "4.2.0")), new HashSet<>(), "pnpm"),
+                "{\n  \"pnpm\": {\n    \"overrides\": {\n      \"c\": \"4.2.0\",\n      \"x\": \"1\"\n    }\n  }\n}\n");
+    }
+
+    private static void dotnet() throws Exception {
+        String project = """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+                  <ItemGroup>
+                    <!-- <PackageReference Include="Old" Version="0.1" /> -->
+                    <PackageReference Include="Newtonsoft.Json" Version="12.0.1" />
+                    <PackageReference Include="Serilog">
+                      <Version>[2.10.0]</Version>
+                    </PackageReference>
+                  </ItemGroup>
+                </Project>
+                """;
+        same(names(Dotnet.declared(project)), List.of("Newtonsoft.Json 12.0.1", "Serilog 2.10.0"));
+        Set<String> done = new HashSet<>();
+        String changed = Dotnet.changed(project, Map.of("newtonsoft.json", "13.0.3", "Serilog", "2.12.0", "Old", "9"), done);
+        same(changed, project.replace("12.0.1", "13.0.3").replace("[2.10.0]", "[2.12.0]"));
+        same(done, Set.of("newtonsoft.json", "serilog"));
+        same(Dotnet.forced(changed, Map.of("System.Text.Json", "8.0.4"), false).contains(
+                "<PackageReference Include=\"Serilog\">\n      <Version>[2.12.0]</Version>\n    </PackageReference>\n    <PackageReference Include=\"System.Text.Json\" Version=\"8.0.4\" />\n  </ItemGroup>"), true);
+        String props = "<Project>\n  <PropertyGroup>\n    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageVersion Include=\"A\" Version=\"1.0\" />\n  </ItemGroup>\n</Project>\n";
+        String pinned = Dotnet.forced(props, Map.of("B", "2.0"), true);
+        same(pinned.contains("<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>"), true);
+        same(pinned.contains("<PackageVersion Include=\"A\" Version=\"1.0\" />\n    <PackageVersion Include=\"B\" Version=\"2.0\" />\n  </ItemGroup>"), true);
+        same(names(Dotnet.locked("""
+                {
+                  "version": 1,
+                  "dependencies": {
+                    "net8.0": {
+                      "Serilog.Sinks.File": {
+                        "type": "Direct", "requested": "[5.0.0, )", "resolved": "5.0.0",
+                        "dependencies": { "Serilog": "2.10.0" }
+                      },
+                      "Serilog": { "type": "Transitive", "resolved": "2.10.0" },
+                      "Lib": { "type": "Project" }
+                    }
+                  }
+                }
+                """)), List.of("Serilog.Sinks.File 5.0.0", "Serilog 2.10.0 < Serilog.Sinks.File"));
+        // Each framework may resolve a package to a version of its own: both are checked.
+        // A closing tag on the line of other XML leaves that XML where it is.
+        String inline = Dotnet.forced("<Project><ItemGroup><PackageReference Include=\"A\" Version=\"1.0\" /></ItemGroup></Project>",
+                Map.of("B", "2.0"), false);
+        same(inline.contains("<Project><ItemGroup><PackageReference Include=\"A\" Version=\"1.0\" />"), true);
+        same(inline.contains("<PackageReference Include=\"B\" Version=\"2.0\" />"), true);
+        same(names(Dotnet.locked("""
+                {
+                  "version": 1,
+                  "dependencies": {
+                    "net8.0": { "Example.Package": { "type": "Direct", "resolved": "2.0.0" } },
+                    "net6.0": { "Example.Package": { "type": "Direct", "resolved": "1.0.0" } }
+                  }
+                }
+                """)), List.of("Example.Package 2.0.0", "Example.Package 1.0.0"));
+        same(names(Dotnet.listed("""
+                {"version":1,"projects":[{"path":"a.csproj","frameworks":[{"framework":"net8.0",
+                "topLevelPackages":[{"id":"Newtonsoft.Json","requestedVersion":"12.0.1","resolvedVersion":"12.0.1"}],
+                "transitivePackages":[{"id":"System.Memory","resolvedVersion":"4.5.4"}]}]}]}""")),
+                List.of("Newtonsoft.Json 12.0.1", "System.Memory 4.5.4 < another package"));
+        Path root = Files.createTempDirectory("vulnerabilities-dotnet-");
+        try {
+            Files.writeString(root.resolve("app.csproj"), project);
+            Files.createDirectories(root.resolve("bin"));
+            Ecosystem found = Ecosystem.find(root).get(0);
+            same(found.title() + " " + found.osv(), ".NET NuGet");
+            Ecosystem.Runner none = (folder, command) -> new Ecosystem.Result(false, "");
+            same(names(found.dependencies(none)), List.of("Newtonsoft.Json 12.0.1", "Serilog 2.10.0"));
+            same(found.apply(List.of(direct("Newtonsoft.Json", "13.0.3"), forced("System.Memory", "4.5.5")), none), List.of());
+            String after = Files.readString(root.resolve("app.csproj"));
+            same(after.contains("Include=\"Newtonsoft.Json\" Version=\"13.0.3\"") && after.contains("Include=\"System.Memory\" Version=\"4.5.5\""), true);
+        } finally {
+            Files.deleteIfExists(root.resolve("app.csproj"));
+            Files.deleteIfExists(root.resolve("bin"));
+            Files.deleteIfExists(root);
+        }
+    }
+
+    /** NuGet names are compared without case, and the flat container of NuGet gives the newest stable version. */
+    private static void finding() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            boolean asked = exchange.getRequestURI().getPath().equals("/v3-flatcontainer/newtonsoft.json/index.json");
+            byte[] bytes = "{\"versions\":[\"12.0.1\",\"13.0.3\",\"14.0.0-beta1\"]}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(asked ? 200 : 404, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        try {
+            System.setProperty("aivrelon.vulnerabilities.nuget", "http://127.0.0.1:" + server.getAddress().getPort());
+            same(new Sources().latest("NuGet", "Newtonsoft.Json", "12.0.1"), "13.0.3");
+        } finally {
+            server.stop(0);
+        }
+        Map<String, Object> hole = Json.map(Json.parse("""
+                {"affected":[{"package":{"name":"newtonsoft.json"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"13.0.1"}]}]}]}"""));
+        same(Sources.fixedIn(hole, new Model.Dep("NuGet", "Newtonsoft.Json", "12.0.1", "")), "13.0.1");
     }
 
     private static void goProxy() throws Exception {

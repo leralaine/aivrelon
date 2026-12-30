@@ -60,17 +60,18 @@ Done in aivrelon-54 – 60 and 67 – 81. Left:
 
 | What | Remark | What is in the way |
 | --- | --- | --- |
-| `ForgeIde.scala` is still about 5,000 lines | A-01 | keep moving parts out |
+| Done: `ForgeIde.scala` is split into `Ide*.scala` parts (aivrelon-109; 381 lines left) | A-01 | — |
 | Plugins run on the window thread (now they are watched) | A-06 | otherwise all plugins break |
 | Buttons look disabled to the accessibility service | UX-02 | a new JavaFX is needed (download) |
 | Checks on GitHub do not run: payment or spending limit | Q-01 | the account owner decides |
-| MySQL; check PostgreSQL and a running Docker | D-02 | the programs are not on this computer |
-| Compiler hints for Scala | 12.5 | programs for Scala are needed (download) |
+| Done in aivrelon-136: MySQL, and PostgreSQL and MySQL checked in real Docker containers (`DatabaseTest`) | D-02 | — |
+| Done in aivrelon-136: Code → Check Scala Project shows the errors and warnings of the compiler (scala-cli, or sbt for build.sbt) in Problems | 12.5 | — |
 
 ## Requests for later
 
 - **One repository and updates** (request of 27.12.2026) — done: aivrelon-83 – 85, [release rules](releases.md).
   Still to be checked on the first real release.
 
-- **Vulnerability plugin** (request of 27.12.2026) — done in aivrelon-62: `examples/plugins/vulnerabilities`. Left:
-  `pyproject.toml`, yarn and pnpm lock files, .NET; check on real Maven, Gradle, Go and Cargo projects.
+- **Vulnerability plugin** (request of 27.12.2026) — done in aivrelon-62: `examples/plugins/vulnerabilities`;
+  `pyproject.toml` (PEP 621 and Poetry, with `poetry.lock` or `uv.lock`), yarn and pnpm lock files and .NET (NuGet,
+  central versions, `packages.lock.json`) in aivrelon-136. Left: a check on real Maven, Gradle, Go and Cargo projects.

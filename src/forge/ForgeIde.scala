@@ -1,36 +1,22 @@
 package forge
 
-import scala.annotation.nowarn
-import javafx.animation.{KeyFrame, Timeline}
 import javafx.application.{Application, Platform}
 import javafx.beans.property.ReadOnlyStringWrapper
-import javafx.collections.{FXCollections, ObservableList}
-import javafx.concurrent.Task
-import javafx.event.ActionEvent
-import javafx.geometry.{Insets, Orientation, Pos}
-import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
+import javafx.scene.Scene
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
+import javafx.scene.input.KeyEvent
 import javafx.scene.layout.*
 import javafx.scene.shape.SVGPath
-import javafx.scene.paint.Color
-import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
-import javafx.util.Duration
-import org.fxmisc.richtext.CodeArea
-import org.fxmisc.richtext.LineNumberFactory
+import javafx.stage.{Stage, StageStyle}
 
 import java.nio.file.{Files, Path, Paths}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Collections
-import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
+import java.util.concurrent.{CompletableFuture, TimeUnit}
 import java.util.prefs.Preferences
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
-import scala.jdk.OptionConverters.*
-import scala.concurrent.duration.*
 import scala.util.Try
-import scala.util.chaining.*
 
 case class VariableRow(name: String, value: String)
 
@@ -39,36 +25,42 @@ object Main:
     if args.headOption.contains("--check-plugin") then System.exit(PluginCheck.main(args.toVector.tail))
     else if args.headOption.contains("--cli") then System.exit(Cli.main(args.toVector.tail))
     else if args.headOption.contains("--mcp") then System.exit(Mcp.main(args.toVector.tail))
+    else if args.headOption.contains("--train") then
+      Training.prepare()
+      Application.launch(classOf[ForgeIde])
     else Application.launch(classOf[ForgeIde], args*)
 
 final class ForgeIde extends Application,
-  IdeProjects,
-  IdeSides,
-  IdeEditor,
-  IdeCodeNavigation,
-  IdeCompletion,
-  IdeAssistant,
-  IdeAssistantSetup,
-  IdeVoice,
-  IdeBottomPanel,
-  IdeMenus,
-  IdeFiles,
-  IdeRefactoring,
-  IdeViews,
-  IdeRunning,
-  IdeDebugging,
-  IdeSetup,
-  IdePlugins,
-  IdeSettings,
-  IdeDownloads,
-  IdeAppearance:
+      IdeProjects,
+      IdeSides,
+      IdeEditor,
+      IdeCodeNavigation,
+      IdeCompletion,
+      IdeAssistant,
+      IdeAssistantSetup,
+      IdeVoice,
+      IdeBottomPanel,
+      IdeMenus,
+      IdeFiles,
+      IdeRefactoring,
+      IdeViews,
+      IdeRunning,
+      IdeDebugging,
+      IdeSetup,
+      IdePlugins,
+      IdeSettings,
+      IdeDownloads,
+      IdeAppearance:
   private[forge] val state = IdeState()
   // A test keeps its own settings, so that it never touches those of the person.
-  private[forge] val preferences = sys.props.get("aivrelon.prefs").fold(Preferences.userNodeForPackage(classOf[ForgeIde]))(Preferences.userRoot().node(_))
+  private[forge] val preferences = sys.props.get(
+    "aivrelon.prefs"
+  ).fold(Preferences.userNodeForPackage(classOf[ForgeIde]))(Preferences.userRoot().node(_))
   private[forge] val debugSession = DebugSession()
   private[forge] val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
   private[forge] lazy val session = SessionMemory(preferences.node("session"))
   private[forge] lazy val places = Places(preferences.node("places"))
+
   /** The session of the last start, until its project is open. Nothing is remembered before that. */
   private[forge] var restoring = Option.empty[SavedSession]
   private[forge] def permissionScope: String = project.map(_.root.toString).getOrElse("aivrelon-demo")
@@ -77,39 +69,51 @@ final class ForgeIde extends Application,
     localModels.find(_.name == name).map(m => m.name + " · " + m.base + " · " + m.model).getOrElse(name)
   private[forge] val ui = Ui(() => root)
   private[forge] var themeTokens = ""
-  private[forge] lazy val access = AccessUI(preferences.node("aiPermissions"),ui,() => permissionScope,() => aiIdentity,
-    msg => appendLog("ACCESS",msg))
-  private[forge] def aiSnapshot = (permissionScope,aiIdentity,access.mode)
+  private[forge] lazy val access = AccessUI(
+    preferences.node("aiPermissions"),
+    ui,
+    () => permissionScope,
+    () => aiIdentity,
+    msg => appendLog("ACCESS", msg)
+  )
+  private[forge] def aiSnapshot = (permissionScope, aiIdentity, access.mode)
   private[forge] val projectButton = MenuButton("aivrelon-demo")
   private[forge] lazy val recent = ProjectHistory(preferences.node("projects"))
   private[forge] var project = Option.empty[Project]
   private[forge] var switching = false
-  private[forge] val treeFiles = mutable.Map.empty[TreeItem[String],SourceFile]
-  private[forge] val folderTree = FolderTree(Project.list, () => icon("folder"), FileIcons(_), fill => {
-    val selecting = selectingFile
-    selectingFile = true
-    try fill()
-    finally selectingFile = selecting
-  })
+  private[forge] val treeFiles = mutable.Map.empty[TreeItem[String], SourceFile]
+  private[forge] val folderTree = FolderTree(
+    Project.list,
+    () => icon("folder"),
+    FileIcons(_),
+    fill => {
+      val selecting = selectingFile
+      selectingFile = true
+      try fill()
+      finally selectingFile = selecting
+    }
+  )
   private[forge] def treePaths = folderTree.paths
   private[forge] def folderItems = folderTree.folders
   private[forge] def files = project.map(_.files).getOrElse(DemoData.files)
   private[forge] def shortName(file: SourceFile) = Path.of(file.name).getFileName.toString
-  private[forge] def projectName = project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
-  private[forge] def onSave(action: String): Set[String] = preferences.get("onSave." + action, "").split(",").filter(_.nonEmpty).toSet
+  private[forge] def projectName =
+    project.map(p => Option(p.root.getFileName).fold("/ ")(_.toString)).getOrElse("aivrelon-demo")
+  private[forge] def onSave(action: String): Set[String] =
+    Settings.onSave(action)(preferences).split(",").filter(_.nonEmpty).toSet
   private[forge] val fileFormat = label("", "small")
 
   override def start(stage: Stage): Unit =
     // It asks a program of the system, so it runs beside the building of the window.
     val dark = CompletableFuture.supplyAsync(() => SystemTheme.isDark())
     loadPreferences()
-    val installed = Try { pluginStore.recover(); pluginStore.list }
-    installed.foreach(found => active = ActivePlugins.from(found))
+    // The plugin folders are read beside the building of the window; the theme and the menu are the first to need them.
+    val reading = CompletableFuture.supplyAsync(() => Try { pluginStore.recover(); pluginStore.list })
     root = BorderPane()
-    root.getStyleClass.addAll("root","app-root")
+    root.getStyleClass.addAll("root", "app-root")
     if PlatformTools.mac then
       // A preview of JavaFX, which it marks as deprecated until it is final.
-      stage.initStyle(StageStyle.EXTENDED: @nowarn("cat=deprecation"))
+      stage.initStyle(StageStyle.EXTENDED)
       HeaderBar.setSystemButtonHeight(stage, 52)
     root.setTop(createTopBar())
     root.setLeft(createWorkspaceNavigation())
@@ -129,52 +133,89 @@ final class ForgeIde extends Application,
     stage.setMinHeight(700)
     stage.setScene(scene)
     // On a Mac the keys belong to the menu at the top of the screen. Elsewhere there is no such menu.
-    if !PlatformTools.mac then scene.addEventFilter(KeyEvent.KEY_PRESSED, event =>
-      if Keymap.run(menus.flatMap(_._2), event, menuKeys.allows, otherWindow.isEmpty) then event.consume())
+    if !PlatformTools.mac then
+      scene.addEventFilter(
+        KeyEvent.KEY_PRESSED,
+        event =>
+          if Keymap.run(menus.flatMap(_._2), event, menuKeys.allows, otherWindow.isEmpty) then event.consume()
+      )
     stage.setOnCloseRequest(e =>
       if confirmChanges(project.toVector.flatMap(_.modified)) then shutdown()
       else e.consume()
     )
+    // Themes of plugins count from the first colouring on.
+    val installed = reading.join()
+    installed.foreach(found => active = ActivePlugins.from(found))
     systemDark = dark.join()
     applyTheme()
+    if Training.running then stage.setOpacity(0)
     stage.show()
+    if Training.running then
+      // Long enough for the file of the project to be coloured and analysed.
+      val enough = javafx.animation.PauseTransition(javafx.util.Duration.seconds(5))
+      enough.setOnFinished { _ =>
+        Training.finish()
+        System.exit(0)
+      }
+      enough.play()
+      println("Window shown after " + java.lang.management.ManagementFactory.getRuntimeMXBean.getUptime + " ms")
     docks.settle()
     // Without it macOS takes every button for disabled.
     Try(MacAccessibility.install()).failed.foreach(Problems.note("Accessibility", _))
     Problems.report = line => Platform.runLater(() => appendLog("PROBLEM", line))
-    ServerProcess.report = (program, words) => Platform.runLater(() => appendLog("SERVER", Path.of(program).getFileName.toString + " ended:\n" + words))
+    ServerProcess.report = (program, words) =>
+      Platform.runLater(() => appendLog("SERVER", Path.of(program).getFileName.toString + " ended:\n" + words))
     // Files made or removed by other programs meanwhile are seen on coming back.
-    stage.focusedProperty().addListener((_, _, focused) => if focused && project.nonEmpty then
-      vcs.refresh()
-      if search.getText.isEmpty then refreshFileTree())
-    themeWatcher.scheduleWithFixedDelay(() =>
-      val dark = SystemTheme.isDark()
-      if dark != systemDark && state.theme.get() == "System" then Platform.runLater(() =>
-        systemDark = dark
-        applyAppearance()
-      )
-    , 15, 15, TimeUnit.SECONDS)
+    stage.focusedProperty().addListener((_, _, focused) =>
+      if focused && project.nonEmpty then
+        vcs.refresh()
+        if search.getText.isEmpty then refreshFileTree()
+    )
+    themeWatcher.scheduleWithFixedDelay(
+      () =>
+        val dark = SystemTheme.isDark()
+        if dark != systemDark && state.theme.get() == "System" then
+          Platform.runLater(() =>
+            systemDark = dark
+            applyAppearance()
+          )
+      ,
+      15,
+      15,
+      TimeUnit.SECONDS
+    )
     diagnosticsWatcher.scheduleWithFixedDelay(() => memoryHistory.record(), 0, 2, TimeUnit.SECONDS)
     val fromStudio = PluginTry.default
-    diagnosticsWatcher.execute(() => Option(System.getProperty("jpackage.app-path")).foreach(path => Try(fromStudio.installedAt(Path.of(path)))))
-    diagnosticsWatcher.scheduleWithFixedDelay(() => Try(fromStudio.take()).foreach(_.foreach(folder =>
-      Platform.runLater(() => plugins.tryOut(folder)))), 1, 1, TimeUnit.SECONDS)
+    diagnosticsWatcher.execute(() =>
+      Option(System.getProperty("jpackage.app-path")).foreach(path => Try(fromStudio.installedAt(Path.of(path))))
+    )
+    diagnosticsWatcher.scheduleWithFixedDelay(
+      () =>
+        Try(fromStudio.take()).foreach(_.foreach(folder =>
+          Platform.runLater(() => plugins.tryOut(folder))
+        )),
+      1,
+      1,
+      TimeUnit.SECONDS
+    )
 
     configureEditor()
     configureTerminal()
     refreshMenu()
     // Errors in the listeners and buttons of a plugin arrive here.
     val fallback = Thread.currentThread().getUncaughtExceptionHandler
-    Thread.currentThread().setUncaughtExceptionHandler((thread, error) => modules.owner(error) match
-      case Some(id) => modules.stumble(id, error)
-      case None => fallback.uncaughtException(thread, error))
+    Thread.currentThread().setUncaughtExceptionHandler((thread, error) =>
+      modules.owner(error) match
+        case Some(id) => modules.stumble(id, error)
+        case None     => fallback.uncaughtException(thread, error)
+    )
     careful = startGuard.failedBefore && installed.toOption.exists(_.exists(resting))
     startGuard.done()
     startPause.setOnFinished(_ => startGuard.done())
     updates.start()
     // The window was closed by force while this plugin held it.
-    Option(preferences.get("hungPlugin", null)).foreach { id =>
-      preferences.remove("hungPlugin")
+    Option(Settings.hungPlugin(preferences)).foreach { id =>
+      Settings.hungPlugin.remove(preferences)
       pluginStore.turn(id, false)
       appendLog("PLUGIN", id + " · switched off · it held the window until aivrelon was closed")
     }
@@ -190,11 +231,13 @@ final class ForgeIde extends Application,
     treeMenu
     fileTree.getSelectionModel.selectedItemProperty().addListener((_, _, item) =>
       if !selectingFile && item != null && !switching then
-        val chosen = treeFiles.get(item).orElse(treePaths.get(item).flatMap(path => project.flatMap(_.at(path) match
-          case Right(file) => Some(file)
-          case Left(reason) =>
-            setStatus(reason)
-            None)))
+        val chosen = treeFiles.get(item).orElse(treePaths.get(item).flatMap(path =>
+          project.flatMap(_.at(path) match
+            case Right(file)  => Some(file)
+            case Left(reason) =>
+              setStatus(reason)
+              None)
+        ))
         chosen.filter(_ != currentFile).foreach(openFile)
     )
     refreshFileTree()
@@ -212,7 +255,7 @@ final class ForgeIde extends Application,
       case None =>
         available.headOption.foreach(openFile)
         if state.mode == PerformanceMode.Full then
-          available.slice(1,3).foreach(openFile)
+          available.slice(1, 3).foreach(openFile)
           available.headOption.foreach(openFile)
     renderDebug()
     updateMetrics()
@@ -220,14 +263,25 @@ final class ForgeIde extends Application,
       appendTerminal("aivrelon shell · type 'help' · JVM " + System.getProperty("java.version"))
       appendLog("INFO", "aivrelon initialized · native JavaFX · JDK 25")
       setStatus("Ready · " + currentFile.name)
-      if preferences.get("setup.asked", "yes") == "no" then setup.welcome()
-      Option(getParameters).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
+      if project.isEmpty && fromArgs.isEmpty && last.isEmpty then showStartPage()
+      InBackground { LocalHistory.usual.tidy(); ProjectIndex.tidy() }(_ => ())
+      InBackground(Recording.start())(_ => ())
+      watchdog.start()
+      if Settings.setupAsked(preferences) == "no" then setup.welcome()
+      Option(
+        getParameters
+      ).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))
         .filter(Files.isRegularFile(_)).foreach(plugins.offer)
       if careful && installedPlugins.exists(resting) then
-        setStatus("aivrelon did not finish its last start, so plugins with full access are resting. See Settings → Plugins.")
+        setStatus(
+          "aivrelon did not finish its last start, so plugins with full access are resting. See Settings → Plugins."
+        )
     )
 
-  override def stop(): Unit = shutdown()
+  // The program ends: the pools of Threads end with it. Tests close only the window and keep them for the next one.
+  override def stop(): Unit =
+    shutdown()
+    Threads.close()
 
   private[forge] def icon(key: String): SVGPath = Ui.icon(key)
   outlinePause.setOnFinished(_ => readOutline())
@@ -236,12 +290,24 @@ final class ForgeIde extends Application,
     analyzeOpenFile()
   }
   private[forge] val hintLayer = Pane(hintLabel)
-  private[forge] var lineHints = preferences.getBoolean("lineHints", true)
-  completionPause.setOnFinished(_ => if codeArea.getScene.getFocusOwner == codeArea && !completionList.showing then showCompletions(typed = true))
+  private[forge] var lineHints = Settings.lineHints(preferences)
+  completionPause.setOnFinished(_ =>
+    if codeArea.getScene.getFocusOwner == codeArea && !completionList.showing then showCompletions(typed = true)
+  )
   sidePause.setOnFinished(_ => side.foreach((view, _) => view.file.filter(_ == currentFile).foreach(view.show(_))))
 
+  private lazy val watchdog = Watchdog(words =>
+    Platform.runLater { () =>
+      appendLog("WARN", words)
+      project.foreach(open => FlightRecorder.record(open.root, "slow", words))
+    }
+  )
   private[forge] def shutdown(): Unit =
+    watchdog.close()
+    watchFolder(None)
     rememberSession()
+    closeTraces()
+    LocalHistory.usual.finish()
     themeWatcher.shutdownNow()
     iconWorker.shutdown()
     diagnosticsWatcher.shutdownNow()
@@ -271,7 +337,9 @@ final class ForgeIde extends Application,
     savePreferences()
 
   private[forge] def appendTerminal(text: String): Unit =
-    val updated = (terminalOutput.getText + (if terminalOutput.getText.isEmpty then "" else "\n") + text).linesIterator.toSeq.takeRight(300).mkString("\n")
+    val updated =
+      (terminalOutput.getText + (if terminalOutput.getText.isEmpty then "" else "\n") +
+        text).linesIterator.toSeq.takeRight(300).mkString("\n")
     terminalOutput.setText(updated)
     terminalOutput.positionCaret(updated.length)
 
@@ -281,19 +349,25 @@ final class ForgeIde extends Application,
       sys.env.get("AIVRELON_HOME").map(Paths.get(_)),
       Some(Paths.get(System.getProperty("user.dir"))),
       sourcePath.map(path => if Files.isDirectory(path) then path else path.getParent)
-    ).flatten.flatMap(base => Seq(base.resolve("native/VoiceCapture"), base.resolve("../native/VoiceCapture").normalize()))
-    candidates.find(path => Files.isExecutable(path)).orElse(candidates.headOption).getOrElse(Paths.get("native/VoiceCapture"))
+    ).flatten.flatMap(base =>
+      Seq(base.resolve("native/VoiceCapture"), base.resolve("../native/VoiceCapture").normalize())
+    )
+    candidates.find(path => Files.isExecutable(path)).orElse(candidates.headOption).getOrElse(Paths.get(
+      "native/VoiceCapture"
+    ))
 
   private[forge] def appendLog(level: String, message: String): Unit =
     val time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
     val updated = (logsOutput.getText + s"$time  $level  $message\n").linesIterator.toSeq.takeRight(300).mkString("\n")
     logsOutput.setText(updated)
 
-  private[forge] def setStatus(text: String): Unit = state.status.set(UiText(text))
+  private[forge] def setStatus(text: String): Unit = state.status.set(text)
 
-  private[forge] def sectionHeader(title: String, subtitle: String): VBox = VBox(2, label(title, "section-title"), label(subtitle, "muted small wrap"))
-  private[forge] def label(text: String, classes: String): Label = Ui.label(text,classes)
-  private[forge] def button(text: String, classes: String, action: () => Unit): Button = Ui.button(text,classes)(action())
+  private[forge] def sectionHeader(title: String, subtitle: String): VBox =
+    VBox(2, label(title, "section-title"), label(subtitle, "muted small wrap"))
+  private[forge] def label(text: String, classes: String): Label = Ui.label(text, classes)
+  private[forge] def button(text: String, classes: String, action: () => Unit): Button =
+    Ui.button(text, classes)(action())
   private[forge] def spacerHBox(): HBox =
     val result = HBox()
     HBox.setHgrow(result, Priority.ALWAYS)

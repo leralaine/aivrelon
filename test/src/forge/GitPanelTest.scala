@@ -37,8 +37,11 @@ class GitPanelTest extends UiSuite:
 
   private def commits = git(repo, "log", "--format=%s").linesIterator.toVector
   private def settled(): Unit = Thread.sleep(1200)
-  private def message(text: String) = on(nodes(panel.side).collectFirst { case area: TextArea => area }.get.setText(text))
-  private def commitButton = on(nodes(panel.side).collectFirst { case b: javafx.scene.control.Button if b.getText.startsWith("Commit") && !b.getText.contains("&") => b.getText }.get)
+  private def message(text: String) =
+    on(nodes(panel.side).collectFirst { case area: TextArea => area }.get.setText(text))
+  private def commitButton = on(nodes(panel.side).collectFirst {
+    case b: javafx.scene.control.Button if b.getText.startsWith("Commit") && !b.getText.contains("&") => b.getText
+  }.get)
 
   override def beforeAll(): Unit =
     super.beforeAll()
@@ -60,7 +63,10 @@ class GitPanelTest extends UiSuite:
   test("without a folder, and without a repository, it says what to do") {
     on { panel = GitPanel(ui, () => current, prefs, bridge); panel.refresh() }
     shown(panel.side)
-    on { panel.fetchNow(); panel.pullNow(); panel.pushNow(); panel.startBranch(); panel.pullRebaseNow(); panel.stashNow(); panel.unstashNow(); panel.cherryPickNow(); panel.resolveNow() }
+    on {
+      panel.fetchNow(); panel.pullNow(); panel.pushNow(); panel.startBranch(); panel.pullRebaseNow(); panel.stashNow();
+      panel.unstashNow(); panel.cherryPickNow(); panel.resolveNow()
+    }
     assert(said.forall(_ == "Open a folder with a Git repository first"), said)
     press(panel.side, "Open folder…")
     current = Some(Files.createTempDirectory("aivrelon-plain").toRealPath())
@@ -99,7 +105,18 @@ class GitPanelTest extends UiSuite:
     val copy = other.resolve("copy")
     Files.writeString(copy.resolve("b.txt"), "from elsewhere\n")
     git(copy, "add", "-A")
-    git(copy, "-c", "user.name=Other", "-c", "user.email=other@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "Second")
+    git(
+      copy,
+      "-c",
+      "user.name=Other",
+      "-c",
+      "user.email=other@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "Second"
+    )
     git(copy, "push", "-q")
     on(panel.fetchNow())
     waitFor("one commit waits")(panel.current.exists(_.behind == 1))
@@ -163,7 +180,9 @@ class GitPanelTest extends UiSuite:
     git(folder, "config", "core.fsmonitor", script.toString)
     current = Some(folder)
     on(panel.refresh())
-    waitFor("the panel asks")(nodes(panel.side).exists { case b: javafx.scene.control.Button => b.getText == "Trust this repository"; case _ => false })
+    waitFor("the panel asks")(nodes(panel.side).exists {
+      case b: javafx.scene.control.Button => b.getText == "Trust this repository"; case _ => false
+    })
     settled()
     assert(!Files.exists(mark), "the program of the folder ran")
     assertEquals(on(panel.repository.map(_.root)), None)

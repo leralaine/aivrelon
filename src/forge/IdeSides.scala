@@ -1,39 +1,19 @@
 package forge
-import scala.annotation.nowarn
-import javafx.animation.{KeyFrame, Timeline}
-import javafx.application.{Application, Platform}
-import javafx.beans.property.ReadOnlyStringWrapper
-import javafx.collections.{FXCollections, ObservableList}
-import javafx.concurrent.Task
-import javafx.event.ActionEvent
-import javafx.geometry.{Insets, Orientation, Pos}
-import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
+import javafx.application.Platform
+import javafx.collections.FXCollections
+import javafx.geometry.Pos
 import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
+import javafx.scene.input.KeyCode
 import javafx.scene.layout.*
-import javafx.scene.shape.SVGPath
-import javafx.scene.paint.Color
-import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
-import javafx.util.Duration
-import org.fxmisc.richtext.CodeArea
-import org.fxmisc.richtext.LineNumberFactory
-import java.nio.file.{Files, Path, Paths}
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Collections
-import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
-import java.util.prefs.Preferences
+import javafx.stage.DirectoryChooser
+import java.nio.file.{Path, Paths}
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
-import scala.jdk.OptionConverters.*
 import scala.concurrent.duration.*
-import scala.util.Try
-import scala.util.chaining.*
 
 /** The bar at the top and the panels at the side. A part of the main window. */
 private[forge] trait IdeSides:
   app: ForgeIde =>
-
 
   private[forge] def createTopBar(): Region =
     projectButton.setOnShowing(_ => projectMenu())
@@ -44,7 +24,7 @@ private[forge] trait IdeSides:
     logo.setSmooth(true)
     logo.setFitWidth(36)
     logo.setFitHeight(36)
-    val brand = HBox(4,logo,projectButton)
+    val brand = HBox(4, logo, projectButton)
     brand.setAlignment(Pos.CENTER_LEFT)
     val performance = ComboBox[String](FXCollections.observableArrayList(PerformanceMode.values.map(_.title)*))
     performance.setValue(state.mode.title)
@@ -54,11 +34,14 @@ private[forge] trait IdeSides:
     search.setPromptText(if PlatformTools.mac then "Search files     ⌘ K" else "Search files     Ctrl K")
     search.getStyleClass.add("search-field")
     search.setOnAction(_ =>
-      files.find(f => state.languageEnabled(f.language) && f.name.toLowerCase.contains(search.getText.toLowerCase)) match
+      files.find(f =>
+        state.languageEnabled(f.language) && f.name.toLowerCase.contains(search.getText.toLowerCase)
+      ) match
         case Some(file) =>
           openFile(file)
           codeArea.requestFocus()
-        case None => matchingSymbols.headOption.map(openSymbol).getOrElse(active.find(search.getText).headOption.foreach(runFound))
+        case None =>
+          matchingSymbols.headOption.map(openSymbol).getOrElse(active.find(search.getText).headOption.foreach(runFound))
     )
     search.setOnKeyPressed(e => if e.getCode == KeyCode.ESCAPE then search.clear())
     def tool(title: String, key: String, action: () => Unit): Button =
@@ -70,16 +53,27 @@ private[forge] trait IdeSides:
     moduleTools.managedProperty().bind(javafx.beans.binding.Bindings.isNotEmpty(moduleTools.getChildren))
     moduleStatus.setAlignment(Pos.CENTER)
     commandResults.getStyleClass.add("command-results")
-    val actions = HBox(5, performance, runs.target, tool("Run selected target", "run", () => runs.run(runCurrentFile())),
+    val actions = HBox(
+      5,
+      performance,
+      runs.target,
+      tool("Run selected target", "run", () => runs.run(runCurrentFile())),
       tool("Debug", "debug", () => startDebug()),
-      tool("Toggle console", "terminal", () =>
-        bottomTabs.setVisible(!bottomTabs.isVisible)
-      ), pluginTools, moduleTools, tool("Configure", "settings", () => openConstructor()))
+      tool(
+        "Toggle console",
+        "terminal",
+        () =>
+          bottomTabs.setVisible(!bottomTabs.isVisible)
+      ),
+      pluginTools,
+      moduleTools,
+      tool("Configure", "settings", () => openConstructor())
+    )
     actions.setAlignment(Pos.CENTER_RIGHT)
     val top: Region =
-      if PlatformTools.mac then HeaderBar(brand, search, actions): @nowarn("cat=deprecation")
+      if PlatformTools.mac then HeaderBar(brand, search, actions)
       else
-        val bar = HBox(10,brand,spacerHBox(),search,spacerHBox(),actions)
+        val bar = HBox(10, brand, spacerHBox(), search, spacerHBox(), actions)
         bar.setAlignment(Pos.CENTER_LEFT)
         bar
     top.getStyleClass.add("topbar")
@@ -109,8 +103,17 @@ private[forge] trait IdeSides:
       sideButton(".NET", "dotnet")
     if state.buildPanel.get() && state.mode != PerformanceMode.Notepad then
       sideButton("Build", "build")
+    if state.mode != PerformanceMode.Notepad then sideButton("Tasks", "tasks")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
       navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
+    // The tools of a task, beside the panels: each opens a window of its own.
+    if project.nonEmpty && state.mode != PerformanceMode.Notepad then
+      navRail.getChildren.addAll(
+        navButton("Agents and Battle", "agents", false, () => showBattle()),
+        navButton("Flight Recorder", "flight", false, () => showFlight()),
+        navButton("Live Backend Map", "map", false, () => showTraces()),
+        navButton("Workflows", "workflow", false, () => showWorkflows())
+      )
     navRail.getChildren.addAll(pluginButtons("sidebar", 5)*)
     scripts.panels.foreach { (plugin, dir, panel) =>
       val key = panelKey(plugin.id)
@@ -130,32 +133,41 @@ private[forge] trait IdeSides:
     val spacer = VBox()
     VBox.setVgrow(spacer, Priority.ALWAYS)
     navRail.getChildren.addAll(spacer, navButton("Modules & Settings", "settings", false, () => openConstructor()))
-    if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get()) then showSide("project")
+    if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get())
+    then showSide("project")
     else if sideMode.startsWith(panelPrefix) && panelNode(sideMode).isEmpty then showSide("project")
     // Moving the panel out and back would take the cursor out of its fields.
     else if !sideMode.startsWith(panelPrefix) then showSide(sideMode)
     else sideButtons.get(sideMode).foreach(_.getStyleClass.add("selected"))
 
-  private[forge] val sideButtons = mutable.Map.empty[String,Button]
+  /** The Tasks panel: what runs for the person now and what ended a moment ago, with a way to stop it. */
+  private[forge] lazy val taskView: TaskView = TaskView(taskQueue)
+
+  private[forge] val sideButtons = mutable.Map.empty[String, Button]
   private[forge] def sideButton(tooltip: String, key: String): Unit =
-    val b = navButton(tooltip, key, false, () => {
-      // Asking for a panel while only the editor is shown brings the side panel back.
-      showSidePanel(true)
-      showSide(key)
-    })
+    val b = navButton(
+      tooltip,
+      key,
+      false,
+      () => {
+        // Asking for a panel while only the editor is shown brings the side panel back.
+        showSidePanel(true)
+        showSide(key)
+      }
+    )
     sideButtons(key) = b
     navRail.getChildren.add(b)
 
   private[forge] def navButton(tooltip: String, glyph: String, selected: Boolean, action: () => Unit): Button =
     val result = button("", if selected then "nav-button selected" else "nav-button", action)
     result.setGraphic(icon(glyph))
-    result.setTooltip(Tooltip(UiText(tooltip)))
-    result.setAccessibleText(UiText(tooltip))
+    result.setTooltip(Tooltip(tooltip))
+    result.setAccessibleText(tooltip)
     result
 
   private[forge] def showSide(mode: String): Unit =
     sideMode = mode
-    sideButtons.foreach((key,b) =>
+    sideButtons.foreach((key, b) =>
       b.getStyleClass.remove("selected")
       if key == mode then b.getStyleClass.add("selected")
     )
@@ -164,11 +176,12 @@ private[forge] trait IdeSides:
       case "vcs" =>
         sideContent.getChildren.add(vcs.side)
         vcs.refresh()
-      case "database" => sideContent.getChildren.add(databases.view())
-      case "docker" => sideContent.getChildren.add(containers.view())
+      case "database"                         => sideContent.getChildren.add(databases.view())
+      case "docker"                           => sideContent.getChildren.add(containers.view())
       case key if key.startsWith(panelPrefix) => panelNode(key).foreach(sideContent.getChildren.add(_))
-      case "build" => sideContent.getChildren.add(buildView())
-      case "node" =>
+      case "build"                            => sideContent.getChildren.add(buildView())
+      case "tasks"                            => sideContent.getChildren.add(taskView.node)
+      case "node"                             =>
         nodePanel.show(nodes)
         sideContent.getChildren.add(nodePanel.pane)
       case "dotnet" =>
@@ -177,8 +190,11 @@ private[forge] trait IdeSides:
       case _ => sideContent.getChildren.add(projectView())
 
   private[forge] def projectView(): VBox =
-    val header = Ui.paneHeader("Project",Ui.iconButton("Open folder","folder")(chooseProject()),
-      Ui.iconButton("Reload folder","refresh")(project.foreach(p => openProject(p.root,true))))
+    val header = Ui.paneHeader(
+      "Project",
+      Ui.iconButton("Open folder", "folder")(chooseProject()),
+      Ui.iconButton("Reload folder", "refresh")(project.foreach(p => openProject(p.root, true)))
+    )
     outlineToggle.getStyleClass.setAll("button", "outline-toggle")
     outlineToggle.setMaxWidth(Double.MaxValue)
     outlineToggle.setOnAction(_ =>
@@ -187,7 +203,9 @@ private[forge] trait IdeSides:
       outlineToggle.setText(if outline.isVisible then "⌄   Outline" else "›   Outline")
     )
     // A class can have many methods; they must not push the tree away.
-    val outlineScroll = new ScrollPane(outline) { override protected def computeMinHeight(width: Double): Double = math.min(prefHeight(width), 90) }
+    val outlineScroll = new ScrollPane(outline) {
+      override protected def computeMinHeight(width: Double): Double = math.min(prefHeight(width), 90)
+    }
     outlineScroll.setFitToWidth(true)
     outlineScroll.setMaxHeight(220)
     // The least height stops at the limit too: a minimum above the maximum wins, and the list covered the tree.
@@ -213,22 +231,24 @@ private[forge] trait IdeSides:
     project match
       // Without a filter the tree is the folder on disk, everything in it.
       case Some(found) if filter.isEmpty => folderTree.fill(rootItem, found.root, open)
-      case _ =>
+      case _                             =>
         val folders = mutable.Map("" -> rootItem)
         def add(name: String): TreeItem[String] =
-          val pieces = if project.isEmpty then List("src",name) else name.split("/").toList
+          val pieces = if project.isEmpty then List("src", name) else name.split("/").toList
           var parent = rootItem
           var key = ""
           pieces.init.foreach { folder =>
             key += "/" + folder
-            parent = folders.getOrElseUpdate(key, {
-              val node = TreeItem(folder,icon("folder"))
-              node.setExpanded(true)
-              parent.getChildren.add(node)
-              node
-            })
+            parent = folders.getOrElseUpdate(
+              key, {
+                val node = TreeItem(folder, icon("folder"))
+                node.setExpanded(true)
+                parent.getChildren.add(node)
+                node
+              }
+            )
           }
-          val leaf = TreeItem(pieces.last,FileIcons(pieces.last))
+          val leaf = TreeItem(pieces.last, FileIcons(pieces.last))
           parent.getChildren.add(leaf)
           leaf
         val wanted = filter.toLowerCase
@@ -236,7 +256,9 @@ private[forge] trait IdeSides:
         val code = files.filter(file => matches(file.name))
         val others = project.fold(Vector.empty[String])(_.others.filter(matches))
         code.take(mostShown).foreach(file => treeFiles(add(file.name)) = file)
-        project.foreach(found => others.take(mostShown - code.size).foreach(name => treePaths(add(name)) = found.root.resolve(name)))
+        project.foreach(found =>
+          others.take(mostShown - code.size).foreach(name => treePaths(add(name)) = found.root.resolve(name))
+        )
         // Thousands of rows would stop the window, and nobody reads them.
         val more = code.size + others.size - mostShown
         if more > 0 then rootItem.getChildren.add(TreeItem(s"… $more more, type more letters"))
@@ -255,24 +277,25 @@ private[forge] trait IdeSides:
     selectingFile = true
     try
       // In the tree of the disk, the folders above the file are opened one by one, which reads them.
-      if search.getText.isEmpty then for found <- project; path <- found.paths.get(currentFile) do
-        var item = fileTree.getRoot
-        var folder = found.root
-        found.root.relativize(path).iterator.asScala.toVector.dropRight(1).foreach { part =>
-          folder = folder.resolve(part)
-          if item != null then
-            item = item.getChildren.asScala.find(child => folderItems.get(child).contains(folder)).orNull
-            if item != null then item.setExpanded(true)
-        }
+      if search.getText.isEmpty then
+        for found <- project; path <- found.paths.get(currentFile) do
+          var item = fileTree.getRoot
+          var folder = found.root
+          found.root.relativize(path).iterator.asScala.toVector.dropRight(1).foreach { part =>
+            folder = folder.resolve(part)
+            if item != null then
+              item = item.getChildren.asScala.find(child => folderItems.get(child).contains(folder)).orNull
+              if item != null then item.setExpanded(true)
+          }
       val wanted = project.flatMap(_.paths.get(currentFile))
-      treeFiles.collectFirst { case (leaf,file) if file == currentFile => leaf }
-        .orElse(treePaths.collectFirst { case (leaf,path) if wanted.contains(path) => leaf }).foreach { leaf =>
-      var parent = leaf.getParent
-      while parent != null do
-        parent.setExpanded(true)
-        parent = parent.getParent
-      fileTree.getSelectionModel.select(leaf)
-    }
+      treeFiles.collectFirst { case (leaf, file) if file == currentFile => leaf }
+        .orElse(treePaths.collectFirst { case (leaf, path) if wanted.contains(path) => leaf }).foreach { leaf =>
+          var parent = leaf.getParent
+          while parent != null do
+            parent.setExpanded(true)
+            parent = parent.getParent
+          fileTree.getSelectionModel.select(leaf)
+        }
     finally selectingFile = false
 
   private[forge] lazy val databases: DatabasePanel = DatabasePanel(new DatabasePanel.Ide:
@@ -292,29 +315,46 @@ private[forge] trait IdeSides:
     buildTaskCombo.setItems(FXCollections.observableArrayList(BuildTask.values*))
     if buildTaskCombo.getValue == null then buildTaskCombo.setValue(BuildTask.Build)
     pythonFrameworkCombo.setItems(FXCollections.observableArrayList(PythonFramework.values*))
-    if pythonFrameworkCombo.getValue == null then pythonFrameworkCombo.setValue(state.framework.get().getOrElse(PythonFramework.FastAPI))
+    if pythonFrameworkCombo.getValue == null then
+      pythonFrameworkCombo.setValue(state.framework.get().getOrElse(PythonFramework.FastAPI))
     pythonFrameworkCombo.visibleProperty().bind(buildToolCombo.valueProperty().isEqualTo(BuildTool.Python))
     pythonFrameworkCombo.managedProperty().bind(pythonFrameworkCombo.visibleProperty())
-    val browse = button("Browse", "", () =>
-      val chooser = DirectoryChooser()
-      chooser.setTitle("Select project directory")
-      val directory = chooser.showDialog(root.getScene.getWindow)
-      if directory != null then projectPathInput.setText(directory.getAbsolutePath)
+    val browse = button(
+      "Browse",
+      "",
+      () =>
+        val chooser = DirectoryChooser()
+        chooser.setTitle("Select project directory")
+        val directory = chooser.showDialog(root.getScene.getWindow)
+        if directory != null then projectPathInput.setText(directory.getAbsolutePath)
     )
     val pathRow = HBox(6, projectPathInput, browse)
     HBox.setHgrow(projectPathInput, Priority.ALWAYS)
     val run = button("Run task", "primary-button", () => runBuildTask())
-    val stop = button("Stop", "", () =>
-      activeBuild.foreach(_.cancel())
-      activeBuild = None
+    val stop = button(
+      "Stop",
+      "",
+      () =>
+        activeBuild.foreach(_.cancel())
+        activeBuild = None
     )
     val actions = HBox(6, run, stop)
-    val descriptor = label("Real CLI execution. A matching project descriptor is required.\nPython Run uses the selected Django, Flask or FastAPI profile.", "muted small wrap")
-    Seq(buildToolCombo,buildTaskCombo,pythonFrameworkCombo).foreach(_.setMaxWidth(Double.MaxValue))
-    val framework = Ui.field("Framework",pythonFrameworkCombo)
+    val descriptor = label(
+      "Real CLI execution. A matching project descriptor is required.\nPython Run uses the selected Django, Flask or FastAPI profile.",
+      "muted small wrap"
+    )
+    Seq(buildToolCombo, buildTaskCombo, pythonFrameworkCombo).foreach(_.setMaxWidth(Double.MaxValue))
+    val framework = Ui.field("Framework", pythonFrameworkCombo)
     framework.visibleProperty().bind(pythonFrameworkCombo.visibleProperty())
     framework.managedProperty().bind(framework.visibleProperty())
-    val body = VBox(Ui.field("Project directory", pathRow), Ui.field("Tool",buildToolCombo), Ui.field("Task",buildTaskCombo), framework, actions, descriptor)
+    val body = VBox(
+      Ui.field("Project directory", pathRow),
+      Ui.field("Tool", buildToolCombo),
+      Ui.field("Task", buildTaskCombo),
+      framework,
+      actions,
+      descriptor
+    )
     body.getStyleClass.add("side-view")
     val box = VBox(Ui.paneHeader("Build"), body)
     box
@@ -327,22 +367,28 @@ private[forge] trait IdeSides:
     val task = buildTaskCombo.getValue
     val project = Paths.get(projectPathInput.getText).toAbsolutePath.normalize()
     BuildService.locate(tool) match
-      case None => appendTerminal(tool.displayName + " CLI not found in PATH or standard user directories")
+      case None             => appendTerminal(tool.displayName + " CLI not found in PATH or standard user directories")
       case Some(executable) =>
-        if tool == BuildTool.Python && task == BuildTask.Clean then appendTerminal("Clean is not supported for Python; use Build or Test")
-        else if !BuildService.descriptorExists(tool, project) then appendTerminal(s"Missing ${tool.descriptor} (or supported alternative) in $project")
+        if tool == BuildTool.Python && task == BuildTask.Clean then
+          appendTerminal("Clean is not supported for Python; use Build or Test")
+        else if !BuildService.descriptorExists(tool, project) then
+          appendTerminal(s"Missing ${tool.descriptor} (or supported alternative) in $project")
         else
-          val command = if tool == BuildTool.Python && task == BuildTask.Run then pythonFrameworkCombo.getValue.runCommand(executable)
-            else BuildService.command(tool, task, executable)
+          val command = if tool == BuildTool.Python && task == BuildTask.Run then
+            pythonFrameworkCombo.getValue.runCommand(executable)
+          else BuildService.command(tool, task, executable)
           showConsole("Output")
           recent.touch(project)
           appendTerminal(s"$tool $task in $project")
           try
             val execution = CliRunner.start(command, project, 600.seconds)
+            taskQueue.track(s"$tool $task", "build", execution)
             activeBuild = Some(execution)
-            execution.result.whenComplete((result, error) => Platform.runLater(() =>
-              activeBuild = None
-              if error != null then appendTerminal(error.getMessage)
-              else appendTerminal(result.combinedOutput + s"\n${tool.displayName} finished · exit ${result.exitCode}")
-            ))
+            execution.result.whenComplete((result, error) =>
+              Platform.runLater(() =>
+                activeBuild = None
+                if error != null then appendTerminal(error.getMessage)
+                else appendTerminal(result.combinedOutput + s"\n${tool.displayName} finished · exit ${result.exitCode}")
+              )
+            )
           catch case error: Exception => appendTerminal(error.getMessage)

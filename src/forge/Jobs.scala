@@ -1,13 +1,13 @@
 package forge
 
-import java.util.concurrent.{ConcurrentHashMap, Executors, TimeUnit}
+import java.util.concurrent.{ConcurrentHashMap, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
 import scala.util.{Failure, Success, Try}
 
 /** Long work, one after another, that can be watched and stopped. */
 final class Jobs extends AutoCloseable:
   import Jobs.*
-  private val worker = Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("aivrelon-jobs").factory())
+  private val worker = Threads.single("aivrelon-jobs")
   private val known = ConcurrentHashMap[String, Job]()
   private val count = AtomicInteger()
 
@@ -16,9 +16,10 @@ final class Jobs extends AutoCloseable:
     val job = Job("job-" + count.incrementAndGet(), title)
     known.put(job.id, job)
     worker.execute { () =>
-      if job.start() then Try(work(job)) match
-        case Success(output) => job.finish(State.Done, output)
-        case Failure(problem) => job.finish(State.Failed, Problems.text(problem))
+      if job.start() then
+        Try(work(job)) match
+          case Success(output)  => job.finish(State.Done, output)
+          case Failure(problem) => job.finish(State.Failed, Problems.text(problem))
     }
     job
 
@@ -42,6 +43,7 @@ object Jobs:
     private var stopper: () => Unit = () => ()
     def state: State = synchronized(now)
     def output: String = synchronized(text)
+
     /** What to do when the job is cancelled. A job that was cancelled already is stopped at once. */
     def onCancel(stop: () => Unit): Unit = synchronized {
       stopper = stop

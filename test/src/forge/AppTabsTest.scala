@@ -6,7 +6,9 @@ class AppTabsTest extends AppSuite:
   private val shop = "class Shop {\n  int price = 20;\n}\n"
   override protected def files = Map("a/Shop.java" -> shop, "notes.py" -> "print(1)\n", "z.md" -> "# z\n")
 
-  private def state = on(s"current=${ide.currentFile.name} shown=${ide.codeArea.getText.replace("\n", "|")} tabs=${ide.editorTabs.getTabs.size} dirty=${ide.project.get.modified.map(_.name)}")
+  private def state = on(
+    s"current=${ide.currentFile.name} shown=${ide.codeArea.getText.replace("\n", "|")} tabs=${ide.editorTabs.getTabs.size} dirty=${ide.project.get.modified.map(_.name)}"
+  )
 
   test("after the folder is read again the editor still shows the file") {
     open("notes.py")
@@ -36,7 +38,11 @@ class AppTabsTest extends AppSuite:
       Thread.sleep(700)
       assert(on(ide.codeArea.getText).nonEmpty, s"$first $last after close: $state")
       open(last)
-      assertEquals(on(ide.codeArea.getText), java.nio.file.Files.readString(folder.resolve(last)), s"$first $last: $state")
+      assertEquals(
+        on(ide.codeArea.getText),
+        java.nio.file.Files.readString(folder.resolve(last)),
+        s"$first $last: $state"
+      )
   }
 
   test("an old copy of a file, left from before a reload, shows the text and not an empty editor") {

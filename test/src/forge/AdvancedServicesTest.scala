@@ -7,14 +7,24 @@ import scala.concurrent.duration.*
 
 final class AdvancedServicesTest extends FunSuite:
   private val theme = ThemeDefinition(
-    "midnight-glass", "Midnight Glass", "dark", "#101218", "#181b24",
-    "#f4f5f7", "#a9afbd", "#c6f45d", "#11141c"
+    "midnight-glass",
+    "Midnight Glass",
+    "dark",
+    "#101218",
+    "#181b24",
+    "#f4f5f7",
+    "#a9afbd",
+    "#c6f45d",
+    "#11141c"
   )
 
   test("Build commands cover JVM, native, Rust and Python tools") {
     assertEquals(BuildService.command(BuildTool.Maven, BuildTask.Build, "mvn"), Seq("mvn", "package"))
     assertEquals(BuildService.command(BuildTool.Gradle, BuildTask.Test, "gradle"), Seq("gradle", "test"))
-    assertEquals(BuildService.command(BuildTool.CMake, BuildTask.Configure, "cmake"), Seq("cmake", "-S", ".", "-B", "build"))
+    assertEquals(
+      BuildService.command(BuildTool.CMake, BuildTask.Configure, "cmake"),
+      Seq("cmake", "-S", ".", "-B", "build")
+    )
     assertEquals(BuildService.command(BuildTool.Cargo, BuildTask.Run, "cargo"), Seq("cargo", "run"))
     assertEquals(BuildService.command(BuildTool.Python, BuildTask.Test, "python3"), Seq("python3", "-m", "pytest"))
     assertEquals(PythonFramework.FastAPI.runCommand("python3"), Seq("uvicorn", "main:app", "--reload"))
@@ -41,8 +51,14 @@ final class AdvancedServicesTest extends FunSuite:
     val quoted = theme.copy(name = "Midnight \"Glass\"\nCustom")
     assertEquals(ThemeContract.parse(quoted.serialized), Right(quoted))
     assertEquals(ThemeContract.parse("```json\n" + theme.serialized + "\n```"), Right(theme))
-    assertEquals(ThemeContract.parse("kimi version 2.10.0\nreasoning\n" + theme.serialized + "\nTo resume this session"), Right(theme))
-    assertEquals(JsonContracts.lastObject("Text with a brace in \\\"a string\\\": {\"x\":\"}\"}\n" + theme.serialized), Right(theme.serialized))
+    assertEquals(
+      ThemeContract.parse("kimi version 2.10.0\nreasoning\n" + theme.serialized + "\nTo resume this session"),
+      Right(theme)
+    )
+    assertEquals(
+      JsonContracts.lastObject("Text with a brace in \\\"a string\\\": {\"x\":\"}\"}\n" + theme.serialized),
+      Right(theme.serialized)
+    )
     assert(ThemeContract.contrast(theme.text, theme.background) >= 4.5)
   }
 
@@ -55,17 +71,20 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("Maven coordinates and isolated cache are validated") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val scalaCli = Paths.get("/opt/tools/scala-cli")
     val command = DownloadService.libraryCommand(scalaCli, "org.apache.commons:commons-lang3:3.20.0")
     assert(command.exists(_.contains("--dep")))
     assert(DownloadService.libraryCommand(scalaCli, "bad input; rm -rf /").isLeft)
     val target = Paths.get("/tmp/aivrelon-cache")
-    assertEquals(DownloadService.libraryEnvironment(target).get("COURSIER_CACHE"), Some("/tmp/aivrelon-cache/maven-cache"))
+    assertEquals(
+      DownloadService.libraryEnvironment(target).get("COURSIER_CACHE"),
+      Some("/tmp/aivrelon-cache/maven-cache")
+    )
   }
 
   test("SDK steps stay scoped to the selected target and Rust is isolated") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val target = Paths.get("/tmp/aivrelon-sdk")
     val rustSteps = DownloadService.steps(InstallResource.RustSdk, target, Paths.get("scala-cli"))
     assert(rustSteps.exists(_.exists(_.contains("--no-modify-path"))))
@@ -84,10 +103,18 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("AI debug actions are parsed through a strict allowlist") {
-    assertEquals(AiDebugAgent.parse("{\"action\":\"set_breakpoint\",\"line\":9}"), Right(DebugAgentAction.SetBreakpoint(9)))
+    assertEquals(
+      AiDebugAgent.parse("{\"action\":\"set_breakpoint\",\"line\":9}"),
+      Right(DebugAgentAction.SetBreakpoint(9))
+    )
     assertEquals(AiDebugAgent.parse("```json\n{\"action\":\"pause\"}\n```"), Right(DebugAgentAction.Pause))
     assertEquals(AiDebugAgent.parse("{\"action\":\"inspect\"}"), Right(DebugAgentAction.Inspect))
-    assertEquals(AiDebugAgent.parse("kimi version 2.10.0\nreasoning\n{\"action\":\"set_breakpoint\",\"line\":9,\"reason\":\"Inspect validate\"}\nTo resume this session"), Right(DebugAgentAction.SetBreakpoint(9)))
+    assertEquals(
+      AiDebugAgent.parse(
+        "kimi version 2.10.0\nreasoning\n{\"action\":\"set_breakpoint\",\"line\":9,\"reason\":\"Inspect validate\"}\nTo resume this session"
+      ),
+      Right(DebugAgentAction.SetBreakpoint(9))
+    )
     assert(AiDebugAgent.parse("{\"action\":\"shell\",\"command\":\"rm -rf /\"}").isLeft)
     assert(AiDebugAgent.parse("{\"action\":\"set_breakpoint\",\"line\":0}").isLeft)
     assert(AiDebugAgent.parse("Run arbitrary commands").isLeft)
@@ -97,13 +124,20 @@ final class AdvancedServicesTest extends FunSuite:
     val home = Paths.get(System.getProperty("java.home"))
     val recording = Paths.get("build/aivrelon-test.jfr")
     assert(JvmDiagnostics.command(home, "abc", JvmProbe.HeapInfo, recording).isLeft)
-    assertEquals(JvmDiagnostics.command(home, "123", JvmProbe.HeapInfo, recording).map(_.take(3)), Right(Seq(home.resolve(if PlatformTools.windows then "bin/jcmd.exe" else "bin/jcmd").toString, "123", "GC.heap_info")))
+    assertEquals(
+      JvmDiagnostics.command(home, "123", JvmProbe.HeapInfo, recording).map(_.take(3)),
+      Right(Seq(
+        home.resolve(if PlatformTools.windows then "bin/jcmd.exe" else "bin/jcmd").toString,
+        "123",
+        "GC.heap_info"
+      ))
+    )
     assert(JvmDiagnostics.command(home, "123", JvmProbe.JfrStart, recording).exists(_.contains("duration=60s")))
     assert(JvmDiagnostics.command(home, "123", JvmProbe.JfrStop, recording).exists(_.contains("name=ForgeAnalysis")))
   }
 
   test("CLI runner passes explicit environment and returns real output") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val execution = CliRunner.start(
       Seq("/bin/sh", "-c", "printf '%s' \"$AIVRELON_TEST_VALUE\""),
       Paths.get(System.getProperty("user.dir")),
@@ -116,7 +150,7 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("CLI cancellation is observable") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val execution = CliRunner.start(Seq("/bin/sleep", "5"), Paths.get(System.getProperty("user.dir")), 10.seconds)
     execution.cancel()
     val result = execution.result.get(5, TimeUnit.SECONDS)
@@ -148,7 +182,11 @@ final class AdvancedServicesTest extends FunSuite:
 
 class JvmListTest extends munit.FunSuite:
   test("running Java programs are listed by name, without the asking one and aivrelon") {
-    val listed = "101 app.Main --port 80\n102 /opt/tool.jar\n103 jdk.jcmd/sun.tools.jcmd.JCmd -l\n104\n55 aivrelon\n106 jdk.compiler/com.sun.tools.javac.launcher.SourceLauncher /x/Tool.java\n"
+    val listed =
+      "101 app.Main --port 80\n102 /opt/tool.jar\n103 jdk.jcmd/sun.tools.jcmd.JCmd -l\n104\n55 aivrelon\n106 jdk.compiler/com.sun.tools.javac.launcher.SourceLauncher /x/Tool.java\n"
     val found = JvmDiagnostics.programs(listed, 55)
-    assertEquals(found.map(p => p.pid -> p.name), Vector("101" -> "Main", "102" -> "tool.jar", "104" -> "Java", "106" -> "Tool.java"))
+    assertEquals(
+      found.map(p => p.pid -> p.name),
+      Vector("101" -> "Main", "102" -> "tool.jar", "104" -> "Java", "106" -> "Tool.java")
+    )
   }

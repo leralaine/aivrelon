@@ -25,5 +25,8 @@ class GitAmendTest extends munit.FunSuite:
       git.amend("Better words")
       assertEquals(git.invoke("log", "--pretty=%s").trim, "Better words")
       assertEquals(git.invoke("show", "HEAD:a.txt").trim, "two")
-    finally Using.resource(Files.walk(root))(_.iterator.asScala.toVector.reverse.foreach { (p: Path) => p.toFile.setWritable(true); Files.deleteIfExists(p) })
+    finally
+      Using.resource(Files.walk(root))(_.iterator.asScala.toVector.reverse.foreach { (p: Path) =>
+        p.toFile.setWritable(true); Files.deleteIfExists(p)
+      })
   }

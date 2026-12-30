@@ -1,7 +1,7 @@
 package forge
 
-/** spring.jpa.open-in-view keeps the database open during a web request.
-  * Spring Boot has it on unless the settings say false.
+/** spring.jpa.open-in-view keeps the database open during a web request. Spring Boot has it on unless the settings say
+  * false.
   */
 object OpenInView:
   private val off = """(?m)^\s*(?:spring\.jpa\.)?open-in-view\s*[=:]\s*false\b""".r

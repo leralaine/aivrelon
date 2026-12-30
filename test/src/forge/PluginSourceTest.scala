@@ -1,14 +1,15 @@
 package forge
 
-import java.io.{ByteArrayOutputStream, OutputStream}
 import java.nio.file.{Files, Path}
 import java.util.zip.{ZipEntry, ZipOutputStream}
 
 class PluginSourceTest extends munit.FunSuite:
   private def minimal(source: String, more: String = "") =
     s"""{"id":"demo","name":"Demo","version":"1.0.0","api":1,"source":$source,"commands":[{"id":"a","title":"A","insert":"x"}]$more}"""
-  private val good = """{"repository":"https://github.com/leralaine/aivrelon-plugin-tidy","ref":"v1.2.0","build":"none"}"""
-  private def problems(json: String): Vector[String] = PluginManifest.parse(json).left.getOrElse(Vector.empty).map(_.toString)
+  private val good =
+    """{"repository":"https://github.com/leralaine/aivrelon-plugin-tidy","ref":"v1.2.0","build":"none"}"""
+  private def problems(json: String): Vector[String] =
+    PluginManifest.parse(json).left.getOrElse(Vector.empty).map(_.toString)
   private def fails(json: String, parts: String*): Unit =
     val found = problems(json)
     assert(found.nonEmpty, "the manifest was accepted")
@@ -26,7 +27,8 @@ class PluginSourceTest extends munit.FunSuite:
   }
 
   test("a manifest without a source block has none") {
-    val json = """{"id":"demo","name":"Demo","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","insert":"x"}]}"""
+    val json =
+      """{"id":"demo","name":"Demo","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","insert":"x"}]}"""
     assertEquals(PluginManifest.parse(json).toOption.get.source, None)
   }
 
@@ -43,7 +45,10 @@ class PluginSourceTest extends munit.FunSuite:
   }
 
   test("a platform that does not exist is refused") {
-    fails(minimal("""{"repository":"https://github.com/a/b","ref":"v1","build":"none","platforms":["haiku"]}"""), "source.platforms[0]")
+    fails(
+      minimal("""{"repository":"https://github.com/a/b","ref":"v1","build":"none","platforms":["haiku"]}"""),
+      "source.platforms[0]"
+    )
   }
 
   test("an unknown field inside source is refused") {
@@ -56,10 +61,14 @@ class PluginSourceTest extends munit.FunSuite:
 
   // SR-02: the address of the archive is built from the repository and the ref.
   test("the archive address follows GitHub") {
-    assertEquals(PluginSource.archiveUrl("https://github.com/leralaine/aivrelon-plugin-tidy", "v1.2.0"),
-      Right("https://github.com/leralaine/aivrelon-plugin-tidy/archive/v1.2.0.zip"))
-    assertEquals(PluginSource.archiveUrl("https://github.com/leralaine/aivrelon-plugin-tidy.git/", "feature/x"),
-      Right("https://github.com/leralaine/aivrelon-plugin-tidy/archive/feature/x.zip"))
+    assertEquals(
+      PluginSource.archiveUrl("https://github.com/leralaine/aivrelon-plugin-tidy", "v1.2.0"),
+      Right("https://github.com/leralaine/aivrelon-plugin-tidy/archive/v1.2.0.zip")
+    )
+    assertEquals(
+      PluginSource.archiveUrl("https://github.com/leralaine/aivrelon-plugin-tidy.git/", "feature/x"),
+      Right("https://github.com/leralaine/aivrelon-plugin-tidy/archive/feature/x.zip")
+    )
   }
 
   test("a ref with dots that climb out of the path is refused") {
@@ -81,7 +90,8 @@ class PluginSourceTest extends munit.FunSuite:
   // SR-06: what was installed is written beside the plugin and read back.
   test("the record of an installation survives a round trip") {
     val dir = tempDir()
-    val record = SourceRecord("https://github.com/a/b", "v1.2.0", "git", Some("0123456789abcdef0123456789abcdef01234567"))
+    val record =
+      SourceRecord("https://github.com/a/b", "v1.2.0", "git", Some("0123456789abcdef0123456789abcdef01234567"))
     PluginSource.writeRecord(dir, record)
     assertEquals(PluginSource.readRecord(dir), Some(record))
     assertEquals(PluginSource.readRecord(tempDir()), None)
@@ -95,7 +105,8 @@ class PluginSourceTest extends munit.FunSuite:
 
   // SR-07: the catalog file.
   test("the catalog lists entries with their repository") {
-    val text = """[{"id":"tidy-text","name":"Tidy text","repository":"https://github.com/a/aivrelon-plugin-tidy","ref":"v1.2.0","description":"Cleans up."}]"""
+    val text =
+      """[{"id":"tidy-text","name":"Tidy text","repository":"https://github.com/a/aivrelon-plugin-tidy","ref":"v1.2.0","description":"Cleans up."}]"""
     assertEquals(PluginCatalog.parse(text).map(_.map(_.id)), Right(Vector("tidy-text")))
   }
 
@@ -116,7 +127,10 @@ class PluginSourceTest extends munit.FunSuite:
   test("the repository must be the one the plugin names") {
     val manifest = PluginManifest.parse(minimal(good)).toOption.get
     assert(PluginRepositories.checkRepository(manifest, "https://github.com/leralaine/aivrelon-plugin-tidy/").isRight)
-    assert(PluginRepositories.checkRepository(manifest, "https://github.com/leralaine/aivrelon-plugin-tidy.git").isRight)
+    assert(PluginRepositories.checkRepository(
+      manifest,
+      "https://github.com/leralaine/aivrelon-plugin-tidy.git"
+    ).isRight)
     assert(PluginRepositories.checkRepository(manifest, "https://github.com/someone/else").isLeft)
   }
 
@@ -127,10 +141,12 @@ class PluginSourceTest extends munit.FunSuite:
     files.foreach((name, text) =>
       val file = dir.resolve(name)
       Files.createDirectories(file.getParent)
-      Files.writeString(file, text))
+      Files.writeString(file, text)
+    )
     dir
 
-  private val javaPlugin = """{"id":"hello","name":"Hello","version":"1.0.0","api":1,"jar":"hello.jar","class":"hello.Hello","source":{"repository":"https://github.com/a/aivrelon-plugin-hello","ref":"v1","build":"javac"}}"""
+  private val javaPlugin =
+    """{"id":"hello","name":"Hello","version":"1.0.0","api":1,"jar":"hello.jar","class":"hello.Hello","source":{"repository":"https://github.com/a/aivrelon-plugin-hello","ref":"v1","build":"javac"}}"""
   private val helloSource = "package hello;\npublic class Hello {\n}\n"
 
   test("javac builds the sources into the jar") {
@@ -141,21 +157,26 @@ class PluginSourceTest extends munit.FunSuite:
   }
 
   test("a repository with a committed jar is still built from its sources") {
-    val dir = folder(javaPlugin, Map("src/hello/Hello.java" -> "package hello;\npublic class Hello {\n}\n", "hello.jar" -> "old"))
+    val dir = folder(
+      javaPlugin,
+      Map("src/hello/Hello.java" -> "package hello;\npublic class Hello {\n}\n", "hello.jar" -> "old")
+    )
     val manifest = PluginManifest.read(dir).toOption.get
     assertEquals(PluginRepositories.finish(dir, manifest, "linux"), Right(()))
     assert(Files.size(dir.resolve("hello.jar")) > 3)
   }
 
   test("a compile error names the file and the line") {
-    val dir = folder(javaPlugin, Map("src/hello/Hello.java" -> "package hello;\npublic class Hello {\n  int x = ;\n}\n"))
+    val dir =
+      folder(javaPlugin, Map("src/hello/Hello.java" -> "package hello;\npublic class Hello {\n  int x = ;\n}\n"))
     val manifest = PluginManifest.read(dir).toOption.get
     val found = PluginRepositories.finish(dir, manifest, "linux").left.getOrElse(Vector.empty).map(_.toString)
     assert(found.exists(_.contains("Hello.java:3")), found.toString)
   }
 
   test("build none runs no compiler and writes no jar") {
-    val json = """{"id":"quiet","name":"Quiet","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","insert":"x"}],"source":{"repository":"https://github.com/a/b","ref":"v1","build":"none"}}"""
+    val json =
+      """{"id":"quiet","name":"Quiet","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","insert":"x"}],"source":{"repository":"https://github.com/a/b","ref":"v1","build":"none"}}"""
     val dir = folder(json, Map("src/hello/Hello.java" -> helloSource))
     val manifest = PluginManifest.read(dir).toOption.get
     assertEquals(PluginRepositories.finish(dir, manifest, "linux"), Right(()))
@@ -164,17 +185,22 @@ class PluginSourceTest extends munit.FunSuite:
 
   test("a build script in the repository is never run") {
     val marker = tempDir().resolve("ran")
-    val dir = folder(javaPlugin, Map(
-      "src/hello/Hello.java" -> helloSource,
-      "build.sh" -> s"touch '$marker'\n",
-      "Makefile" -> s"all:\n\ttouch '$marker'\n"))
+    val dir = folder(
+      javaPlugin,
+      Map(
+        "src/hello/Hello.java" -> helloSource,
+        "build.sh" -> s"touch '$marker'\n",
+        "Makefile" -> s"all:\n\ttouch '$marker'\n"
+      )
+    )
     val manifest = PluginManifest.read(dir).toOption.get
     assertEquals(PluginRepositories.finish(dir, manifest, "linux"), Right(()))
     assertEquals(Files.exists(marker), false)
   }
 
   test("a plugin for another system is refused before anything is built") {
-    val json = """{"id":"mac-only","name":"Mac","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","insert":"x"}],"source":{"repository":"https://github.com/a/b","ref":"v1","build":"none","platforms":["mac"]}}"""
+    val json =
+      """{"id":"mac-only","name":"Mac","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","insert":"x"}],"source":{"repository":"https://github.com/a/b","ref":"v1","build":"none","platforms":["mac"]}}"""
     val dir = folder(json, Map())
     val manifest = PluginManifest.read(dir).toOption.get
     assert(PluginRepositories.finish(dir, manifest, "windows").isLeft)
@@ -194,7 +220,8 @@ class PluginSourceTest extends munit.FunSuite:
     file
 
   test("an archive loses its top folder") {
-    val archive = zip("aivrelon-plugin-tidy-1.2.0/plugin.json" -> "{}", "aivrelon-plugin-tidy-1.2.0/src/A.java" -> "class A {}")
+    val archive =
+      zip("aivrelon-plugin-tidy-1.2.0/plugin.json" -> "{}", "aivrelon-plugin-tidy-1.2.0/src/A.java" -> "class A {}")
     val target = tempDir()
     assertEquals(PluginRepositories.unpack(archive, target), Right(()))
     assert(Files.isRegularFile(target.resolve("plugin.json")))

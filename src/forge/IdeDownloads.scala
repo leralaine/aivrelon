@@ -1,39 +1,12 @@
 package forge
-import scala.annotation.nowarn
-import javafx.animation.{KeyFrame, Timeline}
-import javafx.application.{Application, Platform}
-import javafx.beans.property.ReadOnlyStringWrapper
-import javafx.collections.{FXCollections, ObservableList}
-import javafx.concurrent.Task
-import javafx.event.ActionEvent
-import javafx.geometry.{Insets, Orientation, Pos}
-import javafx.scene.{Scene, control => jfxc, shape => jfxshape}
-import javafx.scene.control.*
-import javafx.scene.input.{KeyCode, KeyCodeCombination, KeyCombination, KeyEvent}
-import javafx.scene.layout.*
-import javafx.scene.shape.SVGPath
-import javafx.scene.paint.Color
-import javafx.stage.{DirectoryChooser, Modality, Popup, Stage, StageStyle}
-import javafx.util.Duration
-import org.fxmisc.richtext.CodeArea
-import org.fxmisc.richtext.LineNumberFactory
+import javafx.application.Platform
 import java.nio.file.{Files, Path, Paths}
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Collections
-import java.util.concurrent.{CompletableFuture, Executors, TimeUnit}
-import java.util.prefs.Preferences
-import scala.collection.mutable
-import scala.jdk.CollectionConverters.*
-import scala.jdk.OptionConverters.*
 import scala.concurrent.duration.*
 import scala.util.Try
-import scala.util.chaining.*
 
 /** Downloading libraries and resources. A part of the main window. */
 private[forge] trait IdeDownloads:
   app: ForgeIde =>
-
 
   private[forge] def resolveUserPath(raw: String): Path =
     val value = Option(raw).getOrElse("").trim
@@ -59,10 +32,11 @@ private[forge] trait IdeDownloads:
       appendTerminal("Xcode toolchain found: /usr/bin/swiftc")
       return
     DownloadService.prepareTarget(resolveUserPath(rawTarget)) match
-      case Left(reason) => setStatus(reason)
+      case Left(reason)  => setStatus(reason)
       case Right(target) =>
         try
-          if resource != InstallResource.XcodeTools then Files.createDirectories(DownloadService.resourceDirectory(resource, target))
+          if resource != InstallResource.XcodeTools then
+            Files.createDirectories(DownloadService.resourceDirectory(resource, target))
           DownloadService.steps(resource, target, scalaCliPath().getOrElse(Paths.get("scala-cli"))) match
             case Left(reason) => setStatus(reason)
             case Right(steps) =>
@@ -71,7 +45,13 @@ private[forge] trait IdeDownloads:
               showConsole("Output")
               appendTerminal(s"Installing ${resource.title} into $target")
               setStatus("Downloading " + resource.title + "…")
-              runDownloadSteps(steps, 0, target, DownloadService.environment(resource, target), resource.title + " installed")
+              runDownloadSteps(
+                steps,
+                0,
+                target,
+                DownloadService.environment(resource, target),
+                resource.title + " installed"
+              )
         catch case error: Exception => setStatus(Problems.text(error))
 
   private[forge] def startLibraryDownload(value: String, rawTarget: String): Unit =
@@ -79,26 +59,35 @@ private[forge] trait IdeDownloads:
       setStatus("Another download is already running")
       return
     DownloadService.prepareTarget(resolveUserPath(rawTarget)) match
-      case Left(reason) => setStatus(reason)
-      case Right(target) => scalaCliPath() match
-        case None => setStatus("Scala CLI was not found in the application bundle")
-        case Some(scalaCli) => DownloadService.libraryCommand(scalaCli, value) match
-          case Left(reason) => setStatus(reason)
-          case Right(command) =>
-            downloadRunning = true
-            downloadCancelled = false
-            showConsole("Output")
-            appendTerminal(s"Resolving ${value.trim} into ${target.resolve("maven-cache")}")
-            setStatus("Resolving Maven library…")
-            val environment = DownloadService.libraryEnvironment(target) + ("JAVA_HOME" -> System.getProperty("java.home"))
-            runDownloadSteps(Vector(command), 0, target, environment, "Maven library and transitive dependencies are ready")
+      case Left(reason)  => setStatus(reason)
+      case Right(target) =>
+        scalaCliPath() match
+          case None           => setStatus("Scala CLI was not found in the application bundle")
+          case Some(scalaCli) =>
+            DownloadService.libraryCommand(scalaCli, value) match
+              case Left(reason)   => setStatus(reason)
+              case Right(command) =>
+                downloadRunning = true
+                downloadCancelled = false
+                showConsole("Output")
+                appendTerminal(s"Resolving ${value.trim} into ${target.resolve("maven-cache")}")
+                setStatus("Resolving Maven library…")
+                val environment = DownloadService.libraryEnvironment(target) +
+                  ("JAVA_HOME" -> System.getProperty("java.home"))
+                runDownloadSteps(
+                  Vector(command),
+                  0,
+                  target,
+                  environment,
+                  "Maven library and transitive dependencies are ready"
+                )
 
   private[forge] def runDownloadSteps(
-      steps: Vector[Seq[String]],
-      index: Int,
-      workingDirectory: Path,
-      environment: Map[String, String],
-      successMessage: String
+    steps: Vector[Seq[String]],
+    index: Int,
+    workingDirectory: Path,
+    environment: Map[String, String],
+    successMessage: String
   ): Unit =
     if downloadCancelled || index >= steps.size then
       downloadRunning = false
@@ -107,35 +96,39 @@ private[forge] trait IdeDownloads:
       return
     try
       val execution = CliRunner.start(steps(index), workingDirectory, 30.minutes, environment)
+      taskQueue.track("Download · step " + (index + 1) + " of " + steps.size, "download", execution)
       activeDownload = Some(execution)
       appendTerminal("❯ " + steps(index).head + " [step " + (index + 1) + "/" + steps.size + "]")
-      execution.result.whenComplete((result, error) => Platform.runLater(() =>
-        activeDownload = None
-        if error != null then
-          downloadRunning = false
-          setStatus(Problems.text(error))
-        else if result.cancelled || downloadCancelled then
-          downloadRunning = false
-          setStatus("Download cancelled; process stopped")
-        else if result.timedOut then
-          downloadRunning = false
-          appendTerminal("Download timed out after 30 minutes")
-          setStatus("Download timed out")
-        else if result.exitCode != 0 then
-          downloadRunning = false
-          appendTerminal(result.combinedOutput + s"\nDownload failed · exit ${result.exitCode}")
-          setStatus("Download failed · exit " + result.exitCode)
-        else
-          if result.combinedOutput.nonEmpty then appendTerminal(result.combinedOutput)
-          if index + 1 == steps.size then
+      execution.result.whenComplete((result, error) =>
+        Platform.runLater(() =>
+          activeDownload = None
+          if error != null then
             downloadRunning = false
-            setStatus(successMessage)
-          else runDownloadSteps(steps, index + 1, workingDirectory, environment, successMessage)
-      ))
-    catch case error: Exception =>
-      downloadRunning = false
-      activeDownload = None
-      setStatus(Problems.text(error))
+            setStatus(Problems.text(error))
+          else if result.cancelled || downloadCancelled then
+            downloadRunning = false
+            setStatus("Download cancelled; process stopped")
+          else if result.timedOut then
+            downloadRunning = false
+            appendTerminal("Download timed out after 30 minutes")
+            setStatus("Download timed out")
+          else if result.exitCode != 0 then
+            downloadRunning = false
+            appendTerminal(result.combinedOutput + s"\nDownload failed · exit ${result.exitCode}")
+            setStatus("Download failed · exit " + result.exitCode)
+          else
+            if result.combinedOutput.nonEmpty then appendTerminal(result.combinedOutput)
+            if index + 1 == steps.size then
+              downloadRunning = false
+              setStatus(successMessage)
+            else runDownloadSteps(steps, index + 1, workingDirectory, environment, successMessage)
+        )
+      )
+    catch
+      case error: Exception =>
+        downloadRunning = false
+        activeDownload = None
+        setStatus(Problems.text(error))
 
   private[forge] def cancelDownload(): Unit =
     if downloadRunning then
@@ -152,24 +145,30 @@ private[forge] trait IdeDownloads:
       return
     val snapshot = aiSnapshot
     providerAction(state.provider.get()) match
-      case None => setStatus("Choose an available AI provider")
+      case None               => setStatus("Choose an available AI provider")
       case Some(requestModel) =>
         setStatus("Generating a validated theme…")
         try
-          val execution = requestModel(ThemeContract.generatorPrompt(mood))
+          val execution =
+            taskQueue.track("Theme · " + mood.take(40), "ai", requestModel(ThemeContract.generatorPrompt(mood)))
           themeGeneration = Some(execution)
-          execution.result.whenComplete((result, error) => Platform.runLater(() =>
-            themeGeneration = None
-            if error != null then setStatus(error.getMessage)
-            else if result.exitCode != 0 then setStatus(result.combinedOutput)
-            else ThemeContract.parse(result.stdout) match
-              case Left(reason) => setStatus("Theme rejected: " + reason)
-              case Right(theme) if snapshot != aiSnapshot || !access.permit("Apply theme " + theme.serialized,theme.serialized) =>
-                setStatus("Theme not applied. Review AI permissions.")
-              case Right(theme) =>
-                customTheme = Some(theme)
-                state.theme.set("Custom")
-                applyAppearance()
-                setStatus("Applied AI theme: " + theme.name)
-          ))
+          execution.result.whenComplete((result, error) =>
+            Platform.runLater(() =>
+              themeGeneration = None
+              if error != null then setStatus(error.getMessage)
+              else if result.exitCode != 0 then setStatus(result.combinedOutput)
+              else
+                ThemeContract.parse(result.stdout) match
+                  case Left(reason) => setStatus("Theme rejected: " + reason)
+                  case Right(theme)
+                      if snapshot != aiSnapshot ||
+                        !access.permit("Apply theme " + theme.serialized, theme.serialized) =>
+                    setStatus("Theme not applied. Review AI permissions.")
+                  case Right(theme) =>
+                    customTheme = Some(theme)
+                    state.theme.set("Custom")
+                    applyAppearance()
+                    setStatus("Applied AI theme: " + theme.name)
+            )
+          )
         catch case error: Exception => setStatus(error.getMessage)

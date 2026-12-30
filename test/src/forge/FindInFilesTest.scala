@@ -3,7 +3,10 @@ package forge
 class FindInFilesTest extends munit.FunSuite:
   test("finds lines of several files, with and without capitals") {
     val files = Vector("a" -> "Total\n  total = total + 1\n", "b" -> "нет\nИТОГ итог\n")
-    assertEquals(FindInFiles.search(files.iterator, "total", matchCase = false).map(hit => (hit.file, hit.line, hit.column)), Vector(("a", 1, 1), ("a", 2, 3)))
+    assertEquals(
+      FindInFiles.search(files.iterator, "total", matchCase = false).map(hit => (hit.file, hit.line, hit.column)),
+      Vector(("a", 1, 1), ("a", 2, 3))
+    )
     assertEquals(FindInFiles.search(files.iterator, "Total", matchCase = true).size, 1)
     assertEquals(FindInFiles.search(files.iterator, "итог", matchCase = false), Vector(Hit("b", 2, 1, "ИТОГ итог")))
     assertEquals(FindInFiles.search(files.iterator, "", matchCase = false), Vector.empty)
@@ -19,7 +22,7 @@ class FindInFilesTest extends munit.FunSuite:
     Files.writeString(root.resolve("A.java"), "needle\n")
     Files.writeString(root.resolve("B.java"), "\ufeffneedle\r\n")
     val project = Project.scan(root)
-    val Vector(a, b) = project.files: @unchecked
+    val Vector(a, _) = project.files: @unchecked
     assertEquals(project.loaded(a), None)
     project.load(a)
     a.code = ""

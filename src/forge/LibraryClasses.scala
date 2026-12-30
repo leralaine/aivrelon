@@ -33,16 +33,23 @@ object LibraryClasses:
     s"<$label>\\s*([^<]*?)\\s*</$label>".r.findFirstMatchIn(text).map(_.group(1))
 
   private[forge] def fromPom(text: String, direct: Boolean): Vector[Dependency] =
-    val properties = "<([\\w.\\-]+)>\\s*([^<$]+?)\\s*</\\1>".r.findAllMatchIn(text).map(m => m.group(1) -> m.group(2)).toMap
+    val properties =
+      "<([\\w.\\-]+)>\\s*([^<$]+?)\\s*</\\1>".r.findAllMatchIn(text).map(m => m.group(1) -> m.group(2)).toMap
     def value(found: Option[String]): Option[String] = found.flatMap { raw =>
       if raw.startsWith("${") then properties.get(raw.stripPrefix("${").stripSuffix("}")) else Some(raw)
     }
     // What a parent only manages, or what a plugin runs on, is not on the class path.
-    val own = text.replaceAll("(?s)<!--.*?-->|<dependencyManagement>.*?</dependencyManagement>|<build>.*?</build>|<exclusions>.*?</exclusions>", "")
+    val own = text.replaceAll(
+      "(?s)<!--.*?-->|<dependencyManagement>.*?</dependencyManagement>|<build>.*?</build>|<exclusions>.*?</exclusions>",
+      ""
+    )
     "(?s)<dependency>(.*?)</dependency>".r.findAllMatchIn(own).map(_.group(1)).filter { block =>
-      direct || !tag(block, "optional").contains("true") && !tag(block, "scope").exists(Set("test", "provided", "system", "import"))
+      direct ||
+      !tag(block, "optional").contains("true") &&
+      !tag(block, "scope").exists(Set("test", "provided", "system", "import"))
     }.flatMap { block =>
-      for group <- value(tag(block, "groupId")); artifact <- tag(block, "artifactId") yield Dependency(group, artifact, value(tag(block, "version")))
+      for group <- value(tag(block, "groupId")); artifact <- tag(block, "artifactId")
+      yield Dependency(group, artifact, value(tag(block, "version")))
     }.toVector
 
   private[forge] def fromGradle(text: String): Vector[Dependency] =
@@ -55,10 +62,12 @@ object LibraryClasses:
   /** Where Maven, Gradle and Coursier keep the versions of one library. */
   private def places(home: Path, item: Dependency): Vector[Path] =
     val nested = item.group.replace('.', '/') + "/" + item.artifact
-    Vector(home.resolve(".m2/repository").resolve(nested),
+    Vector(
+      home.resolve(".m2/repository").resolve(nested),
       home.resolve(".gradle/caches/modules-2/files-2.1").resolve(item.group).resolve(item.artifact),
       home.resolve("Library/Caches/Coursier/v1/https/repo1.maven.org/maven2").resolve(nested),
-      home.resolve(".cache/coursier/v1/https/repo1.maven.org/maven2").resolve(nested))
+      home.resolve(".cache/coursier/v1/https/repo1.maven.org/maven2").resolve(nested)
+    )
 
   private def order(version: String): String =
     "\\d+".r.replaceAllIn(version, m => "0" * (10 - m.matched.length).max(0) + m.matched)
@@ -67,11 +76,12 @@ object LibraryClasses:
   private def locate(home: Path, item: Dependency): Option[(Path, Option[Path])] =
     val versions = places(home, item).flatMap(list).filter(Files.isDirectory(_))
     val wanted = item.version.toVector.flatMap(version => versions.filter(name(_) == version))
-    (if wanted.nonEmpty then wanted else versions.sortBy(folder => order(name(folder))).reverse).iterator.flatMap { folder =>
-      // Gradle puts every file of a version into a folder of its own.
-      val files = list(folder).flatMap(found => if Files.isDirectory(found) then list(found) else Vector(found))
-      val base = item.artifact + "-" + name(folder)
-      files.find(name(_) == base + ".jar").map(jar => jar -> files.find(name(_) == base + ".pom"))
+    (if wanted.nonEmpty then wanted else versions.sortBy(folder => order(name(folder))).reverse).iterator.flatMap {
+      folder =>
+        // Gradle puts every file of a version into a folder of its own.
+        val files = list(folder).flatMap(found => if Files.isDirectory(found) then list(found) else Vector(found))
+        val base = item.artifact + "-" + name(folder)
+        files.find(name(_) == base + ".jar").map(jar => jar -> files.find(name(_) == base + ".pom"))
     }.nextOption()
 
   private[forge] def jars(root: Path, home: Path): Vector[Path] =
@@ -94,7 +104,10 @@ object LibraryClasses:
   private[forge] def classes(jar: Path): Vector[String] =
     Try(Using.resource(ZipFile(jar.toFile)) { zip =>
       zip.entries.asScala.map(_.getName)
-        .filter(entry => entry.endsWith(".class") && !entry.startsWith("META-INF/") && !entry.contains('$') && !entry.endsWith("-info.class") && entry.contains('/'))
+        .filter(entry =>
+          entry.endsWith(".class") && !entry.startsWith("META-INF/") && !entry.contains('$') &&
+            !entry.endsWith("-info.class") && entry.contains('/')
+        )
         .map(_.stripSuffix(".class").replace('/', '.'))
         .filterNot(path => path.contains(".internal.") || path.contains(".shaded."))
         .toVector

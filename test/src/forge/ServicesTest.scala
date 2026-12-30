@@ -4,7 +4,7 @@ import munit.FunSuite
 
 final class ServicesTest extends FunSuite:
   test("ChatGPT uses bundled Codex without exposing the prompt in process arguments") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     assertEquals(CliLocator.findExecutable(CliKind.ChatGPT, "/usr/bin", "/home/test", _ == bundled), Some(bundled))
     val command = CliKind.ChatGPT.promptCommand(bundled)
@@ -15,14 +15,14 @@ final class ServicesTest extends FunSuite:
   }
 
   test("CLI receives UTF-8 multiline prompts through standard input") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val text = "Привет, aivrelon!\n" + ("abc" * 50000)
     val run = CliRunner.start(Seq("/bin/cat"), java.nio.file.Paths.get("."), input = Some(text))
     assertEquals(run.result.get(10, java.util.concurrent.TimeUnit.SECONDS).stdout, text)
   }
 
   test("CliLocator finds commands in PATH and user standard directories") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val path = "/opt/tools:/usr/bin"
     val found = CliLocator.findExecutable(CliKind.Kimi, path, "/home/test", _ == "/opt/tools/kimi")
     assertEquals(found, Some("/opt/tools/kimi"))
@@ -31,9 +31,13 @@ final class ServicesTest extends FunSuite:
   }
 
   test("Kimi and Claude use real non-interactive CLI contracts") {
-    assertEquals(CliKind.Kimi.promptCommand("kimi"), Seq("kimi", "--agent-file", "aivrelon-agent.md", "--prompt", "--stdin", "--output-format", "stream-json"))
+    assertEquals(
+      CliKind.Kimi.promptCommand("kimi"),
+      Seq("kimi", "--agent-file", "aivrelon-agent.md", "--prompt", "--stdin", "--output-format", "stream-json")
+    )
     val claude = CliKind.Claude.promptCommand("claude")
-    assert(claude.contains("--print") && claude.contains("--strict-mcp-config") && claude.takeRight(2) == Seq("--tools", ""))
+    assert(claude.contains("--print") && claude.contains("--strict-mcp-config") &&
+      claude.takeRight(2) == Seq("--tools", ""))
     assert(!claude.contains("plan"))
     assertEquals(claude.takeRight(2), Seq("--tools", ""))
   }
@@ -49,12 +53,13 @@ final class ServicesTest extends FunSuite:
   }
 
   test("Kimi gets the text and an agent without tools") {
-    assume(!PlatformTools.windows,"uses Unix paths or programs")
+    assume(!PlatformTools.windows, "uses Unix paths or programs")
     val folder = java.nio.file.Files.createTempDirectory("aivrelon-kimi-")
     val program = folder.resolve("kimi")
     java.nio.file.Files.writeString(program, "#!/bin/sh\ngrep '^tools' \"$2\"\ncat\n")
     program.toFile.setExecutable(true)
-    val result = CliRunner.prompt(CliKind.Kimi, program.toString, "Привет").result.get(10, java.util.concurrent.TimeUnit.SECONDS)
+    val result =
+      CliRunner.prompt(CliKind.Kimi, program.toString, "Привет").result.get(10, java.util.concurrent.TimeUnit.SECONDS)
     java.nio.file.Files.delete(program)
     java.nio.file.Files.delete(folder)
     assertEquals(result.stdout, "tools: []\nПривет")

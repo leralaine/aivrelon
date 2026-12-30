@@ -16,10 +16,12 @@ object FindInFiles:
     if query.isEmpty then Vector.empty
     else
       val wanted = pattern(query, matchCase)
-      files.flatMap((name, text) => text.linesIterator.zipWithIndex.flatMap { (line, index) =>
-        val found = wanted.matcher(line)
-        Option.when(found.find())(Hit(name, index + 1, found.start + 1, line.strip.take(200)))
-      }).take(most).toVector
+      files.flatMap((name, text) =>
+        text.linesIterator.zipWithIndex.flatMap { (line, index) =>
+          val found = wanted.matcher(line)
+          Option.when(found.find())(Hit(name, index + 1, found.start + 1, line.strip.take(200)))
+        }
+      ).take(most).toVector
 
   /** Replaces every place in a text and counts them. The new text is taken as it is written. */
   def replacer(query: String, replacement: String, matchCase: Boolean): String => (String, Int) =

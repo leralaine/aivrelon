@@ -49,6 +49,7 @@ jpackage \
   --mac-package-identifier aivrelon.ide.desktop \
   --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent,java.se,jdk.zipfs \
   --java-options '-Djavafx.enablePreview=true' \
+  --java-options '-XX:AOTCache=$APPDIR/aivrelon.aot' \
   --java-options '--enable-native-access=ALL-UNNAMED' \
   --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' \
   --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED' \
@@ -61,6 +62,11 @@ RUNTIME_BIN="$ROOT/$STAGE/aivrelon.app/Contents/runtime/Contents/Home/bin"
 mkdir -p "$RUNTIME_BIN"
 cp "$JAVA_HOME/bin/java" "$JAVA_HOME/bin/jcmd" "$JAVA_HOME/bin/jfr" "$RUNTIME_BIN/"
 chmod +x "$RUNTIME_BIN/java" "$RUNTIME_BIN/jcmd" "$RUNTIME_BIN/jfr"
+# The classes a start needs, made ready once: the window comes about a third sooner. It starts the program unseen for a
+# few seconds; without the file the program starts as before.
+APP="$ROOT/$STAGE/aivrelon.app/Contents/app"
+"$RUNTIME_BIN/java" '-Djavafx.enablePreview=true' '--enable-native-access=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED' '--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED' -XX:AOTCacheOutput="$APP/aivrelon.aot" -cp "$APP/aivrelon.jar" forge.Main --train > .tools/train.log 2>&1 \
+  || { rm -f "$APP/aivrelon.aot"; echo "The start was not prepared, see .tools/train.log"; }
 /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string aivrelon uses speech recognition only after you press Voice." "$ROOT/$STAGE/aivrelon.app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.developer-tools" "$ROOT/$STAGE/aivrelon.app/Contents/Info.plist"
 

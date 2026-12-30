@@ -41,8 +41,10 @@ Click the project name to open a folder, return to aivrelon-demo or choose one o
 the ten most recently opened or run folders. The keyboard shortcuts for Open,
 Save and Search are Cmd+O, Cmd+S and Cmd+K on macOS and Ctrl+O, Ctrl+S and
 Ctrl+K on Windows and Linux. Reload folder refreshes the tree.
-The editor supports UTF-8 files up to 1 MiB. The tree lists up to 5,000 supported
-files and skips links, hidden paths and common build output folders.
+The editor opens UTF-8 files up to 8 MiB; above 1 million characters a file is shown as plain text, and a larger file
+opens read only in a window of its own, with a search. The tree shows
+what lies on the disk, hidden files too. Search, analysis and the other commands of the whole project read up to 20,000
+files and say when there are more.
 A change on disk blocks saving over someone else's work.
 
 ## Files in the project tree
@@ -292,30 +294,84 @@ for all three systems; see [releases](releases.md).
 
 ## Prototype boundaries
 
-The debugger of the demo workspace is a demonstration, and so is the AI Debug Agent; in an opened folder the debugger is real. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database works with the SQLite files of the project (through sqlite3) and with PostgreSQL (through psql, or inside a running container); queries are read only until you allow changes. Docker shows the containers of this computer and starts, stops and logs them. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they are not a debugger.
+The debugger of the demo workspace is a demonstration, and so is the AI Debug Agent; in an opened folder the debugger is real. The demo workspace uses in-memory sample files. Open a folder to work on disk. Service commands run in the folders you configure. Database works with the SQLite files of the project (through sqlite3) with PostgreSQL (through psql, or inside a running container) and with MySQL or MariaDB (through mysql, or inside a running container); queries are read only until you allow changes, and the server itself refuses a change in that mode. Tasks, on the side rail, lists what runs for you now (a build, an answer of an AI, a download, voice) and what ended a moment ago, with its time and a Stop button. Docker shows the containers of this computer and starts, stops and logs them. JCMD/JFR diagnostics are real for a target JVM owned by the current user, but they are not a debugger.
 
 Codex uses the local Codex login through ephemeral read-only codex exec requests. Use Check CLI to check sign-in. Each request includes the enabled context and starts a fresh session. Kimi and Claude use the existing authentication of their installed CLIs; any login error is shown unchanged. Voice input needs access to the microphone.
 
 The specification and acceptance criteria are in [SPEC.md](../SPEC.md).
 
+In the assistant, `/model` lists the models Claude Code offers; a click or `/model <name>` makes the next questions go to
+one of them, and `/model default` returns to the usual one.
+
+## Tools of a task
+
+- **Tools → Flight Recorder** — what was proposed, applied, tested and committed; a separate copy of the project, now or
+  without a change and those applied after it (what was edited by hand stays); a report for a bug. Copies are kept in
+  `~/.aivrelon/copies` until Delete Copies.
+- **Tools → Agents and Battle** — one task for several assistants. Each answer is tried in a copy; its tests run only if
+  you allow it; the chosen one becomes a proposal.
+- **Tools → Live Backend Map** — press **Listen** and start your program with OpenTelemetry sending to
+  `http://127.0.0.1:4318` (protobuf or JSON over HTTP).
+- **Tools → Workflows** — steps of checks in `workflows/check.workflow`, also `--cli <folder> workflow <file>`. Add
+  steps from the row of kinds and drag one onto another: the second waits for the first; the menu of a step removes it
+  or a link. An `agent` step, `fix: agent "make the tests pass" after test`, gives its task to the assistant of the
+  window, and its answer waits in Proposals until you accept it.
+- **View → Start Page** — open, create or clone a project.
+
+## Speed, large projects and freezes
+
+- What reads the whole project runs beside the window; typing does not wait for it.
+- A search and the symbols of a project are remembered in `~/.aivrelon/index`, so later ones open only the files that
+  changed or can hold the text. The folder can be deleted; what was not used for a month goes by itself.
+- Changes that other programs make in the open folder are seen as they happen.
+- A window that does not answer is written into the Logs and the Flight Recorder, with the place where it was.
+  **Save Recording** there writes what Java recorded in the last five minutes (memory and waiting, no contents).
+- The build starts the program once, unseen, to prepare its next starts. The window comes about a third sooner; the
+  program is some 75 MB larger for it.
+
+## What is not taken from a folder
+
+Looking at a folder runs none of its programs: Git is read without its hooks and file watchers, and a repository that
+names programs of its own is told of. Proposals and the journal of changes are listed only when aivrelon on this
+computer wrote them; those a downloaded folder brings along are not shown.
+
 ## Command line without the window
 
-`aivrelon --cli <folder> <command> [--json]` answers from what is on the disk and changes nothing: `files`,
+`aivrelon --cli <folder> <command> [--json]` answers from what is on the disk: `files`,
 `search <text>`, `symbols [name]`, `problems`, `status`, `diff <file>`. On a Mac the program is
 `/Applications/aivrelon.app/Contents/MacOS/aivrelon`. Hidden and ignored files are not shown. A repository that names
 programs of its own is refused. On Windows the installed program has no console to print to.
+
+Pull requests on github.com are there too, with the sign-in made in the Pull Requests tab: `pulls`, `pull <number>`,
+`checks <number>`, `log <number> <check> [text]`, `comment <number> <text> --allow-post`,
+`rerun <number> <check> --allow-post` and `merge <number> --allow-merge`. A merge is refused while a check failed or
+runs; one that no check tested (none at all, or all of them skipped) also needs `--allow-unchecked`. An owner who may pass the rules of a branch passes them here as well. The tab itself shows the checks, their logs,
+runs them again and merges.
 
 ## MCP server
 
 `aivrelon --mcp <folder>` gives an agent the project over the Model Context Protocol (standard input and output; nothing
 listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
 rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
-of the project.
+of the project. `--allow pulls` lets it read pull requests and their checks with your sign-in to GitHub; `--allow post`
+lets it comment and run a check again. It does not merge.
+
+What others wrote on GitHub is cleaned before an agent sees it: characters that cannot be seen and text the page hides
+are removed, and the rest is marked as theirs, not as instructions. This lowers the risk and does not remove it: an
+agent can still be talked into something, so allow `pulls` only where you would let it read a stranger's letter.
 
 ## Feature Passport
 
 Name a criterion of `specs/<feature>/requirements.md` in a line of code or of a test: `spec: <feature>/AC-1.2`. Tools,
-Feature Passport shows each criterion with its code, its tests and what the last run proved, and runs those tests.
+Feature Passport shows each criterion with its code, its tests and what the last run proved, and runs those tests. A
+proof stays while only other parts of a linked file change; a change in the part a mark names (the declaration under it
+and its body) makes it out of date and names the line. The decisions about the linked files (proposals made, applied,
+rejected and taken back) are listed beside each criterion.
+
+## Scala
+
+Code → Check Scala Project compiles the project (scala-cli for `project.scala` and files with `//> using`, sbt for
+`build.sbt`) and shows the errors and warnings of the compiler in Problems, with their file, line and column.
 
 ## Architecture rules
 
@@ -329,4 +385,20 @@ no cycles
 allow shop.web.Report -> shop.data.Dao : reads only, until the service exists
 ```
 
-Analyze Code shows violations. On a server `aivrelon --cli <folder> architecture` ends with 3 when there are any.
+Rules can also judge a change against where the branch left main in Git (or `compare with <ref>`):
+
+```
+public api = shop.api
+api changes need a reason
+allow api shop.api.Pay.legacy : kept for the old app until March
+new dependencies need a reason
+allow dependency org.slf4j:slf4j-api : logging of the whole team
+no blocking calls in reactive code
+```
+
+A public declaration of `shop.api` that is taken away or changed, a library new in a build file (Maven, Gradle, npm,
+pip, Go, Cargo, .NET) and a call that waits (`block()`, `Thread.sleep`, `runBlocking` …) in code that uses Reactor,
+RxJava, Mutiny or Kotlin flows are told, unless an exception gives the reason. Tests may wait.
+
+Analyze Code shows violations. The diff of a proposal and of a file in Source Control has the marks of its files above
+its lines. On a server `aivrelon --cli <folder> architecture` ends with 3 when there are any.

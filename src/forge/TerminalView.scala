@@ -14,6 +14,7 @@ import java.nio.file.{Files, Path}
 final class TerminalView(folder: () => Path) extends Region:
   private val canvas = Canvas()
   private val bar = ScrollBar()
+
   /** Its colour is the colour of the text of the theme. */
   private val sample = Label()
   private val family = if PlatformTools.mac then "Menlo" else if PlatformTools.windows then "Consolas" else "Monospaced"
@@ -25,12 +26,15 @@ final class TerminalView(folder: () => Path) extends Region:
   private var shell = Option.empty[Shell]
   private var startedIn = Option.empty[Path]
   @volatile private var number = 0
+
   /** How many lines the view is scrolled back. */
   private var up = 0
+
   /** Lines and columns of the selected text, counted from the first line of the past. */
   private var mark = Option.empty[((Int, Int), (Int, Int))]
   private var pending = false
-  private val incoming = java.util.concurrent.ConcurrentLinkedQueue[(Int, Array[Byte], Int, java.util.concurrent.Semaphore)]()
+  private val incoming =
+    java.util.concurrent.ConcurrentLinkedQueue[(Int, Array[Byte], Int, java.util.concurrent.Semaphore)]()
 
   getStyleClass.add("terminal-view")
   sample.getStyleClass.add("terminal-sample")
@@ -70,7 +74,8 @@ final class TerminalView(folder: () => Path) extends Region:
     number += 1
     val mine = number
     Shell.helper match
-      case None => screen.write("The terminal needs the program aivrelon-pty, which is built for macOS and Linux only.\r\n")
+      case None =>
+        screen.write("The terminal needs the program aivrelon-pty, which is built for macOS and Linux only.\r\n")
       case Some(program) =>
         val room = java.util.concurrent.Semaphore(TerminalView.waiting)
         def arrive(bytes: Array[Byte], length: Int): Unit =
@@ -83,12 +88,23 @@ final class TerminalView(folder: () => Path) extends Region:
               pending = true
               Platform.runLater(() => take())
           }
-        try shell = Some(Shell.start(Vector(Shell.usual, "-l"), if Files.isDirectory(here) then here else Path.of(System.getProperty("user.home")),
-          screen.rows, screen.columns, arrive, status => Platform.runLater(() => if mine == number then
-            take()
-            shell = None
-            screen.write(s"\r\n[The shell ended with $status. Press Return to start a new one.]\r\n")
-            draw()), program))
+        try
+          shell = Some(Shell.start(
+            Vector(Shell.usual, "-l"),
+            if Files.isDirectory(here) then here else Path.of(System.getProperty("user.home")),
+            screen.rows,
+            screen.columns,
+            arrive,
+            status =>
+              Platform.runLater(() =>
+                if mine == number then
+                  take()
+                  shell = None
+                  screen.write(s"\r\n[The shell ended with $status. Press Return to start a new one.]\r\n")
+                  draw()
+              ),
+            program
+          ))
         catch case error: Exception => screen.write("Cannot start the shell: " + error.getMessage + "\r\n")
     draw()
 
@@ -145,7 +161,7 @@ final class TerminalView(folder: () => Path) extends Region:
   private var front = Color.web("#d8d8e8")
   private def dark = front.getBrightness > 0.5
   private def palette(index: Int): Color =
-    if index < 16 then Color.web((if dark then TerminalView.onDark else TerminalView.onLight)(index))
+    if index < 16 then Color.web((if dark then TerminalView.onDark else TerminalView.onLight) (index))
     else if index < 232 then
       val at = index - 16
       def part(value: Int) = if value == 0 then 0 else 55 + value * 40
@@ -154,14 +170,15 @@ final class TerminalView(folder: () => Path) extends Region:
       val level = 8 + (index - 232) * 10
       Color.rgb(level, level, level)
   private def color(value: Int, usual: Color): Color =
-    if value < 0 then usual else if value < 256 then palette(value) else Color.rgb((value >> 16) & 255, (value >> 8) & 255, value & 255)
+    if value < 0 then usual
+    else if value < 256 then palette(value) else Color.rgb((value >> 16) & 255, (value >> 8) & 255, value & 255)
 
   private var drawingBar = false
   private def draw(): Unit =
     sample.applyCss()
     sample.getTextFill match
       case color: Color => front = color
-      case _ => ()
+      case _            => ()
     val g = canvas.getGraphicsContext2D
     g.clearRect(0, 0, canvas.getWidth, canvas.getHeight)
     g.setTextBaseline(VPos.CENTER)
@@ -221,21 +238,26 @@ final class TerminalView(folder: () => Path) extends Region:
     up = (up + lines).max(0).min(screen.scrollback)
     draw()
 
-  bar.valueProperty().addListener((_, _, value) => if !drawingBar then
-    up = (screen.scrollback - value.intValue).max(0)
-    draw())
+  bar.valueProperty().addListener((_, _, value) =>
+    if !drawingBar then
+      up = (screen.scrollback - value.intValue).max(0)
+      draw()
+  )
   focusedProperty().addListener((_, _, _) => draw())
 
   private var wheel = 0.0
-  addEventHandler(ScrollEvent.SCROLL, (event: ScrollEvent) =>
-    wheel += event.getDeltaY / cellHeight
-    val lines = wheel.toInt
-    wheel -= lines
-    if lines != 0 then
-      // A full screen program such as `less` scrolls by itself.
-      if screen.alternate then say(arrow(if lines > 0 then 'A' else 'B') * math.abs(lines))
-      else scroll(lines)
-    event.consume())
+  addEventHandler(
+    ScrollEvent.SCROLL,
+    (event: ScrollEvent) =>
+      wheel += event.getDeltaY / cellHeight
+      val lines = wheel.toInt
+      wheel -= lines
+      if lines != 0 then
+        // A full screen program such as `less` scrolls by itself.
+        if screen.alternate then say(arrow(if lines > 0 then 'A' else 'B') * math.abs(lines))
+        else scroll(lines)
+      event.consume()
+  )
 
   private def place(event: MouseEvent): (Int, Int) =
     val row = ((event.getY - 4) / cellHeight).toInt.max(0).min(screen.rows - 1)
@@ -249,18 +271,21 @@ final class TerminalView(folder: () => Path) extends Region:
       mark = None
       if event.getClickCount == 2 then word(pressed)
       draw()
-    event.consume())
+    event.consume()
+  )
   setOnMouseDragged(event =>
     mark = Some(pressed -> place(event))
     draw()
-    event.consume())
+    event.consume()
+  )
 
   private def lineAt(line: Int): Array[TerminalCell] =
     val past = screen.scrollback
     if line < past then screen.line(0, past - line) else screen.line(line - past)
   private def word(at: (Int, Int)): Unit =
     val cells = lineAt(at._1)
-    def part(column: Int) = column >= 0 && column < cells.length && !" \"'()[]{}<>|;".contains(cells(column).text + "\u0000")
+    def part(column: Int) = column >= 0 && column < cells.length &&
+      !" \"'()[]{}<>|;".contains(cells(column).text + "\u0000")
     var from = at._2.min(cells.length - 1)
     var until = from
     while part(from - 1) do from -= 1
@@ -271,7 +296,10 @@ final class TerminalView(folder: () => Path) extends Region:
     val Vector(from, to) = Vector(one, two).sorted: @unchecked
     (from._1 to to._1).map { line =>
       val cells = lineAt(line)
-      cells.slice(if line == from._1 then from._2 else 0, if line == to._1 then to._2 else cells.length).map(_.text).mkString.replaceAll(" +$", "")
+      cells.slice(
+        if line == from._1 then from._2 else 0,
+        if line == to._1 then to._2 else cells.length
+      ).map(_.text).mkString.replaceAll(" +$", "")
     }.mkString("\n")
   }
 
@@ -297,84 +325,128 @@ final class TerminalView(folder: () => Path) extends Region:
 
   private def arrow(letter: Char): String = (if screen.applicationKeys then "\u001bO" else "\u001b[") + letter
 
-  addEventHandler(KeyEvent.KEY_PRESSED, (event: KeyEvent) =>
-    val code = event.getCode
-    val command = if PlatformTools.mac then event.isMetaDown else event.isControlDown && event.isShiftDown
-    if command then
-      code match
-        case KeyCode.C => copy(); event.consume()
-        case KeyCode.V => paste(); event.consume()
-        case KeyCode.K => say("\u000c"); event.consume()
-        case KeyCode.LEFT => say("\u0001"); event.consume()
-        case KeyCode.RIGHT => say("\u0005"); event.consume()
-        case KeyCode.BACK_SPACE => say("\u0015"); event.consume()
-        case _ => () // Keys of the menu stay with the menu.
-    else
-      val modifier = 1 + (if event.isShiftDown then 1 else 0) + (if event.isAltDown then 2 else 0) + (if event.isControlDown then 4 else 0)
-      def moved(letter: Char) = if modifier == 1 then arrow(letter) else s"\u001b[1;$modifier$letter"
-      def keyed(number: Int) = if modifier == 1 then s"\u001b[$number~" else s"\u001b[$number;$modifier~"
-      val words = code match
-        case KeyCode.ENTER => if shell.isEmpty then { restart(); "" } else "\r"
-        case KeyCode.BACK_SPACE => if event.isAltDown then "\u001b\u007f" else "\u007f"
-        case KeyCode.TAB => if event.isShiftDown then "\u001b[Z" else "\t"
-        case KeyCode.ESCAPE => "\u001b"
-        case KeyCode.UP => moved('A')
-        case KeyCode.DOWN => moved('B')
-        // Option with an arrow goes by words, as in Terminal of macOS.
-        case KeyCode.RIGHT => if event.isAltDown then "\u001bf" else moved('C')
-        case KeyCode.LEFT => if event.isAltDown then "\u001bb" else moved('D')
-        case KeyCode.HOME => moved('H')
-        case KeyCode.END => moved('F')
-        case KeyCode.INSERT => keyed(2)
-        case KeyCode.DELETE => keyed(3)
-        case KeyCode.PAGE_UP => if event.isShiftDown then { scroll(screen.rows - 1); "" } else keyed(5)
-        case KeyCode.PAGE_DOWN => if event.isShiftDown then { scroll(1 - screen.rows); "" } else keyed(6)
-        case KeyCode.F1 => "\u001bOP"
-        case KeyCode.F2 => "\u001bOQ"
-        case KeyCode.F3 => "\u001bOR"
-        case KeyCode.F4 => "\u001bOS"
-        case KeyCode.F5 => keyed(15)
-        case KeyCode.F6 => keyed(17)
-        case KeyCode.F7 => keyed(18)
-        case KeyCode.F8 => keyed(19)
-        case KeyCode.F9 => keyed(20)
-        case KeyCode.F10 => keyed(21)
-        case KeyCode.SPACE if event.isControlDown => "\u0000"
-        // The letter of the key, not of the layout: Ctrl+C works with a Russian keyboard.
-        case letter if event.isControlDown && !event.isAltDown && letter.isLetterKey => (letter.getCode - 'A' + 1).toChar.toString
-        case KeyCode.BACK_SLASH if event.isControlDown => "\u001c"
-        case KeyCode.CLOSE_BRACKET if event.isControlDown => "\u001d"
-        case KeyCode.OPEN_BRACKET if event.isControlDown => "\u001b"
-        case _ => null
-      if words != null then
-        if words.nonEmpty then
-          up = 0
-          mark = None
-          say(words)
-          draw()
-        event.consume())
+  addEventHandler(
+    KeyEvent.KEY_PRESSED,
+    (event: KeyEvent) =>
+      val code = event.getCode
+      val command = if PlatformTools.mac then event.isMetaDown else event.isControlDown && event.isShiftDown
+      if command then
+        code match
+          case KeyCode.C          => copy(); event.consume()
+          case KeyCode.V          => paste(); event.consume()
+          case KeyCode.K          => say("\u000c"); event.consume()
+          case KeyCode.LEFT       => say("\u0001"); event.consume()
+          case KeyCode.RIGHT      => say("\u0005"); event.consume()
+          case KeyCode.BACK_SPACE => say("\u0015"); event.consume()
+          case _                  => () // Keys of the menu stay with the menu.
+      else
+        val modifier = 1 + (if event.isShiftDown then 1 else 0) + (if event.isAltDown then 2 else 0) +
+          (if event.isControlDown then 4 else 0)
+        def moved(letter: Char) = if modifier == 1 then arrow(letter) else s"\u001b[1;$modifier$letter"
+        def keyed(number: Int) = if modifier == 1 then s"\u001b[$number~" else s"\u001b[$number;$modifier~"
+        val words = code match
+          case KeyCode.ENTER => if shell.isEmpty then { restart(); "" }
+            else "\r"
+          case KeyCode.BACK_SPACE => if event.isAltDown then "\u001b\u007f" else "\u007f"
+          case KeyCode.TAB        => if event.isShiftDown then "\u001b[Z" else "\t"
+          case KeyCode.ESCAPE     => "\u001b"
+          case KeyCode.UP         => moved('A')
+          case KeyCode.DOWN       => moved('B')
+          // Option with an arrow goes by words, as in Terminal of macOS.
+          case KeyCode.RIGHT   => if event.isAltDown then "\u001bf" else moved('C')
+          case KeyCode.LEFT    => if event.isAltDown then "\u001bb" else moved('D')
+          case KeyCode.HOME    => moved('H')
+          case KeyCode.END     => moved('F')
+          case KeyCode.INSERT  => keyed(2)
+          case KeyCode.DELETE  => keyed(3)
+          case KeyCode.PAGE_UP => if event.isShiftDown then { scroll(screen.rows - 1); "" }
+            else keyed(5)
+          case KeyCode.PAGE_DOWN => if event.isShiftDown then { scroll(1 - screen.rows); "" }
+            else keyed(6)
+          case KeyCode.F1                           => "\u001bOP"
+          case KeyCode.F2                           => "\u001bOQ"
+          case KeyCode.F3                           => "\u001bOR"
+          case KeyCode.F4                           => "\u001bOS"
+          case KeyCode.F5                           => keyed(15)
+          case KeyCode.F6                           => keyed(17)
+          case KeyCode.F7                           => keyed(18)
+          case KeyCode.F8                           => keyed(19)
+          case KeyCode.F9                           => keyed(20)
+          case KeyCode.F10                          => keyed(21)
+          case KeyCode.SPACE if event.isControlDown => "\u0000"
+          // The letter of the key, not of the layout: Ctrl+C works with a Russian keyboard.
+          case letter if event.isControlDown && !event.isAltDown && letter.isLetterKey =>
+            (letter.getCode - 'A' + 1).toChar.toString
+          case KeyCode.BACK_SLASH if event.isControlDown    => "\u001c"
+          case KeyCode.CLOSE_BRACKET if event.isControlDown => "\u001d"
+          case KeyCode.OPEN_BRACKET if event.isControlDown  => "\u001b"
+          case _                                            => null
+        if words != null then
+          if words.nonEmpty then
+            up = 0
+            mark = None
+            say(words)
+            draw()
+          event.consume()
+  )
 
-  addEventHandler(KeyEvent.KEY_TYPED, (event: KeyEvent) =>
-    val text = event.getCharacter
-    val command = if PlatformTools.mac then event.isMetaDown else event.isControlDown && !event.isAltDown
-    // Keys that are not letters were sent when they were pressed.
-    if !command && text.nonEmpty && text.charAt(0) >= 32 && text.charAt(0) != 127 then
-      up = 0
-      mark = None
-      say(text)
-      draw()
-    event.consume())
+  addEventHandler(
+    KeyEvent.KEY_TYPED,
+    (event: KeyEvent) =>
+      val text = event.getCharacter
+      val command = if PlatformTools.mac then event.isMetaDown else event.isControlDown && !event.isAltDown
+      // Keys that are not letters were sent when they were pressed.
+      if !command && text.nonEmpty && text.charAt(0) >= 32 && text.charAt(0) != 127 then
+        up = 0
+        mark = None
+        say(text)
+        draw()
+      event.consume()
+  )
 
 object TerminalView:
   /** How many bytes of a program may wait to be drawn. */
   private val waiting = 1 << 23
+
   /** The selected columns of one line. `span` goes from a (line, column) to a later one, which is not included. */
   def marked(span: Option[((Int, Int), (Int, Int))], line: Int, width: Int): Range =
     span match
       case Some((from, to)) if line >= from._1 && line <= to._1 =>
         (if line == from._1 then from._2 else 0) until (if line == to._1 then to._2 else width)
       case _ => 0 until 0
-  private val onDark = Vector("#4a4a5e", "#ff7b85", "#8fd694", "#e8c87a", "#82a8ff", "#d49aee", "#73d2de", "#d8d8e8",
-    "#7a7a90", "#ff9aa2", "#a9e8ad", "#f5dc9a", "#a4c0ff", "#e5b8f8", "#98e4ee", "#ffffff")
-  private val onLight = Vector("#24242e", "#c0313f", "#237a35", "#8a6400", "#2357c6", "#8b37ad", "#0d7480", "#6b6b7a",
-    "#55556a", "#d9404f", "#2c9142", "#a57800", "#3a70e0", "#a54cc9", "#12909e", "#8a8a98")
+  private val onDark = Vector(
+    "#4a4a5e",
+    "#ff7b85",
+    "#8fd694",
+    "#e8c87a",
+    "#82a8ff",
+    "#d49aee",
+    "#73d2de",
+    "#d8d8e8",
+    "#7a7a90",
+    "#ff9aa2",
+    "#a9e8ad",
+    "#f5dc9a",
+    "#a4c0ff",
+    "#e5b8f8",
+    "#98e4ee",
+    "#ffffff"
+  )
+  private val onLight = Vector(
+    "#24242e",
+    "#c0313f",
+    "#237a35",
+    "#8a6400",
+    "#2357c6",
+    "#8b37ad",
+    "#0d7480",
+    "#6b6b7a",
+    "#55556a",
+    "#d9404f",
+    "#2c9142",
+    "#a57800",
+    "#3a70e0",
+    "#a54cc9",
+    "#12909e",
+    "#8a8a98"
+  )

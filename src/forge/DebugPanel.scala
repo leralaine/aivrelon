@@ -21,7 +21,8 @@ final class DebugPanel(ide: DebugPanel.Ide):
     val button = Ui.button(text)(debug.foreach(work))
     button.setTooltip(Tooltip(key))
     button
-  private val go = Ui.button("Continue", "primary-button")(debug.foreach(one => if frames.nonEmpty then one.resume() else one.pause()))
+  private val go =
+    Ui.button("Continue", "primary-button")(debug.foreach(one => if frames.nonEmpty then one.resume() else one.pause()))
   private val over = tool("Step over", "F8")(_.over())
   private val into = tool("Step into", "F7")(_.into())
   private val out = tool("Step out", "Shift+F8")(_.out())
@@ -34,18 +35,24 @@ final class DebugPanel(ide: DebugPanel.Ide):
   def paused: Boolean = frames.nonEmpty
 
   val pane: VBox =
-    calls.setCellFactory(_ => new ListCell[DebugFrame]:
-      override protected def updateItem(item: DebugFrame, empty: Boolean): Unit =
-        super.updateItem(item, empty)
-        setText(if empty || item == null then null else item.name + "   " + item.file.fold("library")(_.getFileName.toString + ":" + (item.line + 1))))
+    calls.setCellFactory(_ =>
+      new ListCell[DebugFrame]:
+        override protected def updateItem(item: DebugFrame, empty: Boolean): Unit =
+          super.updateItem(item, empty)
+          setText(if empty || item == null then null
+          else item.name + "   " + item.file.fold("library")(_.getFileName.toString + ":" + (item.line + 1)))
+    )
     calls.setPlaceholder(Ui.label("Calls appear at a breakpoint", "muted small wrap"))
     calls.getSelectionModel.selectedItemProperty().addListener((_, _, frame) => if frame != null then showFrame(frame))
     values.setShowRoot(false)
     values.getStyleClass.add("debug-values")
-    values.setCellFactory(_ => new TreeCell[DebugValue]:
-      override protected def updateItem(item: DebugValue, empty: Boolean): Unit =
-        super.updateItem(item, empty)
-        setText(if empty || item == null then null else if item.value.isEmpty then item.name else item.name + " = " + item.value.replace('\n', ' ')))
+    values.setCellFactory(_ =>
+      new TreeCell[DebugValue]:
+        override protected def updateItem(item: DebugValue, empty: Boolean): Unit =
+          super.updateItem(item, empty)
+          setText(if empty || item == null then null
+          else if item.value.isEmpty then item.name else item.name + " = " + item.value.replace('\n', ' '))
+    )
     output.setEditable(false)
     output.getStyleClass.add("terminal-output")
     question.setPromptText("Value of an expression, for example user.name, or user.age = 30")
@@ -85,8 +92,10 @@ final class DebugPanel(ide: DebugPanel.Ide):
     restart.setDisable(active || again.isEmpty)
 
   def start(arguments: Vector[String], folder: Path): Unit =
-    begin(arguments.filterNot(_.startsWith("-")).headOption.fold("Node.js")(_.split("[/\\\\]").last),
-      (stop, heard) => NodeDebug(arguments, folder, ide.points, stop, heard, ide.conditions))
+    begin(
+      arguments.filterNot(_.startsWith("-")).headOption.fold("Node.js")(_.split("[/\\\\]").last),
+      (stop, heard) => NodeDebug(arguments, folder, ide.points, stop, heard, ide.conditions)
+    )
   def startBrowser(page: BrowserPage, root: Path): Unit =
     begin(page.url, (stop, heard) => NodeDebug(Vector.empty, root, ide.points, stop, heard, ide.conditions, Some(page)))
   def startPython(program: PythonProgram, root: Path): Unit =
@@ -102,7 +111,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
       var mine: Debugger = null
       Try(make(errors.isSelected, event => Platform.runLater(() => if debug.exists(_ eq mine) then heard(event)))) match
         case Failure(error) => ide.status(Problems.text(error))
-        case Success(one) =>
+        case Success(one)   =>
           mine = one
           debug = Some(one)
           one.ignoreErrors(excepted)
@@ -110,7 +119,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
           ide.status("Debugging " + title)
   private def heard(event: DebugEvent): Unit = event match
     case DebugEvent.Output(text) => write(text)
-    case DebugEvent.Running =>
+    case DebugEvent.Running      =>
       frames = Vector.empty
       // Steps follow each other at once, and a list that blinks is hard to read.
       val pause = javafx.animation.PauseTransition(javafx.util.Duration.millis(150))
@@ -141,7 +150,7 @@ final class DebugPanel(ide: DebugPanel.Ide):
     val root = TreeItem[DebugValue]()
     val near = frame.scopes.filter((name, _) => name.startsWith("Local") || name.startsWith("Block")) match
       case Vector() => frame.scopes.take(1)
-      case found => found
+      case found    => found
     frame.scopes.foreach { (name, id) =>
       val item = branch(DebugValue(name, "", Some(id)))
       root.getChildren.add(item)
@@ -149,24 +158,32 @@ final class DebugPanel(ide: DebugPanel.Ide):
       if near.contains(name -> id) then item.setExpanded(true)
     }
     values.setRoot(root)
+
   /** Its values are asked for when it opens. */
   private def branch(value: DebugValue): TreeItem[DebugValue] =
     val item = TreeItem[DebugValue](value)
     value.more.foreach { id =>
       item.getChildren.add(TreeItem(DebugValue("…", "", None)))
       var asked = false
-      item.expandedProperty().addListener((_, _, open) => if open && !asked then
-        asked = true
-        debug.foreach(_.values(id).thenAccept(found => Platform.runLater(() => item.getChildren.setAll(found.map(branch)*)))))
+      item.expandedProperty().addListener((_, _, open) =>
+        if open && !asked then
+          asked = true
+          debug.foreach(_.values(id).thenAccept(found =>
+            Platform.runLater(() => item.getChildren.setAll(found.map(branch)*))
+          ))
+      )
     }
     item
   private def evaluate(): Unit =
     val text = question.getText.trim
-    if text.nonEmpty then debug.foreach { one =>
-      write("> " + text)
-      question.clear()
-      one.evaluate(Option(calls.getSelectionModel.getSelectedItem).filter(_ => paused).map(_.id), text).thenAccept(found => Platform.runLater(() => write(found.value)))
-    }
+    if text.nonEmpty then
+      debug.foreach { one =>
+        write("> " + text)
+        question.clear()
+        one.evaluate(Option(calls.getSelectionModel.getSelectedItem).filter(_ => paused).map(_.id), text).thenAccept(
+          found => Platform.runLater(() => write(found.value))
+        )
+      }
   def point(file: Path, line: Int, on: Boolean): Unit = debug.foreach(_.point(file, line, on))
   def condition(file: Path, line: Int, text: Option[String]): Unit = debug.foreach(_.condition(file, line, text))
   def pauseOrResume(): Unit = if active then go.fire()
@@ -177,8 +194,10 @@ object DebugPanel:
   trait Ide:
     /** Every breakpoint of the project; lines count from 0. */
     def points: Map[Path, Set[Int]]
+
     /** The conditions of those breakpoints that have one. */
     def conditions: Map[Path, Map[Int, String]]
+
     /** Shows the line where the program stands, or takes the mark away. */
     def stand(place: Option[(Path, Int)]): Unit
     def status(text: String): Unit

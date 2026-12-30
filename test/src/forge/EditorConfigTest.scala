@@ -22,7 +22,10 @@ class EditorConfigTest extends munit.FunSuite:
     val top = Files.createTempDirectory("aivrelon-config-")
     Files.writeString(top.resolve(".editorconfig"), "[*]\nend_of_line = crlf\n")
     val root = Files.createDirectory(top.resolve("project"))
-    Files.writeString(root.resolve(".editorconfig"), "root = true\n\n[*]\nindent_style = space\nindent_size = 4\n\n[*.yml]\nindent_size = 2\n")
+    Files.writeString(
+      root.resolve(".editorconfig"),
+      "root = true\n\n[*]\nindent_style = space\nindent_size = 4\n\n[*.yml]\nindent_size = 2\n"
+    )
     val sub = Files.createDirectory(root.resolve("sub"))
     Files.writeString(sub.resolve(".editorconfig"), "# comment\n[*.go]\nindent_style = tab\n")
     assertEquals(EditorConfig.of(root.resolve("a.py")), EditorConfig(indent = Some("    ")))

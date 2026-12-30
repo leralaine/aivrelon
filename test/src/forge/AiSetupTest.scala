@@ -15,7 +15,12 @@ class AiSetupTest extends munit.FunSuite:
   }
   test("the command is shown in a terminal of the system") {
     val folder = Files.createTempDirectory("aivrelon-ai-")
-    val (script, start) = AiSetup.terminal("echo hello", Linux, name => Option.when(name == "konsole")("/usr/bin/konsole"), folder).toOption.get
+    val (script, start) = AiSetup.terminal(
+      "echo hello",
+      Linux,
+      name => Option.when(name == "konsole")("/usr/bin/konsole"),
+      folder
+    ).toOption.get
     assertEquals(start, Vector("/usr/bin/konsole", "-e", script.toString))
     assert(Files.readString(script).contains("\necho hello\n"))
     assert(AiSetup.terminal("x", Linux, _ => None, folder).isLeft)

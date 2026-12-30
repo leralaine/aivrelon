@@ -16,8 +16,8 @@ object Dictation:
   def parse(line: String): Option[DictationEvent] = Try {
     val json = JsonParser.parseString(line).getAsJsonObject
     json.get("type").getAsString match
-      case "ready" => Some(DictationEvent.Ready)
-      case "loading" => Some(DictationEvent.Loading)
+      case "ready"                   => Some(DictationEvent.Ready)
+      case "loading"                 => Some(DictationEvent.Loading)
       case kind @ ("live" | "final") =>
         val words = json.getAsJsonArray("words").asScala.map(_.getAsJsonObject)
           .map(word => SpokenWord(word.get("t").getAsString, word.get("p").getAsDouble)).toVector
@@ -35,8 +35,9 @@ object Dictation:
       val sentence = text.split("(?<=[.!?])\\s+").last.toLowerCase
       text + (if englishQuestion.contains(sentence.takeWhile(_.isLetter)) then "?" else ".")
 
-  /** Apple's recognizer does not punctuate Russian, so marks come from pauses and from the words themselves.
-    * Marks that were spoken aloud ("запятая", "точка") are already in the words and are kept. */
+  /** Apple's recognizer does not punctuate Russian, so marks come from pauses and from the words themselves. Marks that
+    * were spoken aloud ("запятая", "точка") are already in the words and are kept.
+    */
   def russian(words: Seq[SpokenWord], done: Boolean): String =
     val plain = words.map(word => word.text.toLowerCase.filter(char => char.isLetterOrDigit || char == '-')).toVector
     val result = StringBuilder()
@@ -57,20 +58,128 @@ object Dictation:
       else if comma(plain, start, index) then result.append(',')
     result.toString
 
-  private val englishQuestion = Set("why", "how", "what", "when", "where", "who", "which", "whose", "is", "are", "am",
-    "do", "does", "did", "can", "could", "would", "should", "will", "has", "have", "was", "were")
-  private val greetings = Set("привет", "здравствуйте", "здравствуй", "слушай", "слушайте", "спасибо", "кстати", "например", "во-первых", "во-вторых", "в-третьих")
-  private val asking = Set("почему", "зачем", "отчего", "как", "что", "где", "куда", "откуда", "когда", "сколько", "кто", "чей", "чья", "чьё",
-    "какой", "какая", "какое", "какие", "разве", "неужели")
+  private val englishQuestion = Set(
+    "why",
+    "how",
+    "what",
+    "when",
+    "where",
+    "who",
+    "which",
+    "whose",
+    "is",
+    "are",
+    "am",
+    "do",
+    "does",
+    "did",
+    "can",
+    "could",
+    "would",
+    "should",
+    "will",
+    "has",
+    "have",
+    "was",
+    "were"
+  )
+  private val greetings = Set(
+    "привет",
+    "здравствуйте",
+    "здравствуй",
+    "слушай",
+    "слушайте",
+    "спасибо",
+    "кстати",
+    "например",
+    "во-первых",
+    "во-вторых",
+    "в-третьих"
+  )
+  private val asking = Set(
+    "почему",
+    "зачем",
+    "отчего",
+    "как",
+    "что",
+    "где",
+    "куда",
+    "откуда",
+    "когда",
+    "сколько",
+    "кто",
+    "чей",
+    "чья",
+    "чьё",
+    "какой",
+    "какая",
+    "какое",
+    "какие",
+    "разве",
+    "неужели"
+  )
   private val openers = Set("а", "и", "но", "ну", "так", "вот", "или") ++ greetings
-  private val joining = Set("и", "а", "но", "или", "да", "что", "чтобы", "если", "как", "когда", "где", "потому", "то", "либо", "ни", "не")
-  private val prepositions = Set("в", "во", "на", "с", "со", "к", "ко", "о", "об", "обо", "у", "за", "из", "изо", "от", "до", "по", "под", "над",
-    "при", "для", "без", "про", "через", "между", "перед", "около", "после", "кроме", "вместо")
-  private val clause = Set("что", "чтобы", "если", "хотя", "пока", "поскольку", "зачем", "почему", "когда", "где", "куда", "откуда")
+  private val joining =
+    Set("и", "а", "но", "или", "да", "что", "чтобы", "если", "как", "когда", "где", "потому", "то", "либо", "ни", "не")
+  private val prepositions = Set(
+    "в",
+    "во",
+    "на",
+    "с",
+    "со",
+    "к",
+    "ко",
+    "о",
+    "об",
+    "обо",
+    "у",
+    "за",
+    "из",
+    "изо",
+    "от",
+    "до",
+    "по",
+    "под",
+    "над",
+    "при",
+    "для",
+    "без",
+    "про",
+    "через",
+    "между",
+    "перед",
+    "около",
+    "после",
+    "кроме",
+    "вместо"
+  )
+  private val clause =
+    Set("что", "чтобы", "если", "хотя", "пока", "поскольку", "зачем", "почему", "когда", "где", "куда", "откуда")
   private val particles = Set("даже", "только", "лишь")
   // After these verbs "как" and "сколько" start a clause: "покажи, как это работает".
-  private val telling = Set("покажи", "посмотри", "смотри", "объясни", "расскажи", "проверь", "скажи", "подскажи", "знаю", "знаешь", "понимаю", "понять",
-    "видно", "вижу", "видишь", "помню", "напиши", "узнай", "неясно", "непонятно", "понятно")
+  private val telling = Set(
+    "покажи",
+    "посмотри",
+    "смотри",
+    "объясни",
+    "расскажи",
+    "проверь",
+    "скажи",
+    "подскажи",
+    "знаю",
+    "знаешь",
+    "понимаю",
+    "понять",
+    "видно",
+    "вижу",
+    "видишь",
+    "помню",
+    "напиши",
+    "узнай",
+    "неясно",
+    "непонятно",
+    "понятно"
+  )
 
   private def relative(word: String): Boolean = word.startsWith("котор")
 
@@ -82,7 +191,7 @@ object Dictation:
     else if pause >= 0.6 then true
     else if pause >= 0.2 && !telling(plain(index)) then
       next == "почему" || next == "зачем" ||
-        next == "если" && plain.slice(index + 2, index + 14).contains("то")
+      next == "если" && plain.slice(index + 2, index + 14).contains("то")
     else false
 
   private def comma(plain: Vector[String], start: Int, index: Int): Boolean =

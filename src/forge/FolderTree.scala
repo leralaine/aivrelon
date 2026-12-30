@@ -6,11 +6,16 @@ import javafx.scene.control.TreeItem
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
-/** The folders of the project tree. What a folder holds is read each time it is opened, and the items it had before
-  * are forgotten, so `paths` and `folders` know only what is in the tree now.
-  * `reading` runs around the filling of an opened folder.
+/** The folders of the project tree. What a folder holds is read each time it is opened, and the items it had before are
+  * forgotten, so `paths` and `folders` know only what is in the tree now. `reading` runs around the filling of an
+  * opened folder.
   */
-final class FolderTree(list: Path => Vector[(Path, Boolean)], folderIcon: () => Node, fileIcon: String => Node, reading: (() => Unit) => Unit):
+final class FolderTree(
+  list: Path => Vector[(Path, Boolean)],
+  folderIcon: () => Node,
+  fileIcon: String => Node,
+  reading: (() => Unit) => Unit
+):
   /** Items of files. */
   val paths = mutable.Map.empty[TreeItem[String], Path]
   val folders = mutable.Map.empty[TreeItem[String], Path]
@@ -22,7 +27,9 @@ final class FolderTree(list: Path => Vector[(Path, Boolean)], folderIcon: () => 
   /** The folders under `item` that are open now. */
   def openUnder(item: TreeItem[String]): Set[Path] =
     def under(item: TreeItem[String]): Iterator[Path] =
-      item.getChildren.asScala.iterator.filter(_.isExpanded).flatMap(child => folders.get(child).iterator ++ under(child))
+      item.getChildren.asScala.iterator.filter(_.isExpanded).flatMap(child =>
+        folders.get(child).iterator ++ under(child)
+      )
     under(item).toSet
 
   def fill(item: TreeItem[String], folder: Path, open: Set[Path]): Unit =

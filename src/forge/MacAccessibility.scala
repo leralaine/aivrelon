@@ -3,9 +3,10 @@ package forge
 import java.lang.foreign.{Arena, FunctionDescriptor, Linker, MemorySegment, SymbolLookup, ValueLayout}
 import java.lang.invoke.{MethodHandle, MethodHandles, MethodType}
 
-/** JavaFX on macOS does not say whether its buttons, check boxes and radio buttons are enabled, so macOS takes every one
-  * of them for disabled: screen readers and automation then pass them by. The answer is added here to the JavaFX class that
-  * those elements come from. It asks JavaFX the same question that it answers for menus, so a disabled button stays disabled.
+/** JavaFX on macOS does not say whether its buttons, check boxes and radio buttons are enabled, so macOS takes every
+  * one of them for disabled: screen readers and automation then pass them by. The answer is added here to the JavaFX
+  * class that those elements come from. It asks JavaFX the same question that it answers for menus, so a disabled
+  * button stays disabled.
   */
 object MacAccessibility:
   private val pointer = ValueLayout.ADDRESS
@@ -14,7 +15,8 @@ object MacAccessibility:
 
   private def function(name: String, result: ValueLayout, arguments: ValueLayout*): MethodHandle =
     linker.downcallHandle(runtime.find(name).orElseThrow(), FunctionDescriptor.of(result, arguments*))
-  private def call[A](handle: MethodHandle, arguments: Any*): A = handle.invokeWithArguments(arguments.map(_.asInstanceOf[Object])*).asInstanceOf[A]
+  private def call[A](handle: MethodHandle, arguments: Any*): A =
+    handle.invokeWithArguments(arguments.map(_.asInstanceOf[Object])*).asInstanceOf[A]
   private def text(value: String): MemorySegment = Arena.global().allocateFrom(value)
 
   private lazy val selector = function("sel_registerName", pointer, pointer)
@@ -54,10 +56,15 @@ object MacAccessibility:
       val system: MemorySegment = call(findClass, text("NSAccessibilityElement"))
       val question = named("isAccessibilityEnabled")
       // A JavaFX that answers itself is left alone.
-      elements.address != 0 && call[MemorySegment](findMethod, elements, question) == call[MemorySegment](findMethod, system, question) && {
-        val handle = MethodHandles.lookup().findVirtual(getClass, "enabled",
-          MethodType.methodType(java.lang.Boolean.TYPE, classOf[MemorySegment], classOf[MemorySegment])).bindTo(this)
-        val answer = linker.upcallStub(handle, FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, pointer, pointer), Arena.global())
+      elements.address != 0 &&
+      call[MemorySegment](findMethod, elements, question) == call[MemorySegment](findMethod, system, question) && {
+        val handle = MethodHandles.lookup().findVirtual(
+          getClass,
+          "enabled",
+          MethodType.methodType(java.lang.Boolean.TYPE, classOf[MemorySegment], classOf[MemorySegment])
+        ).bindTo(this)
+        val answer =
+          linker.upcallStub(handle, FunctionDescriptor.of(ValueLayout.JAVA_BOOLEAN, pointer, pointer), Arena.global())
         call[java.lang.Boolean](addMethod, elements, question, answer, text("B16@0:8"))
       }
     }

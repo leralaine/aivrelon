@@ -23,12 +23,19 @@ final class DockerPanel(ide: DockerPanel.Ide):
     scroll.setFitToWidth(true)
     scroll.getStyleClass.add("plain-scroll")
     val compose = ide.root.flatMap(root => Docker.compose(root).map(root -> _)).map { (root, file) =>
-      Ui.row(Ui.label(file, "row-title"),
+      Ui.row(
+        Ui.label(file, "row-title"),
         Ui.button("Up", "primary-button") {
-          if ide.ui.confirm("Start the services of " + file + "?", "Docker may download images and build them.", "Start") then
+          if ide.ui.confirm(
+              "Start the services of " + file + "?",
+              "Docker may download images and build them.",
+              "Start"
+            )
+          then
             act(Vector("compose", "-f", file, "up", "--detach"), root, 15.minutes, "Starting…")
         },
-        Ui.button("Stop")(act(Vector("compose", "-f", file, "stop"), root, 2.minutes, "Stopping…")))
+        Ui.button("Stop")(act(Vector("compose", "-f", file, "stop"), root, 2.minutes, "Stopping…"))
+      )
     }
     val body = VBox(8, Ui.row(Ui.button("Refresh")(refresh())))
     compose.foreach(body.getChildren.add(_))
@@ -50,8 +57,9 @@ final class DockerPanel(ide: DockerPanel.Ide):
         list.getChildren.clear()
         done.toEither.left.map(InBackground.message).flatten match
           case Left(problem) => status.setText(problem)
-          case Right(found) =>
-            status.setText(if found.isEmpty then "No containers yet." else s"${found.count(_.running)} of ${found.size} running")
+          case Right(found)  =>
+            status.setText(if found.isEmpty then "No containers yet."
+            else s"${found.count(_.running)} of ${found.size} running")
             found.foreach(item => list.getChildren.add(card(item)))
     }
 
@@ -59,10 +67,17 @@ final class DockerPanel(ide: DockerPanel.Ide):
     val pill = Label(if item.running then "Running" else "Stopped")
     pill.getStyleClass.addAll("status-pill", if item.running then "success" else "neutral")
     val home = Path.of(sys.props("user.home"))
-    val actions = HBox(6,
-      Ui.button(if item.running then "Stop" else "Start")(act(Vector(if item.running then "stop" else "start", item.name), home, 1.minute, "Waiting for Docker…")),
+    val actions = HBox(
+      6,
+      Ui.button(if item.running then "Stop" else "Start")(act(
+        Vector(if item.running then "stop" else "start", item.name),
+        home,
+        1.minute,
+        "Waiting for Docker…"
+      )),
       Ui.button("Restart", "link-button")(act(Vector("restart", item.name), home, 1.minute, "Restarting…")),
-      Ui.button("Logs", "link-button")(logs(item)))
+      Ui.button("Logs", "link-button")(logs(item))
+    )
     actions.setAlignment(Pos.CENTER_RIGHT)
     val name = Ui.label(item.name, "row-title")
     name.setMnemonicParsing(false)
@@ -77,7 +92,7 @@ final class DockerPanel(ide: DockerPanel.Ide):
     InBackground(Docker.run(arguments, folder, patience)) { done =>
       done.toEither.left.map(InBackground.message).flatten match
         case Left(problem) => status.setText(problem.takeRight(600))
-        case Right(_) =>
+        case Right(_)      =>
           ide.log("docker " + arguments.mkString(" "))
           refresh()
     }

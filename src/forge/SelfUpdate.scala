@@ -12,11 +12,13 @@ object SelfUpdate:
     Try(Paths.get(started).getParent.getParent.getParent).toOption.filter(app =>
       app != null && app.toString.endsWith(".app") && app.getParent != null && Files.isWritable(app.getParent) &&
         // A disk image, or the read-only copy that macOS runs a fresh download from.
-        !app.startsWith("/Volumes") && !app.toString.contains("/AppTranslocation/"))
+        !app.startsWith("/Volumes") && !app.toString.contains("/AppTranslocation/")
+    )
   }
 
   /** `$1` the program, `$2` the disk image, `$3` a file that asks to start the program again. */
-  val script: String = """
+  val script: String =
+    """
     app="$1"; image="$2"; again="$3"
     folder=$(dirname "$image")
     running() { ps -axo command= | awk -v start="$app/Contents/MacOS/" 'index($0, start) == 1 { found = 1 } END { exit !found }'; }
@@ -46,7 +48,7 @@ object SelfUpdate:
 
   /** It outlives this program. What it says is kept beside the image. */
   def waitAndInstall(app: Path, image: Path, again: Path): Process =
-    ProcessBuilder(command(app, image, again)*)
+    Processes.builder(command(app, image, again)*)
       .redirectErrorStream(true)
       .redirectOutput(image.resolveSibling("install.log").toFile)
       .start()
@@ -56,4 +58,8 @@ object SelfUpdate:
 
   /** Removes everything but what `keep` names. */
   def clear(folder: Path, keep: Set[String]): Unit = if Files.isDirectory(folder) then
-    scala.util.Using.resource(Files.list(folder))(_.forEach(file => { if !keep(file.getFileName.toString) then Try(Files.delete(file)); () }))
+    scala.util.Using.resource(Files.list(folder))(_.forEach(file => {
+      if !keep(file.getFileName.toString) then
+        Problems.ignore("An old version that stays is removed at the next update")(Files.delete(file));
+      ()
+    }))

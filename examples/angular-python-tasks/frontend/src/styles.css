@@ -1,0 +1,25 @@
+/* You can add global styles to this file, and also import other style files */
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1f2328;
+  background: #f6f8fa;
+}
+body { margin: 0; }
+.top {
+  display: flex; gap: 16px; align-items: baseline;
+  padding: 12px 24px; background: #24292f; color: #fff;
+}
+.top a { color: #fff; font-weight: 600; text-decoration: none; }
+.top .sub { opacity: 0.6; font-size: 13px; }
+main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+.card { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+input, textarea, select { padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; font: inherit; }
+button { padding: 6px 12px; border: 0; border-radius: 6px; background: #0969da; color: #fff; cursor: pointer; }
+button.danger { background: #cf222e; }
+button.ghost { background: #eaeef2; color: #1f2328; }
+.err { color: #cf222e; }
+.muted { color: #656d76; font-size: 13px; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #ddf4ff; font-size: 12px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }

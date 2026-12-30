@@ -107,6 +107,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-99](aivrelon-99/spec.md) | Reading binary files by a plugin | Merged |
 | [aivrelon-100](aivrelon-100/spec.md) | Claude without the plan mode | Merged |
 | [aivrelon-101](aivrelon-101/spec.md) | Cursor column for plugins | Merged |
+| [aivrelon-102](aivrelon-102/spec.md) | An example in Angular and Python with a database | Done in aivrelon-136 |
 | [aivrelon-103](aivrelon-103/spec.md) | False Scala errors | Merged |
 | [aivrelon-104](aivrelon-104/spec.md) | Python comments and strings in the bracket check | Merged |
 | [aivrelon-105](aivrelon-105/spec.md) | Secrets in commands for AI | Merged |
@@ -136,5 +137,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-130](aivrelon-130/spec.md) | MCP server with permissions | Done, not merged |
 | [aivrelon-131](aivrelon-131/spec.md) | Spec Workbench and Feature Passport | Done, not merged |
 | [aivrelon-132](aivrelon-132/spec.md) | Architecture Firewall for Java and Kotlin | Done, not merged |
-
-Queue: 4 → 6 → 10 → 8 and 7 → 9 → 5. The order of JavaScript and .NET between themselves does not matter. Linux is done last.
+| [aivrelon-135](aivrelon-135/spec.md) | Architecture plan: proposed changes and rules for the code | Written, not merged |
+| [aivrelon-133](aivrelon-133/spec.md) | GitHub without the browser: checks, logs, merging | Done, not merged |
+| [aivrelon-134](aivrelon-134/spec.md) | Choose the model of Claude in the assistant | Done, not merged |
+| [aivrelon-136](aivrelon-136/spec.md) | The rest of the Prism plan: flight recorder, agents and battle, backend map, workflows, screens | Done, not merged |

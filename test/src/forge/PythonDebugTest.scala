@@ -26,10 +26,10 @@ class PythonDebugTest extends munit.FunSuite:
           output ++= text + "\n"
           next()
         case DebugEvent.Running => next()
-        case other => other
+        case other              => other
     def paused(): DebugEvent.Paused = next() match
       case found: DebugEvent.Paused => found
-      case other => fail(s"not paused: $other $output")
+      case other                    => fail(s"not paused: $other $output")
     def values(frame: DebugFrame) = debugger.values(frame.scopes.head._2).get(10, TimeUnit.SECONDS)
     def ask(frame: DebugFrame, text: String) = debugger.evaluate(Some(frame.id), text).get(10, TimeUnit.SECONDS).value
 
@@ -38,11 +38,18 @@ class PythonDebugTest extends munit.FunSuite:
     val folder = project("loop.py" -> "for one in range(10):\n    print(one)\nlast = 1\n")
     val file = folder.resolve("loop.py")
     val events = LinkedBlockingQueue[DebugEvent]()
-    val debugger = PythonDebug(PythonProgram.of(file, Files.readString(file), folder), folder, Map(file -> Set(1, 2)), false, events.put(_), Map(file -> Map(1 -> "one == 7", 2 -> "missing > 1")))
+    val debugger = PythonDebug(
+      PythonProgram.of(file, Files.readString(file), folder),
+      folder,
+      Map(file -> Set(1, 2)),
+      false,
+      events.put(_),
+      Map(file -> Map(1 -> "one == 7", 2 -> "missing > 1"))
+    )
     def paused(): DebugEvent.Paused = events.poll(20, TimeUnit.SECONDS) match
-      case found: DebugEvent.Paused => found
+      case found: DebugEvent.Paused                  => found
       case DebugEvent.Output(_) | DebugEvent.Running => paused()
-      case other => fail(s"not paused: $other")
+      case other                                     => fail(s"not paused: $other")
     try
       val first = paused()
       assertEquals((first.frames.head.line, first.reason), (1, ""))
@@ -68,7 +75,10 @@ class PythonDebugTest extends munit.FunSuite:
     val run = Run(PythonProgram.of(file, Files.readString(file), folder), folder, Map(file -> Set(6)), errors = false)
     try
       val first = run.paused()
-      assertEquals((first.frames.head.name, first.frames.head.line, first.frames.head.file), ("(top level)", 6, Some(file)))
+      assertEquals(
+        (first.frames.head.name, first.frames.head.line, first.frames.head.file),
+        ("(top level)", 6, Some(file))
+      )
       run.debugger.into()
       val inside = run.paused().frames
       assertEquals(inside.map(_.name), Vector("total", "(top level)"))
@@ -76,7 +86,10 @@ class PythonDebugTest extends munit.FunSuite:
       run.debugger.over()
       val second = run.paused().frames.head
       assertEquals(second.line, 2)
-      assertEquals(run.values(second).map(one => one.name -> one.value).toMap, Map("items" -> "list · 2", "result" -> "0"))
+      assertEquals(
+        run.values(second).map(one => one.name -> one.value).toMap,
+        Map("items" -> "list · 2", "result" -> "0")
+      )
       assertEquals(run.ask(second, "sum(items) * 10"), "50")
       assert(run.ask(second, "nothing").startsWith("NameError"))
       run.debugger.out()
@@ -89,7 +102,9 @@ class PythonDebugTest extends munit.FunSuite:
 
   test("A module of a package stops at its errors, also in another thread") {
     assume(python.nonEmpty, "Python is not installed")
-    val folder = project("app/__init__.py" -> "", "app/work.py" -> "def fail():\n    raise ValueError(\"no stock\")\n",
+    val folder = project(
+      "app/__init__.py" -> "",
+      "app/work.py" -> "def fail():\n    raise ValueError(\"no stock\")\n",
       "app/main.py" -> """import threading
                          |from app import work
                          |
@@ -103,7 +118,8 @@ class PythonDebugTest extends munit.FunSuite:
                          |    thread = threading.Thread(target=job)
                          |    thread.start()
                          |    thread.join()
-                         |""".stripMargin)
+                         |""".stripMargin
+    )
     val file = folder.resolve("app/main.py")
     val program = PythonProgram.of(file, Files.readString(file), folder)
     assertEquals((program.mode, program.target), ("module", "app.main"))
@@ -148,7 +164,8 @@ class PythonDebugTest extends munit.FunSuite:
 
   test("A FastAPI application without a start of its own is started by uvicorn") {
     val folder = project("app/__init__.py" -> "", "app/main.py" -> "from fastapi import FastAPI\nshop = FastAPI()\n")
-    val program = PythonProgram.of(folder.resolve("app/main.py"), Files.readString(folder.resolve("app/main.py")), folder)
+    val program =
+      PythonProgram.of(folder.resolve("app/main.py"), Files.readString(folder.resolve("app/main.py")), folder)
     assertEquals((program.target, program.arguments.head, program.folder), ("uvicorn", "app.main:shop", folder))
   }
 
@@ -190,7 +207,8 @@ class PythonDebugTest extends munit.FunSuite:
                       |    one.join()
                       |    subprocess.run([sys.executable, "-c", "import worker; worker.work(5)"])
                       |    print("end", one.exitcode)
-                      |""".stripMargin)
+                      |""".stripMargin
+    )
     val file = folder.resolve("start.py")
     val worker = folder.resolve("worker.py")
     val run = Run(PythonProgram.of(file, Files.readString(file), folder), folder, Map(worker -> Set(2)), errors = false)

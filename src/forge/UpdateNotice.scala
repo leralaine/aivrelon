@@ -20,10 +20,10 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
   private val file = SimpleObjectProperty[Option[Path]](None)
   private val words = SimpleStringProperty("")
   private val busy = SimpleBooleanProperty(false)
-  private val hidden = SimpleStringProperty(preferences.get("update.dismissed", ""))
+  private val hidden = SimpleStringProperty(Settings.updateDismissed(preferences))
 
-  def channel: UpdateChannel = UpdateChannel.of(preferences.get("update.channel", ""))
-  private def automatic = preferences.getBoolean("update.check", true)
+  def channel: UpdateChannel = UpdateChannel.of(Settings.updateChannel(preferences))
+  private def automatic = Settings.updateCheck(preferences)
 
   /** Soon after the start, so it does not slow it down, and then a few times a day. */
   def start(): Unit = if current.nonEmpty then
@@ -60,20 +60,28 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
       InBackground {
         val token = VersionControl.savedLogin("github.com").map(_._2).getOrElse("")
         val pacman = !PlatformTools.mac && !PlatformTools.windows && PlatformTools.program("pacman").nonEmpty
-        UpdateSource.find(UpdateSource(token).releases(), wanted, version, UpdateSource.fits(_, PlatformTools.mac, PlatformTools.windows, pacman))
+        UpdateSource.find(
+          UpdateSource(token).releases(),
+          wanted,
+          version,
+          UpdateSource.fits(_, PlatformTools.mac, PlatformTools.windows, pacman)
+        )
       } { result =>
         busy.set(false)
         // The channel was changed while looking.
         if wanted != channel then check(asked)
-        else result match
-          case Success(update) =>
-            if update.map(_.release) != found.get.map(_.release) then
-              forget()
-              found.set(update)
-            if file.get.isEmpty then
-              words.set(update.fold("You have the newest version of this channel.")(one => s"aivrelon ${number(one)} is available."))
-              if app.nonEmpty && wanted == UpdateChannel.Rolling && automatic then download()
-          case Failure(problem) => if asked then words.set(InBackground.message(problem)) else retry.playFromStart()
+        else
+          result match
+            case Success(update) =>
+              if update.map(_.release) != found.get.map(_.release) then
+                forget()
+                found.set(update)
+              if file.get.isEmpty then
+                words.set(update.fold("You have the newest version of this channel.")(one =>
+                  s"aivrelon ${number(one)} is available."
+                ))
+                if app.nonEmpty && wanted == UpdateChannel.Rolling && automatic then download()
+            case Failure(problem) => if asked then words.set(InBackground.message(problem)) else retry.playFromStart()
       }
   }
 
@@ -89,18 +97,23 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
         var shown = 0
         // Another window may have brought it, or a part of it may be here from the last time.
         val here = app.flatMap(_ => UpdateSource.ready(update.file, folder))
-        if app.nonEmpty then SelfUpdate.clear(folder, Set(UpdateSource.partName(update.file)) ++ here.map(_.getFileName.toString))
-        here.getOrElse(UpdateSource(token).download(update.file, folder, part =>
-          val percent = (part * 100).toInt
-          if percent != shown then
-            shown = percent
-            Platform.runLater(() => words.set(s"Downloading… $percent%"))))
+        if app.nonEmpty then
+          SelfUpdate.clear(folder, Set(UpdateSource.partName(update.file)) ++ here.map(_.getFileName.toString))
+        here.getOrElse(UpdateSource(token).download(
+          update.file,
+          folder,
+          part =>
+            val percent = (part * 100).toInt
+            if percent != shown then
+              shown = percent
+              Platform.runLater(() => words.set(s"Downloading… $percent%"))
+        ))
       } { result =>
         busy.set(false)
         result match
           // The channel was changed while downloading.
           case Success(_) if !found.get.contains(update) => check(asked = false)
-          case Success(path) =>
+          case Success(path)                             =>
             file.set(Some(path))
             app match
               case Some(program) =>
@@ -120,9 +133,14 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
 
   /** Download, or once that is done, restart into the new version or show where the file is. */
   private def action(): Button =
-    val button = Ui.button("Download")(file.get.fold(download())(path => if app.nonEmpty then restart() else TreeFiles.reveal(path)))
+    val button = Ui.button("Download")(file.get.fold(download())(path =>
+      if app.nonEmpty then restart() else TreeFiles.reveal(path)
+    ))
     val done = if app.nonEmpty then "Restart now" else "Show file"
-    button.textProperty.bind(javafx.beans.binding.Bindings.createStringBinding(() => if file.get.isEmpty then "Download" else done, file))
+    button.textProperty.bind(javafx.beans.binding.Bindings.createStringBinding(
+      () => if file.get.isEmpty then "Download" else done,
+      file
+    ))
     button.disableProperty.bind(busy)
     button
 
@@ -135,7 +153,7 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
     val text = Label()
     text.textProperty.bind(words)
     val later = Ui.button("Not now", "link-button")(found.get.foreach { update =>
-      preferences.put("update.dismissed", update.release.tag)
+      Settings.updateDismissed(preferences) = update.release.tag
       hidden.set(update.release.tag)
     })
     val box = HBox(8, text, action(), later)
@@ -147,7 +165,7 @@ final class UpdateNotice(preferences: Preferences, current: Option[String], app:
   def pane(): VBox =
     val auto = CheckBox("Look for new versions by itself")
     auto.setSelected(automatic)
-    auto.setOnAction(_ => preferences.putBoolean("update.check", auto.isSelected))
+    auto.setOnAction(_ => Settings.updateCheck(preferences) = auto.isSelected)
     val look = Ui.button("Check now")(check(asked = true))
     look.disableProperty.bind(busy)
     val download = action()

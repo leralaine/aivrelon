@@ -4,7 +4,8 @@ import java.nio.file.Files
 
 /** Faults a code review found that show only in the whole program. */
 class AppReviewFixesTest extends AppSuite:
-  override protected def files = Map("A.java" -> "class A {}\n", "B.java" -> "class B {}\n", "notes.txt" -> "old\n", "gone.txt" -> "there\n")
+  override protected def files =
+    Map("A.java" -> "class A {}\n", "B.java" -> "class B {}\n", "notes.txt" -> "old\n", "gone.txt" -> "there\n")
 
   private def file(name: String) = on(ide.project.get.at(folder.resolve(name)).toOption.get)
   private def reload(): Unit =
@@ -34,7 +35,10 @@ class AppReviewFixesTest extends AppSuite:
 
   test("other files are rewritten only when all of them still have the text the change was made from") {
     val (a, b) = (file("A.java"), file("B.java"))
-    intercept[Throwable](on(ide.rewrite(Vector((a, "class A {}\n", "class A2 {}\n"), (b, "something else", "class B2 {}\n")))))
+    intercept[Throwable](on(ide.rewrite(Vector(
+      (a, "class A {}\n", "class A2 {}\n"),
+      (b, "something else", "class B2 {}\n")
+    ))))
     assertEquals(Files.readString(folder.resolve("A.java")), "class A {}\n")
     assertEquals(Files.readString(folder.resolve("B.java")), "class B {}\n")
   }
@@ -45,7 +49,10 @@ class AppReviewFixesTest extends AppSuite:
     Files.writeString(folder.resolve("locked/C.java"), "class C {}\n")
     val (a, c) = (file("A.java"), file("locked/C.java"))
     folder.resolve("locked").toFile.setWritable(false)
-    try intercept[Throwable](on(ide.rewrite(Vector((a, "class A {}\n", "class A2 {}\n"), (c, "class C {}\n", "class C2 {}\n")))))
+    try intercept[Throwable](on(ide.rewrite(Vector(
+        (a, "class A {}\n", "class A2 {}\n"),
+        (c, "class C {}\n", "class C2 {}\n")
+      ))))
     finally folder.resolve("locked").toFile.setWritable(true)
     assertEquals(Files.readString(folder.resolve("A.java")), "class A {}\n")
     assertEquals(Files.readString(folder.resolve("locked/C.java")), "class C {}\n")

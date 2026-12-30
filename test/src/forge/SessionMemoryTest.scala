@@ -13,7 +13,10 @@ class SessionMemoryTest extends FunSuite:
     val prefs = node()
     val dir = folder()
     SessionMemory(prefs).save(Some(dir), Vector("src/Main.java", "README.md"), Some("README.md"))
-    assertEquals(SessionMemory(prefs).load, Some(SavedSession(dir, Vector("src/Main.java", "README.md"), Some("README.md"))))
+    assertEquals(
+      SessionMemory(prefs).load,
+      Some(SavedSession(dir, Vector("src/Main.java", "README.md"), Some("README.md")))
+    )
   }
 
   test("Demo open last means nothing is restored") {
@@ -51,8 +54,16 @@ class NewWindowTest extends FunSuite:
   }
 
   test("The command keeps the JVM options and the class path, then the main class and the folder") {
-    assertEquals(NewWindow.command("java", Seq("-Dx=1", "--enable-native-access=ALL-UNNAMED"), "a.jar;b.jar", "forge.Main", "C:/p"),
-      Seq("java", "-Dx=1", "--enable-native-access=ALL-UNNAMED", "-cp", "a.jar;b.jar", "forge.Main", "C:/p"))
+    assertEquals(
+      NewWindow.command(
+        "java",
+        Seq("-Dx=1", "--enable-native-access=ALL-UNNAMED"),
+        "a.jar;b.jar",
+        "forge.Main",
+        "C:/p"
+      ),
+      Seq("java", "-Dx=1", "--enable-native-access=ALL-UNNAMED", "-cp", "a.jar;b.jar", "forge.Main", "C:/p")
+    )
   }
 
   test("Each project keeps its own tabs, whatever another window saved after it") {

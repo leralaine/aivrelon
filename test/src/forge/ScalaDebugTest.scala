@@ -9,16 +9,23 @@ class ScalaDebugTest extends munit.FunSuite:
   test("a Scala program stops at a line and shows its values") {
     assume(PlatformTools.program(ScalaHome.name).nonEmpty, "Scala CLI is not installed")
     val folder = Files.createTempDirectory("aivrelon-scala").toRealPath()
-    val code = "object Shop:\n  def main(args: Array[String]): Unit =\n    val price = 20\n    val total = price * 2\n    println(total)\n"
+    val code =
+      "object Shop:\n  def main(args: Array[String]): Unit =\n    val price = 20\n    val total = price * 2\n    println(total)\n"
     val path = Files.writeString(folder.resolve("Shop.scala"), code)
     val file = SourceFile("Shop.scala", Language.Scala, code)
     val events = LinkedBlockingQueue[DebugEvent]()
     val output = StringBuilder()
-    val debugger = JavaDebug(JavaProgram.of(file, path, folder, Vector(file -> path)), Vector(path), Map(path -> Set(4)), false, events.put(_))
+    val debugger = JavaDebug(
+      JavaProgram.of(file, path, folder, Vector(file -> path)),
+      Vector(path),
+      Map(path -> Set(4)),
+      false,
+      events.put(_)
+    )
     def next(): DebugEvent = events.poll(120, TimeUnit.SECONDS) match
       case DebugEvent.Output(text) => output ++= text + "\n"; next()
-      case DebugEvent.Running => next()
-      case found => found
+      case DebugEvent.Running      => next()
+      case found                   => found
     try
       next() match
         case paused: DebugEvent.Paused =>
