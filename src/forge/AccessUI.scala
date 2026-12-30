@@ -100,7 +100,7 @@ final class AccessUI(store: Preferences, ui: Ui, scope: () => String, provider: 
     val choice = ComboBox[AccessMode]()
     choice.getItems.addAll(AccessMode.values*)
     choice.setValue(mode)
-    val manage = Button("Available commands…")
+    val manage = Button("Available commands...")
     manage.setDisable(scope() == "aivrelon-demo")
     manage.setOnAction(_ => editCommands(d.getDialogPane.getScene.getWindow))
     val description = label(mode.info)

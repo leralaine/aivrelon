@@ -83,7 +83,7 @@ final class FindWindow(ide: FindWindow.Ide):
       val (wanted, exactly, structural) = (query.getText, matchCase.isSelected, shape.isSelected)
       // What is open is searched as the editor has it, the rest as it is on disk.
       val all = ide.files.map(file => (file, open.loaded(file)))
-      summary.setText("Searching…")
+      summary.setText("Searching...")
       searching { ticket =>
         def texts = all.iterator.takeWhile(_ => !ticket.cancelled).map((file, known) =>
           file.name -> known.getOrElse(Try(open.peek(file)).getOrElse(""))
@@ -165,7 +165,7 @@ final class FindWindow(ide: FindWindow.Ide):
         (query.getText, replacement.getText, matchCase.isSelected, shape.isSelected)
       val all = ide.files.map(file => (file, open.loaded(file)))
       apply.setDisable(true)
-      summary.setText("Counting…")
+      summary.setText("Counting...")
       InBackground(Replacement.plan(open, all, wanted, next, exactly, structural)) { result =>
         val confirmed = result.toOption.filter(_ => ide.current(open)).filter { plan =>
           if plan.changes.isEmpty then

@@ -35,7 +35,7 @@ final class DatabasePanel(ide: DatabasePanel.Ide):
   sources.setAccessibleText("Database")
   tables.setMaxWidth(Double.MaxValue)
   tables.setAccessibleText("Table")
-  query.setPromptText("SELECT …")
+  query.setPromptText("SELECT ...")
   query.setPrefRowCount(4)
   query.setAccessibleText("SQL query")
   result.setPlaceholder(Ui.label("No rows", "muted"))
@@ -76,7 +76,7 @@ final class DatabasePanel(ide: DatabasePanel.Ide):
     val root = ide.root
     val names = ide.names
     val kept = addresses.map(Database.source)
-    status.setText("Looking for databases…")
+    status.setText("Looking for databases...")
     InBackground {
       val files = root.fold(Vector.empty)(Database.files(_, names))
       val containers = Docker.containers().getOrElse(Vector.empty).filter(item =>
@@ -117,7 +117,7 @@ final class DatabasePanel(ide: DatabasePanel.Ide):
   private def connect(): Unit = Option(sources.getValue).foreach { source =>
     asked += 1
     val number = asked
-    status.setText("Connecting…")
+    status.setText("Connecting...")
     InBackground(Database.run(source, Database.tables(source), write = false).map(names =>
       names -> Database.run(source, Database.columns(source), write = false)
     )) { done =>
@@ -145,7 +145,7 @@ final class DatabasePanel(ide: DatabasePanel.Ide):
     then
       asked += 1
       val number = asked
-      status.setText("Running…")
+      status.setText("Running...")
       InBackground(Database.run(source, sql, allowed)) { done =>
         if number == asked then
           done.toEither.left.map(InBackground.message).flatten match

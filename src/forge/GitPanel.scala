@@ -176,10 +176,14 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
                   case _         => "modified")
             )
             val path = Path.of(c.path)
-            val name = Ui.label(path.getFileName.toString)
-            name.setMinWidth(0)
+            // The name is what the row is for: the folder gives way first, from its start, so the folder nearest to the
+            // file stays (aivrelon-137). A name longer than most of the row is still cut, and the tooltip has it all.
+            val name = new Label(path.getFileName.toString):
+              override protected def computeMinWidth(height: Double): Double =
+                computePrefWidth(height).min((changes.getWidth - 90).max(40) * .75)
             val where = Ui.label(Option(path.getParent).fold("")(_.toString), "muted tiny")
             where.setMinWidth(0)
+            where.setTextOverrun(OverrunStyle.LEADING_ELLIPSIS)
             val flip = if c.staged then iconButton("Unstage", "minus")(flipStage(c))
             else iconButton("Stage", "plus")(flipStage(c))
             val line = row(code, name, grow(where), flip)
@@ -428,7 +432,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
 
   def cloneDialog(): Unit =
     val url = TextField()
-    url.setPromptText("https://… · git@… · owner/repo")
+    url.setPromptText("https://... · git@... · owner/repo")
     val list = ListView[String]()
     list.getStyleClass.add("framed")
     list.setPlaceholder(Ui.label("Load your repositories or paste an address", "muted small"))
@@ -454,7 +458,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
       }))
     )
     val parent = TextField(prefs.get("cloneFolder", sys.props("user.home")))
-    val browse = Ui.button("Browse…")(bridge.chooseFolder("Clone into").foreach(p => parent.setText(p.toString)))
+    val browse = Ui.button("Browse...")(bridge.chooseFolder("Clone into").foreach(p => parent.setText(p.toString)))
     var stage: javafx.stage.Stage = null
     lazy val go: Button = Ui.button("Clone", "primary-button") {
       error.setText("")
@@ -467,7 +471,7 @@ final class GitPanel(ui: Ui, folder: () => Option[Path], prefs: Preferences, bri
         case Failure(e)                   => error.setText(InBackground.message(e))
         case Success((source, dir, name)) =>
           go.setDisable(true)
-          go.setText("Cloning…")
+          go.setText("Cloning...")
           InBackground(VersionControl(dir, Vcs.Git).cloneInto(source, name)) {
             case Success(path) =>
               prefs.put("cloneFolder", dir.toString)

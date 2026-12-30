@@ -20,15 +20,20 @@ object Ui:
         )
     )
 
+  /** Text as the window draws it. JavaFX draws "…" in its System font at 13 and 14 points as two dots ("Rename..");
+    * three periods it draws as three (aivrelon-137, a test counts the dots). The menu of the Mac draws its own text.
+    */
+  def shown(text: String): String = if text == null then null else text.replace("…", "...")
+
   def label(text: String, classes: String = ""): Label =
-    val l = Label(text)
+    val l = Label(shown(text))
     l.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)
     if classes.contains("wrap") then
       l.setWrapText(true)
       l.setMinHeight(Region.USE_PREF_SIZE)
     l
   def button(text: String, classes: String = "")(action: => Unit): Button =
-    val b = Button(text)
+    val b = Button(shown(text))
     // Names of files and methods stand on buttons: an underscore in them is a letter, not a keyboard shortcut.
     b.setMnemonicParsing(false)
     b.getStyleClass.addAll(classes.split(" ").filter(_.nonEmpty)*)
@@ -51,7 +56,7 @@ object Ui:
     h
   def field(title: String, control: Node): VBox = VBox(5, label(title, "field-label"), control)
   def item(title: String, disabled: Boolean = false)(action: => Unit): MenuItem =
-    val m = MenuItem(title)
+    val m = MenuItem(shown(title))
     m.setMnemonicParsing(false)
     m.setDisable(disabled)
     m.setOnAction(_ => action)

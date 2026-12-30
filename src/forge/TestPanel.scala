@@ -124,7 +124,7 @@ final class TestPanel(ide: TestPanel.Ide):
               again = Some(() => run(plan))
               stop.setDisable(false)
               repeat.setDisable(true)
-              summary.setText(ready.title + " is running…")
+              summary.setText(ready.title + " is running...")
               details.clear()
               // The marks of an earlier run would lie about this one.
               cover(Map.empty)

@@ -14,7 +14,15 @@ class ThemeTest extends munit.FunSuite:
           assert(Theme.contrast(t.muted, surface) >= 3, s"muted $at ${Theme.contrast(t.muted, surface)}")
         }
         assert(Theme.contrast(t.onAccent, t.accentStrong) >= 4.5, s"button $at")
-        assert(Theme.contrast(t.accentText, t.solid) >= 4.5, s"link $at")
+        t.surfaces.foreach(surface =>
+          assert(Theme.contrast(t.accentText, surface) >= 4.5, s"link $at ${Theme.contrast(t.accentText, surface)}")
+        )
+        t.consoleSurfaces.foreach(surface =>
+          assert(
+            Theme.contrast(t.consoleText, surface) >= 4.5,
+            s"terminal $at ${Theme.contrast(t.consoleText, surface)}"
+          )
+        )
         assert(Theme.contrast(t.codeText, t.code) >= 7, s"code $at")
     }
   test("strength fades colour without changing brightness") {

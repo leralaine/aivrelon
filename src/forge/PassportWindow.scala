@@ -70,7 +70,7 @@ object PassportWindow:
       Ui.button("Open Test")(show(_.tests)),
       // The tests read the disk, so the edits go there first.
       Ui.button("Run Its Tests", "primary-button")(selected.filter(_ => saved()).foreach { row =>
-        said.setText("Running the tests of " + row.feature.name + "…")
+        said.setText("Running the tests of " + row.feature.name + "...")
         InBackground(Passport.verify(scan(), row.feature.name)) { done =>
           said.setText(done.fold(InBackground.message, _.fold(identity, _ => "The run is written down.")))
           refresh()

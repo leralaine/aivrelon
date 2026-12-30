@@ -69,7 +69,7 @@ private[forge] trait IdeBottomPanel:
       if event.getButton == javafx.scene.input.MouseButton.PRIMARY then
         Option(problemsList.getSelectionModel.getSelectedItem).foreach(openProblem)
     )
-    val ruleSettings = MenuItem("Inspection settings…")
+    val ruleSettings = MenuItem("Inspection settings...")
     ruleSettings.setOnAction(_ =>
       showInspections(Option(problemsList.getSelectionModel.getSelectedItem).flatMap(Inspections.of).map(_.id))
     )

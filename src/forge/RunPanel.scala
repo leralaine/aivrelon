@@ -67,7 +67,7 @@ final class RunPanel(
   private var services = ServiceStore.read(store)
   private val current = "Current file"
   private val group = "Startup group"
-  private val configure = "Edit services…"
+  private val configure = "Edit services..."
   val target = ComboBox[String]()
   target.getStyleClass.add("launch-target")
   target.setTooltip(Tooltip("Choose a file, service or startup group"))

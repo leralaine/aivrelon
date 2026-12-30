@@ -212,7 +212,13 @@ object Theme:
     val g = if l <= .0031308 then l * 12.92 else 1.055 * math.pow(l, 1 / 2.4) - .055
     alpha(c.interpolate(Color.gray(g.max(0).min(1)), 1 - amount), c.getOpacity)
   private def readable(c: Color, against: Color, towards: Color, ratio: Double): Color =
-    Iterator.tabulate(21)(i => c.interpolate(towards, i / 20.0)).find(contrast(_, against) >= ratio).getOrElse(towards)
+    readableOn(c, Vector(against), towards, ratio)
+
+  /** The colour moved towards `towards` until it can be read on every one of the surfaces. */
+  private def readableOn(c: Color, surfaces: Vector[Color], towards: Color, ratio: Double): Color =
+    Iterator.tabulate(21)(i => c.interpolate(towards, i / 20.0)).find(made =>
+      surfaces.forall(contrast(made, _) >= ratio)
+    ).getOrElse(towards)
 
   /** Darkens towards a richer tone instead of grey until white text is readable on it. */
   private def deepen(c: Color): Color =
@@ -243,7 +249,18 @@ object Theme:
     private val coolAccent = contrast(accent, Color.WHITE) >= 2.3 && luminance(accent) < .42
     val accentStrong = if coolAccent then deepen(accent) else accent
     val onAccent = if coolAccent then Color.WHITE else Color.web("#14181f")
-    val accentText = readable(accent, solid, if p.light then Color.BLACK else Color.WHITE, 4.5)
+
+    /** What a panel looks like where the window's colours shine through it, and the solid panel. Text that stands on
+      * panels must be read on all of them: a link measured 2.7:1 on the glass of a light window (aivrelon-137).
+      */
+    val surfaces: Vector[Color] = stops.map(over(panel, _)) :+ solid
+    private val ends = if p.light then Color.BLACK else Color.WHITE
+    val accentText = readableOn(accent, surfaces, ends, 4.5)
+
+    /** The terminal draws on the console, a veil over the panels: its text is made for that, not for the editor. */
+    val console = alpha(if p.light then Color.WHITE else Color.web("#0c1229"), if p.light then .28 else .34)
+    val consoleSurfaces: Vector[Color] = surfaces.map(over(console, _))
+    val consoleText = readableOn(text, consoleSurfaces, ends, 4.5)
     private def signal(s: String) = readable(Color.web(s), solid, if p.light then Color.BLACK else Color.WHITE, 4.5)
     private val codeLight = luminance(code) > .4
     // Colours of a theme stay as they are while they can be read; on a lighter or darker editor they follow it.
@@ -280,7 +297,8 @@ object Theme:
         "text" -> text,
         "text-soft" -> soft,
         "muted" -> muted,
-        "console" -> alpha(if p.light then Color.WHITE else Color.web("#0c1229"), if p.light then .28 else .34),
+        "console" -> console,
+        "console-text" -> consoleText,
         "code-bg" -> code,
         "code-gutter" -> Color.color(code.getRed, code.getGreen, code.getBlue),
         "code-text" -> codeText,

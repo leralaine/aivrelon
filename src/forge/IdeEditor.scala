@@ -56,6 +56,19 @@ private[forge] trait IdeEditor:
 
   private[forge] def configureEditor(): Unit =
     codeArea.pasted = cursors.paste
+    // The cross of a tab is drawn as a shape, and a shape is hit only where it is drawn: the whole square takes the
+    // click (aivrelon-137).
+    editorTabs.getTabs.addListener((_: javafx.collections.ListChangeListener.Change[? <: Tab]) =>
+      Platform.runLater(() =>
+        editorTabs.lookupAll(".tab-close-button").forEach {
+          case close: Region =>
+            // The skin makes it 16 by 16 by itself; 24 is the least for a pointer.
+            close.setPrefSize(24, 24)
+            close.setPickOnBounds(true)
+          case _ =>
+        }
+      )
+    )
     editorTabs.getSelectionModel.selectedItemProperty().addListener((_, _, tab) =>
       if !switching && tab != null && tab.getUserData != currentFile then
         openFile(tab.getUserData.asInstanceOf[SourceFile])
@@ -216,7 +229,7 @@ private[forge] trait IdeEditor:
     quickFix.setOnAction(_ => applyQuickFix())
     val breakpoint = MenuItem("Toggle breakpoint on current line")
     breakpoint.setOnAction(_ => toggleBreakpoint())
-    val condition = MenuItem("Breakpoint condition…")
+    val condition = MenuItem("Breakpoint condition...")
     condition.setOnAction(_ => if project.nonEmpty then imports.editCondition(codeArea.getCurrentParagraph))
     menu.getItems.addAll(
       sendSelection,

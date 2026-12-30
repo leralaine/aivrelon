@@ -86,28 +86,28 @@ Places are those of this branch on 30.12.2026; read them again before editing.
 
 ## Stage 5. Light theme, sizes and the window (findings 5, 10, 13, 14, 23, 28, 29)
 
-- [ ] 5 The terminal is readable in every theme. Its background is `-forge-console` (`styles.css:263`; translucent
+- [x] 5 The terminal is readable in every theme. Its background is `-forge-console` (`styles.css:263`; translucent
   white in light themes, `Theme.scala:283`) but its text is `-forge-code-text` (`.terminal-sample`, `styles.css:266`),
   which follows the editor (`Theme.scala:252`), so a light window with a dark editor gives light text on light. A
   `console-text` colour made readable against the console's background, read by `TerminalView.draw`
   (`TerminalView.scala:178-181`; `dark` at `:162` follows it). Test: `ThemeTest` "console text has 4.5:1 on the
   console" over every theme, light and dark.
-- [ ] 13 Link buttons (`.link-button`, `styles.css:46`) and `.accent-text` have 4.5:1 wherever they stand:
+- [x] 13 Link buttons (`.link-button`, `styles.css:46`) and `.accent-text` have 4.5:1 wherever they stand:
   `accentText` (`Theme.scala:246`) is made readable against `solid` only; it must hold against the window's background
   and the translucent panels over it too (the lightest of them). Test: `ThemeTest` over every theme, light and dark.
-- [ ] 14 The close button of a tab gets a target of at least 24×24 (`styles.css:133` sets only a colour; tabs are at
+- [x] 14 The close button of a tab gets a target of at least 24×24 (`styles.css:133` sets only a colour; tabs are at
   least 24 high, `:124`) by padding around the cross. Test: `AppTabsTest` measures the button's bounds.
-- [ ] 10 Nothing is cut at the smallest window (1100×700, `ForgeIde.scala:132-133`): the lower panel (`Docks.scala:69`,
+- [x] 10 Nothing is cut at the smallest window (1100×700, `ForgeIde.scala:132-133`): the lower panel (`Docks.scala:69`,
   min 135; `:26-29` give it the free space) gives way first and the status bar (`styles.css:176`, 28 high,
   `IdeBottomPanel.scala:139-142`) keeps its height. Test: `AppSuite` sets 1100×700 and checks the status bar lies
   wholly inside the scene.
-- [ ] 23 "…" drawn as two dots: the words already use "…" ("Edit services…" `RunPanel.scala:70, 210`, "React…"
+- [x] 23 "…" drawn as two dots: the words already use "…" ("Edit services…" `RunPanel.scala:70, 210`, "React…"
   `SetupWindow.scala:72`) and nothing sets `-fx-text-overrun`, so the cause is the font "System" (`styles.css:5`) or a
   label one pixel too narrow cutting it. Find which (a test renders the label and compares its width with the
   text's), then fix there: a font with the glyph, or the label's minimum width. Look in stage 9.
-- [ ] 28 Git changes (`GitPanel.scala:178-185`, both labels may shrink to 0): the file name keeps its width, the path
+- [x] 28 Git changes (`GitPanel.scala:178-185`, both labels may shrink to 0): the file name keeps its width, the path
   gives way and is cut at its start, the whole path as a tooltip. Test: `GitPanelTest`.
-- [ ] 29 The project tree (`fileTree`, a `TreeView[String]` without a cell factory, `IdeProjects.scala:866`): a cell
+- [x] 29 The project tree (`fileTree`, a `TreeView[String]` without a cell factory, `IdeProjects.scala:866`): a cell
   factory that ends a cut name with "…", gives the whole path as a tooltip and leaves no horizontal scroll bar at the
   usual width. Test: `FileTreeTest` or `AppSuite` on a long name.
 

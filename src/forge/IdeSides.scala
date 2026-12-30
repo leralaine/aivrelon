@@ -90,7 +90,16 @@ private[forge] trait IdeSides:
     navRail.getStyleClass.add("nav-rail")
     navRail.setAlignment(Pos.TOP_CENTER)
     sideContent.getStyleClass.addAll("side-content", "glass-panel")
-    val container = HBox(navRail, sideContent, docks.projectGrip)
+    // In a short window the rail scrolls instead of pushing the status bar out of it (aivrelon-137).
+    val rail = ScrollPane(navRail)
+    rail.getStyleClass.add("rail-scroll")
+    rail.setFitToHeight(true)
+    rail.setFitToWidth(true)
+    rail.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER)
+    rail.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER)
+    rail.setMinHeight(0)
+    rail.setFocusTraversable(false)
+    val container = HBox(rail, sideContent, docks.projectGrip)
     container.getStyleClass.add("workspace-navigation")
     container
 
@@ -221,6 +230,12 @@ private[forge] trait IdeSides:
     outlineScroll.managedProperty.bind(outline.managedProperty)
     val box = VBox(header, commandResults, fileTree, outlineToggle, outlineScroll)
     VBox.setVgrow(fileTree, Priority.ALWAYS); fileTree.setMinHeight(120)
+    fileTree.setCellFactory(_ =>
+      FileTreeCell(item =>
+        treeFiles.get(item).map(_.name).orElse(folderTree.paths.get(item).orElse(folderTree.folders.get(item))
+          .map(path => project.fold(path)(open => scala.util.Try(open.root.relativize(path)).getOrElse(path)).toString))
+      )
+    )
     VBox.setVgrow(box, Priority.ALWAYS)
     box
 
@@ -268,7 +283,7 @@ private[forge] trait IdeSides:
         )
         // Thousands of rows would stop the window, and nobody reads them.
         val more = code.size + others.size - mostShown
-        if more > 0 then rootItem.getChildren.add(TreeItem(s"… $more more, type more letters"))
+        if more > 0 then rootItem.getChildren.add(TreeItem(s"... $more more, type more letters"))
         if project.nonEmpty && code.isEmpty && others.isEmpty then
           rootItem.getChildren.add(TreeItem(s"Nothing found for \"$filter\""))
     fileTree.setRoot(rootItem)

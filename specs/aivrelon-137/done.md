@@ -69,6 +69,28 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
 - Checked: `scripts/check.sh AppFind AppMenu FindInFiles AppEditing FileTree WindowRule`: passed.
 - Not checked: the look of the bar and of the marks in the window; the menu key ⌘L in the real Mac menu.
 
+## Stage 5 (findings 5, 10, 13, 14, 23, 28, 29)
+
+- 5 The terminal draws its text in `-forge-console-text`, made readable (4.5:1) on the console over every surface of
+  the theme; it took the colour of the editor before, which a light theme put on a light console.
+- 13 `accentText` (links, `.accent-text`) is measured on every surface a panel can be over, glass included, not only on
+  the solid panel: `ThemeTest` checks every theme, accent, glass and strength on all of them.
+- 14 The close button of an editor tab is 24×24 and takes the click on the whole square (the skin made it 16×16, and
+  only the drawn cross of 8×9 was hit).
+- 10 At the smallest window the status bar is inside it: the rail of the left side scrolls when the window is shorter
+  than its buttons (it pushed the status bar 13 px out at 1100×700).
+- 23 JavaFX draws "…" in the System font at 13 and 14 points as two dots. The window writes three periods:
+  `Ui.label`, `Ui.button` and `Ui.item` turn "…" into "...", texts set directly say "...", and cut text ends with
+  "..." (`-fx-ellipsis-string`). The menu bar of a Mac draws its own text and keeps "…". A test counts the dots in a
+  picture at the scale of a Retina screen (on a Mac only: the fonts of Linux differ).
+- 28 A change in Git keeps its file name (up to three quarters of the row); the folder gives way from its start, so
+  the folder nearest to the file stays.
+- 29 The project tree cuts a long name in its middle, so its end stays, and its tooltip is the path in the project.
+- Checked: `scripts/check.sh AppWindow Theme GitPanel FileTree Stylesheet Terminal AppTabs ProjectPanels`: passed;
+  `scripts/check.sh --all`: 143 suites, 9 skipped, only ReformatTest failed (no ktfmt jar here, as in main) and the new
+  Git row test, which read the row before it was laid out; the test waits for it now and passes.
+- Not checked: the look in the window (stage 9); the width of 1100 with the side panels open, beyond the status bar.
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

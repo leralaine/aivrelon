@@ -222,7 +222,7 @@ private[forge] trait IdeAssistant:
     val load = button("Load models", "", () => ())
     load.setOnAction(_ =>
       val address = base.getText.trim
-      message.setText("Connecting…")
+      message.setText("Connecting...")
       load.setDisable(true)
       CompletableFuture.supplyAsync(() => LocalAI.models(address)).whenComplete((ids, error) =>
         Platform.runLater(() =>

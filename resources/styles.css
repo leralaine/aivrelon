@@ -8,6 +8,8 @@
 /* Text */
 .soft { -fx-text-fill: -forge-text-soft; }
 .muted, .field-label { -fx-text-fill: -forge-muted; }
+/* JavaFX draws "…" in the System font at 13 and 14 points as two dots: text that is cut ends with three periods. */
+.label, .button, .toggle-button, .check-box, .radio-button, .hyperlink, .cell, .menu-button, .tab-pane .tab-label { -fx-ellipsis-string: "..."; }
 .tiny { -fx-font-size: 0.85em; }
 .small, .field-label { -fx-font-size: 0.92em; }
 .wrap { -fx-wrap-text: true; }
@@ -132,6 +134,7 @@
 .tab-pane .tab:selected .tab-label { -fx-text-fill: -forge-text; -fx-font-weight: bold; }
 .tab-pane .tab .focus-indicator { -fx-border-color: transparent; }
 .tab-pane .tab-close-button { -fx-background-color: -forge-muted; }
+.tab-pane > .tab-header-area > .headers-region > .tab > .tab-container > .tab-close-button { -fx-background-insets: 7.5px; }
 .tab-pane .control-buttons-tab .tab-down-button { -fx-background-color: -forge-control; -fx-background-radius: 7px; }
 .tab-pane .control-buttons-tab .arrow { -fx-background-color: -forge-text-soft; }
 
@@ -167,6 +170,7 @@
     -fx-border-radius: 14px; -fx-border-width: 1px; -fx-padding: 12px;
 }
 .topbar { -fx-min-height: 52px; -fx-pref-height: 52px; -fx-padding: 0 14px 0 10px; -fx-background-color: -forge-raised; -fx-border-color: transparent transparent -forge-border transparent; }
+.rail-scroll, .rail-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; -fx-border-color: transparent; }
 .nav-rail { -fx-min-width: 60px; -fx-pref-width: 60px; -fx-padding: 11px 0; -fx-spacing: 9px; }
 .glass-panel { -fx-background-color: -forge-panel; -fx-border-color: -forge-highlight -forge-border transparent -forge-border; -fx-effect: dropshadow(gaussian, -forge-shadow, 20, 0, 0, 5); }
 .side-content { -fx-background-radius: 14px 0 0 0; -fx-border-radius: 14px 0 0 0; }
@@ -271,7 +275,7 @@
 .bottom-tabs > .tab-content-area { -fx-background-color: -forge-console; }
 .tool-view { -fx-padding: 8px 12px; -fx-spacing: 8px; }
 .terminal-output, .terminal-input, .code-output { -fx-font-family: "Menlo"; }
-.terminal-sample { -fx-text-fill: -forge-code-text; }
+.terminal-sample { -fx-text-fill: -forge-console-text; }
 .terminal-output, .terminal-input { -fx-background-color: transparent; -fx-border-color: transparent; }
 .terminal-input { -fx-border-color: -forge-border transparent transparent transparent; -fx-border-radius: 0; -fx-background-radius: 0; }
 .code-output { -fx-background-color: -forge-console; }

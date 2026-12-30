@@ -301,7 +301,7 @@ private[forge] trait IdeViews:
           }
           sent += 1
           val mine = sent
-          view.setText(s"${request.method} ${request.url}\n\nSending…")
+          view.setText(s"${request.method} ${request.url}\n\nSending...")
           window.show()
           window.toFront()
           InBackground(HttpRequests.send(request)) { result =>
