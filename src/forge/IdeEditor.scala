@@ -403,9 +403,9 @@ private[forge] trait IdeEditor:
       override def condition(line: Int, text: Option[String]): Unit =
         project.flatMap(_.paths.get(currentFile)).foreach(debugger.condition(_, line, text))
       override def askCondition(line: Int, now: String): Option[String] =
-        val hint = if Set(Language.Java, Language.Kotlin, Language.Scala)(currentFile.language) then
-          "count > 3, order.name == \"tea\", ready"
-        else "any expression, like count > 3"
+        val hint = LanguageSupport.of(currentFile.language).debugging.fold("any expression, like count > 3")(
+          _.conditionHint
+        )
         ui.prompt(s"Stop at line ${line + 1} only when…", hint, "Set", now)
       override def exact(text: String, only: String => Boolean) = help.missing(text, only)
       override def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = help.organize(removeOnly)(done)

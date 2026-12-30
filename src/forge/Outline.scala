@@ -9,18 +9,9 @@ object Outline:
 
   /** Names with their lines, from 0. Java is read by the parser of its compiler, so methods are there too. */
   def of(name: String, text: String, most: Int = shown): Vector[(String, Int)] =
-    if name.endsWith(".java") then
-      val found = JavaCode.symbols(Vector(Analyzer.Source(name, Language.Java, text)))
-      if found.nonEmpty then
-        found.map(symbol =>
-          (
-            if symbol.isClass then symbol.name
-            else symbol.label.substring(symbol.label.lastIndexOf('.', symbol.label.indexOf('(')) + 1),
-            symbol.line
-          )
-        ).take(most)
-      else plain(name, text, most)
-    else plain(name, text, most)
+    Language.of(name.split('.').last).flatMap(LanguageSupport.of(_).outline(name, text)) match
+      case Some(found) => found.take(most)
+      case None        => plain(name, text, most)
 
   /** How many the tree shows at most. */
   val shown = 200

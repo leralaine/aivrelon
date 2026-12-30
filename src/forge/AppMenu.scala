@@ -281,7 +281,7 @@ object TextTools:
   def commentMark(file: String, language: Language): Option[String] =
     val name = file.split('/').last
     val extension = if name.contains('.') then name.split('.').last.toLowerCase else ""
-    if language == Language.Python ||
+    if LanguageSupport.of(language).lexing.hashComments ||
       Set("py", "sh", "rb", "yml", "yaml", "toml", "properties", "conf", "ini").contains(extension) ||
       Set("Dockerfile", "Makefile").contains(name)
     then Some("#")

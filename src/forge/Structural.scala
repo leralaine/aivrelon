@@ -7,6 +7,10 @@ import java.util.regex.Pattern
   * does, and may be empty. The same name twice must stand for the same code.
   */
 object Structural:
+  /** Whether `#` starts a comment in the file, by the language of its extension. */
+  private def hash(file: String): Boolean =
+    Language.of(file.split('.').last).exists(LanguageSupport.of(_).lexing.hashComments)
+
   private final case class Token(text: String, start: Int, end: Int)
   final case class Found(start: Int, end: Int, parts: Map[String, String])
 
@@ -111,7 +115,7 @@ object Structural:
   /** One hit for every place, at its first line. */
   def search(files: Iterator[(String, String)], pattern: String): Vector[Hit] =
     files.flatMap { (file, text) =>
-      find(text, pattern, hash = file.endsWith(".py")).map { one =>
+      find(text, pattern, hash = Structural.hash(file)).map { one =>
         val before = text.substring(0, one.start)
         val line = before.count(_ == '\n') + 1
         Hit(

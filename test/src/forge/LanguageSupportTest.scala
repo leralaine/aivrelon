@@ -80,15 +80,74 @@ class LanguageSupportTest extends munit.FunSuite:
     assert(!javaRuns.byBuild(None, ProjectModels(dotnet = Some(Dotnet(root, None, Vector.empty)))))
   }
 
-  test("Run names no language outside the registry") {
+  test("the moved parts name no language outside the registry") {
     val language = raw"\bLanguage\.(?!of\b|values\b)[A-Z]\w*".r
-    Vector("Launch.scala", "FindMain.scala").foreach { name =>
-      val text = Files.readString(Path.of("src/forge", name))
+    Vector(
+      "Launch",
+      "FindMain",
+      "JavaProgram",
+      "IdeDebugging",
+      "Lexer",
+      "Folds",
+      "WebCode",
+      "SyntaxHighlighter",
+      "Outline",
+      "Structural",
+      "Replacement",
+      "AppMenu"
+    ).foreach { name =>
+      val text = Files.readString(Path.of("src/forge", name + ".scala"))
       assertEquals(language.findAllIn(text).toVector, Vector.empty, name)
     }
-    val running = Files.readString(Path.of("src/forge/IdeRunning.scala"))
-    val runParts = Vector("def runProgram", "def run(", "def runWorksheet").map(start =>
-      running.drop(running.indexOf(start)).split("\n  private").head
+    def parts(file: String, starts: String*) =
+      val text = Files.readString(Path.of("src/forge", file))
+      starts.map { start =>
+        assert(text.contains(start), file + " has no " + start)
+        text.drop(text.indexOf(start)).split("\n  (private|override|def )").head
+      }
+    (parts("IdeRunning.scala", "def runProgram", "def run(", "def runWorksheet") ++
+      parts("IdeEditor.scala", "def askCondition") ++
+      parts("EditorIntelligence.scala", "def inText", "def analyze(code: String, language") ++
+      parts("Imports.scala", "object CodeText"))
+      .foreach(part => assertEquals(language.findAllIn(part).toVector, Vector.empty, part.linesIterator.next()))
+  }
+
+  test("debugging, lexing, folds and web readers come from each language") {
+    assertEquals(IdeDebugging.debuggable, "Java, Kotlin, Scala, Python, JavaScript and TypeScript")
+    def engine(language: Language) = LanguageSupport.of(language).debugging.map(_.engine)
+    assertEquals(
+      Language.values.toVector.filter(engine(_).contains(DebugEngine.Jvm)),
+      Vector(Language.Java, Language.Kotlin, Language.Scala)
     )
-    runParts.foreach(part => assertEquals(language.findAllIn(part).toVector, Vector.empty, part.linesIterator.next()))
+    assertEquals(engine(Language.Python), Some(DebugEngine.Python))
+    assertEquals(engine(Language.TypeScript), Some(DebugEngine.Node))
+    assert(LanguageSupport.of(Language.Kotlin).debugging.get.places(Path.of("a/B.kt")))
+    assert(!LanguageSupport.of(Language.Kotlin).debugging.get.places(Path.of("build.gradle.kts")))
+    assert(!LanguageSupport.of(Language.Scala).debugging.get.places(Path.of("A.scala")))
+    assert(LanguageSupport.of(Language.Scala).debugging.get.conditionHint.contains("order.name"))
+    assertEquals(
+      Language.values.toVector.map(language => language -> LanguageSupport.of(language).webKind).collect {
+        case (language, Some(kind)) => language -> kind
+      },
+      Vector(
+        Language.JavaScript -> WebKind.Script,
+        Language.TypeScript -> WebKind.Tsx,
+        Language.Html -> WebKind.Html,
+        Language.Css -> WebKind.Scss,
+        Language.Json -> WebKind.Json
+      )
+    )
+    assertEquals(Language.values.toVector.filter(LanguageSupport.of(_).masker.nonEmpty), Vector(Language.CSharp))
+    assertEquals(Language.values.toVector.filter(LanguageSupport.of(_).colours.nonEmpty), Vector(Language.CSharp))
+    assertEquals(
+      Language.values.toVector.filter(LanguageSupport.of(_).folding != Folding.Brackets),
+      Vector(Language.Python, Language.Text)
+    )
+    assertEquals(Language.values.toVector.filter(LanguageSupport.of(_).lexing.hashComments), Vector(Language.Python))
+    assertEquals(
+      Language.values.toVector.filterNot(LanguageSupport.of(_).lexing.tripleQuotes),
+      Vector(Language.Cpp, Language.Go, Language.Rust)
+    )
+    assertEquals(Outline.of("A.java", "class A { void go() {} }").map(_._1), Vector("A", "go()"))
+    assertEquals(CompletionEngine.inText(Language.Rust, "fn a<'a>("), false)
   }

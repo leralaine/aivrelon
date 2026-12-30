@@ -10,10 +10,20 @@ private[forge] def jvmImport(text: String): Boolean = text.matches("(@\\w+\\s+)?
 
 object JavaLanguage extends LanguageSupport:
   val language = Language.Java
-  val slashComments = true
-  val nestedComments = false
+  val lexing = Lexing(slashComments = true)
   def imports(text: String): Boolean = jvmImport(text)
-  val debugger = true
+  override val debugging = Some(JvmDebugging(".java", JavaProgram.javac))
+
+  // The parser of the compiler reads methods too.
+  override def outline(name: String, text: String): Option[Vector[(String, Int)]] =
+    val found = JavaCode.symbols(Vector(Analyzer.Source(name, language, text)))
+    Option.when(found.nonEmpty)(found.map(symbol =>
+      (
+        if symbol.isClass then symbol.name
+        else symbol.label.substring(symbol.label.lastIndexOf('.', symbol.label.indexOf('(')) + 1),
+        symbol.line
+      )
+    ))
   val abilities = "Run · debug · tests · coverage · exact hints with a server you install"
 
   override val running: Running = new Running:
@@ -44,10 +54,14 @@ object JavaLanguage extends LanguageSupport:
 
 object KotlinLanguage extends LanguageSupport:
   val language = Language.Kotlin
-  val slashComments = true
-  val nestedComments = true
+  val lexing = Lexing(slashComments = true, nestedComments = true)
   def imports(text: String): Boolean = jvmImport(text)
-  val debugger = true
+  override val debugging = Some(JvmDebugging(
+    ".kt",
+    (root, sources, temp, main) =>
+      val jar = temp.resolve("program.jar").toString
+      JavaProgram(root, Vector(KotlinHome.compile(sources ++ Vector("-include-runtime", "-d", jar))), () => jar, main)
+  ))
   val abilities = "Run · debug · tests · coverage · exact hints with a server you install"
 
   override val running: Running = new Running:
@@ -79,10 +93,13 @@ object KotlinLanguage extends LanguageSupport:
 
 object ScalaLanguage extends LanguageSupport:
   val language = Language.Scala
-  val slashComments = true
-  val nestedComments = true
+  val lexing = Lexing(slashComments = true, nestedComments = true)
   def imports(text: String): Boolean = jvmImport(text)
-  val debugger = true
+  override val debugging = Some(new Debugging:
+    val engine = DebugEngine.Jvm
+    override def conditionHint: String = JvmDebugging.hint
+    override def program(file: SourceFile, path: Path, root: Path, files: Vector[(SourceFile, Path)]) =
+      Some(JavaProgram.ofScala(file, path, root, files)))
   val abilities = "Run · debug · worksheet · errors of the compiler with scala-cli or sbt"
 
   override val running: Running = new Running:
@@ -114,6 +131,19 @@ object ScalaLanguage extends LanguageSupport:
 
     override val worksheet: Option[(Path, Path) => Either[String, String]] =
       Some((file, folder) => Worksheet.run(file, folder))
+
+/** The debugger of the JVM for Java and Kotlin: Gradle or Maven builds the program, else the language's compiler.
+  * `extension` names the files that show where a program stands.
+  */
+final class JvmDebugging(extension: String, compile: JavaProgram.Compile) extends Debugging:
+  val engine = DebugEngine.Jvm
+  override def conditionHint: String = JvmDebugging.hint
+  override def places(path: Path): Boolean = path.toString.endsWith(extension)
+  override def program(file: SourceFile, path: Path, root: Path, files: Vector[(SourceFile, Path)]) =
+    Some(JavaProgram.built(file, path, root, files, compile))
+
+object JvmDebugging:
+  val hint = "count > 3, order.name == \"tea\", ready"
 
 /** How Gradle and Maven run a program of Java or Kotlin. */
 private object JvmBuild:

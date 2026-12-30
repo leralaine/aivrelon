@@ -8,10 +8,8 @@ private val usual = "Colours · completion of words · run · no debugger"
 
 object SwiftLanguage extends LanguageSupport:
   val language = Language.Swift
-  val slashComments = true
-  val nestedComments = true
+  val lexing = Lexing(slashComments = true, nestedComments = true)
   def imports(text: String): Boolean = jvmImport(text)
-  val debugger = false
   val abilities = usual
 
   override val running: Running = new Running:
@@ -32,11 +30,9 @@ object SwiftLanguage extends LanguageSupport:
 
 object CppLanguage extends LanguageSupport:
   val language = Language.Cpp
-  val slashComments = true
-  val nestedComments = false
+  val lexing = Lexing(slashComments = true, tripleQuotes = false, raw = RawStrings.Delimited)
   def imports(text: String): Boolean =
     text.matches("#\\s*(include|import)\\b.*") || text.matches("import\\s+[<\"\\w].*;")
-  val debugger = false
   val abilities = usual
 
   override val running: Running = new Running:
@@ -62,10 +58,8 @@ object CppLanguage extends LanguageSupport:
 
 object GoLanguage extends LanguageSupport:
   val language = Language.Go
-  val slashComments = true
-  val nestedComments = false
+  val lexing = Lexing(slashComments = true, tripleQuotes = false, backticks = true)
   def imports(text: String): Boolean = text.matches("import\\s*[(\"\\w._].*")
-  val debugger = false
   val abilities = usual
 
   override val running: Running = new Running:
@@ -83,10 +77,14 @@ object GoLanguage extends LanguageSupport:
 
 object RustLanguage extends LanguageSupport:
   val language = Language.Rust
-  val slashComments = true
-  val nestedComments = true
+  val lexing = Lexing(
+    slashComments = true,
+    nestedComments = true,
+    charQuotes = false,
+    tripleQuotes = false,
+    raw = RawStrings.Hashes
+  )
   def imports(text: String): Boolean = text.matches("(pub(\\([a-z]+\\))?\\s+)?(use|extern crate)\\s.*")
-  val debugger = false
   val abilities = usual
 
   override val running: Running = new Running:

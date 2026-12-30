@@ -37,11 +37,13 @@ current structure adds races like the one fixed in aivrelon-140.
     and a registry keyed by `Language`; running (`Running`: `main`, commands alone, in the project, several files, the
     JVM main class, a .NET project, the worksheet) moved there from `Launch`, `FindMain`, `IdeRunning` and the editor's
     Run entry.
-  - Left, one branch each, in this order: debugging (`JavaProgram`, `IdeDebugging`, the breakpoint hint of
-    `IdeEditor`); diagnostics and code servers (`Analyzer`, `CheckerState`, `Naming`, `JvmHelp`, `Firewall`,
-    `IdeEditor`, `IdeProjects`, `IdeCodeNavigation`, `IdeMenus`, `IdeRunning.analyze` and `checkScala`, the language
-    set written out in `IdeRunning`, `Cli` and `Workflow`); lexing (`Lexer`, `Folds`, `WebCode`, `SyntaxHighlighter`,
-    `Outline`, `TextTools.commentMark`, `Replacement`) with `DiagnosticsEngine` on `Lexer` tokens; completion
+  - Done in aivrelon-147: debugging (`Debugging`: the engine, the condition hint, the JVM build in `JavaProgram`) and
+    lexing (`Lexing` for the shared `Lexer`, web kinds, C#'s own reader, folds, Java's outline, `#` comments in
+    `commentMark`, `Replacement`, `Structural` and `inText`).
+  - Left, one branch each, in this order: diagnostics and code servers (`Analyzer`, `CheckerState`, `Naming`,
+    `JvmHelp`, `Firewall`, `IdeEditor`, `IdeProjects`, `IdeCodeNavigation`, `IdeMenus`, `IdeRunning.analyze` and
+    `checkScala`, the language set written out in `IdeRunning`, `Cli` and `Workflow`), with `DiagnosticsEngine` on
+    `Lexer` tokens; completion
     (`EditorIntelligence`, `IdeCompletion`); imports (`Imports`, `EditorImports`); formatting and refactoring
     (`Reformat`, `IdeSettings`, `IdeRefactoring`, `IdeFiles`, `JavaCode.change`). `CodeServer` becomes a shared service
     in the diagnostics branch.

@@ -10,23 +10,40 @@ import java.nio.file.{Files, Path}
 trait LanguageSupport:
   def language: Language
 
-  /** `//` and `/* */`. */
-  def slashComments: Boolean
-
-  /** A block comment may hold another one. */
-  def nestedComments: Boolean
+  /** How the shared `Lexer` reads its comments and strings. */
+  def lexing: Lexing
 
   /** Whether a line, without its spaces, starts the imports of a file. */
   def imports(text: String): Boolean
 
+  /** How a debugger holds its programs at a line; None when it cannot. */
+  def debugging: Option[Debugging] = None
+
   /** Whether a debugger can hold a program of the language at a line. */
-  def debugger: Boolean
+  final def debugger: Boolean = debugging.nonEmpty
 
   /** What the settings promise for the language. */
   def abilities: String
 
   /** How its programs start. */
   def running: Running = Running.Never
+
+  /** How the web reader reads code of the language that is not in a file; None for the shared `Lexer`. */
+  def webKind: Option[WebKind] = None
+
+  /** A reader of its own for a language with code inside its strings (C#): the code with comments and strings blanked.
+    */
+  def masker: Option[String => String] = None
+
+  /** Colours of its own reader: a style for every character, null where there is none. */
+  def colours: Option[String => Array[String]] = None
+
+  /** How its blocks fold. */
+  def folding: Folding = Folding.Brackets
+
+  /** The declarations of a file with their lines, from 0, when the language has a better reader than the shared one.
+    */
+  def outline(name: String, text: String): Option[Vector[(String, Int)]] = None
 
 object LanguageSupport:
   private val known: Vector[LanguageSupport] = Vector(
@@ -50,6 +67,65 @@ object LanguageSupport:
 
   def of(language: Language): LanguageSupport = byLanguage(language)
   def all: Vector[LanguageSupport] = known
+
+/** How the shared `Lexer` reads the comments and strings of one language. */
+final case class Lexing(
+  /** `//` and `/* */`. */
+  slashComments: Boolean,
+  /** A block comment may hold another one. */
+  nestedComments: Boolean = false,
+  /** `#` starts a comment that ends with its line. */
+  hashComments: Boolean = false,
+  /** `'` starts a string, as `"` does. */
+  apostropheStrings: Boolean = false,
+  /** `'` quotes a character or a string; where it does not, it is code (a lifetime of Rust). */
+  charQuotes: Boolean = true,
+  /** Three quotes start a string of many lines. */
+  tripleQuotes: Boolean = true,
+  /** `@"…"`: over many lines, a quote is written twice. */
+  verbatim: Boolean = false,
+  /** A backtick starts a string of many lines with no escapes. */
+  backticks: Boolean = false,
+  raw: RawStrings = RawStrings.None
+)
+
+/** Raw strings with no escapes. */
+enum RawStrings:
+  case None
+
+  /** `r#"…"#`. */
+  case Hashes
+
+  /** `R"x(…)x"`. */
+  case Delimited
+
+/** How the blocks of a language fold. */
+enum Folding:
+  /** From an opening bracket to its closing one. */
+  case Brackets
+
+  /** From a line that ends with `:` to the last line indented deeper. */
+  case Indent
+
+  /** Nothing folds. */
+  case Never
+
+/** The engines that hold a program at a line. */
+enum DebugEngine:
+  case Jvm, Python, Node
+
+/** How a debugger holds the programs of one language. */
+trait Debugging:
+  def engine: DebugEngine
+
+  /** What the question for a breakpoint's condition shows as an example. */
+  def conditionHint: String = "any expression, like count > 3"
+
+  /** Whether the debugger of the JVM is given the file to find where a program stands. */
+  def places(path: Path): Boolean = false
+
+  /** How a program of the JVM is built for the debugger and where its classes are. */
+  def program(file: SourceFile, path: Path, root: Path, files: Vector[(SourceFile, Path)]): Option[JavaProgram] = None
 
 /** What the window knows of the project's builds when a file of it runs: the Node.js packages and the .NET projects. */
 final case class ProjectModels(nodes: Vector[NodeProject] = Vector.empty, dotnet: Option[Dotnet] = None)

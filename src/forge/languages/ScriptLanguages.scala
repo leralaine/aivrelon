@@ -7,10 +7,11 @@ import java.nio.file.{Files, Path}
 
 object PythonLanguage extends LanguageSupport:
   val language = Language.Python
-  val slashComments = false
-  val nestedComments = false
+  val lexing = Lexing(slashComments = false, hashComments = true, apostropheStrings = true)
   def imports(text: String): Boolean = text.matches("(import|from)\\s.*")
-  val debugger = true
+  override val debugging = Some(new Debugging:
+    val engine = DebugEngine.Python)
+  override val folding = Folding.Indent
   val abilities = "Run · debug · tests · coverage · exact errors with tools you install"
 
   override val running: Running = new Running:
@@ -28,10 +29,11 @@ object PythonLanguage extends LanguageSupport:
 
 object CSharpLanguage extends LanguageSupport:
   val language = Language.CSharp
-  val slashComments = true
-  val nestedComments = false
+  val lexing = Lexing(slashComments = true, verbatim = true)
   def imports(text: String): Boolean = CSharp.isUsing(text)
-  val debugger = false
+  // Its strings hold code, which its own reader knows.
+  override val masker = Some(CSharp.mask)
+  override val colours = Some(CSharp.styles)
   val abilities = "Run · tests · exact hints with a server you install · no debugger"
 
   override val running: Running = new Running:
@@ -57,10 +59,10 @@ object CSharpLanguage extends LanguageSupport:
 
 /** JavaScript and TypeScript run with Node.js. */
 abstract class NodeLanguage extends LanguageSupport:
-  val slashComments = true
-  val nestedComments = false
+  val lexing = Lexing(slashComments = true)
   def imports(text: String): Boolean = text.matches("import\\b\\s*[\\w$*{\"'].*")
-  val debugger = true
+  override val debugging = Some(new Debugging:
+    val engine = DebugEngine.Node)
 
   override val running: Running = new Running:
     // Code for a browser and tags need the project's own scripts.
@@ -86,8 +88,11 @@ abstract class NodeLanguage extends LanguageSupport:
 
 object JavaScriptLanguage extends NodeLanguage:
   val language = Language.JavaScript
+  override val webKind = Some(WebKind.Script)
   val abilities = "Run · debug with Node.js · tests · hints from TypeScript"
 
 object TypeScriptLanguage extends NodeLanguage:
   val language = Language.TypeScript
+  // Code that is not in a file may hold tags.
+  override val webKind = Some(WebKind.Tsx)
   val abilities = "Run · debug with Node.js · tests · exact hints from TypeScript"

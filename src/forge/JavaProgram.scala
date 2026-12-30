@@ -67,66 +67,80 @@ object JavaProgram:
       ).toVector.lastOption.getOrElse(throw IllegalStateException(result.combinedOutput))
     JavaProgram(at, Vector(Vector("sbt", "-batch", "compile")), () => classpath(), main)
 
-  /** `files` are the sources of the project: without a build tool everything of one language is compiled together. */
+  /** How the compiler of a language builds sources without a build tool: the folder, the sources, a folder for what it
+    * writes and the main class in, the program out.
+    */
+  type Compile = (Path, Vector[String], Path, String) => JavaProgram
+
+  /** `javac` keeps the names of local variables with -g. */
+  val javac: Compile = (root, sources, temp, main) =>
+    JavaProgram(
+      root,
+      Vector(Vector("javac", "-g", "-encoding", "utf-8", "-d", temp.toString) ++ sources),
+      () => temp.toString,
+      main
+    )
+
+  /** `files` are the sources of the project: without a build tool everything of one language is compiled together. The
+    * language of the file says how; a language that says nothing is built as Java.
+    */
   def of(file: SourceFile, path: Path, root: Path, files: Vector[(SourceFile, Path)]): JavaProgram =
+    LanguageSupport.of(file.language).debugging.flatMap(_.program(file, path, root, files))
+      .getOrElse(built(file, path, root, files, javac))
+
+  /** A program of Scala: sbt when the project has its build, else Scala CLI. */
+  def ofScala(file: SourceFile, path: Path, root: Path, files: Vector[(SourceFile, Path)]): JavaProgram =
+    val main = JvmMain.name(file)
+    def sources =
+      (files.filter((other, at) =>
+        other.language == file.language && at.startsWith(root) && at.toString.endsWith(".scala")
+      ).map(_._2.toString) :+ path.toString).distinct.sorted
+    above(path.getParent, root, "build.sbt").fold(scalaProgram(root, path, sources, main))(sbtProgram(_, main))
+
+  /** Gradle or Maven when the project has them, else `compile` on every source of the file's language. */
+  def built(
+    file: SourceFile,
+    path: Path,
+    root: Path,
+    files: Vector[(SourceFile, Path)],
+    compile: Compile
+  ): JavaProgram =
     val main = JvmMain.name(file)
     val temp = Files.createTempDirectory("aivrelon-debug-")
-    def scalaSources =
-      (files.filter((other, at) =>
-        other.language == Language.Scala && at.startsWith(root) && at.toString.endsWith(".scala")
-      ).map(_._2.toString) :+ path.toString).distinct.sorted
-    if file.language == Language.Scala then
-      above(path.getParent, root, "build.sbt").fold(scalaProgram(root, path, scalaSources, main))(sbtProgram(_, main))
-    else
-      above(path.getParent, root, "build.gradle.kts", "build.gradle") match
-        case Some(at) =>
-          val script = Files.writeString(temp.resolve("classpath.gradle"), printer)
-          val found = temp.resolve("classpath.txt")
-          JavaProgram(
-            at,
-            Vector(tool(at, root, "gradlew", "gradle") ++ Vector(
-              "--console=plain",
-              "-q",
-              "-I",
-              script.toString,
-              "-Daivrelon.classpath=" + found,
-              "classes",
-              "aivrelonClasspath"
-            )),
-            () => Files.readString(found).trim,
-            main
-          )
-        case None =>
-          above(path.getParent, root, "pom.xml") match
-            case Some(at) =>
-              val found = temp.resolve("classpath.txt")
-              JavaProgram(
-                at,
-                Vector(tool(at, root, "mvnw", "mvn") ++
-                  Vector("-B", "-q", "compile", "dependency:build-classpath", "-Dmdep.outputFile=" + found)),
-                () =>
-                  (Vector(at.resolve("target/classes").toString) ++
-                    Try(Files.readString(found).trim).toOption.filter(_.nonEmpty)).mkString(File.pathSeparator),
-                main
-              )
-            case None =>
-              val sources = files.filter((other, at) =>
-                other.language == file.language && at.startsWith(root) && !at.toString.endsWith(".kts")
-              ).map(_._2.toString).sorted
-              val all = if sources.contains(path.toString) then sources else sources :+ path.toString
-              if file.language == Language.Kotlin then
-                val jar = temp.resolve("program.jar").toString
-                JavaProgram(
-                  root,
-                  Vector(KotlinHome.compile(all ++ Vector("-include-runtime", "-d", jar)).toVector),
-                  () => jar,
-                  main
-                )
-              else
-                // -g keeps the names of local variables.
-                JavaProgram(
-                  root,
-                  Vector(Vector("javac", "-g", "-encoding", "utf-8", "-d", temp.toString) ++ all),
-                  () => temp.toString,
-                  main
-                )
+    above(path.getParent, root, "build.gradle.kts", "build.gradle") match
+      case Some(at) =>
+        val script = Files.writeString(temp.resolve("classpath.gradle"), printer)
+        val found = temp.resolve("classpath.txt")
+        JavaProgram(
+          at,
+          Vector(tool(at, root, "gradlew", "gradle") ++ Vector(
+            "--console=plain",
+            "-q",
+            "-I",
+            script.toString,
+            "-Daivrelon.classpath=" + found,
+            "classes",
+            "aivrelonClasspath"
+          )),
+          () => Files.readString(found).trim,
+          main
+        )
+      case None =>
+        above(path.getParent, root, "pom.xml") match
+          case Some(at) =>
+            val found = temp.resolve("classpath.txt")
+            JavaProgram(
+              at,
+              Vector(tool(at, root, "mvnw", "mvn") ++
+                Vector("-B", "-q", "compile", "dependency:build-classpath", "-Dmdep.outputFile=" + found)),
+              () =>
+                (Vector(at.resolve("target/classes").toString) ++
+                  Try(Files.readString(found).trim).toOption.filter(_.nonEmpty)).mkString(File.pathSeparator),
+              main
+            )
+          case None =>
+            val running = LanguageSupport.of(file.language).running
+            val sources = files.filter((other, at) =>
+              other.language == file.language && at.startsWith(root) && running.compiled(at.toString)
+            ).map(_._2.toString).sorted
+            compile(root, if sources.contains(path.toString) then sources else sources :+ path.toString, temp, main)
