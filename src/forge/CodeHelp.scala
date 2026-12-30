@@ -140,7 +140,7 @@ final class CodeHelp(ide: CodeHelp.Ide, trust: ProjectTrust):
   /** The edits of a chosen change. Only one of the open file is made. */
   def perform(fix: ServerFix)(done: Option[Vector[TextEdit]] => Unit): Unit =
     ready(ide.text).foreach((one, file) =>
-      later(one.perform(fix))(edits => done(edits.get(file).filter(_ => edits.size == 1)))
+      later(one.perform(fix, file))(edits => done(edits.get(file).filter(_ => edits.size == 1)))
     )
   def hints(line: Int)(done: Vector[(Spot, String)] => Unit): Boolean =
     val found = ready(ide.text)

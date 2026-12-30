@@ -120,7 +120,8 @@ final class JavaDebug(
         running.onExit()
       ).join())
       val vm = Try(accepted.get(if running.isAlive then 30 else 2, TimeUnit.SECONDS)).getOrElse {
-        running.waitFor(5, TimeUnit.SECONDS)
+        // A program the debugger never reached would stay suspended or run on unseen after the session ends.
+        if !running.waitFor(5, TimeUnit.SECONDS) then Processes.end(running, 1000)
         output.join(2000)
         throw IllegalStateException("The program ended before the debugger reached it")
       }
