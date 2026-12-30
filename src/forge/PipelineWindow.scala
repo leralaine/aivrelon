@@ -40,7 +40,10 @@ object PipelineWindow:
       repo
     def issues() = api.issues(known)
     def issue(number: Int) = api.issue(known, number)
-    def work(stopped: () => Boolean) = PipelineWork(root, provider, host, tasks, stopped = stopped)
+    // The assistant is chosen when the run starts, on the thread of the window, as the settings are read there.
+    def work(stopped: () => Boolean) =
+      val chosen = provider()
+      PipelineWork(root, () => chosen, host, tasks, stopped = stopped)
     def refresh(run: Run) = PipelineWork(root, provider, host, tasks).refresh(run)
     def merge(run: Run) = PipelineWork(root, provider, host, tasks).merge(run)
 
@@ -64,7 +67,10 @@ object PipelineWindow:
   ):
     val store = Pipeline.Store(root)
     var shown = Option.empty[Run]
-    var stop = Option.empty[AtomicBoolean]
+    // After the window closed, what arrives late changes nothing and starts nothing.
+    var closed = false
+    // The Stop of each run that works, by its id.
+    var stops = Map.empty[String, AtomicBoolean]
     // What the person switched while a stage works: the run that works takes it at its next step.
     val wanted = java.util.concurrent.ConcurrentHashMap[String, Run => Run]()
     def steer(run: Run): Run = Option(wanted.get(run.id)).fold(run)(_(run))
@@ -161,7 +167,7 @@ object PipelineWindow:
       if shown.exists(_.reviewMinutes != value.intValue) then setting(_.copy(reviewMinutes = value.intValue))
     )
     val go = Ui.button("Run", "primary-button")(shown.foreach(drive))
-    val halt = Ui.button("Stop")(stop.foreach(_.set(true)))
+    val halt = Ui.button("Stop")(shown.flatMap(run => stops.get(run.id)).foreach(_.set(true)))
     val copy = Ui.button("Open working copy")(shown.flatMap(_.copy).foreach(open))
     val pull = Ui.button("Open pull request")(shown.map(_.pullUrl).filter(_.nonEmpty).foreach(browse))
     val merge = Ui.button("Merge…") {
@@ -195,7 +201,8 @@ object PipelineWindow:
       shown.foreach { run =>
         val before = Option(wanted.get(run.id)).getOrElse((same: Run) => same)
         wanted.put(run.id, before.andThen(edit))
-        keep(edit(run))
+        // While a stage works, the run that works saves it: a save from here could put back an older state.
+        if Pipeline.underWay(run) then show(edit(run)) else keep(edit(run))
       }
 
     /** A decision on the stage that waits, then the stages go on. */
@@ -216,21 +223,29 @@ object PipelineWindow:
       }
       show(run)
 
+    /** A change of a run that works: shown when it is the run on screen, else only its row is brought up to date. */
+    def arrived(next: Run): Unit =
+      if !closed then
+        if shown.forall(_.id == next.id) then show(next)
+        else runs.getItems.replaceAll(one => if one.id == next.id then steer(next) else one)
+
     def drive(run: Run): Unit =
-      if !Pipeline.underWay(run) && !run.archived then
+      if !closed && !Pipeline.underWay(run) && !run.archived then
         val flag = AtomicBoolean(false)
-        stop = Some(flag)
+        stops += run.id -> flag
         say("Working…")
+        val work = hands.work(() => flag.get)
         InBackground(Pipeline.drive(
           run,
-          hands.work(() => flag.get),
-          next => { store.save(next); Platform.runLater(() => show(next)) },
+          work,
+          next => { store.save(next); Platform.runLater(() => arrived(next)) },
           () => flag.get,
           steer
         )) { result =>
-          if stop.contains(flag) then stop = None
+          if stops.get(run.id).contains(flag) then stops -= run.id
           result match
-            case Success(last) =>
+            case Success(last) if closed || !shown.forall(_.id == last.id) => arrived(last)
+            case Success(last)                                             =>
               show(last)
               say(last.waiting.fold(if flag.get then "Stopped" else "")(step => step.stage.title + " waits for you"))
             case Failure(problem) => say(InBackground.message(problem))
@@ -311,7 +326,7 @@ object PipelineWindow:
           else s"${step.stage.title} waits for you: approve it, have it done again, or write remarks"
         )
         approve.setDisable(step.status != Status.Waiting)
-        redo.setDisable(step.stage.waitsBefore)
+        redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed)
         remarks.setDisable(step.stage.waitsBefore)
       }
       allow.setSelected(now.allowTests)
@@ -372,7 +387,7 @@ object PipelineWindow:
           run.pull > 0 && !run.archived && !Pipeline.underWay(run) && run.current.exists(_.stage == Stage.Apply)
         ).foreach { run =>
           InBackground(hands.refresh(run)) {
-            case Success(Right(found)) if found != run && shown.exists(_.id == found.id) =>
+            case Success(Right(found)) if !closed && found != run && shown.exists(_.id == found.id) =>
               keep(found)
               drive(found)
             case _ => ()
@@ -413,6 +428,7 @@ object PipelineWindow:
     gate.setVisible(false)
     gate.setManaged(false)
     Ui.whenClosed(whole) {
+      closed = true
       watch.stop()
-      stop.foreach(_.set(true))
+      stops.values.foreach(_.set(true))
     }

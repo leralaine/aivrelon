@@ -1,0 +1,30 @@
+# Done
+
+- Tools → Issue to Pull Request… (`PipelineWindow`, `IdeViews.showPipeline`): one window for a project that does not
+  block the editor. It reads the open issues of the GitHub repository, takes the branch name (default `issue-<n>`) and
+  starts a run; the runs saved before are listed and shown again.
+- The stages in a row with arrows, each with its state (the colours of Workflows; running and the chosen stage are two
+  new style classes) and its switch "AI goes on". What is shown follows the stage at work until the person clicks
+  another stage: its words, files, and remarks with the AI's answers.
+- A stage that waits: Approve, Redo, Remarks… (one remark per paragraph). A failed stage: Redo and Remarks; archive:
+  Approve while it waits, Redo when it failed.
+- Run, Stop (of the run on screen), Open working copy (as a project), Open pull request, Merge… (asks; `mergeBlocker`
+  refuses), Allow tests, minutes for the bots' review, the journal. Every minute while apply waits, bots' new comments
+  are read and apply works again.
+- `Pipeline.drive` takes `steer`: a switch or setting changed while a stage works is taken at its next step; the window
+  does not save a run that works (only the run that works does), so an older state is never written back.
+- After a review of the window's threads (`javafx-review`): a run that works in the background updates only its row when
+  another run is on screen; nothing that arrives after the window closed starts a run; the assistant is chosen on the
+  thread of the window when a run starts.
+- `docs/guide.md` describes the window; R3 is marked done in `docs/roadmap.md`.
+
+## Checks
+
+- `scripts/check.sh PipelineWindow PipelineWork Pipeline WindowRule`: 4 suites passed (`PipelineWindowTest`: an issue
+  runs through the stages with remarks, a switch, Merge and an archive that waits; saved runs come back).
+- `scripts/check.sh --all`: see below.
+
+## Not checked
+
+- The window by eye and against the real GitHub and a real AI (the owner uses the screen; the tests use stand-ins).
+- Switching between two runs while both work, and closing the window while a stage works, have no test of their own.
