@@ -257,6 +257,14 @@ object ArchitectureChanges:
   def at(root: Path, base: String, file: String): Option[String] =
     Try(ToolRun(Vector("git", "show", s"$base:$file"), root).result()).toOption.filter(_.exit == 0).map(_.output)
 
+  /** The files of the project that were there at the base and are gone now, committed or not. */
+  def deleted(root: Path, base: String): Vector[String] =
+    Try(ToolRun(
+      Vector("git", "diff", "--name-only", "--relative", "--no-renames", "--diff-filter=D", base),
+      root
+    ).result())
+      .toOption.filter(_.exit == 0).toVector.flatMap(_.output.linesIterator.map(_.trim).filter(_.nonEmpty))
+
   /** All the rules of changes against the files. `text` gives the code of a file now. */
   def check(
     root: Path,
@@ -268,8 +276,13 @@ object ArchitectureChanges:
     val blocked = files.flatMap(file => text(file).toVector.flatMap(blockingCalls(rules, file, _)))
     if !rules.judgesChanges then blocked
     else
+      val found = if before.isEmpty then base(root, rules.base) else None
       val old = before.map(Right(_)).getOrElse(
-        base(root, rules.base).toRight("not in Git").map(found => (file: String) => at(root, found, file))
+        found.toRight("not in Git").map(found => (file: String) => at(root, found, file))
+      )
+      // A source file deleted since the base takes its public declarations with it: it is judged as well.
+      val judged = files ++ found.toVector.flatMap(deleted(root, _)).filter(file =>
+        (file.endsWith(".java") || file.endsWith(".kt")) && !files.contains(file)
       )
       old match
         case Left(_) =>
@@ -284,7 +297,7 @@ object ArchitectureChanges:
             file = Some(Firewall.file)
           )
         case Right(read) =>
-          blocked ++ files.flatMap { file =>
+          blocked ++ judged.flatMap { file =>
             val now = text(file)
             val was = read(file)
             apiChanges(rules, file, was, now) ++ now.toVector.flatMap(newDependencies(rules, file, was, _))

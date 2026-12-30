@@ -197,7 +197,7 @@ object Workflow:
     step.kind match
       case "agent" =>
         agent.fold(Some(false) -> "no assistant is chosen here; run the workflow in the window") { provider =>
-          ask(project(), step, provider, () => job.exists(_.state == Jobs.State.Cancelled))
+          ask(project(), step, provider, job)
         }
       case "approval" =>
         val said = approve(step, before)
@@ -236,15 +236,29 @@ object Workflow:
   /** An agent step: the task goes to the assistant as in Battle, files it asks for are added twice at most, and its
     * answer becomes a proposal. Nothing of the project changes here.
     */
-  private def ask(open: Project, step: Step, provider: AiProvider, stopped: () => Boolean): (Option[Boolean], String) =
+  private def ask(open: Project, step: Step, provider: AiProvider, job: Option[Jobs.Job]): (Option[Boolean], String) =
     val known = open.files.map(_.name)
+    def stopped() = job.exists(_.state == Jobs.State.Cancelled)
+    def checksum(file: String) =
+      Try(Files.readAllBytes(open.root.resolve(file))).toOption.map(ChangeSets.hash)
+    // What the answer is written against: each file as it went into a question, the others as they were at the start.
+    val asked = System.currentTimeMillis()
+    var shown = Map.empty[String, Option[String]]
+    def movedSince(file: String) = shown.get(file) match
+      case Some(was) => checksum(file) != was
+      case None      =>
+        Try(Files.getLastModifiedTime(open.root.resolve(file)).toMillis > asked).getOrElse(false)
     def round(seen: Vector[String], read: Int, repaired: Int, why: Option[String]): (Option[Boolean], String) =
       if stopped() then Some(false) -> "stopped"
       else
+        seen.filterNot(shown.contains).foreach(file => shown += file -> checksum(file))
         val request =
           provider.ask(Battle.prompt(open.root, step.task, seen, known, more = read < Battle.reads, repair = why))
+        // Stop and a closed window end the question too, not only the steps after it.
+        job.foreach(_.onCancel(() => request.cancel()))
         val result = request.result.get(15, java.util.concurrent.TimeUnit.MINUTES)
-        if result.cancelled || result.timedOut || result.exitCode != 0 then
+        if stopped() then Some(false) -> "stopped"
+        else if result.cancelled || result.timedOut || result.exitCode != 0 then
           Some(false) -> (provider.name + " did not answer: " + result.combinedOutput.takeRight(300))
         else
           Battle.reply(result.stdout, known) match
@@ -254,6 +268,10 @@ object Workflow:
               round(seen, read, repaired + 1, Some(problem))
             case Battle.Reply.Broken(problem) => Some(false) -> problem
             case Battle.Reply.Read(_)         => Some(false) -> "it asked for files again instead of answering"
+            case Battle.Reply.Changes(answer) if answer.changes.exists((file, _) => movedSince(file)) =>
+              Some(false) ->
+                ("changed while the assistant was answering, so run the step again: " +
+                  answer.changes.map(_._1).filter(movedSince).mkString(", "))
             case Battle.Reply.Changes(answer) =>
               ChangeSets.propose(
                 open.root,

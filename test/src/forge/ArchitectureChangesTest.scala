@@ -164,6 +164,11 @@ class Orders {
     )
     assert(said.exists(_.startsWith("src/main/java/shop/api/Pay.java The public API changed")), said.mkString("\n"))
     assert(said.exists(_.startsWith("pom.xml A new library: a:b")), said.mkString("\n"))
+    // A public file deleted as a whole takes its declarations away too.
+    Files.delete(root.resolve("src/main/java/shop/api/Pay.java"))
+    val gone = Project.scan(root)
+    val after = Firewall.of(root, gone.files, gone.peek).map(one => one.file.getOrElse("") + " " + one.message)
+    assert(after.exists(_.startsWith("src/main/java/shop/api/Pay.java")), after.mkString("\n"))
   }
 
   test("the marks of a change stand above its diff, for its files as they will be") {

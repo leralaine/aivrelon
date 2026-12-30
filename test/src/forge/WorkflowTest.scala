@@ -115,3 +115,41 @@ class WorkflowTest extends munit.FunSuite:
     assertEquals(ChangeSets.proposals(root).map(_.title), Vector("Bee in a (workflow step fix, Played)"))
     assertEquals(Files.readString(root.resolve("a.txt")), "one\n")
   }
+
+  test("an answer about files saved while the assistant thought is not proposed, and Stop ends the question") {
+    val root = Files.createTempDirectory("aivrelon-workflow-agent").toRealPath()
+    Files.writeString(root.resolve("a.txt"), "one\n")
+    def provider(work: java.util.concurrent.CompletableFuture[CliResult] => Unit) = new AiProvider:
+      def name = "Played"
+      def capabilities = AiProvider.Capabilities(false, Vector.empty)
+      def ask(text: String): AiRequest = new AiRequest:
+        val result = java.util.concurrent.CompletableFuture[CliResult]()
+        def cancel(): Unit = result.complete(CliResult(-1, "", "", true, false))
+        work(result)
+    val answer = """{"title": "Two", "changes": [{"file": "a.txt", "content": "two\n"}]}"""
+    val step = Workflow.Step("fix", "agent", Vector.empty, task = "Make it two")
+    // The person saves a.txt while the question is out.
+    val saved = provider { result =>
+      Files.writeString(root.resolve("a.txt"), "mine\n")
+      Files.setLastModifiedTime(
+        root.resolve("a.txt"),
+        java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 5000)
+      )
+      result.complete(CliResult(0, answer, "", false, false))
+    }
+    val (passed, words) =
+      Workflow.perform(() => Project.scan(root), false, (_, _) => None, agent = Some(saved))(step, Vector.empty)
+    assertEquals(passed, Some(false), words)
+    assert(words.startsWith("changed while the assistant was answering") && words.endsWith(": a.txt"), words)
+    assert(ChangeSets.proposals(root).isEmpty)
+    // Stop while the question is out: the question itself is cancelled, and nothing is proposed.
+    val job = Jobs.Job("w", "workflow")
+    val waiting = provider(_ => Thread.ofVirtual().start(() => { Thread.sleep(100); job.cancel() }))
+    val (stoppedPassed, stoppedWords) =
+      Workflow.perform(() => Project.scan(root), false, (_, _) => None, job = Some(job), agent = Some(waiting))(
+        step,
+        Vector.empty
+      )
+    assertEquals(stoppedPassed -> stoppedWords, Some(false) -> "stopped")
+    assert(ChangeSets.proposals(root).isEmpty)
+  }
