@@ -91,8 +91,11 @@ object Ui:
       case "refresh" => "M14 8 A6 6 0 1 1 12 3.5 M12 0 V4 H8"
       case "more"    => "M3 8 H3.2 M8 8 H8.2 M13 8 H13.2"
       case "agents" => "M5 4 A3 3 0 1 1 4.9 4 M19 4 A3 3 0 1 1 18.9 4 M1 18 C1 11 11 11 11 18 M13 18 C13 11 23 11 23 18"
-      case "flight" => "M22 12 A10 10 0 1 1 2 12 A10 10 0 1 1 22 12 M12 6 V12 L16 15"
-      case "map"    => "M8 4 H2 V10 H8 Z M22 14 H16 V20 H22 Z M8 14 H2 V20 H8 Z M8 7 H19 V14 M5 10 V14"
+      // A line of a recording with a mark where it stops; a clock looked like history.
+      case "flight" => "M1 12 H5 L8 5 L12 19 L15 9 L17 12 H20 M23 12 A1.6 1.6 0 1 1 19.8 12 A1.6 1.6 0 1 1 23 12"
+      // Services as dots joined by lines; Workflows keeps the boxes of steps.
+      case "map" =>
+        "M7 5 A2.5 2.5 0 1 1 2 5 A2.5 2.5 0 1 1 7 5 M22 5 A2.5 2.5 0 1 1 17 5 M14.5 19 A2.5 2.5 0 1 1 9.5 19 A2.5 2.5 0 1 1 14.5 19 M7 5 H17 M5.5 7 L10.5 17 M18.5 7 L13.5 17"
       case "workflow" => "M2 9 H7 V15 H2 Z M17 2 H22 V8 H17 Z M17 16 H22 V22 H17 Z M7 12 H12 V5 H17 M12 12 V19 H17"
       case "tasks"    => "M2 5 L4 7 L8 3 M11 5 H22 M2 12 L4 14 L8 10 M11 12 H22 M3 19 H7 M11 19 H22"
       case "plus"     => "M8 2 V14 M2 8 H14"

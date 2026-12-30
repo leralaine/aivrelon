@@ -184,9 +184,10 @@ final class PluginPage(
   /** The plugins recommended in the catalog. Each one installs from its repository, as the user asked. */
   private def showCatalog(): Unit =
     InBackground(PluginRepositories.catalog(store.root.resolve("catalog.json"))) {
-      case Failure(error)                   => ui.error("Cannot read the catalog", InBackground.message(error), owner())
-      case Success(Left(message))           => ui.error("Cannot read the catalog", message, owner())
-      case Success(Right((entries, saved))) =>
+      case Failure(error)                                      => emptyCatalog(Left(InBackground.message(error)))
+      case Success(Left(message))                              => emptyCatalog(Left(message))
+      case Success(Right((entries, saved))) if entries.isEmpty => emptyCatalog(Right((entries, saved)))
+      case Success(Right((entries, saved)))                    =>
         val rows = entries.map { entry =>
           val text = VBox(
             2,
@@ -207,7 +208,7 @@ final class PluginPage(
         val notes =
           Vector(label("Showing the saved list: the network is not available.", "muted small wrap")).filter(_ => saved)
         val content =
-          VBox(10, (notes ++ (if rows.isEmpty then Vector(label("The catalog is empty.", "muted")) else rows))*)
+          VBox(10, (notes ++ rows)*)
         ui.dialog(
           "Catalog",
           "Plugins recommended by aivrelon",
@@ -217,6 +218,14 @@ final class PluginPage(
           ButtonType.CLOSE
         ).showAndWait()
     }
+
+  /** No plugin to show: the window says why, offers to read the catalog again and names the other ways. */
+  private def emptyCatalog(read: Either[String, (Vector[CatalogEntry], Boolean)]): Unit =
+    val again = ButtonType("Try again", ButtonBar.ButtonData.OK_DONE)
+    val words = VBox(10, PluginCatalog.nothingShown(read).map(line => label(line, "muted wrap"))*)
+    val answer = ui.dialog("Catalog", "Plugins recommended by aivrelon", words, 560, owner(), again, ButtonType.CLOSE)
+      .showAndWait()
+    if answer.orElse(ButtonType.CLOSE) == again then showCatalog()
 
   /** Gets a plugin from its repository, checks it and builds it. Then the user is asked as for any other plugin. */
   private def installFrom(repository: String, ref: String, method: String, updating: Boolean): Unit =

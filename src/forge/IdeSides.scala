@@ -122,14 +122,6 @@ private[forge] trait IdeSides:
     if state.mode != PerformanceMode.Notepad then sideButton("Tasks", "tasks")
     if state.aiEnabled.get() && state.mode != PerformanceMode.Notepad then
       navRail.getChildren.add(navButton("AI assistant", "ai", rightPanel.isVisible, () => toggleAi()))
-    // The tools of a task, beside the panels: each opens a window of its own.
-    if project.nonEmpty && state.mode != PerformanceMode.Notepad then
-      navRail.getChildren.addAll(
-        navButton("Agents and Battle", "agents", false, () => showBattle()),
-        navButton("Flight Recorder", "flight", false, () => showFlight()),
-        navButton("Live Backend Map", "map", false, () => showTraces()),
-        navButton("Workflows", "workflow", false, () => showWorkflows())
-      )
     navRail.getChildren.addAll(pluginButtons("sidebar", 5)*)
     scripts.panels.foreach { (plugin, dir, panel) =>
       val key = panelKey(plugin.id)
@@ -148,7 +140,20 @@ private[forge] trait IdeSides:
     }
     val spacer = VBox()
     VBox.setVgrow(spacer, Priority.ALWAYS)
-    navRail.getChildren.addAll(spacer, navButton("Settings", "settings", false, () => openConstructor()))
+    navRail.getChildren.add(spacer)
+    // The tools of a task open windows of their own and do not change the panel: they stand apart, under a line,
+    // above Settings (aivrelon-137). The Tools menu has them too.
+    if project.nonEmpty && state.mode != PerformanceMode.Notepad then
+      val line = Separator()
+      line.getStyleClass.add("rail-divider")
+      navRail.getChildren.addAll(
+        line,
+        navButton("Agents and Battle", "agents", false, () => showBattle()),
+        navButton("Flight Recorder", "flight", false, () => showFlight()),
+        navButton("Live Backend Map", "map", false, () => showTraces()),
+        navButton("Workflows", "workflow", false, () => showWorkflows())
+      )
+    navRail.getChildren.add(navButton("Settings", "settings", false, () => openConstructor()))
     if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get())
     then showSide("project")
     else if sideMode.startsWith(panelPrefix) && panelNode(sideMode).isEmpty then showSide("project")

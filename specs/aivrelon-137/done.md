@@ -113,6 +113,21 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
 - Not checked: whether macOS shows About and Settings… in the menu of the app while JavaFX owns the menu bar (the
   handlers are set; the look is for stage 9); the time a preset takes in the real window.
 
+## Stage 7 (findings 17, 22, 33)
+
+- 17 A catalog with no plugin says why (it could not be read, the network is off and the saved list is empty, or
+  nothing is published yet), offers Try again, and names the other ways: a file, a folder, a repository, and
+  `docs/plugins` for writing one (`PluginCatalog.nothingShown`).
+- 22 The four tools of a task (Agents and Battle, Flight Recorder, Live Backend Map, Workflows) open windows of their
+  own, so they stand apart at the bottom of the rail, under a line and above Settings; the Tools menu keeps them. Live
+  Backend Map is drawn as services joined by lines (it looked like Workflows), Flight Recorder as a recorded line (it
+  was a clock).
+- 33 Commit and Commit & push are disabled while the message is empty or only spaces; the empty field says "Write a
+  commit message".
+- Checked: `scripts/check.sh AppWords GitPanel PluginSource Plugin AppTabs WindowRule`: passed.
+  `scripts/check.sh --all`: 144 suites, 9 skipped, only ReformatTest failed (no ktfmt jar, as in main).
+- Not checked: the look of the new icons and of the line in the rail (stage 9).
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

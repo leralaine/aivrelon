@@ -1,6 +1,7 @@
 package forge
 
 import javafx.scene.control.Label
+import scala.jdk.CollectionConverters.*
 
 /** Words, names and menus of the window (aivrelon-137, stage 6). */
 class AppWordsTest extends AppSuite:
@@ -99,4 +100,19 @@ class AppWordsTest extends AppSuite:
     val set = MacAppMenu.install(() => (), () => ())
     if !PlatformTools.mac then assert(!set, "only a Mac has that menu")
     else if java.awt.Desktop.isDesktopSupported then assert(set, "the desktop of AWT takes both")
+  }
+
+  test("the tools of a task stand apart at the bottom of the rail") {
+    on(ide.refreshNavigation())
+    val rail = on(ide.navRail.getChildren.asScala.toVector.map {
+      case _: javafx.scene.control.Separator       => "line"
+      case button: javafx.scene.control.ButtonBase => Option(button.getAccessibleText).getOrElse(button.getText)
+      case _                                       => "space"
+    })
+    val tools = Vector("Agents and Battle", "Flight Recorder", "Live Backend Map", "Workflows")
+    val at = rail.indexOf("line")
+    assert(at > rail.indexOf("space") && rail.indexOf("Project") < rail.indexOf("space"), rail)
+    assertEquals(rail.slice(at + 1, at + 5).map(_.linesIterator.next()), tools, rail.toString)
+    assert(rail.last.startsWith("Settings"), rail)
+    assertNotEquals(on(Ui.icon("map").getContent), on(Ui.icon("workflow").getContent))
   }

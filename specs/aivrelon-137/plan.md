@@ -143,14 +143,14 @@ Places are those of this branch on 30.12.2026; read them again before editing.
 
 ## Stage 7. Rail, plugins and Git (findings 17, 22, 33)
 
-- [ ] 17 The plugin catalog is no dead end (`PluginPage.scala:209-210`, only "The catalog is empty."): the window says
+- [x] 17 The plugin catalog is no dead end (`PluginPage.scala:209-210`, only "The catalog is empty."): the window says
   why (not read yet, no network, nothing published), offers Try again, and says where else plugins come from (a file,
   `docs/plugins/`). Test: `PluginTest` on an empty and an unread catalog.
-- [ ] 22 The rail: the four task tools (`IdeSides.scala:111-116`: Agents and Battle, Flight Recorder, Live Backend Map,
+- [x] 22 The rail: the four task tools (`IdeSides.scala:111-116`: Agents and Battle, Flight Recorder, Live Backend Map,
   Workflows) open windows and do not switch panels, so they move under a divider at the bottom of the rail, apart from
   the panels, and stay in the Tools menu; their icons (`Ui.scala:88-92`; "map" and "workflow" look alike, "flight" is
   a clock) get shapes of their own. Test: `AppSuite` reads the rail's groups.
-- [ ] 33 Commit is disabled while the message is empty (`GitPanel.scala:98`; `:583` disables it only without changes;
+- [x] 33 Commit is disabled while the message is empty (`GitPanel.scala:98`; `:583` disables it only without changes;
   `save` at `:316-320` answers in the status bar), and the empty field shows "Write a commit message". Test:
   `GitPanelTest`.
 

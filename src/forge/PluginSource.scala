@@ -80,6 +80,20 @@ object PluginSource:
 object PluginCatalog:
   val address = "https://raw.githubusercontent.com/leralaine/aivrelon/main/catalog.json"
 
+  /** What the window says when the catalog shows no plugin: why, and where else plugins come from. "The catalog is
+    * empty." was all it said, whether nothing was published or the list could not be read (aivrelon-137).
+    */
+  def nothingShown(read: Either[String, (Vector[CatalogEntry], Boolean)]): Vector[String] =
+    val why = read match
+      case Left(message)           => Vector("The catalog could not be read: " + message, "Try again in a moment.")
+      case Right((_, true))        => Vector("The network is not available, and the saved list has no plugin.")
+      case Right((entries, false)) => Vector("Nothing is published in the catalog yet.").filter(_ => entries.isEmpty)
+    if read.exists(_._1.nonEmpty) then why
+    else
+      why :+
+        ("A plugin also comes as a file or a folder (Install file..., Install folder...) or from a repository " +
+          "(From GitHub...). How to write one: docs/plugins in the repository of aivrelon.")
+
   def parse(text: String): Either[String, Vector[CatalogEntry]] =
     Try(JsonParser.parseString(text)).toOption match
       case None                   => Left("catalog.json is not valid JSON.")

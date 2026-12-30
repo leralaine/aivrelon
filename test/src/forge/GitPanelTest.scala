@@ -39,6 +39,9 @@ class GitPanelTest extends UiSuite:
   private def settled(): Unit = Thread.sleep(1200)
   private def message(text: String) =
     on(nodes(panel.side).collectFirst { case area: TextArea => area }.get.setText(text))
+  private def commitDisabled = nodes(panel.side).collectFirst {
+    case b: javafx.scene.control.Button if b.getText.startsWith("Commit") && !b.getText.contains("&") => b.isDisabled
+  }.get
   private def commitButton = on(nodes(panel.side).collectFirst {
     case b: javafx.scene.control.Button if b.getText.startsWith("Commit") && !b.getText.contains("&") => b.getText
   }.get)
@@ -83,9 +86,11 @@ class GitPanelTest extends UiSuite:
     on(panel.refresh())
     waitFor("the new file is listed")(panel.current.exists(_.changes.map(_.path) == Vector("a.txt")))
     assertEquals(commitButton, "Commit all")
-    press(panel.side, "Commit all")
-    assert(said.contains("Write a commit message first"), said)
+    assert(on(commitDisabled), "Commit waits for a message")
+    message("   ")
+    assert(on(commitDisabled), "spaces are no message")
     message("First")
+    assert(!on(commitDisabled), "a message lets it commit")
     press(panel.side, "Commit all")
     waitFor("the commit is made")(panel.current.exists(_.changes.isEmpty))
     assertEquals(commits, Vector("First"))

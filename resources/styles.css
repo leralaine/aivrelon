@@ -170,6 +170,7 @@
     -fx-border-radius: 14px; -fx-border-width: 1px; -fx-padding: 12px;
 }
 .topbar { -fx-min-height: 52px; -fx-pref-height: 52px; -fx-padding: 0 14px 0 10px; -fx-background-color: -forge-raised; -fx-border-color: transparent transparent -forge-border transparent; }
+.rail-divider { -fx-padding: 4px 10px; }
 .rail-scroll, .rail-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; -fx-border-color: transparent; }
 .nav-rail { -fx-min-width: 60px; -fx-pref-width: 60px; -fx-padding: 11px 0; -fx-spacing: 9px; }
 .glass-panel { -fx-background-color: -forge-panel; -fx-border-color: -forge-highlight -forge-border transparent -forge-border; -fx-effect: dropshadow(gaussian, -forge-shadow, 20, 0, 0, 5); }
