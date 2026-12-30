@@ -22,7 +22,9 @@
 
 - `scripts/check.sh PipelineWindow PipelineWork Pipeline WindowRule`: 4 suites passed (`PipelineWindowTest`: an issue
   runs through the stages with remarks, a switch, Merge and an archive that waits; saved runs come back).
-- `scripts/check.sh --all`: see below.
+- `scripts/check.sh --all`: 149 suites (aivrelon-143 merged in), all passed but `LaunchTest` and `PlacesTest`, which
+  keep their data in the Java preferences of the user while two other sessions ran `--all` on this computer; once they
+  ended, `scripts/check.sh LaunchTest PlacesTest ProjectTest` passed. An `--all` before the review fixes passed whole.
 
 ## Not checked
 
