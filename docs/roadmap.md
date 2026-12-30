@@ -64,7 +64,7 @@ Done in aivrelon-54 – 60 and 67 – 81. Left:
 | Plugins run on the window thread (now they are watched) | A-06 | otherwise all plugins break |
 | Buttons look disabled to the accessibility service | UX-02 | a new JavaFX is needed (download) |
 | Checks on GitHub do not run: payment or spending limit | Q-01 | the account owner decides |
-| MySQL (done in aivrelon-136); check PostgreSQL, MySQL and a running Docker (tests are written, `DatabaseTest`) | D-02 | Docker Desktop here asks for the administrator password at its first start |
+| Done in aivrelon-136: MySQL, and PostgreSQL and MySQL checked in real Docker containers (`DatabaseTest`) | D-02 | — |
 | Done in aivrelon-136: Code → Check Scala Project shows the errors and warnings of the compiler (scala-cli, or sbt for build.sbt) in Problems | 12.5 | — |
 
 ## Requests for later

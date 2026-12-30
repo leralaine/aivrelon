@@ -40,6 +40,6 @@ Marked here when it is done and checked.
 - [x] 3.3 the two open security remarks (checked: a secret in an allowed command is named before it is saved, `SecretLook`; every installer shows its command and asks first)
 
 ## The older list (docs/roadmap.md)
-- [ ] MySQL; PostgreSQL and a running Docker checked — MySQL and MariaDB are done; the real check is written (`DatabaseTest`, real containers) and waits for Docker Desktop, which asks for the administrator password
+- [x] MySQL; PostgreSQL and a running Docker checked — MySQL and MariaDB are done; `DatabaseTest` ran on 30.12 against real `postgres:17` and `mysql:8.4` containers in Docker 28.3.2 (6 tests, none skipped, 8 s)
 - [x] Compiler hints for Scala (Code → Check Scala Project: scala-cli or sbt; the three ways the compiler writes are read; checked with a real compilation)
 - [x] The vulnerability plugin: pyproject.toml, yarn and pnpm lock files, .NET (checked by `VulnerabilityPluginTest` on written files)

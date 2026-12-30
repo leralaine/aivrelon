@@ -69,7 +69,8 @@ Asked on 29.12.2026: all that remained of the plans goes into this release. What
   lists decisions; architecture rules for the public API, new libraries and waiting in reactive code, with marks in
   diffs; workflow steps drawn with the mouse and agent steps; the Live Backend Map checked with a real Java program and
   the OpenTelemetry agent; the vulnerability plugin reads pyproject.toml, yarn and pnpm locks and .NET; MySQL and
-  MariaDB beside PostgreSQL; Code → Check Scala Project.
+  MariaDB beside PostgreSQL, checked on 30.12 against real `postgres:17` and `mysql:8.4` containers in Docker 28.3.2
+  (`scripts/check.sh Database`: 6 tests, none skipped); Code → Check Scala Project.
 - Screens: pictures of every tool window were made invisibly and looked at; the rail missed the tools of an open
   project, the start page was dark on dark in light themes, the workflow graph was hard to read, Flight Recorder had a
   button outside its window: all fixed. Every window goes through `Ui`, a test keeps it so.
@@ -85,7 +86,5 @@ Not done, and why:
   show no need. The owner decides.
 - 2.1 components instead of mixins and 2.2 packages with one direction: they move most of the code at once; not begun.
   2.3 is begun (`LanguageSupport`), about 300 places still name languages.
-- A real PostgreSQL, MySQL and Docker: the tests are written and pass the logic; Docker Desktop on this Mac asks for the
-  administrator password at its first start, so they were skipped here.
 - Merged branches on GitHub were not deleted: the deletion was refused by the safety check of the assistant.
 - Not tried by eye beyond the pictures; Windows and Linux only through CI.
