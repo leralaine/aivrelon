@@ -145,6 +145,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-138](aivrelon-138/spec.md) | Fix two tests that fail on Windows | Merged |
 | [aivrelon-139](aivrelon-139/spec.md) | Fix six bugs found in the code review | Merged |
 | [aivrelon-140](aivrelon-140/spec.md) | Make AppWindowTest stable on Linux | Merged |
-| [aivrelon-141](aivrelon-141/spec.md) | Roadmap for the next stage: agents, light base, cleanup | Done, not merged |
-| [aivrelon-142](aivrelon-142/spec.md) | Finish the language contract (R1, 2.3): running | Done, not merged |
-| [aivrelon-147](aivrelon-147/spec.md) | Debugging and lexing behind the language contract (R1, 2.3) | Done, not merged |
+| [aivrelon-141](aivrelon-141/spec.md) | Roadmap for the next stage: agents, light base, cleanup | Merged |
+| [aivrelon-142](aivrelon-142/spec.md) | Finish the language contract (R1, 2.3): running | Merged |
+| [aivrelon-145](aivrelon-145/spec.md) | A real plugin catalog and package delivery (R5) | Merged |
+| [aivrelon-147](aivrelon-147/spec.md) | Debugging and lexing behind the language contract (R1, 2.3) | Merged |

@@ -11,6 +11,7 @@ A plugin adds to aivrelon what you are missing: a button, a request to AI, a cod
 | [5. Porting a JetBrains plugin](5-from-jetbrains.md) | Those who have a favourite plugin for IntelliJ IDEA |
 | [Reference](reference.md) | All fields, events and actions |
 | [Changes of the API](api-changes.md) | What each version of the plugin API added |
+| [Packages and the catalog](packages.md) | How plugins of the catalog are delivered, checked and published |
 
 Ready examples are in [examples/plugins](../../examples/plugins/README.md), a starter for a new plugin in [plugin-kit](../../plugin-kit).
 
@@ -24,3 +25,5 @@ Ready examples are in [examples/plugins](../../examples/plugins/README.md), a st
 ## How to share
 
 Zip the plugin folder and change the extension `.zip` to `.aivplugin`. The other person installs this file through **Settings → Plugins → Install file…**.
+
+The examples are in the catalog (**Settings → Plugins → Catalog…**) as packages: see [Packages and the catalog](packages.md).

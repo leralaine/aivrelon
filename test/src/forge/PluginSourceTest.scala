@@ -107,15 +107,17 @@ class PluginSourceTest extends munit.FunSuite:
   test("the catalog lists entries with their repository") {
     val text =
       """[{"id":"tidy-text","name":"Tidy text","repository":"https://github.com/a/aivrelon-plugin-tidy","ref":"v1.2.0","description":"Cleans up."}]"""
-    assertEquals(PluginCatalog.parse(text).map(_.map(_.id)), Right(Vector("tidy-text")))
+    assertEquals(PluginCatalog.parse(text).map(_.entries.map(_.id)), Right(Vector("tidy-text")))
   }
 
   test("an empty catalog is valid") {
-    assertEquals(PluginCatalog.parse("[]"), Right(Vector.empty))
+    assertEquals(PluginCatalog.parse("[]"), Right(CatalogList(Vector.empty)))
   }
 
-  test("a catalog entry without a repository is refused") {
-    assert(PluginCatalog.parse("""[{"id":"x","name":"X","ref":"v1"}]""").isLeft)
+  test("a catalog entry without a repository or a package is left out and named") {
+    val read = PluginCatalog.parse("""[{"id":"x","name":"X","ref":"v1"}]""").toOption.get
+    assertEquals(read.entries, Vector.empty)
+    assertEquals(read.skipped, Vector("Plugin 1 in catalog.json needs a package, or a repository and a ref."))
   }
 
   test("a catalog that is not a list is refused") {
@@ -241,8 +243,11 @@ class PluginSourceTest extends munit.FunSuite:
     val unread = PluginCatalog.nothingShown(Left("The catalog is not available. Check the network."))
     assert(unread.head.startsWith("The catalog could not be read"), unread)
     assert(unread.exists(_.contains("Try again")), unread)
-    val nothing = PluginCatalog.nothingShown(Right((Vector.empty, false)))
+    val nothing = PluginCatalog.nothingShown(Right(CatalogList(Vector.empty)))
     assertEquals(nothing.head, "Nothing is published in the catalog yet.")
     assert(nothing.last.contains("Install folder") && nothing.last.contains("docs/plugins"), nothing)
-    assert(PluginCatalog.nothingShown(Right((Vector.empty, true))).head.contains("network is not available"))
+    assert(PluginCatalog.nothingShown(Right(CatalogList(
+      Vector.empty,
+      saved = true
+    ))).head.contains("network is not available"))
   }
