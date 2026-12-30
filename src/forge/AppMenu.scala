@@ -150,20 +150,66 @@ object AppMenu:
 
 /** Plain changes of text behind the menu. */
 object TextTools:
+  /** How a text is looked for. The same for finding and replacing: once a replacement minded capital letters and the
+    * search did not, so five were found and three replaced (aivrelon-137).
+    */
+  case class FindOptions(matchCase: Boolean = false, wholeWord: Boolean = false, regex: Boolean = false)
+
+  /** The pattern of a query, or the words of what is wrong with a regular expression. */
+  def pattern(query: String, options: FindOptions = FindOptions()): Either[String, Pattern] =
+    val body = if options.regex then query else Pattern.quote(query)
+    val whole = if options.wholeWord then "(?<![\\p{L}\\p{N}_$])(?:" + body + ")(?![\\p{L}\\p{N}_$])" else body
+    val flags = if options.matchCase then 0 else Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+    if query.isEmpty then Left("Nothing to find")
+    else
+      try Right(Pattern.compile(whole, flags))
+      catch case error: java.util.regex.PatternSyntaxException => Left(error.getDescription)
+
+  /** Every place of `query`, as `(from, until)`. Empty matches of a regular expression are left out. */
+  def matches(text: String, query: String, options: FindOptions = FindOptions()): Either[String, Vector[(Int, Int)]] =
+    pattern(query, options).map { found =>
+      val matcher = found.matcher(text)
+      Iterator.continually(matcher).takeWhile(_.find()).map(m => (m.start, m.end)).filter((a, b) => b > a).toVector
+    }
+
   /** Next place of `query` after `from`, around the end of the text. Capital letters do not matter. */
   def find(text: String, query: String, from: Int, forward: Boolean): Option[Int] =
-    if query.isEmpty then None
-    else
-      val matcher = Pattern.compile(Pattern.quote(query), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text)
-      val places = Iterator.continually(matcher).takeWhile(_.find()).map(_.start).toVector
-      if forward then places.find(_ >= from).orElse(places.headOption)
-      else places.reverseIterator.find(_ < from).orElse(places.lastOption)
+    val places = matches(text, query).getOrElse(Vector.empty).map(_._1)
+    if forward then places.find(_ >= from).orElse(places.headOption)
+    else places.reverseIterator.find(_ < from).orElse(places.lastOption)
 
-  /** The new text and how many places changed. Here capital letters matter, because a wrong replacement is worse than a
-    * missed one.
+  /** What replaces one place. A regular expression may name its groups (`$1`) and write `\n` and `\t`; plain text is
+    * put in as it is written.
     */
-  def replaceAll(text: String, query: String, replacement: String): (String, Int) =
-    if query.isEmpty then (text, 0) else replace(text, Pattern.quote(query), replacement)
+  def replacement(text: String, at: (Int, Int), query: String, replacement: String, options: FindOptions): String =
+    if !options.regex then replacement
+    else
+      pattern(query, options).toOption.fold(replacement) { found =>
+        val matcher = found.matcher(text)
+        matcher.region(at._1, text.length).useTransparentBounds(true).useAnchoringBounds(false)
+        if !matcher.lookingAt() || matcher.end != at._2 then replacement
+        else
+          val made = StringBuffer()
+          matcher.appendReplacement(made, escapes(replacement))
+          made.substring(at._1)
+      }
+  private def escapes(replacement: String): String = replacement.replace("\\n", "\n").replace("\\t", "\t")
+
+  /** The new text and how many places changed. */
+  def replaceAll(
+    text: String,
+    query: String,
+    replacement: String,
+    options: FindOptions = FindOptions()
+  ): (String, Int) =
+    val places = matches(text, query, options).getOrElse(Vector.empty)
+    val result = StringBuilder()
+    var last = 0
+    places.foreach { at =>
+      result ++= text.substring(last, at._1) ++= this.replacement(text, at, query, replacement, options)
+      last = at._2
+    }
+    (result.append(text.substring(last)).toString, places.size)
 
   /** Whole names only: `item` stays inside `items`. */
   def rename(text: String, from: String, to: String): (String, Int) =

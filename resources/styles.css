@@ -227,6 +227,11 @@
 .code-area .paragraph-box .comment { -fx-fill: -forge-syn-comment; }
 /* A name that breaks a naming convention: yellow and underlined. JavaFX draws no wavy line in text. Listed after the colours above, so it wins. */
 .code-area .paragraph-box .naming-warning { -fx-fill: -forge-warning; -fx-underline: true; }
+.code-area .paragraph-box .find-match { -rtfx-background-color: rgba(255, 190, 0, 0.38); }
+.find-hit { -fx-font-weight: bold; -fx-fill: -forge-text; }
+.find-line { -fx-fill: -forge-text; }
+.find-bar { -fx-padding: 6px 10px; -fx-background-color: -forge-panel; -fx-border-color: transparent transparent -forge-border transparent; }
+.find-toggle { -fx-font-family: "Menlo"; -fx-font-size: 11px; -fx-min-width: 28px; -fx-min-height: 24px; }
 .code-area .paragraph-box .error-underline { -rtfx-underline-color: -forge-danger; -rtfx-underline-width: 1.5px; -rtfx-underline-dash-array: 3 2; }
 .code-area .paragraph-box .warning-underline { -rtfx-underline-color: -forge-warning; -rtfx-underline-width: 1px; -rtfx-underline-dash-array: 2 2; }
 .code-area .has-error { -fx-background-color: rgba(255, 98, 104, 0.16); }

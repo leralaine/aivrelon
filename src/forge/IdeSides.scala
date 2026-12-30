@@ -39,9 +39,16 @@ private[forge] trait IdeSides:
       ) match
         case Some(file) =>
           openFile(file)
+          // The tree shows all again: once it kept the one file found and the others seemed gone (aivrelon-137).
+          search.clear()
           codeArea.requestFocus()
         case None =>
-          matchingSymbols.headOption.map(openSymbol).getOrElse(active.find(search.getText).headOption.foreach(runFound))
+          val symbol = matchingSymbols.headOption
+          val command = active.find(search.getText).headOption
+          if symbol.isEmpty && command.isEmpty then setStatus(s"Nothing found for \"${search.getText}\"")
+          else
+            symbol.map(openSymbol).getOrElse(command.foreach(runFound))
+            search.clear()
     )
     search.setOnKeyPressed(e => if e.getCode == KeyCode.ESCAPE then search.clear())
     def tool(title: String, key: String, action: () => Unit): Button =
@@ -262,6 +269,8 @@ private[forge] trait IdeSides:
         // Thousands of rows would stop the window, and nobody reads them.
         val more = code.size + others.size - mostShown
         if more > 0 then rootItem.getChildren.add(TreeItem(s"… $more more, type more letters"))
+        if project.nonEmpty && code.isEmpty && others.isEmpty then
+          rootItem.getChildren.add(TreeItem(s"Nothing found for \"$filter\""))
     fileTree.setRoot(rootItem)
     selectCurrent()
 

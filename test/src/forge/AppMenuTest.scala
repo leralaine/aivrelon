@@ -81,6 +81,22 @@ class AppMenuTest extends munit.FunSuite:
     assertEquals(TextTools.find(text, "zzz", 0, true), None)
     assertEquals(TextTools.find(text, "", 0, true), None)
   }
+  test("finding and replacing take the same options and the same places") {
+    import TextTools.FindOptions
+    val text = "Price price prices PRICE"
+    assertEquals(TextTools.matches(text, "price").map(_.size), Right(4))
+    assertEquals(TextTools.matches(text, "price", FindOptions(matchCase = true)).map(_.size), Right(2))
+    assertEquals(TextTools.matches(text, "price", FindOptions(wholeWord = true)).map(_.size), Right(3))
+    assertEquals(TextTools.matches(text, "pri.e", FindOptions(regex = true)).map(_.size), Right(4))
+    assert(TextTools.matches(text, "(", FindOptions(regex = true)).isLeft, "a broken expression says so")
+    assertEquals(TextTools.replaceAll(text, "price", "cost"), ("cost cost costs cost", 4), "as many as found")
+    assertEquals(
+      TextTools.replaceAll("a=1, b=2", "(\\w)=(\\d)", "$2:$1\\n", FindOptions(regex = true)),
+      ("1:a\n, 2:b\n", 2),
+      "groups and \\n in a regular expression"
+    )
+    assertEquals(TextTools.replacement("x a1 y", (2, 4), "a(\\d)", "<$1>", FindOptions(regex = true)), "<1>")
+  }
   test("Replace and rename change only what was meant") {
     assertEquals(TextTools.replaceAll("a.b axb a.b", "a.b", "$1\\"), ("$1\\ axb $1\\", 2))
     assertEquals(TextTools.replaceAll("abc", "", "x"), ("abc", 0))

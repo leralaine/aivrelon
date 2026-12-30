@@ -65,22 +65,22 @@ Places are those of this branch on 30.12.2026; read them again before editing.
 
 ## Stage 4. Search and navigation (findings 11, 12, 16, 18, 34)
 
-- [ ] 11 A find bar above the editor instead of the modal prompt (`IdeFiles.scala:125-146`, `findInFile`) and the
+- [x] 11 A find bar above the editor instead of the modal prompt (`IdeFiles.scala:125-146`, `findInFile`) and the
   Replace dialog (`:147-164`): it stays open, counts "3 of 7", marks every match, Enter and Shift+Enter go to the next
   and the previous, Esc closes it and keeps the caret at the match; Replace and Replace all, with "Replaced 5"; the
   replacement may have several lines. The search itself is a pure function over the text (matches as ranges).
-- [ ] 12 One Match case toggle for finding and replacing, off by default for both (`TextTools.find` at
+- [x] 12 One Match case toggle for finding and replacing, off by default for both (`TextTools.find` at
   `AppMenu.scala:154-160` ignores case, `replaceAll` at `:165-166` does not), with Whole word and Regex beside it.
   Tests for 11 and 12: `AppMenuTest` (TextTools) for counts, case, whole word, regex and replacing; `AppSuite` "the
   find bar counts, moves and replaces" with ⌘F, Enter, Shift+Enter and Esc.
-- [ ] 16 ⌘K: opening a result clears the search and the tree's filter (`IdeSides.scala:40-42`; only Esc clears it now,
+- [x] 16 ⌘K: opening a result clears the search and the tree's filter (`IdeSides.scala:40-42`; only Esc clears it now,
   `:46`; the filter is built in `refreshFileTree`, `IdeSides.scala:224-266`); no match shows a row "Nothing found for
   …". Test: `FileTreeTest` for the empty state; `AppSuite` for the clearing after Enter.
-- [ ] 18 Go to Line (`IdeMenus.scala:169`, `Shortcut+L`; `goToLine` and `showLine` at `IdeViews.scala:142-150`): find
+- [x] 18 Go to Line (`IdeMenus.scala:169`, `Shortcut+L`; `goToLine` and `showLine` at `IdeViews.scala:142-150`): find
   out why ⌘L did not reach the window in the audit and make the key work (a second key if the system keeps ⌘L, both
   shown in the menu); a line past the end says "Line 100 does not exist, went to 27" in the status, which also
   replaces the words of an earlier find. Test: `AppSuite` through the key event and the menu entry.
-- [ ] 34 Find in Files (`FindWindow.scala:46-51`, one string `file:line   text`): results grouped by file, the file
+- [x] 34 Find in Files (`FindWindow.scala:46-51`, one string `file:line   text`): results grouped by file, the file
   once as a header with its count, the match bold in its line; "By code structure" (`:40`) gets a line under it with
   an example of `$a$`, not only a tooltip. Test: `FindInFilesTest` for the grouping, `AppSuite` for the rows.
 

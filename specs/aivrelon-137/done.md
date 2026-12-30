@@ -50,6 +50,25 @@ Stage 1 of [plan.md](plan.md). The loop "see the error → fix it → build" of 
 - Checked: `scripts/check.sh AppBuild ProjectTool Presets FindMain AppProblems AppTabs AppMenu WindowRule`: passed.
 - Not checked: a hand choice is not kept after a restart.
 
+## Stage 4 (findings 11, 12, 16, 18, 34)
+
+- 11 `FindBar` above the editor takes Find, Replace and Go to Line: it stays open, counts "2 of 5", marks every place
+  in the code (`find-match`), Enter and Shift+Enter move, Esc closes and gives the editor back. Replace and Replace
+  all say how many ("Replaced 5 places"); one Undo takes Replace all back. A replacement of several lines is written
+  with `\n` while `.*` is on; the field stays one line.
+- 12 `TextTools.FindOptions`: Match case, Whole word and Regex are shared by finding and replacing, so the places
+  replaced are the places found; capital letters do not matter by default in both. A broken expression says why.
+- 16 ⌘K: a file or a name opened from the search clears it, so the tree shows everything again; nothing found says
+  "Nothing found for …" in the status and as a row of the tree.
+- 18 ⌘L did not reach Go to Line from the editor on a Mac: the editor runs the keys of the line commands itself and
+  Go to Line was not among them (its title ends with "…"). It is now; the test presses the key in the editor. A line
+  past the end says "Line 100 does not exist, went to 8"; a line reached says "Line 5", so the words of an earlier
+  search do not stay.
+- 34 Find in Files writes the file once as a header with its count, the match bold in its line, "N lines in M files";
+  "By code structure" explains itself under the boxes while it is on.
+- Checked: `scripts/check.sh AppFind AppMenu FindInFiles AppEditing FileTree WindowRule`: passed.
+- Not checked: the look of the bar and of the marks in the window; the menu key ⌘L in the real Mac menu.
+
 ## Checked
 
 - `scripts/check.sh JavaCode Checks AppProblems RunPanel EditingFix Services WindowRule`: passed.

@@ -35,7 +35,8 @@ private[forge] trait IdeEditor:
     notice.setAlignment(Pos.CENTER_LEFT)
     notice.setVisible(false)
     notice.setManaged(false)
-    val editorShell = VBox(notice, predictionBar, scroller)
+    findBar.query.textProperty.addListener((_, _, now) => if now.nonEmpty then searched = now)
+    val editorShell = VBox(notice, predictionBar, findBar.pane, scroller)
     editorShell.getStyleClass.add("editor-shell")
     VBox.setVgrow(scroller, Priority.ALWAYS)
     hintLabel.getStyleClass.add("line-hint")
@@ -98,7 +99,9 @@ private[forge] trait IdeEditor:
           case MenuEntry.Sub(_, entries) => entries; case entry => Vector(entry)
         }.flatten
           .collect {
-            case item @ MenuEntry.Item(title, _, _, _, _) if title.endsWith("Line") || title.startsWith("Move Line") =>
+            // Go to Line too: on a Mac its key did not reach the menu from the editor (aivrelon-137).
+            case item @ MenuEntry.Item(title, _, _, _, _)
+                if title.endsWith("Line") || title.startsWith("Move Line") || title == "Go to Line…" =>
               item
           }
         if Keymap.run(lines, event, menuKeys.allows, true) then event.consume()
@@ -397,7 +400,7 @@ private[forge] trait IdeEditor:
       val found = analyzerProblems.filter(_.file.contains(name))
       // The names are looked through beside the window, with the colours. A text that is already older is not coloured.
       val rules = moduleSyntax.get(name.split('.').last.toLowerCase)
-      val marks = problemUnderlines
+      val marks = problemUnderlines ++ findMarks.map((from, to) => (from, to, "find-match"))
       colouring { _ =>
         val spans = SyntaxHighlighter.spans(name, kind, text, rules)
         Naming.marked(

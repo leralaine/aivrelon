@@ -868,6 +868,25 @@ private[forge] trait IdeProjects:
   private[forge] val editorTabs = TabPane()
   private[forge] val codeArea = EditorArea()
   private[forge] val breadcrumb = Label()
+
+  /** Find, Replace and Go to Line, above the editor. */
+  private[forge] lazy val findBar: FindBar = FindBar(
+    codeArea,
+    new FindBar.Ide:
+      def marked(places: Vector[(Int, Int)]): Unit =
+        if places != findMarks then
+          findMarks = places
+          scheduleHighlight()
+      def status(words: String): Unit = setStatus(words)
+      def replaceAll(text: String): Unit = replaceEditorText(text)
+      def goToLine(line: Int): Unit =
+        // The words of an earlier search would stay in the status otherwise.
+        if line >= 1 && line <= codeArea.getParagraphs.size then setStatus(s"Line $line")
+        showLine(line)
+  )
+
+  /** The places of the find bar, marked in the code. */
+  private[forge] var findMarks = Vector.empty[(Int, Int)]
   private[forge] val predictionLabel = Label()
   private[forge] val rightPanel = VBox()
   private[forge] val providerCombo = ComboBox[String]()
