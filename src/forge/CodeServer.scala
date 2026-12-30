@@ -91,7 +91,9 @@ trait CodeServer:
   /** Ways to rewrite a part of the file: extract, inline. */
   def refactors(file: Path, from: Spot, until: Spot): CompletableFuture[Vector[ServerFix]] =
     CompletableFuture.completedFuture(Vector.empty)
-  def perform(fix: ServerFix): CompletableFuture[Map[Path, Vector[TextEdit]]] =
+
+  /** The edits of a chosen change; `file` is the one file the editor will change with them. */
+  def perform(fix: ServerFix, file: Path): CompletableFuture[Map[Path, Vector[TextEdit]]] =
     CompletableFuture.completedFuture(fix.edits)
 
   /** Names of parameters and types that are not written, on lines from `from` up to `until`. */
@@ -110,6 +112,10 @@ trait CodeServer:
 
 object CodeServer:
   val patience = 20
+
+  /** Whether edits a program asks for are made: only while a command of `file` waits, and only edits of that file. */
+  def applied(file: Option[Path], changes: Map[Path, Vector[TextEdit]]): Boolean =
+    file.exists(one => changes.keySet == Set(one))
   extension (json: JsonObject)
     def child(name: String): Option[JsonObject] = Option(json.get(name)).filter(_.isJsonObject).map(_.getAsJsonObject)
     def items(name: String): Vector[JsonElement] =
@@ -346,8 +352,10 @@ final class LanguageServer(
     case (None, Some(id))                                      => answers.give(id, message)
     case (Some("workspace/applyEdit"), _) if message.has("id") =>
       val waiting = applying
-      waiting.foreach(_.complete(edits(message.child("params").flatMap(_.child("edit")))))
-      write(obj("id" -> message.get("id"), "result" -> obj("applied" -> waiting.nonEmpty)))
+      applying = None
+      val changes = edits(message.child("params").flatMap(_.child("edit")))
+      waiting.foreach(_._2.complete(changes))
+      write(obj("id" -> message.get("id"), "result" -> obj("applied" -> applied(waiting.map(_._1), changes))))
     case (Some(method), _) if message.has("id") =>
       // Settings the program asks for. Where it gets none, it keeps its own.
       val result = if method == "workspace/configuration" then
@@ -579,19 +587,22 @@ final class LanguageServer(
     )
   override def refactors(file: Path, from: Spot, until: Spot): CompletableFuture[Vector[ServerFix]] =
     actions(file, from, until, obj("diagnostics" -> Vector.empty, "only" -> Vector("refactor")), commands = true)
-  @volatile private var applying = Option.empty[CompletableFuture[Map[Path, Vector[TextEdit]]]]
-  override def perform(fix: ServerFix): CompletableFuture[Map[Path, Vector[TextEdit]]] =
+
+  /** The file a running command may change, and where its edits go. Cleared by the first request to apply edits. */
+  @volatile private var applying = Option.empty[(Path, CompletableFuture[Map[Path, Vector[TextEdit]]])]
+  override def perform(fix: ServerFix, file: Path): CompletableFuture[Map[Path, Vector[TextEdit]]] =
     fix.command.filter(_ => fix.edits.isEmpty) match
       case None          => CompletableFuture.completedFuture(fix.edits)
       case Some(command) =>
         // The program answers by asking for the edits to be made, before it says that the command is done.
         val made = CompletableFuture[Map[Path, Vector[TextEdit]]]()
-        applying = Some(made)
+        applying = Some(file -> made)
         quiet(
           request(
             "workspace/executeCommand",
             obj("command" -> command.word("command").getOrElse(""), "arguments" -> command.items("arguments"))
           )
+            .whenComplete((_, _) => if applying.exists(_._2 eq made) then applying = None)
             .thenApply(_ => made.getNow(Map.empty)),
           Map.empty
         )

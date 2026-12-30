@@ -132,3 +132,15 @@ class CodeServerTest extends FunSuite:
       }
     )
   }
+
+  test("edits a program asks for are made only for the waiting command and its one file") {
+    val (file, other) = (Path.of("/p/A.java"), Path.of("/p/B.java"))
+    val edit = Vector(TextEdit(Spot(0, 0), Spot(0, 0), "x"))
+    assert(CodeServer.applied(Some(file), Map(file -> edit)))
+    // The editor drops edits of another file or of several, so the program must not be told they were made.
+    assert(!CodeServer.applied(Some(file), Map(other -> edit)))
+    assert(!CodeServer.applied(Some(file), Map(file -> edit, other -> edit)))
+    assert(!CodeServer.applied(Some(file), Map.empty))
+    // No command waits: nobody makes them.
+    assert(!CodeServer.applied(None, Map(file -> edit)))
+  }

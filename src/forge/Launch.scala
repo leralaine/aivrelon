@@ -215,6 +215,16 @@ enum Gate(val title: String):
   case Success extends Gate("Exit code 0")
   override def toString = title
 
+/** Looks for `wanted` in output that comes in pieces: a line may reach it in several, so the end of the last piece is
+  * kept until the line ends.
+  */
+final class OutputGate(wanted: String):
+  private var tail = ""
+  def seen(piece: String, ended: Boolean): Boolean =
+    val joined = tail + piece
+    tail = if ended then "" else joined.takeRight((wanted.length - 1).max(0))
+    wanted.nonEmpty && joined.contains(wanted)
+
 case class Service(
   name: String,
   directory: String,
@@ -412,22 +422,23 @@ final class Supervisor(event: (String, String, String) => Unit):
           if !it.hasNext && spec.gate == Gate.Started then signal()
           Using.resource(process.inputReader(java.nio.charset.StandardCharsets.UTF_8)) { reader =>
             val pending = StringBuilder()
-            def emit(text: String): Unit =
+            val gate = OutputGate(spec.matchText)
+            def emit(text: String, ended: Boolean): Unit =
               report("", text)
-              if spec.gate == Gate.Output && text.contains(spec.matchText) then signal()
+              if spec.gate == Gate.Output && gate.seen(text, ended) then signal()
             // A prompt such as "First number: " has no line end, so a line is also shown when no more text is ready.
             var code = reader.read()
             while code != -1 do
               if code == '\n' then
-                emit(pending.toString.stripSuffix("\r"))
+                emit(pending.toString.stripSuffix("\r"), ended = true)
                 pending.clear()
               else pending.append(code.toChar)
               // A line without an end is shown in pieces, so that it does not fill the memory.
               if pending.nonEmpty && (!reader.ready() || pending.length >= Lines.longest) then
-                emit(pending.toString)
+                emit(pending.toString, ended = false)
                 pending.clear()
               code = reader.read()
-            if pending.nonEmpty then emit(pending.toString)
+            if pending.nonEmpty then emit(pending.toString, ended = true)
           }
           exit = process.waitFor()
         if stopped then finish("Stopped")

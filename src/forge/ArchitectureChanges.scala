@@ -238,10 +238,14 @@ object ArchitectureChanges:
       case "build.gradle" | "build.gradle.kts" =>
         each("""["']([\w.-]+):([\w.-]+)(?::[^"']*)?["']""".r, found => s"${found.group(1)}:${found.group(2)}")
       case "libs.versions.toml" =>
+        // An inline table may name its keys in any order: `{ name = "core", group = "org.demo" }`.
+        val key = """([\w.-]+)\s*=\s*"([^"]*)"""".r
         each("""module\s*=\s*"([\w.-]+):([\w.-]+)"""".r, found => s"${found.group(1)}:${found.group(2)}") ++
-          each(
-            """group\s*=\s*"([\w.-]+)"\s*,\s*name\s*=\s*"([\w.-]+)"""".r,
-            found => s"${found.group(1)}:${found.group(2)}"
+          lines.zipWithIndex.flatMap((row, index) =>
+            """\{([^}]*)\}""".r.findAllMatchIn(row).flatMap { table =>
+              val keys = key.findAllMatchIn(table.group(1)).map(found => found.group(1) -> found.group(2)).toMap
+              for group <- keys.get("group"); name <- keys.get("name") yield s"$group:$name" -> (index + 1)
+            }
           )
       case "package.json" =>
         Try {

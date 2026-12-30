@@ -3,7 +3,7 @@ package forge
 import java.io.File
 import java.nio.file.{Files, Path}
 import scala.jdk.CollectionConverters.*
-import scala.util.Try
+import scala.util.{Try, Using}
 
 /** The Kotlin compiler of this computer. `kotlinc` is a script: Windows cannot start it from a folder with spaces in
   * its path, such as the install folder of IntelliJ IDEA. So aivrelon runs the compiler that JetBrains ships, from its
@@ -30,6 +30,10 @@ object KotlinHome:
       .flatMap(folder => Try(Option(Path.of(folder).getParent).map(_.resolve("lib"))).toOption.flatten)
     tools ++ path ++ ideaHomes.map(_.resolve("plugins").resolve("Kotlin").resolve("kotlinc").resolve("lib"))
 
+  /** What a folder holds; its stream is closed, or the folder stays open until the stream is collected. */
+  private def listed(folder: Path): Vector[Path] =
+    Try(Using.resource(Files.list(folder))(_.iterator().asScala.toVector)).getOrElse(Vector.empty)
+
   /** Folders of IntelliJ IDEA installs. Windows lists them in its uninstall entries, so an install on another drive is
     * found too.
     */
@@ -49,16 +53,12 @@ object KotlinHome:
         .flatten.map(Path.of(_))
       val installed = programs.flatMap { root =>
         val jetbrains = root.resolve("JetBrains")
-        Try(Files.list(jetbrains).iterator().asScala.toVector).getOrElse(Vector.empty)
-          .filter(_.getFileName.toString.startsWith("IntelliJ IDEA"))
-      } ++ programs.flatMap(root => Try(Files.list(root).iterator().asScala.toVector).getOrElse(Vector.empty))
-        .filter(_.getFileName.toString.startsWith("IntelliJ IDEA"))
+        listed(jetbrains).filter(_.getFileName.toString.startsWith("IntelliJ IDEA"))
+      } ++ programs.flatMap(listed).filter(_.getFileName.toString.startsWith("IntelliJ IDEA"))
       (registered.map(_.trim).filter(_.nonEmpty).map(Path.of(_)) ++ installed).distinct.toVector
     else if PlatformTools.mac then
-      Try(Files.list(
-        Path.of("/Applications")
-      ).iterator().asScala.toVector.filter(_.getFileName.toString.startsWith("IntelliJ IDEA")))
-        .getOrElse(Vector.empty).map(_.resolve("Contents"))
+      listed(Path.of("/Applications")).filter(_.getFileName.toString.startsWith("IntelliJ IDEA"))
+        .map(_.resolve("Contents"))
     else Vector.empty
 
 /** The command line for a compiler, given where its library is. Separate from KotlinHome so it can be tested. */

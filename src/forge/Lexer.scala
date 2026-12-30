@@ -1,9 +1,18 @@
 package forge
 
 /** A stretch of a text that is not code: a comment, or a string with the mark it began with. `open` says that the text ends
-  * before the stretch does, which for a line comment is at the end of its line.
+  * before the stretch does, which for a line comment is at the end of its line. `close` is what ends a string, such as
+  * `"#` of a raw string of Rust; `lines` says that it may go on over many lines.
   */
-final case class Lexeme(from: Int, to: Int, mark: String, comment: Boolean, open: Boolean)
+final case class Lexeme(
+  from: Int,
+  to: Int,
+  mark: String,
+  comment: Boolean,
+  open: Boolean,
+  close: String = "",
+  lines: Boolean = false
+)
 
 /** The one reader of comments and strings of the languages that are not for the web. Everything outside its lexemes is code. */
 object Lexer:
@@ -21,13 +30,20 @@ object Lexer:
     def lineEnd(from: Int): Int = code.indexOf('\n', from) match
       case -1 => code.length
       case at => at
-    def put(to: Int, mark: String, comment: Boolean = false, open: Boolean = false): Unit =
-      found += Lexeme(i, to, mark, comment, open)
+    def put(
+      to: Int,
+      mark: String,
+      comment: Boolean = false,
+      open: Boolean = false,
+      close: String = "",
+      lines: Boolean = false
+    ): Unit =
+      found += Lexeme(i, to, mark, comment, open, if close.isEmpty then mark else close, lines)
       i = to
     /** A string that ends with `close`, wherever that is, with no escapes. */
     def until(close: String, from: Int, mark: String): Unit = code.indexOf(close, from) match
-      case -1 => put(code.length, mark, open = true)
-      case at => put(at + close.length, mark)
+      case -1 => put(code.length, mark, open = true, close = close, lines = true)
+      case at => put(at + close.length, mark, close = close, lines = true)
     def block(): Unit =
       var depth = 1
       var at = i + 2
@@ -48,17 +64,17 @@ object Lexer:
       else put(at.min(code.length), quote.toString, open = true)
     def triple(mark: String): Unit =
       var end = code.indexOf(mark, i + 3)
-      if end < 0 then put(code.length, mark, open = true)
+      if end < 0 then put(code.length, mark, open = true, lines = true)
       else
         end += 3
         // Quotes right before the closing three belong to the string.
         while end < code.length && code(end) == mark.head do end += 1
-        put(end, mark)
+        put(end, mark, lines = true)
     /** `@"…"` of C#: over many lines, a quote is written twice. */
     def verbatim(from: Int): Unit =
       var at = from
       while at < code.length && (code(at) != '"' || code.startsWith("\"\"", at)) do at += (if code(at) == '"' then 2 else 1)
-      if at < code.length then put(at + 1, "\"") else put(code.length, "\"", open = true)
+      if at < code.length then put(at + 1, "\"", lines = true) else put(code.length, "\"", open = true, lines = true)
     def startsWord = i == 0 || !code(i - 1).isLetterOrDigit && code(i - 1) != '_'
     /** `r#"…"#` of Rust and `R"x(…)x"` of C++. */
     def raw(): Boolean = language match

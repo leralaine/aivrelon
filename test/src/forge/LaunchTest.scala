@@ -135,3 +135,13 @@ class LongTextTest extends munit.FunSuite:
     reading.join()
     assertEquals(failed.map(_.toString), None)
   }
+
+  test("ready text is found when its line comes in pieces, and not across lines") {
+    val gate = OutputGate("ready")
+    assert(!gate.seen("server rea", ended = false))
+    assert(gate.seen("dy on 8080", ended = true))
+    val lines = OutputGate("ready")
+    assert(!lines.seen("rea", ended = true))
+    assert(!lines.seen("dy", ended = true))
+    assert(OutputGate("ready").seen("all ready", ended = false))
+  }

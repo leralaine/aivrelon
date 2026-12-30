@@ -406,8 +406,7 @@ object DiagnosticsEngine:
     val strings = lexemes.filter(found => found.open && !found.comment).map { found =>
       val line = code.take(found.from).count(_ == '\n') + 1
       // What closes a string of many lines goes to the end of the text, any other to the end of its line.
-      val fixed = if found.mark.length == 3 || found.mark == "`" then code + found.mark
-      else insertAtLineEnd(code, line, found.mark)
+      val fixed = if found.lines then code + found.close else insertAtLineEnd(code, line, found.close)
       Diagnostic(line, 1, "Unclosed string", "Add a closing quote", Some(fixed))
     }
     (strings ++ analyze(code, read)).distinctBy(d => (d.line, d.column, d.message))

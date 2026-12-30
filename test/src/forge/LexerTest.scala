@@ -22,3 +22,12 @@ class LexerTest extends munit.FunSuite:
     assertEquals(problems(Language.Rust, "fn f<'a>() {}\n"), Vector.empty)
     assertEquals(problems(Language.Text, "// (\n"), Vector("Unclosed bracket '('"))
   }
+
+  test("an unclosed raw string is closed with its own end, at the end of the text") {
+    def fixed(language: Language, text: String) =
+      DiagnosticsEngine.analyze(text, language).find(_.message == "Unclosed string").flatMap(_.fixedCode)
+    assertEquals(fixed(Language.Rust, "let s = r#\"abc\nmore\n"), Some("let s = r#\"abc\nmore\n\"#"))
+    assertEquals(fixed(Language.Cpp, "auto s = R\"x(abc\n"), Some("auto s = R\"x(abc\n)x\""))
+    assertEquals(fixed(Language.Go, "s := `abc\n"), Some("s := `abc\n`"))
+    assertEquals(fixed(Language.Java, "String s = \"abc;\nint x;\n"), Some("String s = \"abc;\"\nint x;\n"))
+  }

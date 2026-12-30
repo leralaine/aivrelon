@@ -172,6 +172,13 @@ class Cart(
       ArchitectureChanges.dependencies("go.mod", "module x\n\nrequire (\n\tgithub.com/pkg/errors v0.9.1\n)\n"),
       Vector("github.com/pkg/errors" -> 4)
     )
+    val toml = "[libraries]\nweb = { module = \"io.ktor:ktor-server\", version.ref = \"k\" }\n" +
+      "core = { name = \"core\", group = \"org.demo\", version = \"1\" }\n" +
+      "util = { group = \"org.demo\", version = \"1\", name = \"util\" }\n"
+    assertEquals(
+      ArchitectureChanges.dependencies("gradle/libs.versions.toml", toml),
+      Vector("io.ktor:ktor-server" -> 2, "org.demo:core" -> 3, "org.demo:util" -> 4)
+    )
   }
 
   test("waiting inside reactive code is told, in tests and in other code it is not") {
