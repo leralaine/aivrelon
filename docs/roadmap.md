@@ -1,4 +1,125 @@
-# Features from the list of differences with IntelliJ
+# Roadmap
+
+## The next stage (decided on 30.12.2026)
+
+aivrelon is first of all an IDE for work with AI agents: agents do the work, a person watches and approves. Everything
+from the earlier plans is merged into `main` (aivrelon-34 – 140; their history is at the end of this page). This stage
+was chosen by the owner's answers to questions on 30.12.2026:
+
+- Focus: architecture cleanup, errors in the editor at once, speed, checks on real projects. The code starts with the
+  architecture cleanup.
+- New: a light base with packs chosen at the first start, an issue-to-PR pipeline with approvals, a real plugin catalog,
+  import from IntelliJ and VS Code.
+- Order of work: this roadmap first (aivrelon-141), then one branch and one specification per item below.
+
+Every item gets its own task (`scripts/new-task.sh`) and its own `spec.md` before the code. The numbers R1 – R8 are the
+order; an item may start earlier only when what it needs is done.
+
+| # | What | Needs first | Size |
+| --- | --- | --- | --- |
+| R1 | Architecture cleanup (phase 2 of the [architecture plan](architecture-plan.md)) | — | large, several branches |
+| R2 | Light base and packs, chosen at the first start | R1 (2.2 and 2.3) | large |
+| R3 | Issue-to-PR pipeline with stages and approvals | — (better after R1 2.1) | large |
+| R4 | Errors in the editor at once | R1 2.3 | medium |
+| R5 | A real plugin catalog | R2 (the same delivery) | medium |
+| R6 | Checks on real projects | — | small, any time |
+| R7 | Speed: tree-sitter, rope, native image | R1 | large |
+| R8 | Import from IntelliJ and VS Code | R2 (the first-start window) | medium |
+
+### R1. Architecture cleanup
+
+Why first: a pack cannot leave the base (R2) while its code is tangled with the window, and every new feature on the
+current structure adds races like the one fixed in aivrelon-140.
+
+- 2.3 one contract per language: finish `LanguageSupport`. Running, completion and diagnostics still name languages in
+  about 300 places; each language becomes one implementation behind the contract.
+- 2.1 components instead of mixins: leaves first (`IdeVoice`, `IdeDownloads`, `IdeAppearance`, `IdeSettings`), then
+  running and debugging, then the editor, `IdeProjects` last. Window-independent state moves to a `Workbench` model
+  without JavaFX. One `AppSuite` test per component before it moves.
+- 2.2 packages with one direction: `core`, `lang.*`, `run`, `debug`, `vcs`, `ai`, `plugin`, `ui`; the direction
+  `ui → features → core` is kept by aivrelon's own `Firewall` as a test.
+- Done when: a language can be added without editing the window, and the Firewall test fails on a wrong import.
+
+### R2. Light base and packs
+
+Today the Mac app is 467 MB in one piece: `aivrelon.jar` 162 MB (the Kotlin compiler, JavaFX, google-java-format), the
+bundled `scala-cli` 123 MB, the Java runtime 108 MB, the AOT cache 73 MB. A person who only edits text downloads all of it.
+
+- The base is the editor only: files, highlighting, search, as in the Notepad profile.
+- At the first start a person chooses one of four:
+  1. Editor only.
+  2. Editor, Git, terminal and AI (assistant, MCP, the pipeline of R3).
+  3. Full: everything, every language with its build, debugger and tests.
+  4. Custom.
+  In every choice the packs are checkboxes, so any of them can be added or taken away; the window can be opened again
+  later from Settings.
+- For every checked pack aivrelon checks what is already on the computer (the `Need` checks in `Presets.scala` are the
+  start) and offers to download the rest with one button. It sets things up as well, not only downloads: for Python that
+  is the interpreter, a virtual environment, pip, the debugger and the test runner.
+- Where tools go is asked each time: by default into aivrelon's own folder (no administrator rights, removed with one
+  button, as `.tools/jdk25` today), or through the system manager (Homebrew, winget, apt or dnf). What is already
+  installed is found and not installed again. Every download shows its address and command first (as `Installer` does).
+- Packs come from the GitHub releases of aivrelon, with the same rolling releases and self-update.
+- To decide in the specification: the exact list of packs, how the base starts without a pack's classes, the target size
+  of the base, how a pack is checked after download.
+
+### R3. Issue-to-PR pipeline
+
+A window in the IDE that runs a feature made from a GitHub issue, drawn as stages one after another, as in Jenkins.
+
+- Stages follow spec-driven development: explore → propose → apply → archive. Archive comes when the pull request is
+  ready: the task's working copy, journal and branch are put away.
+- Each stage has a switch: the AI is trusted there and goes on by itself, or the stage waits for the person's approval.
+- A stage that waits shows three buttons:
+  1. Approve: go on to the next stage.
+  2. Redo: the AI does the stage again from the start.
+  3. Remarks: the person writes remarks; the AI must answer each one and fix it before it may ask again.
+- Built on what exists: `Workflow` (steps, `approval` and `agent` kinds), Battle and isolated working copies, the Flight
+  Recorder journal, GitHub without the browser (aivrelon-133). Merging stays a person's decision.
+- To decide in the specification: what each stage writes (`spec.md`, a plan, code, `done.md`), how review remarks of a
+  bot on the PR come back into the pipeline, the default switches.
+
+### R4. Errors in the editor at once
+
+The five open rows of the [IntelliJ comparison](intellij-comparison.md) say that a wrong type and a call of a missing
+method in Java show only after a run, unused variables are not marked, and there is no error counter by the scroll bar
+and no "no usages" hint. The table is from 29.12; first check which rows still hold after aivrelon-137, then close them.
+Agents gain too: they see errors without a build.
+
+### R5. A real plugin catalog
+
+Today the catalog is empty. Publishing, versions, updates and a check of a plugin before it is installed. Packs of R2
+may be catalog entries; the specification of R2 decides whether the two share one delivery.
+
+### R6. Checks on real projects
+
+- The vulnerability plugin on real Maven, Gradle, Go and Cargo projects.
+- Two remarks of Codex on PR 9: `Python.changedPyproject` must choose the runtime table by name; `Python.apply` must
+  refresh `poetry.lock` and `uv.lock` and let undo cover them.
+- Self-update on the first real release.
+- The look of what aivrelon-137 changed, in the window (for example Go to Line).
+- Dependabot alert 1 (medium): `pytest==8.3.4` in `examples/angular-python-tasks/backend/requirements.txt`; raise the
+  version in the example.
+
+### R7. Speed
+
+tree-sitter for highlighting, folds, outline, names and imports; an own text model (rope) behind the editor; a native
+image (GraalVM). After R1, because each of them replaces a part that R1 separates. The native image also helps the size
+of R2.
+
+### R8. Import from IntelliJ and VS Code
+
+At the first start (the window of R2): hotkeys, themes, settings and recent projects. The VS Code and IntelliJ keymaps
+exist (`Keymap.scala`) and JetBrains plugins can already be ported (`JetBrainsImport.scala`); settings, themes and
+recent projects are new.
+
+### Waiting on others
+
+- Buttons look disabled to the accessibility service on a Mac (UX-02): a JavaFX bug, needs a newer JavaFX.
+
+---
+
+## History: features from the list of differences with IntelliJ (all merged)
 
 Item numbers are from [intellij-comparison.md](intellij-comparison.md). Every feature: a branch, tests, push, merge into `main`
 (allowed on 26.12.2026; a release is separate).
@@ -54,20 +175,20 @@ Item numbers are from [intellij-comparison.md](intellij-comparison.md). Every fe
 | aivrelon-48 (merged) | Code understanding for Java and Kotlin | 1–3, 8, 12, 13 | yes |
 | later | Breakpoints with a condition (21), replacing code in a running program (22) | 21, 22 | no |
 
-## What is left after the check report `1300c17` (27.12.2026)
+### What was left after the check report `1300c17` (27.12.2026)
 
 Done in aivrelon-54 – 60 and 67 – 81. Left:
 
 | What | Remark | What is in the way |
 | --- | --- | --- |
 | Done: `ForgeIde.scala` is split into `Ide*.scala` parts (aivrelon-109; 381 lines left) | A-01 | — |
-| Plugins run on the window thread (now they are watched) | A-06 | otherwise all plugins break |
-| Buttons look disabled to the accessibility service | UX-02 | a new JavaFX is needed (download) |
-| Checks on GitHub do not run: payment or spending limit | Q-01 | the account owner decides |
+| Done in aivrelon-136: plugins may run off the window thread (`"thread": "background"`, API 1.6) | A-06 | — |
+| Buttons look disabled to the accessibility service (moved to "Waiting on others") | UX-02 | a new JavaFX is needed |
+| Done: the Linux checks run on GitHub on every push of a branch | Q-01 | — |
 | Done in aivrelon-136: MySQL, and PostgreSQL and MySQL checked in real Docker containers (`DatabaseTest`) | D-02 | — |
 | Done in aivrelon-136: Code → Check Scala Project shows the errors and warnings of the compiler (scala-cli, or sbt for build.sbt) in Problems | 12.5 | — |
 
-## Requests for later
+### Requests of 27.12.2026
 
 - **One repository and updates** (request of 27.12.2026) — done: aivrelon-83 – 85, [release rules](releases.md).
   Still to be checked on the first real release.

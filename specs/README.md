@@ -132,16 +132,17 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-125](aivrelon-125/spec.md) | Rolling releases by themselves and self-update on a Mac | Merged |
 | [aivrelon-126](aivrelon-126/spec.md) | Look for updates again soon after a failure | Merged |
 | [aivrelon-127](aivrelon-127/spec.md) | Prism theme, first stage | Merged |
-| [aivrelon-128](aivrelon-128/spec.md) | The proposed features, then the redesign: plan and read-only command line | Stage 1 done, not merged |
-| [aivrelon-129](aivrelon-129/spec.md) | Changes of several files as one, tests by what changed, task queue | Done, not merged |
-| [aivrelon-130](aivrelon-130/spec.md) | MCP server with permissions | Done, not merged |
-| [aivrelon-131](aivrelon-131/spec.md) | Spec Workbench and Feature Passport | Done, not merged |
-| [aivrelon-132](aivrelon-132/spec.md) | Architecture Firewall for Java and Kotlin | Done, not merged |
-| [aivrelon-135](aivrelon-135/spec.md) | Architecture plan: proposed changes and rules for the code | Written, not merged |
-| [aivrelon-133](aivrelon-133/spec.md) | GitHub without the browser: checks, logs, merging | Done, not merged |
-| [aivrelon-134](aivrelon-134/spec.md) | Choose the model of Claude in the assistant | Done, not merged |
-| [aivrelon-136](aivrelon-136/spec.md) | The rest of the Prism plan: flight recorder, agents and battle, backend map, workflows, screens | Done, not merged |
-| [aivrelon-137](aivrelon-137/spec.md) | Honest diagnostics and every finding of the UI/UX audit | Done, not merged |
-| [aivrelon-138](aivrelon-138/spec.md) | Fix two tests that fail on Windows | Done, not merged |
-| [aivrelon-139](aivrelon-139/spec.md) | Fix six bugs found in the code review | Done, not merged |
-| [aivrelon-140](aivrelon-140/spec.md) | Make AppWindowTest stable on Linux | Done, not merged |
+| [aivrelon-128](aivrelon-128/spec.md) | The proposed features, then the redesign: plan and read-only command line | Merged |
+| [aivrelon-129](aivrelon-129/spec.md) | Changes of several files as one, tests by what changed, task queue | Merged |
+| [aivrelon-130](aivrelon-130/spec.md) | MCP server with permissions | Merged |
+| [aivrelon-131](aivrelon-131/spec.md) | Spec Workbench and Feature Passport | Merged |
+| [aivrelon-132](aivrelon-132/spec.md) | Architecture Firewall for Java and Kotlin | Merged |
+| [aivrelon-135](aivrelon-135/spec.md) | Architecture plan: proposed changes and rules for the code | Merged |
+| [aivrelon-133](aivrelon-133/spec.md) | GitHub without the browser: checks, logs, merging | Merged |
+| [aivrelon-134](aivrelon-134/spec.md) | Choose the model of Claude in the assistant | Merged |
+| [aivrelon-136](aivrelon-136/spec.md) | The rest of the Prism plan: flight recorder, agents and battle, backend map, workflows, screens | Merged |
+| [aivrelon-137](aivrelon-137/spec.md) | Honest diagnostics and every finding of the UI/UX audit | Merged |
+| [aivrelon-138](aivrelon-138/spec.md) | Fix two tests that fail on Windows | Merged |
+| [aivrelon-139](aivrelon-139/spec.md) | Fix six bugs found in the code review | Merged |
+| [aivrelon-140](aivrelon-140/spec.md) | Make AppWindowTest stable on Linux | Merged |
+| [aivrelon-141](aivrelon-141/spec.md) | Roadmap for the next stage: agents, light base, cleanup | Done, not merged |
