@@ -828,6 +828,51 @@ class PluginTest extends munit.FunSuite:
       store.install(store.prepare(author))
       assertEquals(PluginFiles.spared(installed), Vector("json.py", "rules.js", "start"))
   }
+  store.test("A link among the files of a plugin is a program of its own and stops nobody") { (dir, store) =>
+    assume(!PlatformTools.windows, "Links need a permission on Windows")
+    val main = """"main":"start.py""""
+    store.install(store.prepare(folder(dir, "a", minimal(main), "start.py" -> "1")))
+    store.install(store.prepare(folder(dir, "b", minimal(insert, "other"))))
+    val installed = store.root.resolve("demo")
+    val far = Files.writeString(dir.resolve("far.py"), "1")
+    def link(to: Path) =
+      Files.deleteIfExists(installed.resolve("extra.py"))
+      Files.createSymbolicLink(installed.resolve("extra.py"), to)
+    link(far)
+    Files.createSymbolicLink(installed.resolve("nowhere.py"), dir.resolve("missing"))
+    assertEquals(store.list.map(_.state), Vector.fill(2)(PluginState.On))
+    def demo = store.list.find(_.folder == "demo").get
+    assertEquals(PluginFiles.strangers(installed, demo.manifest.get), Vector("extra.py"))
+    // An answer about a link is about the place it leads to and what lies there.
+    Files.writeString(installed.resolve("start.py"), "2")
+    assertEquals(demo.state, PluginState.NeedsApproval)
+    store.approve(demo)
+    assertEquals(demo.state, PluginState.On)
+    link(Files.writeString(dir.resolve("other.py"), "1"))
+    assertEquals(demo.state, PluginState.NeedsApproval)
+    store.approve(demo)
+    assertEquals(demo.state, PluginState.On)
+    Files.writeString(dir.resolve("other.py"), "3")
+    assertEquals(demo.state, PluginState.NeedsApproval)
+  }
+  store.test("A plugin whose files cannot be read does not hide the others") { (dir, store) =>
+    assume(!PlatformTools.windows, "Windows has other permissions")
+    store.install(store.prepare(folder(dir, "a", minimal(""""main":"start.py""""), "start.py" -> "1")))
+    store.install(store.prepare(folder(dir, "b", minimal(insert, "other"))))
+    val installed = store.root.resolve("demo")
+    Files.delete(installed.resolve(PluginFiles.name))
+    val closed = Files.createDirectories(installed.resolve("closed"))
+    Files.setPosixFilePermissions(closed, java.util.Set.of())
+    try
+      assume(!Files.isReadable(closed), "This user reads everything")
+      val all = store.list
+      assertEquals(all.map(_.folder).toSet, Set("demo", "other"))
+      assert(all.find(_.folder == "demo").exists(plugin => plugin.state != PluginState.On))
+      assertEquals(all.find(_.folder == "other").map(_.state), Some(PluginState.On))
+    finally
+      Files.setPosixFilePermissions(closed, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))
+      ()
+  }
   store.test("A program must lie where aivrelon installs it") { (dir, store) =>
     Vector("__pycache__/main.py", ".old-data/main.py").foreach { name =>
       val source = folder(dir, "a", minimal(s""""main":"$name""""), name -> "")

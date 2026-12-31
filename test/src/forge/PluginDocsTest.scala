@@ -516,6 +516,11 @@ class PluginDocsTest extends munit.FunSuite:
       assert(!other.ok && other.toString.contains("Nothing was started"), other.toString)
       assert(!Files.exists(dir.resolve("ran")))
     }
+    // A script that fails is told about and does not run a second time: it may have done something already.
+    folder("plugin.json" -> plugin(""), "main.py" -> "open('runs', 'a').write('x')\nraise SystemExit(3)\n") { dir =>
+      assert(!PluginCheck(dir).ok)
+      assertEquals(text(dir.resolve("runs")), "x")
+    }
     // A child that has left its parent ends with the check too.
     if !PlatformTools.windows then
       val away =

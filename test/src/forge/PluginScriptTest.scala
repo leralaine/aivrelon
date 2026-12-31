@@ -17,7 +17,8 @@ class PluginScriptTest extends munit.FunSuite:
     permissions: String,
     script: String,
     events: String = "",
-    answer: FiniteDuration = 10.seconds
+    answer: FiniteDuration = 10.seconds,
+    watched: Boolean = false
   ) extends PluginHost:
     val ui = Executors.newSingleThreadExecutor()
     val said = LinkedBlockingQueue[String]()
@@ -31,7 +32,7 @@ class PluginScriptTest extends munit.FunSuite:
       s"""{"id":"demo","name":"Demo","version":"1.0.0","api":1,"main":"main.py","permissions":[$permissions],"events":[$events],"commands":[{"id":"go","title":"Go"}]}"""
     )
       .fold(p => fail(p.mkString("\n")), identity)
-    val scripts = PluginScripts(this, work => ui.execute(work), answer)
+    val scripts = PluginScripts(this, work => ui.execute(work), answer, watched = watched)
     def on[A](work: => A): A = ui.submit[A](() => work).get()
     def installed = Vector(InstalledPlugin("demo", dir, Some(manifest), PluginState.On))
     def start(): Unit = on(scripts.sync(installed, true))
@@ -82,6 +83,16 @@ def send(**a): print(json.dumps(a), flush=True)
     /** `body` handles `e`, `k` is its kind. */
     def loop(body: String): String = "for line in sys.stdin:\n    e = json.loads(line); k = e['event']\n" +
       body.linesIterator.map("    " + _).mkString("\n") + "\n    send(do='done')\n"
+
+  test("A script that fails in a check does not run a second time") {
+    assume(python.nonEmpty, "Python is not installed")
+    val fake = Fake("", "open('runs', 'a').write('x')\nraise SystemExit(3)\n", watched = true)
+    try
+      fake.start()
+      assert(fake.next("").startsWith("off The script stopped with exit code 3"))
+      assertEquals(Files.readString(fake.dir.resolve("runs")), "x")
+    finally fake.finish()
+  }
 
   private def script(
     permissions: String,

@@ -98,5 +98,11 @@ After the sixth round:
 44. An interrupted installation is on the page also without a folder, and names only the copies that exist.
 45. The licence of another module is not the licence of the plugin. The schema and the program agree about names of jars.
 
+After the first review on GitHub and its checks:
+
+46. A script that fails in a check does not run a second time there.
+47. A link among the files of a plugin is a program like any other: an answer is about the place it leads to and what lies
+    there. One plugin whose files cannot be read is shown as broken, and the others stay on the page.
+
 How we check: `PluginTest`, `PluginScriptTest`, `UiDialogTest`, `JetBrainsImportTest`, `PluginDocsTest`, `AppCatalogTest` ("Plugin Studio asks before it turns a switched-off plugin
 on"), then `scripts/check.sh --all` and the tests of Studio after `sync.sh`.
