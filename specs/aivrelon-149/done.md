@@ -21,6 +21,7 @@ Everything in [spec.md](spec.md) is done.
   program that already runs as the user.
 - Not tested: a process that the system cannot end (point 42), because a test cannot make one.
 - On a Mac Java keeps the settings of aivrelon and of Studio in one file. When both write in the same few milliseconds one of
-  the two changes can be lost. For a plugin that means one more question, never one less. It was so before this task.
+  the two changes can be lost: a lost approval is asked for again, a lost switch is seen on the card. It was so before this
+  task.
 - A question that is already open can still install its copy after Studio took the request back: the answer decides.
 - Not checked: Try between the two installed programs, Windows and Linux.
