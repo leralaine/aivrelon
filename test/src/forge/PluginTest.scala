@@ -718,14 +718,17 @@ class PluginTest extends munit.FunSuite:
     store.install(store.prepare(folder(dir, "a", minimal(insert))))
     val large = folder(dir, "b", minimal(insert, id = "large"))
     // The store waits for Studio here, as it does for a slow disk.
-    PluginWriting(dir).during(large) {
+    val copying = PluginWriting(dir).during(large) {
       val copying = Threads.io(() => { scala.util.Try(store.prepare(large)); () })
       Thread.sleep(150)
       val start = System.nanoTime()
       store.turn("demo", false)
       assert(System.nanoTime() - start < 1_000_000_000L)
       assert(copying.isAlive)
+      copying
     }
+    // It writes into the folder of this test, which is deleted now.
+    copying.join(30000)
   }
   store.test("An update that starts another program is a question") { (dir, store) =>
     def command(program: String) = s""""commands":[{"id":"a","title":"A","run":["$program"]}]"""
