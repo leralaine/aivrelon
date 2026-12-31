@@ -208,6 +208,61 @@ class PluginTest extends munit.FunSuite:
     requests.installedAt(program, requests.version(program))
     assertEquals(requests.app, Some(program))
   }
+  store.test("A released Plugin Studio writes its own folder, and later saves come quietly") { (dir, store) =>
+    val home = dir.resolve("home")
+    val requests = PluginTry(home)
+    val author = folder(dir, "a", minimal(insert))
+    Files.createDirectories(home.resolve("try"))
+    Files.writeString(home.resolve("try").resolve("demo"), author.toString)
+    val asked = requests.take().head
+    assert(asked.updates, "it is the folder of the author and not a copy")
+    store.install(store.prepare(asked.folder), tried = asked.updates)
+    assert(store.quiet(store.prepare(author)))
+  }
+
+  store.test("A later Plugin Studio may say more, and a later aivrelon may answer otherwise") { (dir, _) =>
+    val home = dir.resolve("home")
+    val requests = PluginTry(home)
+    val program = Files.writeString(dir.resolve("program"), "")
+    val me = PluginTry.Target(program, requests.version(program))
+    val asked = requests.request("demo", folder(dir, "a", minimal(insert)), Some(me))
+    val file = Using.resource(Files.list(home.resolve("try2")))(_.findFirst.get)
+    Files.writeString(file, Files.readString(file) + "\nsomething new")
+    assertEquals(requests.take(program = Some(me)), Vector(asked))
+    requests.answer(asked, TryOutcome.Installed)
+    Files.writeString(home.resolve("tried").resolve(s"demo@${asked.route}@${asked.turn}"), "postponed")
+    assert(requests.outcome(asked).exists {
+      case TryOutcome.Failed(reason) => reason.contains("postponed")
+      case _                         => false
+    })
+  }
+
+  store.test("A missing list of files is not blamed on anybody, and old files go when the user says so") {
+    (dir, store) =>
+      store.install(store.prepare(folder(dir, "a", minimal(insert), "settings.py" -> "1")))
+      Files.writeString(store.root.resolve("demo").resolve("settings.py"), "2")
+      store.install(store.prepare(folder(dir, "b", minimal(insert, version = "1.0.1"), "settings.py" -> "1")))
+      val kept = store.list.head
+      assert(PluginFiles.spared(kept.dir).nonEmpty)
+      store.clearSpared(kept)
+      assert(PluginFiles.spared(kept.dir).isEmpty)
+      val manifest = kept.manifest.get
+      Files.delete(kept.dir.resolve(PluginFiles.name))
+      assert(store.unlisted(manifest, kept.dir))
+      assert(store.barred(manifest).exists(_.startsWith("The list of the files")))
+  }
+
+  store.test("A file in the way of a folder of old files does not stop an update") { (dir, store) =>
+    store.install(store.prepare(folder(dir, "a", minimal(insert))))
+    val installed = store.root.resolve("demo")
+    Files.createDirectories(installed.resolve(PluginFiles.aside))
+    Files.writeString(installed.resolve(PluginFiles.aside).resolve("lib"), "old")
+    Files.createDirectories(installed.resolve("lib"))
+    Files.writeString(installed.resolve("lib").resolve("own.py"), "mine")
+    store.install(store.prepare(folder(dir, "b", minimal(insert, version = "1.0.1"))))
+    assertEquals(Files.readString(installed.resolve(PluginFiles.aside).resolve("lib-2").resolve("own.py")), "mine")
+  }
+
   store.test("Only an aivrelon that answers finds the requests that need an answer") { (dir, _) =>
     val home = dir.resolve("home")
     val requests = PluginTry(home)

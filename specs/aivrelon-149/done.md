@@ -25,3 +25,11 @@ Everything in [spec.md](spec.md) is done.
   task.
 - A question that is already open can still install its copy after Studio took the request back: the answer decides.
 - Not checked: Try between the two installed programs, Windows and Linux.
+
+After the independent review of the pull request:
+
+- Fixed: a released Plugin Studio (up to 1.2.1) was asked about every save; a request and an answer can now grow; the card
+  reads the files away from the window; a missing list of files is not blamed on anybody; old files can be deleted and a
+  file in their way does not stop an update; a refused approval keeps the list of files.
+- Partly: the look before a script or module starts still reads the programs on the thread of the window, now once instead
+  of twice. Moving it away would let events pass a script that has not started yet.

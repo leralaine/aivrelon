@@ -80,9 +80,11 @@ final class PluginPage(
 
   def reload(): Unit = InBackground {
     known = PluginRepositories.savedCatalog(catalogCache).map(_.entries).getOrElse(known)
-    store.list
+    val plugins = store.list
+    // What a card says about the files is found here: it reads them, and the window does not wait for that.
+    (plugins, plugins.map(plugin => plugin.folder -> facts(plugin)).toMap)
   } {
-    case Success(plugins) =>
+    case Success((plugins, found)) =>
       changed(plugins)
       val conflicts = ActivePlugins.from(plugins).conflicts
       val rest = resting().toVector.map { start =>
@@ -100,7 +102,7 @@ final class PluginPage(
       }
       cards.getChildren.setAll((rest ++
         (if plugins.isEmpty then Vector(empty)
-         else plugins.map(p => card(p, conflicts.getOrElse(p.folder, Vector.empty)))))*)
+         else plugins.map(p => card(p, conflicts.getOrElse(p.folder, Vector.empty), found(p.folder)))))*)
     case Failure(error) => cards.getChildren.setAll(label(
         "Cannot read the plugins folder: " + InBackground.message(error),
         "danger-text wrap"
@@ -112,7 +114,30 @@ final class PluginPage(
     box.getStyleClass.add("card")
     box
 
-  private def card(plugin: InstalledPlugin, conflicts: Vector[String]): Node =
+  private case class Facts(
+    foreign: Option[String] = None,
+    strangers: Vector[String] = Vector.empty,
+    apart: Vector[String] = Vector.empty
+  )
+
+  private def facts(plugin: InstalledPlugin): Facts = plugin.manifest.fold(Facts()) { manifest =>
+    // A folder that cannot be read says so on its card already.
+    Try {
+      val off = plugin.state == PluginState.NeedsApproval
+      val foreign =
+        if off && store.unlisted(manifest, plugin.dir) then
+          Some(
+            "The list of the files that aivrelon installed is gone, for example because an older aivrelon installed this plugin meanwhile. Turn it on to go on with the files as they are now."
+          )
+        else
+          Option.when(off && store.changed(manifest, plugin.dir))(
+            "Its programs are not those that you agreed to: something else than aivrelon has changed them. Turn it on only if you know what did."
+          )
+      Facts(foreign, PluginFiles.strangers(plugin.dir, manifest), PluginFiles.spared(plugin.dir))
+    }.getOrElse(Facts())
+  }
+
+  private def card(plugin: InstalledPlugin, conflicts: Vector[String], found: Facts): Node =
     val remove = button("Remove", "danger-button")(askRemove(plugin))
     val broken = plugin.state match
       case PluginState.Broken(found) => Some(found)
@@ -158,16 +183,13 @@ final class PluginPage(
             check
         val text = Vector(manifest.description).filter(_.nonEmpty).map(label(_, "small wrap"))
         val notes = Vector(PluginPage.abilities(manifest)).filter(_.nonEmpty) ++ PluginPage.commands(manifest)
-        val foreign = Option.when(plugin.state == PluginState.NeedsApproval && store.changed(manifest, plugin.dir))(
-          "Its programs are not those that you agreed to: something else than aivrelon has changed them. Turn it on only if you know what did."
-        )
-        val strangers = PluginFiles.strangers(plugin.dir, manifest)
-        val apart = PluginFiles.spared(plugin.dir)
+        val Facts(foreign, strangers, apart) = found
         val files = Option.when(strangers.nonEmpty)(
           s"Programs beside the plugin that did not come with it: ${PluginPage.names(strangers)}. The plugin may have written them, and it may run them."
         ) ++ Option.when(apart.nonEmpty)(
           s"From the version before, not used any more: ${PluginPage.names(apart)}. They are in ${plugin.dir.resolve(PluginFiles.aside)}."
         )
+        val clean = Option.when(apart.nonEmpty)(button("Delete old files…")(askClear(plugin)))
         val warnings = foreign.toVector ++ conflicts ++ trouble(manifest.id).map("There was a problem. " + _)
         // The saved catalog already knows a newer version: the button says which. Otherwise a plugin that came from a
         // repository or from the catalog asks there.
@@ -181,7 +203,8 @@ final class PluginPage(
           busyAware(button("Update")(if record.fromCatalog then updateFromCatalog(manifest) else updateFrom(plugin)))
         )).toVector
         VBox(((row((Vector(title, space(), switch) ++ update :+ remove)*) +: text) ++
-          (notes ++ files).map(label(_, "muted small wrap")) ++ warnings.map(label(_, "small wrap danger-text")))*)
+          (notes ++ files).map(label(_, "muted small wrap")) ++ warnings.map(label(_, "small wrap danger-text")) ++
+          clean)*)
     box.setSpacing(6)
     box.getStyleClass.add("card")
     box
@@ -832,6 +855,24 @@ final class PluginPage(
     // From here on the plugin may start programs, so Enter alone does not agree.
     ui.calm(dialog, Vector(ButtonType.CANCEL, ok))
     dialog.showAndWait().orElse(ButtonType.CANCEL) == ok
+
+  private def askClear(plugin: InstalledPlugin): Unit =
+    val name = plugin.manifest.fold(plugin.folder)(_.name)
+    if ui.confirm(
+        s"Delete the old files of $name?",
+        "These files from the versions before will be deleted from this computer. The plugin does not use them:\n" +
+          plugin.dir.resolve(PluginFiles.aside),
+        "Delete",
+        owner(),
+        danger = true
+      )
+    then
+      InBackground(store.clearSpared(plugin)) { result =>
+        result match
+          case Success(_)     => status(s"Old files of $name deleted")
+          case Failure(error) => ui.error("Cannot delete the old files", InBackground.message(error), owner())
+        reload()
+      }
 
   private def askRemove(plugin: InstalledPlugin): Unit =
     val name = plugin.manifest.fold(plugin.folder)(_.name)
