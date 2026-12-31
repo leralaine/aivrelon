@@ -400,15 +400,12 @@ class PluginTest extends munit.FunSuite:
       import scala.concurrent.duration.*
       val store = PluginStore(dir.resolve("installed"), null, 300.millis)
       val plugin = folder(dir, "a", minimal(insert), "debug.log" -> "0")
-      // Large enough that every copy meets a change.
+      // Large enough that every copy meets a change: the log grows without a pause, so its size tells every one of them,
+      // however fast the disk is and however coarse its clock.
       Files.write(plugin.resolve("large.bin"), new Array[Byte](20 * 1024 * 1024))
       @volatile var going = true
       val writer = Threads.io { () =>
-        var count = 0
-        while going do
-          count += 1
-          Files.writeString(plugin.resolve("debug.log"), count.toString)
-          Thread.sleep(1)
+        while going do Files.writeString(plugin.resolve("debug.log"), "x", java.nio.file.StandardOpenOption.APPEND)
       }
       try refused(store, plugin, "still changing (\"debug.log\")")
       finally
