@@ -128,6 +128,49 @@ class AppCatalogTest extends AppSuite:
     on(store.turn("explain-simply", true))
   }
 
+  test("Plugin Studio asks before it turns a switched-off plugin on, and hears the answer") {
+    val store = ide.pluginStore
+    val source = Files.createDirectories(work.resolve("author"))
+    val text = Files.readString(Path.of(PluginPublish.examples, "explain-simply").resolve("plugin.json"))
+    Files.writeString(source.resolve("plugin.json"), text.replace("1.0.0", "1.3.0"))
+    val heard = java.util.concurrent.LinkedBlockingQueue[TryOutcome]()
+    def tried(): TryOutcome =
+      on(ide.plugins.tryOut(source, heard.put(_)))
+      heard.poll(30, java.util.concurrent.TimeUnit.SECONDS)
+    on(store.turn("explain-simply", false))
+    // Nobody answers the question, so it is closed.
+    assertEquals(tried(), TryOutcome.Declined)
+    assertEquals(plugin.map(_.state), Some(PluginState.Off))
+    replies.add(Reply())
+    assertEquals(tried(), TryOutcome.Installed)
+    assertEquals(plugin.map(_.state), Some(PluginState.On))
+    val before = asked.size
+    assertEquals(tried(), TryOutcome.Installed)
+    assertEquals(asked.size, before, "the same folder again is not a question")
+    // Saved three times while the first version is being copied: the second one is not needed any more.
+    on((1 to 3).foreach(_ => ide.plugins.tryOut(source, heard.put(_))))
+    val quick = Vector.fill(3)(heard.poll(30, java.util.concurrent.TimeUnit.SECONDS))
+    assertEquals(quick, Vector(TryOutcome.Superseded, TryOutcome.Installed, TryOutcome.Installed))
+    // Plugin Studio took it back, or meant a plugin with another id: nothing is installed.
+    on(ide.plugins.tryOut(source, heard.put(_), stopped = () => true))
+    assertEquals(heard.poll(30, java.util.concurrent.TimeUnit.SECONDS), TryOutcome.Withdrawn)
+    on(ide.plugins.tryOut(source, heard.put(_), id = Some("other")))
+    assert(heard.poll(30, java.util.concurrent.TimeUnit.SECONDS).isInstanceOf[TryOutcome.Failed])
+    assertEquals(heard.poll(1, java.util.concurrent.TimeUnit.SECONDS), null)
+    // While one question is open, every other plugin waits for its own.
+    val several = Vector("first", "second", "third").map { name =>
+      val dir = Files.createDirectories(work.resolve(name))
+      Files.writeString(dir.resolve("plugin.json"), text.replace("explain-simply", name))
+      name -> dir
+    }
+    val answers = java.util.concurrent.LinkedBlockingQueue[String]()
+    on(several.foreach((name, dir) => ide.plugins.tryOut(dir, outcome => answers.put(s"$name $outcome"))))
+    val got = several.map(_ => answers.poll(30, java.util.concurrent.TimeUnit.SECONDS)).toSet
+    assertEquals(got, several.map((name, _) => name + " Declined").toSet)
+    Files.writeString(source.resolve("plugin.json"), "{")
+    assert(tried().isInstanceOf[TryOutcome.Failed])
+  }
+
   test("an update that fails after the old version was stopped leaves the old version as it was") {
     val store = ide.pluginStore
     val before = plugin.map(found => (found.manifest.map(_.version), found.state))
@@ -147,5 +190,5 @@ class AppCatalogTest extends AppSuite:
       val left = Using.resource(Files.list(store.root))(_.iterator().asScala.toVector).map(_.getFileName.toString)
       assertEquals(left.filter(name => name.startsWith(".new-") || name.startsWith(".old-")), Vector.empty)
       closeCatalog()
-    finally on(ide.plugins.installing = prepared => store.install(prepared))
+    finally on(ide.plugins.installing = prepared => store.install(prepared, update = true))
   }

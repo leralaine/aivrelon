@@ -112,6 +112,30 @@ class PluginDeliveryTest extends munit.FunSuite:
     assertEquals(store.list, Vector.empty)
   }
 
+  place.test("a package that starts something else than the catalog showed installs nothing") { (dir, store) =>
+    val found = entry("todo-list")
+    assert(found.starts.exists(_.exists(_.kind == "main")), found)
+    val other = found.copy(starts = Some(Vector(PluginStart("main", Vector("other.py")))))
+    val result = install(dir, store, other, FakeNetwork.serving())
+    assert(result.left.exists(_.exists(_.contains("by itself"))), result)
+    // The parts count, not the letters.
+    val tool = PluginManifest.parse(
+      """{"id":"x","name":"X","version":"1.0.0","api":1,"commands":[{"id":"a","title":"A","run":["tool","a b"]}]}"""
+    ).toOption.get
+    val said = found.copy(
+      id = "x",
+      permissions = tool.permissions,
+      runs = PluginDelivery.runs(tool),
+      needs = Vector("tool"),
+      starts = Some(Vector(PluginStart("run", Vector("tool", "a", "b"))))
+    )
+    assertEquals(PluginDelivery.beyond(said, tool).size, 1)
+    assertEquals(PluginDelivery.beyond(said.copy(starts = Some(PluginDelivery.starts(tool))), tool), Vector.empty)
+    assert(PluginPage.asksMore(said, Some(tool), covered = true))
+    assert(PluginPage.entryConsent(found).mkString.contains("As long as it is on, this starts"))
+    assertEquals(install(dir, store, found, FakeNetwork.serving()).map(_.id), Right("todo-list"))
+  }
+
   place.test("an entry for a newer API or another system is not even downloaded") { (dir, store) =>
     val network = FakeNetwork.serving()
     val newer =

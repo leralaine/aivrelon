@@ -23,12 +23,15 @@ private[forge] trait IdePlugins:
     showPlugins,
     id => scripts.trouble(id).orElse(modules.trouble(id)),
     id =>
-      val found = CompletableFuture[Option[PluginScript]]()
+      val found = CompletableFuture[Vector[PluginScript]]()
       Platform.runLater(() =>
         modules.stop(id)
         found.complete(scripts.release(id))
       )
-      found.get().foreach(_.stopNow())
+      if !PluginScript.stopNow(found.get()) then
+        throw IllegalStateException(
+          "The script of the plugin does not end. Close aivrelon, start it again and try once more."
+        )
     ,
     () =>
       Option.when(careful && installedPlugins.exists(resting))(() =>
@@ -38,7 +41,8 @@ private[forge] trait IdePlugins:
   )
   private[forge] def resting(plugin: InstalledPlugin): Boolean = plugin.state == PluginState.On &&
     plugin.manifest.exists(_.level == PluginLevel.FullAccess)
-  private[forge] lazy val scripts: PluginScripts = PluginScripts(pluginHost, work => Platform.runLater(work))
+  private[forge] lazy val scripts: PluginScripts =
+    PluginScripts(pluginHost, work => Platform.runLater(work), barred = pluginStore.barred(_))
   private[forge] val panelPrefix = "plugin-panel:"
   private[forge] def panelKey(id: String): String = panelPrefix + id
   private[forge] def panelView(id: String): PluginPanelView = panelViews.getOrElseUpdate(
@@ -70,25 +74,30 @@ private[forge] trait IdePlugins:
     val now = pluginHost.editor
     ModuleState(now.file.getOrElse(""), now.language, now.text, now.selection, now.line, now.project.orNull)
 
-  private[forge] lazy val modules: PluginModules = PluginModules(new ModuleHost:
-    def context(life: PluginLifetime): aivrelon.plugin.PluginContext = ModuleContext(life)
-    def starting(): Unit =
-      startGuard.begin()
-      startPause.playFromStart()
-    def stumbled(plugin: PluginManifest, reason: String): Unit =
-      pluginHost.log(plugin, reason)
-      pluginHost.message(plugin, reason.linesIterator.nextOption().getOrElse("") + " · see Logs")
-    def gaveUp(plugin: PluginManifest, reason: String): Unit = pluginHost.gaveUp(plugin, reason)
-    override def onWindow(work: => Unit): Unit =
-      if Platform.isFxApplicationThread then work else Platform.runLater(() => work)
-    override def slow(plugin: PluginManifest, millis: Long): Unit =
-      val words = s"held the window for ${(millis + 500) / 1000} s"
-      appendLog("PLUGIN", plugin.name + " · " + words)
-      setStatus(plugin.name + " " + words)
-    // Not on the thread of the window, which the plugin holds: only the preferences are touched.
-    override def hung(plugin: PluginManifest, still: Boolean): Unit =
-      if still then Settings.hungPlugin(preferences) = plugin.id else Settings.hungPlugin.remove(preferences)
-      Problems.ignore("Settings are written again with the next change")(preferences.flush()))
+  private[forge] lazy val modules: PluginModules = PluginModules(
+    new ModuleHost:
+      def context(life: PluginLifetime): aivrelon.plugin.PluginContext = ModuleContext(life)
+      def starting(): Unit =
+        startGuard.begin()
+        startPause.playFromStart()
+      def stumbled(plugin: PluginManifest, reason: String): Unit =
+        pluginHost.log(plugin, reason)
+        pluginHost.message(plugin, reason.linesIterator.nextOption().getOrElse("") + " · see Logs")
+      def gaveUp(plugin: PluginManifest, reason: String): Unit = pluginHost.gaveUp(plugin, reason)
+      override def blocked(plugin: PluginManifest, reason: String): Unit = pluginHost.blocked(plugin, reason)
+      override def onWindow(work: => Unit): Unit =
+        if Platform.isFxApplicationThread then work else Platform.runLater(() => work)
+      override def slow(plugin: PluginManifest, millis: Long): Unit =
+        val words = s"held the window for ${(millis + 500) / 1000} s"
+        appendLog("PLUGIN", plugin.name + " · " + words)
+        setStatus(plugin.name + " " + words)
+      // Not on the thread of the window, which the plugin holds: only the preferences are touched.
+      override def hung(plugin: PluginManifest, still: Boolean): Unit =
+        if still then Settings.hungPlugin(preferences) = plugin.id else Settings.hungPlugin.remove(preferences)
+        Problems.ignore("Settings are written again with the next change")(preferences.flush())
+    ,
+    pluginStore.barred(_)
+  )
 
   /** What a plugin with full access gets. Every method does its work on the thread of the window: a plugin on its own
     * thread waits for it there, and the window never waits for the plugin.
@@ -297,6 +306,9 @@ private[forge] trait IdePlugins:
       setStatus(plugin.name + " was switched off after a problem. See Settings → Plugins.")
       // Later, because this can happen while the plugins are being started.
       Platform.runLater(() => plugins.reload())
+    override def blocked(plugin: PluginManifest, reason: String): Unit =
+      appendLog("PLUGIN", plugin.name + " · not started · " + reason)
+      setStatus(plugin.name + " was not started. See Settings → Plugins.")
 
   /** Puts the commands, keys and themes of the switched-on plugins in place and takes away the rest. */
   private[forge] def showPlugins(plugins: Vector[InstalledPlugin]): Unit =

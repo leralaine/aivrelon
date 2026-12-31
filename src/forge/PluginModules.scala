@@ -114,6 +114,9 @@ trait ModuleHost:
   def stumbled(plugin: PluginManifest, reason: String): Unit
   def gaveUp(plugin: PluginManifest, reason: String): Unit
 
+  /** The plugin does not start now, although it stays switched on. */
+  def blocked(plugin: PluginManifest, reason: String): Unit = ()
+
   /** A call of the plugin held the window this long. */
   def slow(plugin: PluginManifest, millis: Long): Unit = ()
 
@@ -129,7 +132,11 @@ trait ModuleHost:
     ()
 
 /** Runs plugins with full access inside aivrelon. Everything here happens on the interface thread. */
-final class PluginModules(host: ModuleHost):
+final class PluginModules(
+  host: ModuleHost,
+  /** Why a plugin must not start at this moment. Asked before every start. */
+  barred: PluginManifest => Option[String] = _ => None
+):
   import PluginModules.*
   private final class Running(val life: PluginLifetime, val stamp: Long, val loader: PluginLoader, val module: Plugin)
   private var running = Map.empty[String, Running]
@@ -145,7 +152,7 @@ final class PluginModules(host: ModuleHost):
 
   def sync(plugins: Vector[InstalledPlugin], enabled: Boolean): Unit =
     val wanted = plugins.collect {
-      case InstalledPlugin(_, dir, Some(manifest), PluginState.On)
+      case InstalledPlugin(_, dir, Some(manifest), PluginState.On, _)
           if enabled && manifest.level == PluginLevel.FullAccess => (manifest, dir, stamp(manifest, dir))
     }
     running.values.filterNot(item => wanted.contains((item.life.plugin, item.life.dir, item.stamp))).toVector.foreach(
@@ -154,7 +161,11 @@ final class PluginModules(host: ModuleHost):
     wanted.filterNot((manifest, _, _) => running.contains(manifest.id)).foreach { (manifest, dir, stamp) =>
       reasons -= manifest.id
       failures -= manifest.id
-      launch(manifest, dir, stamp)
+      barred(manifest) match
+        case Some(reason) =>
+          reasons += manifest.id -> reason
+          host.blocked(manifest, reason)
+        case None => launch(manifest, dir, stamp)
     }
   private val watch = PluginWatch(host.slow, host.hung)
   private def stamp(manifest: PluginManifest, dir: Path): Long =

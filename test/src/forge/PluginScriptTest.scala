@@ -17,7 +17,8 @@ class PluginScriptTest extends munit.FunSuite:
     permissions: String,
     script: String,
     events: String = "",
-    answer: FiniteDuration = 10.seconds
+    answer: FiniteDuration = 10.seconds,
+    watched: Boolean = false
   ) extends PluginHost:
     val ui = Executors.newSingleThreadExecutor()
     val said = LinkedBlockingQueue[String]()
@@ -31,7 +32,7 @@ class PluginScriptTest extends munit.FunSuite:
       s"""{"id":"demo","name":"Demo","version":"1.0.0","api":1,"main":"main.py","permissions":[$permissions],"events":[$events],"commands":[{"id":"go","title":"Go"}]}"""
     )
       .fold(p => fail(p.mkString("\n")), identity)
-    val scripts = PluginScripts(this, work => ui.execute(work), answer)
+    val scripts = PluginScripts(this, work => ui.execute(work), answer, watched = watched)
     def on[A](work: => A): A = ui.submit[A](() => work).get()
     def installed = Vector(InstalledPlugin("demo", dir, Some(manifest), PluginState.On))
     def start(): Unit = on(scripts.sync(installed, true))
@@ -73,6 +74,7 @@ class PluginScriptTest extends munit.FunSuite:
       said.add((if answered then "log " else "message ") + reason)
     def restarted(plugin: PluginManifest, reason: String) = said.add("message it stopped")
     def gaveUp(plugin: PluginManifest, reason: String) = said.add("off " + reason)
+    override def blocked(plugin: PluginManifest, reason: String) = { said.add("blocked " + reason); () }
   private object Fake:
     val start = """import json, sys, time
 def send(**a): print(json.dumps(a), flush=True)
@@ -81,6 +83,16 @@ def send(**a): print(json.dumps(a), flush=True)
     /** `body` handles `e`, `k` is its kind. */
     def loop(body: String): String = "for line in sys.stdin:\n    e = json.loads(line); k = e['event']\n" +
       body.linesIterator.map("    " + _).mkString("\n") + "\n    send(do='done')\n"
+
+  test("A script that fails in a check does not run a second time") {
+    assume(python.nonEmpty, "Python is not installed")
+    val fake = Fake("", "open('runs', 'a').write('x')\nraise SystemExit(3)\n", watched = true)
+    try
+      fake.start()
+      assert(fake.next("").startsWith("off The script stopped with exit code 3"))
+      assertEquals(Files.readString(fake.dir.resolve("runs")), "x")
+    finally fake.finish()
+  }
 
   private def script(
     permissions: String,
@@ -222,6 +234,70 @@ def send(**a): print(json.dumps(a), flush=True)
       assert(!fake.scripts.isRunning("demo"))
       assert(fake.scripts.trouble("demo").nonEmpty)
     }
+  }
+  test("A script that was switched off a moment before aivrelon ends does not outlive it") {
+    script(
+      "",
+      """import os
+print(os.getpid(), file=sys.stderr, flush=True)
+for line in sys.stdin: send(do='done')
+time.sleep(60)
+"""
+    ) { fake =>
+      val pid = fake.next("log ").stripPrefix("log ").trim.toLong
+      val program = ProcessHandle.of(pid).get
+      fake.on(fake.scripts.stop("demo"))
+      // The pools end with the program; only a thread that is no daemon holds it until the script is gone.
+      val holders = Thread.getAllStackTraces.keySet.asScala.filter(_.getName == "aivrelon-end-plugin")
+      assert(holders.nonEmpty && holders.forall(!_.isDaemon), holders)
+      program.onExit().get(10, TimeUnit.SECONDS)
+    }
+  }
+  test("A script that is switched on again waits until the one before it is gone") {
+    script(
+      "",
+      "import os\nprint(os.getpid(), file=sys.stderr, flush=True)\nfor line in sys.stdin: send(do='done')\ntime.sleep(60)\n"
+    ) {
+      fake =>
+        def started() = ProcessHandle.of(fake.next("log ").stripPrefix("log ").trim.toLong)
+        val first = started().get
+        fake.on {
+          fake.scripts.sync(Vector.empty, true)
+          fake.scripts.sync(fake.installed, true)
+          assert(!fake.scripts.isRunning("demo"), "both would write the same files")
+        }
+        started()
+        assert(!first.isAlive)
+        // Switched off while it waits: it does not come at all. Whoever replaces the plugin gets the one that ends.
+        val left = fake.on {
+          fake.scripts.sync(Vector.empty, true)
+          fake.scripts.sync(fake.installed, true)
+          fake.scripts.release("demo")
+        }
+        assertEquals(left.size, 1)
+        assert(PluginScript.stopNow(left))
+        Thread.sleep(500)
+        assert(!fake.on(fake.scripts.isRunning("demo")))
+    }
+  }
+  test("Every start is asked about again, also the one after a failure") {
+    assume(python.nonEmpty, "Python is not installed")
+    val fake = Fake("", "raise ValueError('oops')\n")
+    @volatile var asked = 0
+    val scripts = PluginScripts(
+      fake,
+      work => fake.ui.execute(work),
+      barred = _ => { asked += 1; Option.when(asked > 1)("changed meanwhile") }
+    )
+    try
+      fake.on(scripts.sync(fake.installed, true))
+      fake.next("message it stopped")
+      assertEquals(fake.next("blocked"), "blocked changed meanwhile")
+      assert(!fake.on(scripts.isRunning("demo")))
+      assertEquals(scripts.trouble("demo"), Some("changed meanwhile"))
+    finally
+      fake.on(scripts.close())
+      fake.finish()
   }
   test("A crash shows what the script printed last") {
     script("", "raise ValueError('oops')\n") { fake =>

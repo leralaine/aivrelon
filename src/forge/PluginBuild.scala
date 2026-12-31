@@ -18,17 +18,23 @@ object PluginBuild:
         _,
         LinkOption.NOFOLLOW_LINKS
       )).toVector.sorted)
-  def sources(dir: Path): Vector[Path] = tree(dir.resolve("src")).filter(_.toString.endsWith(".java"))
 
-  /** Builds the jar when there are sources and the jar is missing or, with `fresh`, older than one of them. */
-  def update(dir: Path, jar: String, fresh: Boolean): Either[Vector[PluginProblem], Unit] =
-    val target = dir.resolve(jar)
-    def time(file: Path) = Files.getLastModifiedTime(file)
-    if sources(dir).isEmpty ||
-      Files.isRegularFile(target) &&
-      !(fresh && tree(dir.resolve("src")).exists(file => time(file).compareTo(time(target)) > 0))
-    then Right(())
-    else build(dir, target)
+  /** Everything that a build takes from `src`, for whoever makes a package of it. What aivrelon does not install is not
+    * built either, or the check would pass with files that the installed plugin does not have.
+    */
+  def inputs(dir: Path): Vector[Path] =
+    val src = dir.resolve("src")
+    tree(src).filterNot(file => src.relativize(file).iterator.asScala.exists(part => PluginStore.left(part.toString)))
+  def sources(dir: Path): Vector[Path] = inputs(dir).filter(_.toString.endsWith(".java"))
+
+  /** Builds the jar whenever there are sources. A jar that lies beside them may be of another version whatever its time
+    * says, and the check looks at the sources only.
+    */
+  def update(dir: Path, jar: String): Either[Vector[PluginProblem], Unit] =
+    if sources(dir).isEmpty then Right(())
+    else
+      PluginManifest.jarPath(jar).toRight(Vector(PluginProblem("jar", PluginManifest.jarRule)))
+        .flatMap(path => build(dir, dir.resolve(path)))
 
   def build(dir: Path, target: Path): Either[Vector[PluginProblem], Unit] =
     Option(ToolProvider.getSystemJavaCompiler) match
@@ -72,7 +78,7 @@ object PluginBuild:
           else
             Files.createDirectories(target.getParent)
             Using.resource(JarOutputStream(Files.newOutputStream(target))) { out =>
-              val others = tree(dir.resolve("src")).filterNot(_.toString.endsWith(".java")).map(dir.resolve("src") -> _)
+              val others = inputs(dir).filterNot(_.toString.endsWith(".java")).map(dir.resolve("src") -> _)
               (tree(classes).map(classes -> _) ++ others).foreach { (base, file) =>
                 out.putNextEntry(JarEntry(base.relativize(file).toString.replace('\\', '/')))
                 Files.copy(file, out)

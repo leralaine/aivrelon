@@ -188,6 +188,42 @@ class JetBrainsImportTest extends munit.FunSuite:
     assert(JetBrainsImport.recognizes(dir))
     val report = JetBrainsImport.read(dir)
     assertEquals((report.name, report.licence, manifest(report).themes.size), ("Night Shop", Some("Apache License"), 1))
+    assert(report.text.contains("Licence: Apache License (the first line of LICENSE)"), report.text)
+    // Neither a hidden folder nor a link says what the licence is.
+    Files.move(
+      dir.resolve("LICENSE"),
+      Files.createDirectories(dir.resolve("src/main/resources/.private")).resolve("LICENSE")
+    )
+    if !PlatformTools.windows then
+      val secret = Files.writeString(Files.createTempFile("aivrelon-", ".txt"), "Secret line")
+      Files.createSymbolicLink(dir.resolve("LICENSE"), secret)
+    assertEquals(JetBrainsImport.read(dir).licence, None)
+    // Nor does the one of a library that lies inside.
+    val other = Files.writeString(Files.createDirectories(dir.resolve("lib")).resolve("LICENSE"), "MIT License")
+    assertEquals(JetBrainsImport.read(dir).licence, None)
+    // Nor the one of another module, whose resources come along.
+    assertEquals(JetBrainsImport.read(dir, beside = Vector("LICENSE" -> other)).licence, None)
+  }
+  dir.test("Another plugin inside the folder stays out of what comes over") { dir =>
+    def write(name: String, text: String) =
+      Files.createDirectories(dir.resolve(name).getParent)
+      Files.writeString(dir.resolve(name), text)
+    write("META-INF/plugin.xml", plugin)
+    write("themes/Night.theme.json", theme)
+    write("other/META-INF/plugin.xml", plugin.replace("Night Shop", "Other"))
+    write("other/themes/Foreign.theme.json", theme.replace("Night", "Foreign"))
+    write("more/themes/Module.theme.json", theme.replace("Night", "Module"))
+    def names(report: PortReport) = manifest(report).themes.map(_.name).mkString(" ")
+    val all = names(JetBrainsImport.read(dir))
+    assert(!all.contains("Foreign") && all.contains("Module"), all)
+    val own = names(JetBrainsImport.read(dir, !_.startsWith("more/")))
+    assert(!own.contains("Module"), own)
+    // The resources of a module outside of the folder come too, and never replace those of the plugin.
+    write("aside/Aside.theme.json", theme.replace("Night", "Aside"))
+    val aside =
+      Vector("themes/Aside.theme.json", "themes/Night.theme.json").map(_ -> dir.resolve("aside/Aside.theme.json"))
+    val more = names(JetBrainsImport.read(dir, name => !name.startsWith("more/") && !name.startsWith("aside/"), aside))
+    assertEquals(more, "Aside Shop " + own)
   }
 
   // Filling in

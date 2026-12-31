@@ -162,6 +162,13 @@ object PluginPublish:
       texts("permissions", PluginPermission.values.filter(manifest.permissions).map(_.key))
       texts("runs", PluginDelivery.runs(manifest))
       texts("needs", PluginDelivery.needs(manifest))
+      val starts = JsonArray()
+      PluginDelivery.starts(manifest).foreach { start =>
+        val parts = JsonArray()
+        (start.kind +: start.parts).foreach(parts.add)
+        starts.add(parts)
+      }
+      entry.add("starts", starts)
       val pack = JsonObject()
       pack.addProperty("url", found.url)
       pack.addProperty("sha256", found.sha256)

@@ -299,7 +299,9 @@ object Theme:
     val console = alpha(if p.light then Color.WHITE else Color.web("#0c1229"), if p.light then .28 else .34)
     val consoleSurfaces: Vector[Color] = surfaces.map(over(console, _))
     val consoleText = readableOn(text, consoleSurfaces, ends, 4.5)
-    private def signal(s: String) = readable(Color.web(s), solid, if p.light then Color.BLACK else Color.WHITE, 4.5)
+
+    /** A little more than 4.5:1, because the stylesheet rounds the colour. */
+    private def signal(s: String) = readableOn(Color.web(s), surfaces, ends, 4.6)
     private val codeLight = luminance(code) > .4
     // Colours of a theme stay as they are while they can be read; on a lighter or darker editor they follow it.
     private def own(name: String, ratio: Double): Option[Color] =

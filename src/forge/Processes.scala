@@ -23,6 +23,12 @@ object Processes:
     val all = process.descendants().iterator.asScala.toVector :+ process.toHandle
     all.foreach(_.destroy())
     if patience <= 0 then all.foreach(_.destroyForcibly())
-    else
-      java.util.concurrent.CompletableFuture.delayedExecutor(patience, java.util.concurrent.TimeUnit.MILLISECONDS)
-        .execute(() => all.filter(_.isAlive).foreach(_.destroyForcibly()))
+    else if all.exists(_.isAlive) then
+      // This thread keeps aivrelon alive: a program that does not listen would stay when aivrelon ends first.
+      Threads.lasting(
+        "end-programs",
+        () =>
+          val ended = java.util.concurrent.CompletableFuture.allOf(all.map(_.onExit())*)
+          if scala.util.Try(ended.get(patience, java.util.concurrent.TimeUnit.MILLISECONDS)).isFailure then
+            all.filter(_.isAlive).foreach(_.destroyForcibly())
+      )

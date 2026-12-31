@@ -109,7 +109,12 @@ final class ForgeIde extends Application,
     val dark = CompletableFuture.supplyAsync(() => SystemTheme.isDark())
     loadPreferences()
     // The plugin folders are read beside the building of the window; the theme and the menu are the first to need them.
-    val reading = CompletableFuture.supplyAsync(() => Try { pluginStore.recover(); pluginStore.list })
+    val reading = CompletableFuture.supplyAsync(() =>
+      Try {
+        Problems.ignore("What was interrupted does not run until it is brought back")(pluginStore.recover())
+        pluginStore.list
+      }
+    )
     root = BorderPane()
     root.getStyleClass.addAll("root", "app-root")
     if PlatformTools.mac then
@@ -189,13 +194,24 @@ final class ForgeIde extends Application,
     )
     diagnosticsWatcher.scheduleWithFixedDelay(() => memoryHistory.record(), 0, 2, TimeUnit.SECONDS)
     val fromStudio = PluginTry.default
-    diagnosticsWatcher.execute(() =>
-      Option(System.getProperty("jpackage.app-path")).foreach(path => Try(fromStudio.installedAt(Path.of(path))))
-    )
+    // Read once: a new version that is put in the place of this one while it runs has its own requests.
+    lazy val program = Option(System.getProperty("jpackage.app-path")).map(Path.of(_))
+      .flatMap(path => Try(PluginTry.Target(path, fromStudio.version(path))).toOption)
+    diagnosticsWatcher.execute(() => program.foreach(own => Try(fromStudio.installedAt(own.program, own.version))))
     diagnosticsWatcher.scheduleWithFixedDelay(
       () =>
-        Try(fromStudio.take()).foreach(_.foreach(folder =>
-          Platform.runLater(() => plugins.tryOut(folder))
+        Try(fromStudio.take(program = program)).foreach(_.foreach(request =>
+          Platform.runLater(() =>
+            plugins.tryOut(
+              request.folder,
+              outcome =>
+                Threads.io(() => Problems.ignore("Plugin Studio is not told")(fromStudio.answer(request, outcome))),
+              Some(request.id),
+              () => fromStudio.withdrawn(request),
+              request.updates,
+              request.turn
+            )
+          )
         )),
       1,
       1,

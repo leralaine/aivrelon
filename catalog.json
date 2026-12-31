@@ -18,6 +18,17 @@
     "needs": [
       "git"
     ],
+    "starts": [
+      [
+        "run",
+        "git",
+        "log",
+        "--oneline",
+        "-20",
+        "--",
+        "${file}"
+      ]
+    ],
     "package": {
       "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/everyday-kit-1.0.0-0fc50c08ccd4.aivpackage",
       "sha256": "0fc50c08ccd4cb59401ee39f8b66addaf3f6abbf43041563a5012a1400db677a",
@@ -39,6 +50,7 @@
     ],
     "runs": [],
     "needs": [],
+    "starts": [],
     "package": {
       "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/explain-simply-1.0.0-85ad9b65b872.aivpackage",
       "sha256": "85ad9b65b87251e563ab611a82a90f2d5df3fa9ae82ed5a370ba7e61f6d3949b",
@@ -60,6 +72,13 @@
     ],
     "runs": [],
     "needs": [],
+    "starts": [
+      [
+        "class",
+        "example.FocusMode",
+        "plugin.jar"
+      ]
+    ],
     "package": {
       "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/focus-mode-1.0.0-8efb0d1145fe.aivpackage",
       "sha256": "8efb0d1145fea7929324580cfa1c759a8807b76a31a25a3155f6b1ade40d5304",
@@ -81,6 +100,13 @@
     ],
     "runs": [],
     "needs": [],
+    "starts": [
+      [
+        "class",
+        "example.MarkdownView",
+        "plugin.jar"
+      ]
+    ],
     "package": {
       "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/markdown-view-1.1.0-20d1123e5e26.aivpackage",
       "sha256": "20d1123e5e2680819cbd76b377ddd09761df8e0249e89636fb97a8f923fdda3c",
@@ -106,6 +132,12 @@
     "needs": [
       "Node.js"
     ],
+    "starts": [
+      [
+        "main",
+        "main.js"
+      ]
+    ],
     "package": {
       "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/tidy-text-1.0.0-4b4a8d195b1b.aivpackage",
       "sha256": "4b4a8d195b1bdc444b2b1926f7acbb16509f7b1a2c026a3ec6e5fcac4ea64a6d",
@@ -129,6 +161,12 @@
     "needs": [
       "Python 3"
     ],
+    "starts": [
+      [
+        "main",
+        "main.py"
+      ]
+    ],
     "package": {
       "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/todo-list-1.0.0-111bde6833b7.aivpackage",
       "sha256": "111bde6833b766850bffb59af75cd12edfca358b0723f36541ba5958b8243729",
@@ -150,6 +188,13 @@
     ],
     "runs": [],
     "needs": [],
+    "starts": [
+      [
+        "class",
+        "vulnerabilities.VulnPlugin",
+        "plugin.jar"
+      ]
+    ],
     "package": {
       "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/vulnerabilities-1.1.0-ead1a2166f74.aivpackage",
       "sha256": "ead1a2166f74e801811855ee245ccafae5e404580527661bfc7d725d0ac1c66a",

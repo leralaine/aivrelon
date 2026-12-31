@@ -20,6 +20,21 @@ object Ui:
         )
     )
 
+  /** Makes a dialog no higher than `most`: what does not fit scrolls, the buttons stay. */
+  private[forge] def hold(pane: DialogPane, most: Double): Unit =
+    pane.applyCss()
+    pane.layout()
+    if pane.prefHeight(pane.getPrefWidth) > most then
+      val content = pane.getContent
+      pane.setContent(null)
+      val scroll = ScrollPane(content)
+      scroll.setFitToWidth(true)
+      scroll.setMinHeight(0)
+      pane.setMinHeight(0)
+      pane.setMaxHeight(most)
+      pane.setPrefHeight(most)
+      pane.setContent(scroll)
+
   /** Text as the window draws it. JavaFX draws "…" in its System font at 13 and 14 points as two dots ("Rename..");
     * three periods it draws as three (aivrelon-137, a test counts the dots). The menu of the Mac draws its own text.
     */
@@ -164,8 +179,20 @@ final class Ui(main: () => Parent):
     val head = label(headline, "window-title wrap")
     pane.setContent(VBox(12, head, content))
     pane.getButtonTypes.setAll(buttons*)
+    // A long text scrolls, so that the buttons stay on the screen.
+    d.addEventHandler(
+      DialogEvent.DIALOG_SHOWING,
+      _ => Ui.hold(pane, WindowSize.dialog(width, Double.MaxValue, width, screenHeight(d.getOwner))._2)
+    )
     d.setOnHidden(_ => open -= pane)
     d
+
+  private def screenHeight(owner: Window): Double =
+    import javafx.stage.Screen
+    val screens = Option(owner).filterNot(_.getX.isNaN).toVector.flatMap(window =>
+      Screen.getScreensForRectangle(window.getX, window.getY, window.getWidth.max(1), window.getHeight.max(1)).asScala
+    )
+    screens.headOption.getOrElse(Screen.getPrimary).getVisualBounds.getHeight
 
   def choose(
     headline: String,
@@ -180,7 +207,21 @@ final class Ui(main: () => Parent):
       buttons.find(_.getButtonData == ButtonBar.ButtonData.OK_DONE).foreach { b =>
         d.getDialogPane.lookupButton(b).getStyleClass.add("danger-button")
       }
+      // Enter must not destroy anything: it answers with the harmless button.
+      calm(d, buttons)
     d.showAndWait().orElse(ButtonType.CANCEL)
+
+  /** Makes Cancel the button that Enter presses and that has the focus at first. */
+  def calm(dialog: Dialog[ButtonType], buttons: Seq[ButtonType]): Unit =
+    val found = buttons.flatMap(kind =>
+      dialog.getDialogPane.lookupButton(kind) match
+        case button: Button => Some(kind -> button)
+        case _              => None
+    )
+    found.find(_._1.getButtonData.isCancelButton).foreach { (_, cancel) =>
+      found.foreach((_, button) => button.setDefaultButton(button eq cancel))
+      dialog.addEventHandler(DialogEvent.DIALOG_SHOWN, _ => cancel.requestFocus())
+    }
   def confirm(headline: String, text: String, action: String, owner: Window = null, danger: Boolean = false): Boolean =
     val ok = ButtonType(action, ButtonBar.ButtonData.OK_DONE)
     choose(headline, text, Vector(ButtonType.CANCEL, ok), owner, danger) == ok
@@ -213,6 +254,7 @@ final class DiffView:
   private val area = org.fxmisc.richtext.CodeArea()
   area.setEditable(false)
   area.getStyleClass.addAll("code-area", "diff-view")
+  area.setAccessibleText("Changes")
   val pane: VBox = VBox(org.fxmisc.flowless.VirtualizedScrollPane(area))
   pane.getStyleClass.add("diff-shell")
   pane.getChildren.forEach(n => VBox.setVgrow(n, Priority.ALWAYS))

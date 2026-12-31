@@ -9,8 +9,8 @@ enum FieldKind:
     empty: Boolean = false
   )
   case Number, Flag, AnyId
-  case Texts(values: Vector[String] = Vector.empty, max: Int = 200)
-  case Objects(shape: PluginShape, max: Int = 200)
+  case Texts(values: Vector[String] = Vector.empty, max: Int = PluginFormat.maxItems)
+  case Objects(shape: PluginShape, max: Int = PluginFormat.maxItems)
 
   /** One object in curly brackets, not a list of them. */
   case Single(shape: PluginShape)
@@ -28,6 +28,9 @@ object PluginFormat:
 
   /** The number of the rules in this file. */
   val api: Int = aivrelon.plugin.Api.major
+
+  /** The longest list in plugin.json: commands, snippets, themes. */
+  val maxItems: Int = 200
   private def need(name: String, kind: FieldKind, en: String, ru: String) = PluginField(name, kind, true, en, ru)
   private def may(name: String, kind: FieldKind, en: String, ru: String) = PluginField(name, kind, false, en, ru)
   val idPattern = "[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?"
@@ -256,7 +259,11 @@ object PluginFormat:
       ),
       may(
         "jar",
-        Text(),
+        Text(pattern =
+          Some(
+            "(?![sS][rR][cC]/)(?!(.*/)?\\.\\.?/)[^/\\\\:*?\"<>|\\x00-\\x1f]([^\\\\:*?\"<>|\\x00-\\x1f]*[^/\\\\:*?\"<>|\\x00-\\x1f])?\\.[jJ][aA][rR]"
+          )
+        ),
         "Full access: the jar with the plugin. With Java files in \"src\" aivrelon builds it by itself.",
         "Полный доступ: jar с плагином. Если в папке `src` есть файлы Java, aivrelon соберёт его сама."
       ),
