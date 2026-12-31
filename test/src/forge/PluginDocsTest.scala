@@ -321,6 +321,10 @@ class PluginDocsTest extends munit.FunSuite:
       """"jar":"../a.jar","class":"A"""" -> false,
       """"jar":"lib/../../a.jar","class":"A"""" -> false,
       """"jar":"lib/a.jar","class":"A"""" -> true,
+      """"jar":"..tools.jar","class":"A"""" -> true,
+      """"jar":"a?b.jar","class":"A"""" -> false,
+      """"jar":"lib/a|b.jar","class":"A"""" -> false,
+      """"jar":"*.jar","class":"A"""" -> false,
       """"jar":"a.jar"""" -> false,
       """"class":"A","main":"a.py"""" -> false,
       """"jar":"a.jar","class":"A"""" -> true,
@@ -519,10 +523,13 @@ class PluginDocsTest extends munit.FunSuite:
           "subprocess.Popen(['sh', '-c', 'sleep 611 & sleep 0.5'], start_new_session=True)\ntime.sleep(1.5)\n"
       folder("plugin.json" -> plugin(""), "main.py" -> away) { dir =>
         assert(!PluginCheck(dir).ok)
-        Thread.sleep(300)
-        assert(
-          !ProcessHandle.allProcesses().anyMatch(_.info().commandLine().map(_.endsWith("sleep 611")).orElse(false))
-        )
+        def left = ProcessHandle.allProcesses().iterator().asScala.filter(
+          _.info().commandLine().map(_.endsWith("sleep 611")).orElse(false)
+        ).map(found =>
+          s"${found.pid} of ${found.parent().map(_.pid).orElse(0L)}, alive ${found.isAlive}, ${found.info()}"
+        ).toVector
+        Waiting.until(scala.concurrent.duration.Duration(3, "s"), 50)(left.isEmpty)
+        assertEquals(left, Vector.empty)
       }
     val silent = report("", "sys.stdin.read()")
     assert(!silent.ok && silent.toString.contains("done"), silent.toString)

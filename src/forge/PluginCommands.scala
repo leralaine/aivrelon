@@ -131,7 +131,7 @@ object ActivePlugins:
   val themePrefix = "plugin:"
 
   def from(plugins: Vector[InstalledPlugin]): ActivePlugins =
-    val on = plugins.collect { case InstalledPlugin(_, dir, Some(manifest), PluginState.On) => (dir, manifest) }
+    val on = plugins.collect { case InstalledPlugin(_, dir, Some(manifest), PluginState.On, _) => (dir, manifest) }
     var used = Map.empty[(String, Set[String]), String]
     var conflicts = Map.empty[String, Vector[String]]
     val commands =

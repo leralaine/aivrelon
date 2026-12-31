@@ -321,14 +321,14 @@ class PluginTest extends munit.FunSuite:
     Files.setLastModifiedTime(mark, java.nio.file.attribute.FileTime.fromMillis(1000))
     assert(!writing.busy(plugin) && writing.unfinished(plugin))
     refused(store, plugin, "could not finish saving")
-    writing.settle(plugin)
+    writing.settle(plugin, writing.left(plugin))
     assert(!writing.unfinished(plugin))
     assertEquals(writing.during[Int](plugin, _ => false)(1), 1)
     refused(store, plugin, "could not finish saving")
-    writing.settle(plugin)
+    writing.settle(plugin, writing.left(plugin))
     intercept[IllegalStateException](writing.during(plugin)(throw IllegalStateException("x")))
     assert(writing.unfinished(plugin))
-    writing.settle(plugin)
+    writing.settle(plugin, writing.left(plugin))
     store.discard(store.prepare(plugin))
   }
   store.test("A folder that does not rest is not copied, and the program that says so is right about the file") {
@@ -428,7 +428,7 @@ class PluginTest extends munit.FunSuite:
       Files.setLastModifiedTime(installed.resolve(name), time)
       assertEquals(state, PluginState.NeedsApproval, name)
       assertEquals(store.installQuietly(store.prepare(author)), QuietUpdate.Ask)
-      store.approve(store.list.head.manifest.get)
+      store.approve(store.list.head)
       assertEquals(state, PluginState.On)
     }
     Files.delete(installed.resolve(PluginFiles.name))
@@ -436,7 +436,7 @@ class PluginTest extends munit.FunSuite:
   }
   store.test("A plugin from before there was a list of its files goes on, and its data stay too") { (dir, store) =>
     folder(store.root, "demo", minimal(insert), "notes.json" -> "mine", "old.py" -> "1")
-    store.approve(store.list.head.manifest.get)
+    store.approve(store.list.head)
     store.recover()
     assertEquals(store.list.map(_.state), Vector(PluginState.On))
     store.install(store.prepare(folder(dir, "a", minimal(insert, version = "1.0.1"))))
@@ -599,7 +599,7 @@ class PluginTest extends munit.FunSuite:
   store.test("A plugin that asks for more needs a new answer") { (_, store) =>
     folder(store.root, "demo", minimal(insert))
     assertEquals(store.list.head.state, PluginState.NeedsApproval)
-    store.approve(store.list.head.manifest.get)
+    store.approve(store.list.head)
     assertEquals(store.list.head.state, PluginState.On)
     folder(store.root, "demo", minimal(insert + ""","permissions":["files.write"]"""))
     assertEquals(store.list.head.state, PluginState.NeedsApproval)
@@ -770,4 +770,172 @@ class PluginTest extends munit.FunSuite:
     )
     assertEquals(PluginBuild.sources(source).map(_.getFileName.toString), Vector("Main.java"))
     refused(store, source, "Helper")
+  }
+  store.test("A save that fails while its folder is being copied stops the installation") { (dir, _) =>
+    val plugin = folder(dir, "a", minimal(insert))
+    val writing = PluginWriting(dir)
+    val target = Files.createDirectories(dir.resolve("installed/copy"))
+    val error = intercept[PluginError](PluginStore.settled(plugin, target, writing) {
+      // It could neither finish nor go back, and since then nothing changes any more.
+      writing.during(plugin, (_: Unit) => false)(())
+    })
+    assert(error.getMessage.contains("could not finish saving"), error.getMessage)
+    // Whoever looks at the first failure has not seen the second one.
+    val seen = writing.left(plugin)
+    writing.during(plugin, (_: Unit) => false)(())
+    writing.settle(plugin, seen)
+    assert(writing.unfinished(plugin))
+    writing.settle(plugin, writing.left(plugin))
+    assert(!writing.unfinished(plugin))
+    if !PlatformTools.windows then
+      // Marks that nobody can read are no permission.
+      val marks = dir.resolve("saving")
+      Files.delete(marks)
+      Files.writeString(marks, "in the way")
+      assert(scala.util.Try(PluginStore.settled(plugin, target, writing)(())).isFailure)
+  }
+  store.test("Programs that did not come with a plugin neither run with the next version nor get lost") {
+    (dir, store) =>
+      val main = """"main":"start","runtime":["python3"]"""
+      val author = folder(dir, "a", minimal(main), "start" -> "1", "rules.js" -> "1", "help.py" -> "1")
+      store.install(store.prepare(author))
+      val installed = store.root.resolve("demo")
+      def text(name: String) = Files.readString(installed.resolve(name))
+      Files.writeString(installed.resolve("start"), "edited")
+      Files.writeString(installed.resolve("rules.js"), "mine")
+      Files.writeString(installed.resolve("json.py"), "shadow")
+      Files.writeString(installed.resolve("notes.txt"), "data")
+      val now = store.list.head
+      assertEquals(now.state, PluginState.NeedsApproval)
+      assertEquals(PluginFiles.strangers(now.dir, now.manifest.get), Vector("json.py"))
+      // The answer about the changed programs does not make them a part of what was installed.
+      store.approve(now)
+      assertEquals(store.list.head.state, PluginState.On)
+      Files.writeString(author.resolve("plugin.json"), minimal(main, version = "1.0.1"))
+      store.install(store.prepare(author))
+      assertEquals(text("start") + text("rules.js") + text("notes.txt"), "11data")
+      assert(!Files.exists(installed.resolve("json.py")))
+      assertEquals(
+        Vector("start", "rules.js", "json.py").map(name => text(".old-data/" + name)),
+        Vector("edited", "mine", "shadow")
+      )
+      assert(!Files.exists(installed.resolve(".old-data/help.py")), "nobody changed it")
+      assertEquals(store.list.head.state, PluginState.On)
+      // They stay there, and only there.
+      store.install(store.prepare(author))
+      assertEquals(PluginFiles.spared(installed), Vector("json.py", "rules.js", "start"))
+  }
+  store.test("A program must lie where aivrelon installs it") { (dir, store) =>
+    Vector("__pycache__/main.py", ".old-data/main.py").foreach { name =>
+      val source = folder(dir, "a", minimal(s""""main":"$name""""), name -> "")
+      refused(store, source, "does not install")
+    }
+    val source = folder(dir, "b", minimal(insert), "__pycache__/a.pyc" -> "", ".aivrelon-studio-1.tmp" -> "")
+    val made = store.prepare(source)
+    assertEquals(PluginFiles.scan(made.dir).keySet, Set("plugin.json"))
+    // The answer is about the checked copy, also when it says the same afterwards.
+    Files.writeString(made.dir.resolve("more.txt"), "x")
+    assert(intercept[PluginError](store.install(made)).getMessage.contains("after it was checked"))
+    assertEquals(store.list, Vector.empty)
+  }
+  store.test("What the user agreed to and switched is what the card showed") { (dir, store) =>
+    val author = folder(dir, "a", minimal(""""main":"main.py""""), "main.py" -> "1")
+    store.install(store.prepare(author))
+    val main = store.root.resolve("demo/main.py")
+    Files.writeString(main, "2")
+    val shown = store.list.head
+    // Changed once more while the question is open.
+    Files.writeString(main, "3")
+    assert(intercept[PluginError](store.approve(shown)).getMessage.contains("just changed"))
+    assertEquals(store.list.head.state, PluginState.NeedsApproval)
+    store.approve(store.list.head)
+    val manifest = store.list.head.manifest.get
+    assertEquals(store.barred(manifest), None)
+    Files.writeString(main, "4")
+    assert(store.barred(manifest).exists(_.contains("agreed")))
+    // Another aivrelon has put another version there.
+    val old = store.list.head
+    store.install(store.prepare(author))
+    intercept[PluginError](store.turn(old, true))
+    intercept[PluginError](store.remove(old))
+    assertEquals(store.list.map(_.state), Vector(PluginState.On))
+    store.turn(store.list.head, false)
+    assert(store.barred(manifest).exists(_.contains("switched off")))
+    store.remove(store.list.head)
+    assertEquals(store.list, Vector.empty)
+  }
+  store.test("Replace leaves a plugin off that was switched off since the question") { (dir, store) =>
+    val author = folder(dir, "a", minimal(insert))
+    store.install(store.prepare(author), tried = true)
+    val asked = store.prepare(author)
+    store.turn("demo", false)
+    store.install(asked, tried = true, update = true, asked = true)
+    assertEquals(store.list.map(_.state), Vector(PluginState.Off))
+  }
+  store.test("A command of the user is not a program that starts by itself") { (dir, store) =>
+    def json(main: String, version: String) = minimal(
+      s""""runtime":["python3"],"main":"$main","commands":[{"id":"a","title":"A","run":["python3","new.py"]}]""",
+      version = version
+    )
+    val author = folder(dir, "a", json("old.py", "1.0.0"), "old.py" -> "", "new.py" -> "")
+    store.install(store.prepare(author), tried = true)
+    Files.writeString(author.resolve("plugin.json"), json("new.py", "1.0.1"))
+    val update = store.prepare(author)
+    assertEquals(store.installQuietly(update), QuietUpdate.Ask)
+    val words = PluginPage.changes(update.replaces.get, update.manifest, None, None).mkString
+    assert(words.contains("python3 new.py (by itself"), words)
+    val first = PluginPage.startup(update.manifest, store.root.resolve("demo"), name => Some("/bin/" + name)).get
+    Vector("/bin/python3", store.root.resolve("demo/new.py").toString).foreach(part =>
+      assert(first.contains(part), first)
+    )
+    val jar = PluginManifest.parse(minimal(""""jar":"lib/a.jar","class":"demo.Main"""")).toOption.get
+    val inside = PluginPage.startup(jar, store.root).get
+    assert(inside.contains("demo.Main") && inside.contains("a.jar"), inside)
+  }
+  store.test("The order of the requests counts in every aivrelon") { (dir, _) =>
+    val prefs = Preferences.userRoot().node("aivrelon-plugin-test-" + java.util.UUID.randomUUID())
+    val (one, two) = (PluginStore(dir.resolve("installed"), prefs), PluginStore(dir.resolve("installed"), prefs))
+    val author = folder(dir, "a", minimal(insert))
+    one.install(one.prepare(author), tried = true, turn = 10)
+    val late = one.prepare(author)
+    assertEquals(two.installQuietly(two.prepare(author), turn = 30), QuietUpdate.Installed)
+    assertEquals(one.installQuietly(late, turn = 20), QuietUpdate.Superseded)
+    assertEquals(one.installQuietly(one.prepare(author), turn = 40), QuietUpdate.Installed)
+    val before = System.currentTimeMillis()
+    two.decline(two.prepare(author))
+    assert(one.declined("demo", author, before) && !one.declined("demo", author, before + 60000))
+    assert(!one.declined("demo", dir, before) && !one.declined("demo", author, 0))
+    assertEquals(leftovers(one), Vector.empty)
+  }
+  store.test("Requests come in the order in which they were made, and one that waited for long is over") { (dir, _) =>
+    val requests = PluginTry(dir.resolve("home"))
+    val program = Files.writeString(Files.createDirectories(dir.resolve("aivrelon/bin")).resolve("aivrelon"), "")
+    val me = PluginTry.Target(program, requests.version(program))
+    val plugin = folder(dir, "a", minimal(insert))
+    val asked = Vector("f", "a", "c", "b", "e").map(route => requests.request("demo", plugin, Some(me), route))
+    assertEquals(requests.take(program = Some(me)), asked)
+    assert(!requests.withdrawn(asked.head))
+    assert(requests.withdrawn(asked.head, java.time.Instant.now().plusSeconds(13 * 60 * 60)))
+    // The launcher stays the same when only the program behind it is replaced.
+    val app = Files.createDirectories(dir.resolve("aivrelon/lib/app")).resolve("aivrelon.jar")
+    Files.writeString(app, "1")
+    val now = requests.version(program)
+    assertNotEquals(now, me.version)
+    Files.writeString(app, "22")
+    assertNotEquals(requests.version(program), now)
+  }
+  store.test("An interrupted installation is on the page also when its folder is gone") { (dir, store) =>
+    store.install(store.prepare(folder(dir, "a", minimal(insert))))
+    val note = store.root.resolve(".installing-demo")
+    Files.writeString(note, "replaced\n-\n-\n-")
+    Files.move(store.root.resolve("demo"), store.root.resolve(".old-demo"))
+    def words = store.list.map(found => (found.folder, found.state)) match
+      case Vector(("demo", PluginState.Broken(problems))) => problems.mkString
+      case other                                          => fail(other.toString)
+    assert(words.contains(".old-demo"), words)
+    PluginRepositories.deleteTree(store.root.resolve(".old-demo"))
+    assert(words.contains("no version before") && !words.contains(".old-demo"), words)
+    store.remove(store.list.head)
+    assertEquals(store.list, Vector.empty)
+    assert(!Files.exists(note))
   }

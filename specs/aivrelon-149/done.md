@@ -11,6 +11,14 @@ Everything in [spec.md](spec.md) is done.
 - An older aivrelon still switches a plugin on without asking. Studio recognizes it, asks before it sends anything there and
   sends it no updates by itself. This version should be out before the new Studio.
 - A plugin that an earlier aivrelon installed has no list of its files. The first start writes one down from what is there and
-  takes that as installed. Its data and its own files cannot be told apart then, so the next version keeps every file of it that is not a program.
+  takes that as installed: these programs ran the day before, and nobody can say what the first ones were. Its data and its own
+  files cannot be told apart then, so the next version keeps every file of it that is not a program and puts the programs
+  aside.
+- A plugin may write programs into its own folder, so a new one there does not switch it off: the card names it, and the next
+  version does not carry it over.
+- Between the look at the programs and their start a moment remains in which another program of the same user could change
+  them. The same program could change the settings of aivrelon too: this is a protection against surprises, not against a
+  program that already runs as the user.
+- Not tested: a process that the system cannot end (point 42), because a test cannot make one.
 - A question that is already open can still install its copy after Studio took the request back: the answer decides.
 - Not checked: Try between the two installed programs, Windows and Linux.

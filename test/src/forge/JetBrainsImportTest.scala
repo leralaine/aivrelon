@@ -199,8 +199,10 @@ class JetBrainsImportTest extends munit.FunSuite:
       Files.createSymbolicLink(dir.resolve("LICENSE"), secret)
     assertEquals(JetBrainsImport.read(dir).licence, None)
     // Nor does the one of a library that lies inside.
-    Files.writeString(Files.createDirectories(dir.resolve("lib")).resolve("LICENSE"), "MIT License")
+    val other = Files.writeString(Files.createDirectories(dir.resolve("lib")).resolve("LICENSE"), "MIT License")
     assertEquals(JetBrainsImport.read(dir).licence, None)
+    // Nor the one of another module, whose resources come along.
+    assertEquals(JetBrainsImport.read(dir, beside = Vector("LICENSE" -> other)).licence, None)
   }
   dir.test("Another plugin inside the folder stays out of what comes over") { dir =>
     def write(name: String, text: String) =

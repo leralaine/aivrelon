@@ -85,6 +85,7 @@ checked too.
   "permissions": ["files.read"],
   "runs": [],
   "needs": ["Python 3"],
+  "starts": [["main", "main.py"]],
   "package": {
     "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/todo-list-1.0.0-111bde6833b7.aivpackage",
     "sha256": "111bde6833b7...",
@@ -94,7 +95,9 @@ checked too.
 ```
 
 `access` is `simple`, `script` or `full` (full access). `runs` are the programs its commands start, `needs` what has to
-be on the computer. The window shows all of it, with the version and the size, before anything is downloaded, marks
+be on the computer. `starts` names the same programs part by part, after a word that says what starts them: `run` (a command
+of the user), `main` (the script, by itself) or `class` (the class and its jar, by itself). An older aivrelon ignores it; this
+one refuses a package that starts anything else. The window shows all of it, with the version and the size, before anything is downloaded, marks
 what is installed and offers **Update** for every newer version and **Update all**.
 
 Instead of `package`, an entry may name a folder of a repository: `"repository"`, `"ref"` and `"path"` (for example

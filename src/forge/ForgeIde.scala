@@ -109,7 +109,12 @@ final class ForgeIde extends Application,
     val dark = CompletableFuture.supplyAsync(() => SystemTheme.isDark())
     loadPreferences()
     // The plugin folders are read beside the building of the window; the theme and the menu are the first to need them.
-    val reading = CompletableFuture.supplyAsync(() => Try { pluginStore.recover(); pluginStore.list })
+    val reading = CompletableFuture.supplyAsync(() =>
+      Try {
+        Problems.ignore("What was interrupted does not run until it is brought back")(pluginStore.recover())
+        pluginStore.list
+      }
+    )
     root = BorderPane()
     root.getStyleClass.addAll("root", "app-root")
     if PlatformTools.mac then
@@ -203,7 +208,8 @@ final class ForgeIde extends Application,
                 Threads.io(() => Problems.ignore("Plugin Studio is not told")(fromStudio.answer(request, outcome))),
               Some(request.id),
               () => fromStudio.withdrawn(request),
-              request.updates
+              request.updates,
+              request.turn
             )
           )
         )),

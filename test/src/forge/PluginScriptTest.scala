@@ -73,6 +73,7 @@ class PluginScriptTest extends munit.FunSuite:
       said.add((if answered then "log " else "message ") + reason)
     def restarted(plugin: PluginManifest, reason: String) = said.add("message it stopped")
     def gaveUp(plugin: PluginManifest, reason: String) = said.add("off " + reason)
+    override def blocked(plugin: PluginManifest, reason: String) = { said.add("blocked " + reason); () }
   private object Fake:
     val start = """import json, sys, time
 def send(**a): print(json.dumps(a), flush=True)
@@ -267,6 +268,25 @@ time.sleep(60)
         Thread.sleep(500)
         assert(!fake.on(fake.scripts.isRunning("demo")))
     }
+  }
+  test("Every start is asked about again, also the one after a failure") {
+    assume(python.nonEmpty, "Python is not installed")
+    val fake = Fake("", "raise ValueError('oops')\n")
+    @volatile var asked = 0
+    val scripts = PluginScripts(
+      fake,
+      work => fake.ui.execute(work),
+      barred = _ => { asked += 1; Option.when(asked > 1)("changed meanwhile") }
+    )
+    try
+      fake.on(scripts.sync(fake.installed, true))
+      fake.next("message it stopped")
+      assertEquals(fake.next("blocked"), "blocked changed meanwhile")
+      assert(!fake.on(scripts.isRunning("demo")))
+      assertEquals(scripts.trouble("demo"), Some("changed meanwhile"))
+    finally
+      fake.on(scripts.close())
+      fake.finish()
   }
   test("A crash shows what the script printed last") {
     script("", "raise ValueError('oops')\n") { fake =>

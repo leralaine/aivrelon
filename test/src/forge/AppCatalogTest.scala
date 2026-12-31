@@ -153,6 +153,7 @@ class AppCatalogTest extends AppSuite:
     assertEquals(quick, Vector(TryOutcome.Superseded, TryOutcome.Installed, TryOutcome.Installed))
     // Plugin Studio took it back, or meant a plugin with another id: nothing is installed.
     on(ide.plugins.tryOut(source, heard.put(_), stopped = () => true))
+    assertEquals(heard.poll(30, java.util.concurrent.TimeUnit.SECONDS), TryOutcome.Superseded)
     on(ide.plugins.tryOut(source, heard.put(_), id = Some("other")))
     assert(heard.poll(30, java.util.concurrent.TimeUnit.SECONDS).isInstanceOf[TryOutcome.Failed])
     assertEquals(heard.poll(1, java.util.concurrent.TimeUnit.SECONDS), null)

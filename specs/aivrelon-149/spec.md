@@ -79,5 +79,24 @@ After the fifth round:
 36. A licence is taken only from the plugin itself, not from its libraries. The schema refuses the jar paths that the program
     refuses.
 
+After the sixth round:
+
+37. A copy of a folder counts only when no save there failed while it was made. An answer about a failed save settles the
+    failures that were shown, not a later one.
+38. A replacement carries over data only. A program that did not come with the version before, or was changed since, goes to
+    `.old-data`: also what `main` or `jar` names, whatever it is called. What was installed stays known after a new answer.
+    The card names programs beside the script that did not come with it.
+39. An answer is about the bytes that were there when the question was put. The programs are read again, without a cache,
+    before every start: the first, one after a failure and one that waited. `main` and `jar` lie where aivrelon installs them.
+40. A command of the user and a program that starts by itself are different things, also when the words are the same. The
+    first question shows what starts by itself, and the catalog says it part by part (`starts`).
+41. **Replace** does not turn on what was switched off since the question. A switch and **Remove** are about the installation
+    that the card shows. Without the lock or the newest settings nothing is changed.
+42. A script whose earlier process does not end waits until it is gone, and the card says so.
+43. Requests are ordered by their own number in every aivrelon, one that is taken back never takes another one with it, a refusal answers what was sent before it, and a request that
+    waited for half a day is over. One that was taken back in time is answered too, so Studio knows that no question is open. The version of a program includes its jar and settings, not only the launcher.
+44. An interrupted installation is on the page also without a folder, and names only the copies that exist.
+45. The licence of another module is not the licence of the plugin. The schema and the program agree about names of jars.
+
 How we check: `PluginTest`, `PluginScriptTest`, `UiDialogTest`, `JetBrainsImportTest`, `PluginDocsTest`, `AppCatalogTest` ("Plugin Studio asks before it turns a switched-off plugin
 on"), then `scripts/check.sh --all` and the tests of Studio after `sync.sh`.

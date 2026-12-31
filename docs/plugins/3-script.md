@@ -66,7 +66,7 @@ Install the folder. A panel button appears on the left, and the number changes w
 - **Editing a file.** Return the `version` from the event together with the new text: `send(do="edit", text=new, version=event["version"])`. If something else was typed meanwhile, the edit is skipped.
 - **Answers.** Add an `id` to an action, and the result comes as an `answer` event with the same `id`. This is how the AI's answer arrives.
 - **Questions to AI.** Only after an action of a person, one at a time and no more than five in a row.
-- **Files of the script.** It runs in the folder of the installed plugin and may keep its data there. An update leaves alone what the script has made or changed. If the author has changed the same file too, the plugin gets the new one, and the old one lies in `.old-data`. Removing the plugin deletes its data as well. A program that something else than aivrelon has changed there runs only after a new question.
+- **Files of the script.** It runs in the folder of the installed plugin and may keep its data there. An update leaves alone the data that the script has made or changed. If the author has changed the same file too, the plugin gets the new one, and the old one lies in `.old-data`. Keep data in files that are not programs (`.json`, `.txt`, `.db`): a `.js` or `.py` file that did not come with the plugin, or was changed, goes to `.old-data` with every update. Removing the plugin deletes its data as well. A program that something else than aivrelon has changed there runs only after a new question.
 - **Errors.** Everything the script prints that is not JSON goes to the **Logs** tab. After the second failure within 10 minutes the plugin is turned off; the reason is shown in **Settings → Plugins**.
 
 ## Checking
