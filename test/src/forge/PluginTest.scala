@@ -190,6 +190,8 @@ class PluginTest extends munit.FunSuite:
       TryOutcome.Installed,
       TryOutcome.Declined,
       TryOutcome.Superseded,
+      TryOutcome.Withdrawn,
+      TryOutcome.Expired,
       TryOutcome.Failed("plugin.json:\nid: no")
     ).foreach { outcome =>
       requests.answer(taken.head, outcome)
@@ -244,7 +246,7 @@ class PluginTest extends munit.FunSuite:
       store.install(store.prepare(folder(dir, "b", minimal(insert, version = "1.0.1"), "settings.py" -> "1")))
       val kept = store.list.head
       assert(PluginFiles.spared(kept.dir).nonEmpty)
-      store.clearSpared(kept)
+      store.clearSpared(kept, PluginFiles.sparedNow(kept.dir))
       assert(PluginFiles.spared(kept.dir).isEmpty)
       val manifest = kept.manifest.get
       Files.delete(kept.dir.resolve(PluginFiles.name))
@@ -300,6 +302,13 @@ class PluginTest extends munit.FunSuite:
     assert(next.turn > asked.turn)
     requests.withdraw(next)
     assertEquals(requests.take(program = Some(me)), Vector.empty)
+    // Nobody is asked about one that was found too late or whose folder is gone, and Plugin Studio hears why.
+    val slept = requests.request("demo", plugin, Some(me))
+    assertEquals(requests.take(java.time.Instant.now().plusSeconds(3600), Some(me)), Vector.empty)
+    assertEquals(requests.outcome(slept), Some(TryOutcome.Expired))
+    val lost = requests.request("demo", dir.resolve("gone"), Some(me))
+    assertEquals(requests.take(program = Some(me)), Vector.empty)
+    assert(requests.outcome(lost).exists(_.isInstanceOf[TryOutcome.Failed]))
   }
   store.test("Two Plugin Studios never take back or answer each other's requests") { (dir, _) =>
     val requests = PluginTry(dir.resolve("home"))
@@ -497,6 +506,19 @@ class PluginTest extends munit.FunSuite:
     store.install(store.prepare(folder(dir, "a", minimal(insert, version = "1.0.1"))))
     assertEquals(Files.readString(store.root.resolve("demo/notes.json")), "mine")
     assert(!Files.exists(store.root.resolve("demo/old.py")))
+  }
+  store.test("What was written into the program of an older installation is not lost with the next version") {
+    (dir, store) =>
+      val main = """"runtime":["python3"],"main":"main.py""""
+      folder(store.root, "demo", minimal(main), "main.py" -> "my own change")
+      store.approve(store.list.head)
+      store.recover()
+      store.install(store.prepare(folder(dir, "a", minimal(main, version = "1.0.1"), "main.py" -> "new")))
+      assertEquals(Files.readString(store.root.resolve("demo/main.py")), "new")
+      assertEquals(
+        Files.readString(store.root.resolve("demo").resolve(PluginFiles.aside).resolve("main.py")),
+        "my own change"
+      )
   }
   store.test("An answer is about the version that the question named") { (dir, store) =>
     val author = folder(dir, "a", minimal(insert))

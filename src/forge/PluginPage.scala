@@ -70,7 +70,7 @@ final class PluginPage(
   private val busy = javafx.beans.property.SimpleBooleanProperty(false)
 
   /** Puts a checked plugin in place. Tests make it fail to see that a failed update keeps the old version. */
-  private[forge] var installing: PreparedPlugin => Unit = plugin => store.install(plugin, update = true)
+  private[forge] var installing: PreparedPlugin => Unit = plugin => store.install(plugin, update = true, asked = true)
 
   private def busyAware(button: Button): Button =
     button.disableProperty().bind(busy)
@@ -187,7 +187,7 @@ final class PluginPage(
         val files = Option.when(strangers.nonEmpty)(
           s"Programs beside the plugin that did not come with it: ${PluginPage.names(strangers)}. The plugin may have written them, and it may run them."
         ) ++ Option.when(apart.nonEmpty)(
-          s"From the version before, not used any more: ${PluginPage.names(apart)}. They are in ${plugin.dir.resolve(PluginFiles.aside)}."
+          s"Kept from earlier versions: ${PluginPage.names(apart)}. They are in ${PluginScript.visible(plugin.dir.resolve(PluginFiles.aside).toString)}. aivrelon does not start them, but the plugin may still read them."
         )
         val clean = Option.when(apart.nonEmpty)(button("Delete old files…")(askClear(plugin)))
         val warnings = foreign.toVector ++ conflicts ++ trouble(manifest.id).map("There was a problem. " + _)
@@ -370,6 +370,15 @@ final class PluginPage(
 
   /** Asks and installs while holding the place; every way out gives it back exactly once. */
   private def confirmAndDeliver(entry: CatalogEntry, updating: Boolean, done: () => Unit): Unit =
+    // The answer is about the installation that is there when the question comes.
+    InBackground(store.installation(entry.id)) {
+      case Failure(error) =>
+        busy.set(false)
+        ui.error("Cannot read the plugins folder", InBackground.message(error), owner())
+      case Success(over) => confirmAndDeliver(entry, updating, over, done)
+    }
+
+  private def confirmAndDeliver(entry: CatalogEntry, updating: Boolean, over: Option[String], done: () => Unit): Unit =
     val verb = if updating then "Update" else "Install"
     val headline = s"$verb ${entry.name} ${entry.version.getOrElse("")}?"
     val lines = PluginPage.entryDetails(entry) +: PluginPage.entryConsent(entry)
@@ -382,10 +391,11 @@ final class PluginPage(
     if !agreed then busy.set(false)
     else
       status("Fetching " + entry.name)
-      InBackground(deliver(entry)) { result =>
+      InBackground(deliver(entry, over)) { result =>
         busy.set(false)
         result match
-          case Success(name)               => status(name + (if updating then " updated" else " installed"))
+          case Success(Left(plugin))       => ask(plugin, leaves = true, told = _ => done())
+          case Success(Right(name))        => status(name + (if updating then " updated" else " installed"))
           case Failure(error: PluginError) =>
             status("Plugin was not installed")
             ui.error(s"${entry.name} was not installed", PluginPage.problems(error.problems), owner())
@@ -399,19 +409,19 @@ final class PluginPage(
   /** Every plugin with a newer version in the catalog, one after another. One that fails keeps its old version. */
   private def updateAll(entries: Vector[CatalogEntry], done: () => Unit): Unit =
     if claim() then
-      InBackground(store.list.flatMap(_.manifest).map(manifest => manifest.id -> manifest).toMap) {
+      InBackground(store.list.flatMap(found => found.manifest.map(manifest => manifest.id -> found)).toMap) {
         case Failure(error) =>
           busy.set(false)
           ui.error("Cannot read the plugins folder", InBackground.message(error), owner())
         case Success(installed) => askUpdateAll(entries, installed, done)
       }
 
-  private def askUpdateAll(entries: Vector[CatalogEntry], installed: Map[String, PluginManifest], done: () => Unit)
+  private def askUpdateAll(entries: Vector[CatalogEntry], installed: Map[String, InstalledPlugin], done: () => Unit)
     : Unit =
     val lines = entries.flatMap { entry =>
       val covered = store.covers(entry.id, entry.access, entry.permissions)
       Vector(s"${entry.name} ${entry.version.getOrElse("")}") ++
-        Option.when(PluginPage.asksMore(entry, installed.get(entry.id), covered))(
+        Option.when(PluginPage.asksMore(entry, installed.get(entry.id).flatMap(_.manifest), covered))(
           "   asks for more than before:\n" + PluginPage.entryConsent(entry).mkString("\n")
         )
     }
@@ -431,15 +441,18 @@ final class PluginPage(
     if !agreed then busy.set(false)
     else
       status(s"Updating ${entries.size} plugins")
-      InBackground(entries.map(entry => entry -> Try(deliver(entry)))) { result =>
+      InBackground(entries.map(entry =>
+        entry -> Try(deliver(entry, installed.get(entry.id).flatMap(_.seen.generation)))
+      )) { result =>
         busy.set(false)
+        val waiting = result.toOption.toVector.flatten.collect { case (_, Success(Left(plugin))) => plugin }
         val failed = result.toOption.toVector.flatten.collect { case (entry, Failure(error)) =>
           s"${entry.name}: " +
             (error match
               case problem: PluginError => problem.problems.map(_.message).mkString(" ")
               case other                => InBackground.message(other))
         }
-        status(if failed.isEmpty then s"${entries.size} plugins updated"
+        status(if failed.isEmpty then s"${entries.size - waiting.size} plugins updated"
         else s"${failed.size} plugins were not updated")
         if failed.nonEmpty then
           ui.error(
@@ -447,12 +460,17 @@ final class PluginPage(
             (failed :+ "They keep the version they had.").mkString("\n"),
             owner()
           )
+        // The catalog did not say what they start, so each of them is a question of its own.
+        waiting.foreach(ask(_, leaves = true, told = _ => done()))
         reload()
         done()
       }
 
-  /** Downloads, checks and installs a plugin of the catalog. Runs in the background; returns its name. */
-  private def deliver(entry: CatalogEntry): String =
+  /** Downloads, checks and installs a plugin of the catalog in the place of the installation `over`, the one that the
+    * question was about. Runs in the background; returns its name, or the checked plugin when it starts something that
+    * the catalog did not say: then the user is asked about what is really in it.
+    */
+  private def deliver(entry: CatalogEntry, over: Option[String]): Either[PreparedPlugin, String] =
     val staging = Files.createTempDirectory("aivrelon-package-")
     try
       val folder = PluginDelivery.fetch(entry, network, staging).fold(
@@ -461,9 +479,12 @@ final class PluginPage(
       )
       val plugin = store.prepare(folder)
       try
-        release(plugin.manifest.id)
-        installing(plugin)
-        plugin.manifest.name
+        store.still(plugin, over)
+        if PluginDelivery.unsaid(entry, plugin.manifest, plugin.replaces) then Left(plugin)
+        else
+          release(plugin.manifest.id)
+          installing(plugin)
+          Right(plugin.manifest.name)
       catch
         case scala.util.control.NonFatal(error) =>
           store.discard(plugin)
@@ -501,8 +522,10 @@ final class PluginPage(
   private def agree(headline: String, lines: Vector[String], warning: Option[String], action: String): Boolean =
     val ok = ButtonType(action, ButtonBar.ButtonData.OK_DONE)
     val shown = lines.map(label(_, "wrap soft")) ++ warning.map(label(_, "wrap danger-text"))
-    ui.dialog("Plugin", headline, VBox(10, shown*), 480, owner(), ButtonType.CANCEL, ok)
-      .showAndWait().orElse(ButtonType.CANCEL) == ok
+    val dialog = ui.dialog("Plugin", headline, VBox(10, shown*), 480, owner(), ButtonType.CANCEL, ok)
+    // The plugin may start programs as soon as it is there, so Enter alone does not agree.
+    ui.calm(dialog, Vector(ButtonType.CANCEL, ok))
+    dialog.showAndWait().orElse(ButtonType.CANCEL) == ok
 
   /** Gets a plugin from its repository, checks it and builds it. Then the user is asked as for any other plugin. */
   private def installFrom(repository: String, ref: String, method: String, updating: Boolean): Unit =
@@ -695,7 +718,8 @@ final class PluginPage(
           val result =
             if !store.quiet(plugin) then QuietUpdate.Ask
             else
-              release(plugin.manifest.id)
+              // What came too late stops nothing either.
+              if !stopped() && !store.late(plugin, turn) then release(plugin.manifest.id)
               // Meanwhile the user may have switched it off here or stopped the updates in Plugin Studio.
               store.installQuietly(plugin, stopped, turn)
           Some(Some((plugin, result)))
@@ -711,17 +735,17 @@ final class PluginPage(
       }
       def arrived(found: Try[Option[Option[(PreparedPlugin, QuietUpdate)]]]): Unit = found match
         // Plugin Studio took it back in time: it hears that nobody is asked about this one any more.
-        case Success(None)                                   => told(TryOutcome.Superseded)
+        case Success(None)                                   => told(TryOutcome.Withdrawn)
         case Success(Some(None))                             => told(TryOutcome.Declined)
         case Success(Some(Some((_, QuietUpdate.Withdrawn)))) =>
-          told(TryOutcome.Superseded)
+          told(TryOutcome.Withdrawn)
           reload()
         case Success(Some(Some((plugin, QuietUpdate.Ask)))) =>
           // The version that is installed goes on until the answer.
           reload()
           // One question at a time, however often the author saves. The newest version follows the answer.
           if trying || stopped() then
-            if trying then postpone() else told(TryOutcome.Superseded)
+            if trying then postpone() else told(TryOutcome.Withdrawn)
             InBackground(store.discard(plugin))(_ => ())
           else
             trying = true
@@ -764,6 +788,7 @@ final class PluginPage(
     ported: Option[PortReport] = None,
     tried: Boolean = false,
     turn: Long = 0,
+    leaves: Boolean = false,
     told: TryOutcome => Unit = _ => ()
   ): Unit =
     val manifest = plugin.manifest
@@ -779,11 +804,12 @@ final class PluginPage(
     }
     val from = Option.when(tried)(plugin.origin).toVector.map(folder =>
       label(
-        s"From this folder of Plugin Studio:\n$folder\nWhat is saved there later comes and starts without a question, as long as it asks for nothing more.",
+        s"From this folder of Plugin Studio:\n${PluginScript.visible(folder.toString)}\nUntil you stop the updates in Plugin Studio, what is saved there later comes and starts without a question, as long as it asks for nothing more.",
         "small wrap"
       )
     )
-    val now = store.allowed(manifest.id)
+    // One that is switched off stays off when it `leaves` the switch alone.
+    val now = store.allowed(manifest.id).map((on, from) => (on || leaves, from))
     val changes = plugin.replaces.toVector.flatMap(old =>
       PluginPage.changes(old, manifest, now, Option.when(tried)(plugin.origin.toString))
     ).map(label(_, "wrap"))
@@ -795,6 +821,8 @@ final class PluginPage(
     val agreed = consent(headline, manifest, action, changes ++ from ++ extra)
     InBackground {
       if agreed then
+        // An answer that came too late stops nothing either.
+        store.still(plugin)
         release(manifest.id)
         // Only a question that said so turns a plugin on that is switched off, now or since the question.
         store.install(plugin, tried, update = !turnsOn, asked = true, turn = turn)
@@ -856,23 +884,31 @@ final class PluginPage(
     ui.calm(dialog, Vector(ButtonType.CANCEL, ok))
     dialog.showAndWait().orElse(ButtonType.CANCEL) == ok
 
-  private def askClear(plugin: InstalledPlugin): Unit =
+  private[forge] def askClear(plugin: InstalledPlugin): Unit =
     val name = plugin.manifest.fold(plugin.folder)(_.name)
-    if ui.confirm(
-        s"Delete the old files of $name?",
-        "These files from the versions before will be deleted from this computer. The plugin does not use them:\n" +
-          plugin.dir.resolve(PluginFiles.aside),
-        "Delete",
-        owner(),
-        danger = true
-      )
-    then
-      InBackground(store.clearSpared(plugin)) { result =>
-        result match
-          case Success(_)     => status(s"Old files of $name deleted")
-          case Failure(error) => ui.error("Cannot delete the old files", InBackground.message(error), owner())
-        reload()
-      }
+    def failed(error: Throwable): Unit =
+      ui.error("Cannot delete the old files", InBackground.message(error), owner())
+    InBackground(PluginFiles.sparedNow(plugin.dir)) {
+      case Failure(error) => failed(error)
+      case Success(found) =>
+        if ui.confirm(
+            s"Delete the old files of $name?",
+            "aivrelon kept these files from earlier versions. The plugin may still read them, for example to take over your old data, so look at them if you are not sure. They will be deleted from this computer:\n" +
+              found.keys.toVector.sorted.map(file => "   " + PluginScript.visible(file)).mkString("\n") +
+              "\nThey are in " +
+              PluginScript.visible(plugin.dir.resolve(PluginFiles.aside).toString),
+            "Delete",
+            owner(),
+            danger = true
+          )
+        then
+          InBackground(store.clearSpared(plugin, found)) { result =>
+            result match
+              case Success(_)     => status(s"Old files of $name deleted")
+              case Failure(error) => failed(error)
+            reload()
+          }
+    }
 
   private def askRemove(plugin: InstalledPlugin): Unit =
     val name = plugin.manifest.fold(plugin.folder)(_.name)
@@ -886,6 +922,7 @@ final class PluginPage(
       )
     then
       InBackground {
+        store.still(plugin)
         release(plugin.folder)
         store.remove(plugin)
       } { result =>
@@ -970,6 +1007,9 @@ object PluginPage:
       entry.starts.toVector.flatten.filter(_.kind != "run").map(start =>
         "As long as it is on, this starts:\n   " + start.words
       ) ++
+      Option.when(entry.starts.isEmpty && (entry.access != PluginLevel.Simple || entry.runs.nonEmpty))(
+        "This catalog does not say what starts by itself. If the download starts something new, you are asked again with the exact commands before it is installed."
+      ) ++
       Option.when(entry.needs.nonEmpty)("It needs on this computer: " + entry.needs.mkString(", ") + ".") ++
       Vector(entry.source match
         case CatalogOrigin.Folder(repository, _, _) =>
@@ -988,15 +1028,17 @@ object PluginPage:
       Some(PluginScript.command(manifest, folder, locate).fold(
         reason => "It starts a program by itself, but not on this computer yet: " + reason,
         command =>
-          s"As long as it is on, it starts this program by itself, in the folder $folder:\n   ${PluginScript.shown(command)}"
+          s"As long as it is on, it starts this program by itself, in the folder ${PluginScript.visible(folder.toString)}:\n   ${PluginScript.shown(command)}"
       ))
     case PluginLevel.FullAccess => Some(
-        s"As long as it is on, this code runs by itself inside aivrelon:\n   the class ${manifest.entryClass.getOrElse("")} of ${manifest.jar.fold("")(folder.resolve(_).toString)}"
+        s"As long as it is on, this code runs by itself inside aivrelon:\n   the class ${manifest.entryClass.getOrElse(
+            ""
+          )} of ${manifest.jar.fold("")(jar => PluginScript.visible(folder.resolve(jar).toString))}"
       )
 
   /** A few names, and how many more there are. */
   private def names(all: Vector[String]): String =
-    all.take(5).mkString(", ") + (if all.size > 5 then s" and ${all.size - 5} more" else "")
+    all.take(5).map(PluginScript.visible).mkString(", ") + (if all.size > 5 then s" and ${all.size - 5} more" else "")
 
   def consentText(manifest: PluginManifest): String =
     val programs = manifest.commands.collect { case PluginCommand(_, title, _, _, PluginAction.Run(command)) =>
@@ -1028,7 +1070,9 @@ object PluginPage:
       Option.when(now.exists(!_._1))("It is switched off now. Replacing it turns it on."),
       Option.when(before != from && (before.nonEmpty || from.nonEmpty))(
         "It comes from another place than the installed one, which came from " +
-          before.fold("a file, the catalog or a repository.")(folder => s"this folder of Plugin Studio:\n$folder")
+          before.fold("a file, the catalog or a repository.")(folder =>
+            s"this folder of Plugin Studio:\n${PluginScript.visible(folder)}"
+          )
       ),
       Option.when(programs.nonEmpty)("It starts programs that the installed one does not:\n" +
         programs.map("   " + _).mkString("\n"))

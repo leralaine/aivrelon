@@ -33,3 +33,14 @@ After the independent review of the pull request:
   file in their way does not stop an update; a refused approval keeps the list of files.
 - Partly: the look before a script or module starts still reads the programs on the thread of the window, now once instead
   of twice. Moving it away would let events pass a script that has not started yet.
+
+After the seventh round of the review:
+
+- Fixed: points 48–54 of the specification. New tests: `PluginPageTest`, and more in `PluginTest`.
+- Not changed: the programs of a plugin that an earlier aivrelon installed are not a question at the first start. aivrelon
+  does not know the first bytes, so the question could only say "these are the files that ran yesterday" to everybody who
+  updates, about every script. What the user changed there is not lost any more (point 51).
+- Not changed: a new program beside the script (for example `json.py` beside `main.py`) does not stop the plugin. A plugin may
+  write programs itself, and such a stop would switch it off every time. The card names them.
+- Not changed: a released Plugin Studio (up to 1.2.1) sends every save as if Try had been pressed, so after a no the next save
+  asks again. aivrelon cannot tell the two apart, and it was so before this task. Updating Studio ends it.

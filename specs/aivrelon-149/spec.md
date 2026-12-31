@@ -104,5 +104,20 @@ After the first review on GitHub and its checks:
 47. A link among the files of a plugin is a program like any other: an answer is about the place it leads to and what lies
     there. One plugin whose files cannot be read is shown as broken, and the others stay on the page.
 
-How we check: `PluginTest`, `PluginScriptTest`, `UiDialogTest`, `JetBrainsImportTest`, `PluginDocsTest`, `AppCatalogTest` ("Plugin Studio asks before it turns a switched-off plugin
+After the seventh round:
+
+48. A question is about one installation on every way: a late answer to **Replace**, **Remove** or an update of the catalog
+    neither stops nor replaces a version that came meanwhile.
+49. A catalog that does not say what a plugin starts (`starts`) is not enough to agree to it: when the download starts
+    something that the installed version does not, the user is asked again with the exact commands before anything changes.
+50. Enter alone agrees to nothing in the catalog either.
+51. The program of an installation that has no full list of files goes to `.old-data` too: nobody knows whether the user has
+    changed it.
+52. The page does not say that a plugin has no use for its old files. The question names all of them, and only these are
+    deleted.
+53. A request that was taken back (`withdrawn`), found too late (`expired`) or left behind by a newer one (`superseded`) has
+    its own answer.
+54. Names and commands in a question are shown as they are: `…` in them is written as `\u2026`.
+
+How we check: `PluginTest`, `PluginPageTest`, `PluginScriptTest`, `UiDialogTest`, `JetBrainsImportTest`, `PluginDocsTest`, `AppCatalogTest` ("Plugin Studio asks before it turns a switched-off plugin
 on"), then `scripts/check.sh --all` and the tests of Studio after `sync.sh`.

@@ -262,5 +262,6 @@ Both programs use files in `~/.aivrelon`. Old versions of both stay on computers
   plugin folder. A later version may add lines after them; a reader ignores what it does not know.
 - `try/<id>` holds only a folder. It may be the folder of the author (Plugin Studio up to 1.2.1) or a copy in `tries`.
   Later versions come quietly from the folder of the author, never from a copy.
-- `tried/<id>@<route>@<number>` holds the answer: `installed`, `declined`, `superseded`, or `failed` followed by the
-  reason. A reader shows an unknown word as an answer that needs a newer Plugin Studio.
+- `tried/<id>@<route>@<number>` holds the answer: `installed`, `declined`, `superseded` (a newer one went first),
+  `withdrawn` (Plugin Studio took it back), `expired` (found after more than ten minutes, nobody was asked), or `failed`
+  followed by the reason. A reader shows an unknown word as an answer that needs a newer Plugin Studio.
