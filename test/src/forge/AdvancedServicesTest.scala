@@ -167,7 +167,7 @@ final class AdvancedServicesTest extends FunSuite:
   }
 
   test("Diagnostics and debug logs use English system messages") {
-    val found = DiagnosticsEngine.analyze("func main() {\n    println(\"hello\")\n")
+    val found = DiagnosticsEngine.analyze("func main() {\n    println(\"hello\")\n", Language.Scala)
     assert(found.forall(_.message.forall(char => char < 128)))
     val session = DebugSession()
     session.start()
