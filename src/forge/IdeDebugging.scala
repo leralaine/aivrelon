@@ -17,9 +17,9 @@ private[forge] trait IdeDebugging:
     def toggle(line: Int): Unit = imports.toggleBreakpoint(line)
     def stand(line: Option[Int]): Unit = imports.stand(line)
     def openAt(path: Path, line: Option[Int]): Boolean = bridge.openAt(path, line)
-    def programs(done: Vector[SourceFile] => Unit): Unit = app.programs(done)
+    def programs(done: Vector[SourceFile] => Unit): Unit = launcher.programs(done)
     def choose(found: Vector[SourceFile], start: SourceFile => Unit, word: String): Unit =
-      app.choose(found, ask = false, start, word)
+      launcher.choose(found, ask = false, start, word)
     def whenSaved(work: => Unit): Unit = app.whenSaved(work)
     def console(): Unit = showConsole("Debug")
     def status(text: String): Unit = setStatus(text)

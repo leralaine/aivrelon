@@ -440,7 +440,7 @@ private[forge] trait IdeViews:
       task match
         case BuildTask.Build => buildDotnet(None)
         case BuildTask.Test  => testDotnet(None, None)
-        case BuildTask.Run   => runDotnet()
+        case BuildTask.Run   => launcher.dotnet()
         case _               => dotnet.foreach(all =>
             runs.runTool(
               "dotnet " + task.productPrefix.toLowerCase,

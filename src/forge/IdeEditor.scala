@@ -226,11 +226,11 @@ private[forge] trait IdeEditor:
     val menu = ContextMenu()
     val runEntry = MenuItem()
     val runSeparator = SeparatorMenuItem()
-    runEntry.setOnAction(_ => runCurrentFile())
+    runEntry.setOnAction(_ => launcher.current())
     menu.setOnShowing(_ =>
       val running = LanguageSupport.of(currentFile.language).running
       val enabled = state.languageEnabled(currentFile.language) &&
-        (running.runnable(currentFile) || running.byBuild(None, projectModels))
+        (running.runnable(currentFile) || running.byBuild(None, launcher.models))
       runEntry.setText("▶  Run " + currentFile.name)
       runEntry.setVisible(enabled)
       runSeparator.setVisible(enabled)
