@@ -43,7 +43,12 @@ private[forge] trait IdeMenus:
   private[forge] def keymap: Keymap = Keymap.of(state.keymap.get())
 
   /** The menus with the keys of the chosen set. */
-  private[forge] def menus: Vector[(String, Vector[MenuEntry])] = keymap.apply(usualMenus, PlatformTools.mac)
+  private[forge] def menus: Vector[(String, Vector[MenuEntry])] =
+    Keymap.withOwn(
+      keymap.apply(usualMenus, PlatformTools.mac),
+      Keymap.own(Settings.keysOwn(preferences)),
+      PlatformTools.mac
+    )
 
   /** Commands on the lines at the cursor. */
   private[forge] def onLines(change: (String, Int, Int) => Option[LineEdit.Change]): Unit = inEditor {

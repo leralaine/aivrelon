@@ -42,6 +42,21 @@ and the formatters of Kotlin and Java come with the Kotlin and Java packs, from 
 aivrelon's own folder; Scala CLI comes with the Scala pack. Without them the simpler checks of the text stay, and
 Reformat Code says which pack it needs. Those who set aivrelon up before it came in packs see the window once.
 
+**Bring from another editor** appears in the same window when VS Code (or VS Code Insiders, VSCodium, Cursor) or a
+JetBrains IDE (IntelliJ IDEA, PyCharm, WebStorm, GoLand, Rider, CLion, Android Studio…, the newest version of each) has
+its settings on this computer. Pick one, and the window lists what it can take, each part a checkbox:
+
+- **Keys**: the VS Code or IntelliJ IDEA set, and the keys you gave commands yourself (`keybindings.json` of VS Code,
+  your own keymap in a JetBrains IDE) where aivrelon has the same command. A chord of two presses stays behind.
+  Choosing a set in Settings later drops the keys of your own.
+- **Theme**: the colours of the VS Code theme (found among your extensions and those the app brings) or of your own
+  JetBrains colour scheme, made readable where needed; a theme built into the other editor becomes aivrelon's nearest.
+- **Settings**: the text size, completion while typing, and (JetBrains) imports added by themselves.
+- **Recent projects**: the folders that are still there, the last opened first. VS Code keeps them in its state
+  database, which aivrelon reads without changing it.
+
+**Bring these** takes the ticked parts at once; the other editor's files are only read.
+
 Before anything is downloaded the window shows every address, the SHA-256 (or SHA-512) its maker publishes and every
 command. A download whose digest differs is deleted and nothing is installed. Git, Swift, Android, Docker and the AI
 programs come only through the system or their makers' installers; a tool neither way can bring names its site. What
