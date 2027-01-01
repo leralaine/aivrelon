@@ -18,15 +18,16 @@ object Reformat:
   )
 
   def apply(open: Analyzer.Source, others: Vector[Analyzer.Source]): Either[String, Result] =
-    if open.language != Language.Java && open.language != Language.Kotlin then
-      Left("Reformat Code works for Java and Kotlin")
-    else
-      def tidied(code: String) = if open.language == Language.Kotlin then kotlin(code) else layout(code)
-      // Names are found line by line, so the lines are laid out first, and again after the names change their length.
-      tidied(open.text).flatMap { tidy =>
-        val (text, changed, renamed, kept) = names(open.copy(text = tidy), others)
-        tidied(text).map(Result(_, changed, renamed, kept))
-      }
+    LanguageSupport.of(open.language).refactoring.layout match
+      case None =>
+        Left("Reformat Code works for " + LanguageSupport.titles(_.refactoring.layout.nonEmpty))
+      case Some(tidied) =>
+        // Names are found line by line, so the lines are laid out first, and again after the names change their
+        // length.
+        tidied(open.text).flatMap { tidy =>
+          val (text, changed, renamed, kept) = names(open.copy(text = tidy), others)
+          tidied(text).map(Result(_, changed, renamed, kept))
+        }
 
   /** Left when the code cannot be read: then nothing is changed. */
   def layout(code: String): Either[String, String] =
@@ -47,7 +48,7 @@ object Reformat:
 
   private def names(open: Analyzer.Source, others: Vector[Analyzer.Source]) =
     var text = open.text
-    var rest = others.filter(file => file.language == Language.Java || file.language == Language.Kotlin)
+    var rest = others.filter(file => LanguageSupport.related(open.language, file.language))
     var renamed = Vector.empty[(String, String)]
     var kept = Vector.empty[String]
     val code = Analyzer.blank(open.text)

@@ -51,6 +51,8 @@ object PythonLanguage extends LanguageSupport:
     override def put(code: String, path: String, limits: StarLimits): String = Imports.insertLine(language, code, path)
 
   override val running: Running = new Running:
+    override def tests = Testing.Build
+    override def traced = true
     override def runnable(file: SourceFile): Boolean =
       """(?m)^if\s+__name__\s*==\s*['"]__main__['"]\s*:""".r
         .findFirstIn(file.code.replaceAll("(?s)\"\"\".*?\"\"\"|'''.*?'''", "")).isDefined
@@ -160,6 +162,9 @@ object CSharpLanguage extends LanguageSupport:
         "result" -> "Results.Ok()"
       )
     )
+  // A .NET project starts in Program.cs.
+  override def openOrder(name: String): Int = if name.endsWith("Program.cs") then -1 else 0
+
   override val importing: Importing = new Importing:
     override def order(text: String): String = CSharp.order(text)
     override def classes = Some(ClassSpace.Dotnet)
@@ -181,6 +186,7 @@ object CSharpLanguage extends LanguageSupport:
       if code.linesIterator.exists(_.trim == text) then code else Imports.insertLine(language, code, text)
 
   override val running: Running = new Running:
+    override def tests = Testing.Dotnet
     override def runnable(file: SourceFile): Boolean =
       Running.found(
         Running.clean(file.code),
