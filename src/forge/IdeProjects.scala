@@ -962,7 +962,6 @@ private[forge] trait IdeProjects:
   private[forge] val selectionPause = javafx.animation.PauseTransition(Duration.millis(300))
   private[forge] var pluginKeys = Vector.empty[KeyCombination]
   private[forge] var pluginEntries = Vector.empty[MenuItem]
-  private[forge] var refreshThemeList: () => Unit = () => ()
   private[forge] val pluginTools = HBox(5)
   private[forge] val moduleTools = HBox(5)
   private[forge] val moduleStatus = HBox(10)
