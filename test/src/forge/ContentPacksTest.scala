@@ -232,7 +232,16 @@ class ContentPacksTest extends munit.FunSuite:
       ToolFolder.refresh()
       assertEquals(PackLoader.installed(pack), None)
       assert(!tool.found)
+      // Removing it lets go of its jars first and says so only when the folder is gone.
+      assertEquals(ToolFolder.remove(pack.tool), Right(()))
+      assert(!java.nio.file.Files.exists(installed))
     }
+  }
+
+  test("ktfmt lets go of its jar and loads it again when it is next used") {
+    assert(Ktfmt.format("fun a()  {}").isRight)
+    PackLoader.release(ContentPacks.kotlin.tool)
+    assertEquals(Ktfmt.format("fun a()  {}").map(_.trim), Right("fun a() {}"))
   }
 
   folders.test("a package that is not the pack it claims to be is refused") { folder =>

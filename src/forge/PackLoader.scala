@@ -43,7 +43,9 @@ final class GlueLoader(jars: Vector[Path], parent: ClassLoader, glue: String)
   */
 object PackLoader:
   private val base = getClass.getClassLoader
-  private val loaded = ConcurrentHashMap[String, (String, Option[AnyRef])]()
+
+  /** By pack: the key (where the code is), the glue's object and the loader to close. */
+  private val loaded = ConcurrentHashMap[String, (String, Option[AnyRef], Option[GlueLoader])]()
   private val carried = ConcurrentHashMap[String, java.lang.Boolean]()
 
   def kotlin: Option[KotlinPackCode] = service(ContentPacks.kotlin, classOf[KotlinPackCode])
@@ -75,6 +77,18 @@ object PackLoader:
       Using.resource(Files.list(lib))(_.iterator().asScala.toVector).filter(_.getFileName.toString.endsWith(".jar"))
         .sortBy(_.getFileName.toString)
 
+  /** Lets go of the files of the tool `id` in aivrelon's folder, before they are removed or replaced: Windows does not
+    * delete a jar that a class loader keeps open. The pack's code loads again from the new files when it is next used.
+    */
+  def release(id: String): Unit =
+    ContentPacks.all.filter(_.tool == id).foreach { pack =>
+      loaded.synchronized(Option(loaded.remove(pack.id))).flatMap(_._3).foreach(close)
+      if pack == ContentPacks.kotlin then Ktfmt.release()
+    }
+
+  private def close(loader: java.net.URLClassLoader): Unit =
+    Problems.ignore("A pack's jars are let go of; a file left open stays")(loader.close())
+
   /** The glue's object, made by `loader`. */
   def entry(pack: ContentPack, loader: ClassLoader): AnyRef =
     loader.loadClass(pack.entry).getField("MODULE$").get(null)
@@ -83,14 +97,17 @@ object PackLoader:
     val key = if carries(pack) then "class path" else installed(pack).fold("")(_.toString)
     if key.isEmpty then None
     else
-      val known = Option(loaded.get(pack.id)).filter(_._1 == key)
-      val made = known.map(_._2).getOrElse {
-        val fresh = Try {
-          val loader = if key == "class path" then base else GlueLoader(jars(Path.of(key)), base, pack.glue)
-          entry(pack, loader)
+      val made = loaded.synchronized {
+        val known = Option(loaded.get(pack.id)).filter(_._1 == key)
+        known.map(_._2).getOrElse {
+          // Another folder than before: the pack was put in again; the old loader lets go of its jars.
+          Option(loaded.remove(pack.id)).flatMap(_._3).foreach(close)
+          val own = Option.when(key != "class path")(GlueLoader(jars(Path.of(key)), base, pack.glue))
+          val fresh = Try(entry(pack, own.getOrElse(base)))
+          fresh.failed.foreach(error => Problems.noteOnce("The " + pack.title + " pack", error))
+          if fresh.isFailure then own.foreach(close)
+          loaded.put(pack.id, (key, fresh.toOption, own.filter(_ => fresh.isSuccess)))
+          fresh.toOption
         }
-        fresh.failed.foreach(error => Problems.noteOnce("The " + pack.title + " pack", error))
-        loaded.put(pack.id, key -> fresh.toOption)
-        fresh.toOption
       }
       made.collect { case code if kind.isInstance(code) => kind.cast(code) }

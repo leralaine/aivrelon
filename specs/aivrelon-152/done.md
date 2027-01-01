@@ -57,3 +57,12 @@ Second branch of R2, on top of aivrelon-144.
 - The digest of the packs on Linux (CI) is expected to match this Mac, since the jars come from Maven and the package is
   stored. `git diff --exit-code packs.json` in `rolling.yml` would show a difference.
 - The AOT training (`--train`) runs on the base; it opens a Java file and needs neither pack. Not run here.
+
+## Review (Codex, P2, fixed)
+
+- Windows does not delete a jar that a class loader keeps open, and removing a pack after its code had run left files
+  behind while the window said "removed". `PackLoader` now keeps the loader of each pack. `PackLoader.release(id)`
+  closes it, and ktfmt's loader too, before `ToolFolder.remove` and before `ToolInstall` replaces a tool's folder.
+  `ToolFolder.remove` answers "removed" only when the folder is gone. A loader is also closed when the pack's folder
+  changes. Checked by `ContentPacksTest` (remove after install; ktfmt loads again after release). The Windows case
+  itself was not checked on Windows.

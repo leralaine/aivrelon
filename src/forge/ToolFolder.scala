@@ -123,6 +123,11 @@ object ToolFolder:
     val target = folder(id)
     if readRecord(target).isEmpty then Left(s"$id is not in aivrelon's folder.")
     else
+      PackLoader.release(id)
       Try(PluginRepositories.deleteTree(target)).toEither.left.map(error =>
         s"$id could not be removed: ${Problems.text(error)}"
-      ).map(_ => refresh())
+      ).flatMap { _ =>
+        refresh()
+        // Files in use stay where the system does not let them go (Windows); saying "removed" would not be true.
+        Either.cond(!Files.exists(target), (), s"$id could not be removed wholly: close what uses it and try again.")
+      }

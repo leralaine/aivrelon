@@ -17,7 +17,27 @@ object Ktfmt:
     if getClass.getResource(resource) != null then Some(Left(resource))
     else PackLoader.file(ContentPacks.kotlin, ContentPacks.kotlin.extras.head._2).map(Right(_))
 
-  private lazy val formatter: (Object, java.lang.reflect.Method) =
+  /** The loaded formatter and its loader, kept until the pack's files are let go of (`release`). */
+  private var loaded = Option.empty[(Object, java.lang.reflect.Method, URLClassLoader)]
+
+  private def formatter: (Object, java.lang.reflect.Method) = synchronized {
+    val (style, method, _) = loaded.getOrElse {
+      val made = load()
+      loaded = Some(made)
+      made
+    }
+    style -> method
+  }
+
+  /** Closes the loader of ktfmt's jar, so that the Kotlin pack's files can be removed or replaced. */
+  def release(): Unit = synchronized {
+    loaded.foreach((_, _, loader) =>
+      Problems.ignore("ktfmt's jar is let go of; it may stay open")(loader.close())
+    )
+    loaded = None
+  }
+
+  private def load(): (Object, java.lang.reflect.Method, URLClassLoader) =
     val file = jar.getOrElse(throw IllegalStateException(PackLoader.missing(ContentPacks.kotlin))) match
       case Right(file)    => file
       case Left(resource) =>
@@ -34,7 +54,7 @@ object Ktfmt:
     val loader = URLClassLoader(Array(file.toUri.toURL), ClassLoader.getPlatformClassLoader)
     val kind = loader.loadClass("com.facebook.ktfmt.format.Formatter")
     val style = kind.getField("KOTLINLANG_FORMAT").get(null)
-    style -> kind.getMethods.find(method => method.getName == "format" && method.getParameterCount == 2).get
+    (style, kind.getMethods.find(method => method.getName == "format" && method.getParameterCount == 2).get, loader)
 
   /** Left holds the first line of what is wrong with the code; other failures are thrown. */
   def format(code: String): Either[String, String] =

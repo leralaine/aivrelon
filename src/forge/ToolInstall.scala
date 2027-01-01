@@ -174,6 +174,7 @@ object ToolInstall:
       ToolFolder.writeRecord(unpacked, record)
       val target = ToolFolder.folder(tool.id)
       val aside = work.resolve("old")
+      PackLoader.release(tool.id)
       JvmHelp.replace(unpacked, target, aside)
       ToolFolder.refresh()
       say(s"${tool.title} ${download.version} is in ${target}")
