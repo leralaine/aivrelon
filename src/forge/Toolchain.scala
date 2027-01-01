@@ -43,14 +43,17 @@ case class Tool(
   installer: Option[AiSetup.System => String] = None,
   setup: Vector[SetupStep] = Vector.empty,
   /** What the pack gets from it, in a few words. */
-  gives: String = ""
+  gives: String = "",
+  /** For a pack of aivrelon's own code: the one version that fits. Such a tool always comes into aivrelon's folder. */
+  version: Option[String] = None
 ):
   def title: String = need.title
 
-  /** Found on the computer, or whole in aivrelon's folder: a download whose set-up failed (rustup-init) is offered
-    * again.
+  /** Found on the computer, or whole in aivrelon's folder (a download whose set-up failed, as rustup-init, is offered
+    * again) and, for a pack of aivrelon's code, in the version that fits.
     */
-  def found: Boolean = need.found() || ToolFolder.find(id).exists(ToolFolder.whole)
+  def found: Boolean = need.found() ||
+    ToolFolder.find(id).exists(tool => ToolFolder.whole(tool) && version.forall(_ == tool.version))
   def mine: Option[OwnTool] = ToolFolder.find(id)
 
   /** Whether the system can bring it: a package of its manager, Xcode's tools or the maker's installer. */
@@ -255,6 +258,17 @@ object Toolchain:
   val claude: Tool = ai(CliKind.Claude, "Claude Code", "https://claude.com/claude-code")
   val codex: Tool = ai(CliKind.ChatGPT, "Codex", "https://developers.openai.com/codex/cli")
 
+  /** A pack of aivrelon's own code ([[ContentPacks]]): from aivrelon's catalog, never from a system manager. */
+  def content(pack: ContentPack): Tool = Tool(
+    pack.tool,
+    Need(pack.title, "https://github.com/leralaine/aivrelon/releases/tag/plugins", () => PackLoader.carries(pack)),
+    Some(ToolRecipes.contentRecipe(pack)),
+    gives = pack.description,
+    version = Some(pack.version)
+  )
+  val kotlinCode: Tool = content(ContentPacks.kotlin)
+  val javaFormat: Tool = content(ContentPacks.javaFormat)
+
   val all: Vector[Tool] = Vector(
     git,
     python,
@@ -276,6 +290,8 @@ object Toolchain:
     arm,
     unity,
     claude,
-    codex
+    codex,
+    kotlinCode,
+    javaFormat
   )
   def byTitle(title: String): Option[Tool] = all.find(_.title == title)

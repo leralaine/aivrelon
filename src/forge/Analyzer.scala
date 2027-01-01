@@ -13,7 +13,9 @@ object Analyzer:
     // written in Java, the simpler check of the text is left.
     val open = OpenInView.on(files)
     val java = JavaLazy.find(files.filter(_.language == Language.Java), open)
-    val kotlin = KotlinLazy.find(files.filter(_.language == Language.Kotlin), open)
+    // The Kotlin compiler comes with the Kotlin pack; without it the simpler check is left.
+    val kotlinFiles = files.filter(_.language == Language.Kotlin)
+    val kotlin = if kotlinFiles.isEmpty then None else PackLoader.kotlin.flatMap(_.find(kotlinFiles, open))
     def followed(file: Parsed) = (if file.source.language == Language.Java then java else kotlin).nonEmpty
     (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, followed(file))) ++
       java.getOrElse(Vector.empty) ++ kotlin.getOrElse(Vector.empty) ++

@@ -7,8 +7,9 @@ import scala.jdk.CollectionConverters.*
 import scala.util.{Try, Using}
 
 /** Publishing the catalog: every example of examples/plugins becomes a package, and catalog.json is written from their
-  * plugin.json files. scripts/catalog.sh runs it; `PluginPublishTest` fails when catalog.json is not what it writes, so
-  * the file is never edited by hand and never behind the examples.
+  * plugin.json files. The packs of aivrelon's own code are made from the jars of the class path and listed in
+  * packs.json. scripts/catalog.sh runs it; `PluginPublishTest` fails when catalog.json is not what it writes, so the
+  * file is never edited by hand and never behind the examples.
   */
 object PluginPublish:
   /** One example ready to publish: its package, the name of the package and its catalog entry. */
@@ -178,40 +179,104 @@ object PluginPublish:
     }
     GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(list) + "\n"
 
-  /** `--write-catalog <repository> [packages folder]`: writes catalog.json, and the packages with their `.sha256`
-    * beside them when a folder is named. `--write-catalog <repository> --check` only says whether catalog.json is up to
-    * date.
+  /** A pack of aivrelon's own code ready to publish, made from the jars of the class path. */
+  case class PackPublished(pack: ContentPack, bytes: Array[Byte]):
+    lazy val sha256: String = Packages.sha256(bytes)
+    def name: String = pack.packageName(sha256)
+    def url: String = PluginCatalog.packages + name
+
+  val packsFile = "packs.json"
+
+  /** Every pack of [[ContentPacks]], made from this program's class path. */
+  def packs(path: Vector[Path] = ContentPacks.classPath()): Either[Vector[String], Vector[PackPublished]] =
+    val made = ContentPacks.all.map(pack => ContentPacks.build(pack, path).map(PackPublished(pack, _)))
+    val problems = made.collect { case Left(problem) => problem }
+    if problems.nonEmpty then Left(problems) else Right(made.collect { case Right(found) => found })
+
+  private def packEntries(text: String): Vector[JsonObject] =
+    Try(com.google.gson.JsonParser.parseString(text).getAsJsonArray.asScala.toVector.map(_.getAsJsonObject))
+      .getOrElse(Vector.empty)
+  private def key(entry: JsonObject): (String, String) =
+    def text(name: String) = Option(entry.get(name)).filter(_.isJsonPrimitive).fold("")(_.getAsString)
+    text("id") -> text("version")
+
+  /** packs.json: the packs of this build, and every older version published before, so that an older aivrelon still
+    * finds the one it fits. An entry is never changed: see [[unchangedPacks]].
+    */
+  def packsCatalog(published: Vector[PackPublished], before: String = "[]"): String =
+    val list = JsonArray()
+    val current = published.map { found =>
+      val entry = JsonObject()
+      entry.addProperty("kind", "pack")
+      entry.addProperty("id", found.pack.id)
+      entry.addProperty("name", found.pack.title)
+      entry.addProperty("version", found.pack.version)
+      entry.addProperty("description", found.pack.description)
+      entry.addProperty("api", ContentPacks.api.toString)
+      val pack = JsonObject()
+      pack.addProperty("url", found.url)
+      pack.addProperty("sha256", found.sha256)
+      pack.addProperty("size", found.bytes.length)
+      entry.add("package", pack)
+      entry
+    }
+    val older = packEntries(before).filterNot(entry => current.exists(key(_) == key(entry)))
+    (older ++ current).sortBy(key).foreach(list.add)
+    GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(list) + "\n"
+
+  /** A pack whose libraries changed needs a new version in [[ContentPacks]], as a plugin does in plugin.json. */
+  def unchangedPacks(before: String, after: String): Vector[String] =
+    def digests(text: String) = packEntries(text).map(entry =>
+      key(entry) -> Try(entry.getAsJsonObject("package").get("sha256").getAsString).getOrElse("")
+    ).toMap
+    val old = digests(before)
+    digests(after).toVector.sorted.collect {
+      case ((id, version), sha) if old.get((id, version)).exists(_ != sha) =>
+        s"The $id pack changed, but its version is still $version: raise its version in ContentPacks."
+    }
+
+  /** `--write-catalog <repository> [packages folder]`: writes catalog.json and packs.json, and the packages with their
+    * `.sha256` beside them when a folder is named. `--write-catalog <repository> --check` only says whether both are up
+    * to date.
     */
   def main(args: Seq[String]): Int = args match
     case Seq(repository, rest*) if rest.size <= 1 =>
       val root = Path.of(repository).toAbsolutePath.normalize
-      build(root) match
+      build(root).flatMap(published => packs().map(published -> _)) match
         case Left(problems) =>
           problems.foreach(System.err.println)
           1
-        case Right(published) =>
+        case Right((published, made)) =>
           val text = catalog(published)
           val file = root.resolve("catalog.json")
+          val packsPath = root.resolve(packsFile)
+          val packsBefore = Try(Files.readString(packsPath)).getOrElse("[]")
+          val packsText = packsCatalog(made, packsBefore)
           if rest == Seq("--check") then
-            val same = Try(Files.readString(file)).toOption.contains(text)
-            println(if same then "catalog.json is up to date"
-            else "catalog.json is out of date: run scripts/catalog.sh")
+            val same = Try(Files.readString(file)).toOption.contains(text) && packsBefore == packsText
+            println(if same then "catalog.json and packs.json are up to date"
+            else "catalog.json or packs.json is out of date: run scripts/catalog.sh")
             if same then 0 else 1
-          else if unchangedVersions(Try(Files.readString(file)).getOrElse("[]"), text).nonEmpty then
-            unchangedVersions(Files.readString(file), text).foreach(System.err.println)
-            1
           else
-            Files.writeString(file, text, UTF_8)
-            rest.headOption.foreach { folder =>
-              val out = Path.of(folder)
-              Files.createDirectories(out)
-              published.foreach { found =>
-                Files.write(out.resolve(found.name), found.bytes)
-                Files.writeString(out.resolve(found.name + ".sha256"), Packages.digestLine(found.sha256, found.name))
+            val unchanged = unchangedVersions(Try(Files.readString(file)).getOrElse("[]"), text) ++
+              unchangedPacks(packsBefore, packsText)
+            if unchanged.nonEmpty then
+              unchanged.foreach(System.err.println)
+              1
+            else
+              Files.writeString(file, text, UTF_8)
+              Files.writeString(packsPath, packsText, UTF_8)
+              rest.headOption.foreach { folder =>
+                val out = Path.of(folder)
+                Files.createDirectories(out)
+                (published.map(found => (found.name, found.bytes, found.sha256)) ++
+                  made.map(found => (found.name, found.bytes, found.sha256))).foreach { (name, bytes, sha) =>
+                  Files.write(out.resolve(name), bytes)
+                  Files.writeString(out.resolve(name + ".sha256"), Packages.digestLine(sha, name))
+                }
               }
-            }
-            println(s"catalog.json: ${published.size} plugins")
-            0
+              println(s"catalog.json: ${published.size} plugins; packs.json: ${made.map(_.name).mkString(", ")}")
+              0
     case _ =>
       System.err.println("Usage: --write-catalog <repository> [packages folder | --check]")
       2

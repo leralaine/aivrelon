@@ -37,6 +37,11 @@ Node.js).
 - **The package manager**: Homebrew, winget, apt, dnf or pacman, in a terminal, because it may ask for your password.
   When it is done, press **Check again**, and aivrelon sets the tools up.
 
+The app itself is the editor and what every pack shares. The Kotlin compiler (for the checks of Kotlin while typing)
+and the formatters of Kotlin and Java come with the Kotlin and Java packs, from the release `plugins` of aivrelon, into
+aivrelon's own folder; Scala CLI comes with the Scala pack. Without them the simpler checks of the text stay, and
+Reformat Code says which pack it needs. Those who set aivrelon up before it came in packs see the window once.
+
 Before anything is downloaded the window shows every address, the SHA-256 (or SHA-512) its maker publishes and every
 command. A download whose digest differs is deleted and nothing is installed. Git, Swift, Android, Docker and the AI
 programs come only through the system or their makers' installers; a tool neither way can bring names its site. What

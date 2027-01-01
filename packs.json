@@ -1,0 +1,28 @@
+[
+  {
+    "kind": "pack",
+    "id": "java",
+    "name": "Java formatting",
+    "version": "1.0.0",
+    "description": "google-java-format for Reformat Code of Java",
+    "api": "1.0",
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/pack-java-1.0.0-2534f4789245.aivpackage",
+      "sha256": "2534f47892454f6442a1227fad974b9cc295f1295638d01e552ef3645ee02d93",
+      "size": 3786959
+    }
+  },
+  {
+    "kind": "pack",
+    "id": "kotlin",
+    "name": "Kotlin code",
+    "version": "1.0.0",
+    "description": "The Kotlin compiler for the checks while typing, and ktfmt for Reformat Code",
+    "api": "1.0",
+    "package": {
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/pack-kotlin-1.0.0-08c626bbba88.aivpackage",
+      "sha256": "08c626bbba886a57af8083eca935e4d01fff4edc542f376b959481ff45fff8e3",
+      "size": 138086681
+    }
+  }
+]

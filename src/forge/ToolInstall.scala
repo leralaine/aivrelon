@@ -49,7 +49,7 @@ object ToolPlan:
   ): ToolPlan =
     val wanted = tools.distinctBy(_.id)
     val missing = wanted.filterNot(_.found)
-    val (own, rest) = missing.partition(tool => where == Where.Own && tool.own.nonEmpty)
+    val (own, rest) = missing.partition(tool => (where == Where.Own || tool.version.nonEmpty) && tool.own.nonEmpty)
     val (system, nowhere) = rest.partition(_.bySystem(platform.system, find))
     val fetched = own.map(tool =>
       tool -> tool.own.get.resolve(network, platform).left.map(reason => s"${tool.title}: $reason")
@@ -145,6 +145,12 @@ object ToolInstall:
       say(s"${tool.title}: the ${download.digest.algorithm} is the published one. Unpacking…")
       val unpacked = Files.createDirectory(work.resolve("tool"))
       download.kind match
+        case Some(Archives.Kind.Package) =>
+          val manifest = Archives.unpackPackage(file, unpacked)
+          if "pack-" + manifest.id != tool.id || manifest.version != download.version then
+            throw java.io.IOException(
+              s"The package is ${manifest.id} ${manifest.version}, not ${tool.title} ${download.version}. Nothing was installed."
+            )
         case Some(kind) => Archives.unpack(file, kind, unpacked, download.program)
         case None       =>
           val program = unpacked.resolve(download.program)

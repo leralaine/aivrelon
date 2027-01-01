@@ -1,5 +1,6 @@
 #!/bin/sh
-# Packs every example of examples/plugins and writes catalog.json from their plugin.json files.
+# Packs every example of examples/plugins and writes catalog.json from their plugin.json files, and makes the packs
+# of aivrelon's own code (ContentPacks) from the jars of the class path into packs.json.
 # catalog.json is never edited by hand: PluginPublishTest fails when it differs from what this writes.
 #   scripts/catalog.sh                 writes catalog.json
 #   scripts/catalog.sh --check         only says whether catalog.json is up to date
