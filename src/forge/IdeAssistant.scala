@@ -63,7 +63,7 @@ private[forge] trait IdeAssistant:
         stopAiButton.setDisable(false)
         setStatus("AI Debug Agent is running")
         val prompt = AiDebugAgent.prompt(
-          formatDebugSnapshot(),
+          debuggers.snapshot,
           memoryHistory.summary,
           if state.aiTerminalAccess.get() then terminalOutput.getText + "\n" + terminalView.text else "",
           jvm.text,
@@ -98,7 +98,7 @@ private[forge] trait IdeAssistant:
                         "Permissions changed. Action skipped."
                       else if action == DebugAgentAction.Inspect ||
                         access.permit("Debug " + action, "Debugger · " + action)
-                      then applyDebugAgentAction(action)
+                      then debuggers(action)
                       else "Debugger action skipped."
                     appendChat("assistant", result.stdout.trim + "\n\n" + outcome)
                     setStatus(outcome)
@@ -111,31 +111,6 @@ private[forge] trait IdeAssistant:
             stopAiButton.setDisable(true)
             chatMessages.getChildren.remove(pending)
             appendChat("error", "Unable to start AI Debug Agent: " + Problems.text(error))
-
-  private[forge] def applyDebugAgentAction(action: DebugAgentAction): String =
-    val outcome = action match
-      case DebugAgentAction.Inspect             => "Inspection completed; debugger state unchanged"
-      case DebugAgentAction.SetBreakpoint(line) =>
-        debugSession.setBreakpoint(line, enabled = true)
-        s"AI set a demo breakpoint at line $line"
-      case DebugAgentAction.RemoveBreakpoint(line) =>
-        debugSession.setBreakpoint(line, enabled = false)
-        s"AI removed the demo breakpoint at line $line"
-      case DebugAgentAction.Pause =>
-        debugSession.pause()
-        "AI paused the demo debugger"
-      case DebugAgentAction.Resume =>
-        debugSession.resume()
-        "AI resumed the demo debugger"
-      case DebugAgentAction.Step =>
-        debugSession.step()
-        "AI stepped the demo debugger"
-      case DebugAgentAction.Stop =>
-        debugSession.stop()
-        if debugTimeline != null then debugTimeline.stop()
-        "AI stopped the demo debugger"
-    renderDebug()
-    outcome
 
   private[forge] lazy val localStore = preferences.node("localModels")
   private[forge] lazy val localModels = mutable.ArrayBuffer.from(LocalAI.load(localStore))
@@ -430,7 +405,7 @@ private[forge] trait IdeAssistant:
     val terminal = if state.aiTerminalAccess.get() then
       Some((terminalOutput.getText + "\n" + terminalView.text).takeRight(12000))
     else None
-    val debug = if state.aiDebugAccess.get() then Some(formatDebugSnapshot()) else None
+    val debug = if state.aiDebugAccess.get() then Some(debuggers.snapshot) else None
     AiContext.buildPrompt(userPrompt, AiContext.Parts(code, database, terminal, debug))
 
   private[forge] def sendAiPrompt(): Unit = sendPrompt(Option(aiInput.getText).getOrElse("").trim, typed = true)

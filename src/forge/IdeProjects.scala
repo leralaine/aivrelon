@@ -1,7 +1,5 @@
 package forge
-import javafx.animation.Timeline
 import javafx.application.Platform
-import javafx.collections.FXCollections
 import javafx.scene.control.*
 import javafx.scene.input.KeyCombination
 import javafx.scene.layout.*
@@ -395,7 +393,7 @@ private[forge] trait IdeProjects:
           case TypeScript.Choice.Missing   => ("They need TypeScript, also for JavaScript", false, true)
       def setHelp(on: Boolean): Unit = trustProject(on)
       def check(project: NodeProject): Unit = checkProject(project)
-      def debug(project: NodeProject, arguments: Vector[String]): Unit = debugProgram(arguments, project.folder)
+      def debug(project: NodeProject, arguments: Vector[String]): Unit = debuggers.program(arguments, project.folder)
       def test(project: NodeProject): Unit = runTests(Some(project), None)
       def newProject(): Unit = createProject()
   )
@@ -739,7 +737,7 @@ private[forge] trait IdeProjects:
     watchFolder(next.map(_.root))
     spring = None
     next.foreach(_.remember = LocalHistory.usual.keepLater(_, _))
-    showDebugger()
+    debuggers.show()
     imports.readProject(next)
     readNodes()
     access.refresh()
@@ -828,7 +826,6 @@ private[forge] trait IdeProjects:
 
   /** What runs for the person now, shown in the Tasks panel. */
   private[forge] val taskQueue = TaskQueue()
-  private[forge] var debugTimeline: Timeline = scala.compiletime.uninitialized
   private[forge] lazy val docks = Docks(root, sideContent, rightPanel, bottomTabs, preferences)
   private[forge] lazy val runs = RunPanel(
     ui,
@@ -910,12 +907,6 @@ private[forge] trait IdeProjects:
     wanted.zipWithIndex.foreach((tab, index) => if !shown.contains(tab) then shown.add(index, tab))
   private[forge] val terminalOutput = TextArea()
   private[forge] val terminalInput = TextField()
-  private[forge] val debugOutput = TextArea()
-  private[forge] val debugStateLabel = Label("IDLE")
-  private[forge] val debugPauseButton = Button("Pause")
-  private[forge] val debugStepButton = Button("Step")
-  private[forge] val debugStopButton = Button("Stop")
-  private[forge] val variableRows = FXCollections.observableArrayList[VariableRow]()
   private[forge] val problemsList = ListView[Diagnostic]()
 
   /** Quick Fix of the Problems tab: it fixes the selected row and names it. */

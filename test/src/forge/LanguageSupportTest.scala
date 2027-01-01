@@ -87,6 +87,7 @@ class LanguageSupportTest extends munit.FunSuite:
       "FindMain",
       "JavaProgram",
       "IdeDebugging",
+      "Debuggers",
       "Lexer",
       "Folds",
       "WebCode",

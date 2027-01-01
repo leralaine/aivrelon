@@ -53,7 +53,7 @@ private[forge] trait IdeRunning:
     case TerminalCommand.DbTables =>
       appendTerminal(databases.described.getOrElse("Open the Database panel and choose a database."))
     case TerminalCommand.Run      => runCurrentFile()
-    case TerminalCommand.Debug    => startDebug()
+    case TerminalCommand.Debug    => debuggers.start()
     case TerminalCommand.AiStatus => appendTerminal(CliKind.values.toSeq.map(k =>
         k.displayName + ": " + CliLocator.locate(k).getOrElse("not found")
       ).mkString("\n"))
