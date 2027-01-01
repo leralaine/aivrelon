@@ -52,6 +52,21 @@ public final class Versions {
         return 0;
     }
 
+    /**
+     * The order of one ecosystem. Go, npm and Cargo follow semantic versioning, where everything after "-" is a
+     * pre-release: the pseudo-version 0.58.1-0.20261009181718-2f1f834330b2 comes before 0.58.1, not after it.
+     */
+    public static int compare(String ecosystem, String left, String right) {
+        if (!Set.of("Go", "npm", "crates.io").contains(ecosystem)) return compare(left, right);
+        String a = left.replaceFirst("^v", "").replaceFirst("\\+.*$", ""), b = right.replaceFirst("^v", "").replaceFirst("\\+.*$", "");
+        int da = a.indexOf('-'), db = b.indexOf('-');
+        int order = compare(da < 0 ? a : a.substring(0, da), db < 0 ? b : b.substring(0, db));
+        if (order != 0 || da < 0 && db < 0) return order;
+        if (da < 0) return 1;
+        if (db < 0) return -1;
+        return compare(a.substring(da + 1), b.substring(db + 1));
+    }
+
     private static final Pattern FLAVOUR = Pattern.compile("-[A-Za-z][A-Za-z0-9]*$");
 
     /** The highest stable one for somebody who has `current`, or null. A flavour like "-jre" or "-android" is kept,
@@ -65,6 +80,16 @@ public final class Versions {
             if (!same.isEmpty()) found = same;
         }
         return found.stream().max(Versions::compare).orElse(null);
+    }
+
+    /**
+     * A repaired version in the flavour of the one in use: OSV names only 32.0.0-android for Guava, and somebody on
+     * 31.1-jre needs 32.0.0-jre.
+     */
+    public static String flavoured(String fixed, String current) {
+        Matcher want = FLAVOUR.matcher(current), have = FLAVOUR.matcher(fixed);
+        if (!want.find() || !have.find() || !stable(current) || !stable(fixed) || want.group().equals(have.group())) return fixed;
+        return fixed.substring(0, have.start()) + want.group();
     }
 
     private static boolean dated(String version) {

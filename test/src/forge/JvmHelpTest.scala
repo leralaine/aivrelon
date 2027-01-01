@@ -17,9 +17,9 @@ class JvmHelpTest extends munit.FunSuite:
     val copy = (_: String, target: Path, _: Long => Unit) => { Files.copy(file, target); () }
     val wrong = JvmHelp.javaServer.copy(sha256 = "0" * 64)
     intercept[java.io.IOException](JvmHelp.install(wrong, _ => (), base, copy))
-    assert(!JvmHelp.installed(Language.Java, base))
+    assert(!JvmHelp.javaInstalled(base))
     JvmHelp.install(JvmHelp.javaServer.copy(sha256 = JvmHelp.checksum(file)), _ => (), base, copy)
-    assert(JvmHelp.installed(Language.Java, base))
+    assert(JvmHelp.javaInstalled(base))
     // Nothing of the download stays behind.
     assertEquals(base.toFile.list().toVector, Vector("java-server"))
   }

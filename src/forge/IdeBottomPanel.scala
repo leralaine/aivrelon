@@ -84,7 +84,7 @@ private[forge] trait IdeBottomPanel:
     val install = button(
       "Install…",
       "",
-      () => checkerSeen.missingHelp.foreach(language => if !offerJvmHelp(language) then showProblems())
+      () => checkerSeen.missingHelp.foreach(language => if !offerHelp(language) then showProblems())
     )
     install.setAccessibleText("Install the code help of this language")
     val later = button(

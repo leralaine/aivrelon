@@ -32,6 +32,9 @@ public abstract class Ecosystem {
     /** The commands that show whether the project still builds. */
     public abstract List<List<String>> build() throws IOException;
 
+    /** Whether `dependencies` reads the versions that `apply` wrote without anything else being run. */
+    public boolean treeFollowsFiles() { return false; }
+
     /** Removes what building left outside the project. */
     public void cleanup() { }
 

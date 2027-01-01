@@ -36,6 +36,16 @@ class AppProblemsTest extends AppSuite:
     assertEquals(on(mark(4).getText), "")
   }
 
+  test("the menus offer the checks and code helps that the languages have (aivrelon-151)") {
+    def titles(menu: String) =
+      on(ide.menus.find(_._1 == menu).get._2.collect { case item: MenuEntry.Item => item.title })
+    val code = titles("Code")
+    assert(code.containsSlice(Vector("Analyze Code", "Check Scala Project", "Inspections…")), code)
+    assert(code.contains("Install Python Checks"), code)
+    val tools = titles("Tools")
+    assert(tools.containsSlice(Vector("Install Java Code Help…", "Install Kotlin Code Help…")), tools)
+  }
+
   test("an error is underlined at its column, not only its line coloured") {
     open("src/shop/Customer.java")
     waitFor("the error is underlined")(ide.problemUnderlines.exists(_._3 == "error-underline"))

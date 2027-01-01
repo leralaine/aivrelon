@@ -103,7 +103,7 @@ object Toolchain:
   private def server(language: Language, wanted: => JvmHelp.Package): SetupStep =
     SetupStep(
       wanted.title,
-      () => JvmHelp.installed(language),
+      () => if language == Language.Java then JvmHelp.javaInstalled() else JvmHelp.kotlinInstalled(),
       work = Some(
         s"Download ${wanted.url}\n  SHA-256 ${wanted.sha256} (written in aivrelon), ${wanted.megabytes} MB, into ${JvmHelp.home.resolve(wanted.folder)}" ->
           (say => JvmHelp.install(wanted, say))

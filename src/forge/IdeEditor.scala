@@ -173,7 +173,8 @@ private[forge] trait IdeEditor:
             selection.getStart,
             selection.getEnd,
             unit,
-            currentFile.language == Language.Python
+            // Where blocks fold by indent, a line that ends with `:` opens one.
+            LanguageSupport.of(currentFile.language).folding == Folding.Indent
           )
           codeArea.replaceText(selection.getStart, selection.getEnd, inserted)
           codeArea.moveTo(selection.getStart + caret)
@@ -468,9 +469,10 @@ private[forge] trait IdeEditor:
       showProblems()
     else
       checking(_ =>
-        val jvm = kind == Language.Java || kind == Language.Kotlin
         // Whether its code help is unpacked walks folders, so it is asked here, once a language.
-        val unpacked = Option.when(jvm && !helpKnown(kind))(kind -> JvmHelp.installed(kind))
+        val unpacked = LanguageSupport.of(kind).diagnostics.download.filter(_ => !helpKnown(kind)).map(help =>
+          kind -> help.installed(JvmHelp.home)
+        )
         (CheckerState.look(name, kind, text), unpacked)
       ) { found =>
         if ticket == generation then
@@ -490,19 +492,21 @@ private[forge] trait IdeEditor:
     */
   private[forge] var problemUnderlines = Vector.empty[(Int, Int, String)]
 
-  /** Who found `plainProblems`: "javac" for Java, "aivrelon" where only brackets and quotes are looked at. */
+  /** Who found `plainProblems`: the parser of the compiler ("javac"), "aivrelon" where only brackets and quotes are
+    * looked at.
+    */
   private[forge] var plainChecker = "aivrelon"
 
   /** Who looks at the file in front now. */
   private[forge] def checkerSeen: CheckerState.Seen =
     val language = currentFile.language
-    val jvm = language == Language.Java || language == Language.Kotlin
+    val downloaded = LanguageSupport.of(language).diagnostics.download.nonEmpty
     CheckerState.Seen(
       language,
       plainChecker,
       server = exactProblems.nonEmpty,
       // Until it is known, nothing is said about it.
-      installed = jvm && helpHere.getOrElse(language, true),
+      installed = downloaded && helpHere.getOrElse(language, true),
       later = helpLater(language),
       notepad = state.mode == PerformanceMode.Notepad,
       large = plain && state.mode != PerformanceMode.Notepad
@@ -514,19 +518,20 @@ private[forge] trait IdeEditor:
   private[forge] var linting = Option.empty[ToolRun]
   private[forge] val lintPause = javafx.animation.PauseTransition(Duration.millis(900))
 
-  /** The analyzer looks at the open Java or Kotlin file while it is written; the other files tell it what the names
-    * are.
+  /** The analyzer looks at the open file while it is written, where its language asks for that; the other files of the
+    * same reader tell it what the names are.
     */
   private lazy val analyzing = Tasks.Latest(urgent = true)
 
   /** What the last look saw: the same texts give the same answer, so they are not read and parsed again. */
   private var analyzed = Option.empty[(Any, Vector[Diagnostic])]
   private[forge] def analyzeOpenFile(): Unit =
-    val jvm = Set(Language.Java, Language.Kotlin)
     val opened = currentFile
-    if !plain && project.nonEmpty && jvm(opened.language) && state.languageEnabled(opened.language) then
+    val reader = LanguageSupport.of(opened.language).diagnostics
+    def same(file: SourceFile) = LanguageSupport.of(file.language).diagnostics.analyzer == reader.analyzer
+    if !plain && project.nonEmpty && reader.live && state.languageEnabled(opened.language) then
       val text = editorText
-      val others = files.filter(file => file != opened && (jvm(file.language) || OpenInView.isSettings(file.name)))
+      val others = files.filter(file => file != opened && (same(file) || OpenInView.isSettings(file.name)))
       // A very large project is read only when Analyze Code is asked for.
       if others.size <= 1500 then
         // What is in memory is taken here; the rest is read from the disk beside the window.
@@ -562,36 +567,41 @@ private[forge] trait IdeEditor:
               scheduleHighlight()
         }
 
-  /** ESLint of the project looks at the open text. Nothing is written to the disk. */
+  /** The linter of the open file's language looks at the open text. Nothing is written to the disk. */
   private[forge] def lint(): Unit =
     val file = project.flatMap(_.paths.get(currentFile))
-    val node = file.flatMap(NodeProject.of(nodes, _)).filter(found =>
+    if !plain && file.nonEmpty then
+      LanguageSupport.of(currentFile.language).diagnostics.linter.foreach {
+        case Linter.Ruff   => ruff(file.get)
+        case Linter.Eslint => eslint(file.get)
+      }
+
+  /** Ruff of the project checks. */
+  private def ruff(file: Path): Unit = if project.nonEmpty && PythonHelp.tool("ruff").nonEmpty then
+    val (text, opened, root) = (editorText, currentFile, project.get.root)
+    InBackground(PythonHelp.lint(root, file, text)) { found =>
+      // An answer about an older text is dropped: the newer one is on its way.
+      if currentFile == opened && editorText == text then
+        lintProblems = found.getOrElse(Vector.empty)
+        showProblems()
+    }
+
+  /** ESLint of the file's Node.js package, when the project is trusted. */
+  private def eslint(file: Path): Unit =
+    val node = NodeProject.of(nodes, file).filter(found =>
       Checks.linted(found.folder) && project.exists(open => trust.trusted(open.root))
     )
-    val program = node.flatMap(_.tool("eslint", "eslint"))
-    if !plain && currentFile.language == Language.Python && project.nonEmpty && PythonHelp.tool("ruff").nonEmpty &&
-      file.nonEmpty
-    then
-      val (text, opened, root) = (editorText, currentFile, project.get.root)
-      InBackground(PythonHelp.lint(root, file.get, text)) { found =>
-        // An answer about an older text is dropped: the newer one is on its way.
-        if currentFile == opened && editorText == text then
-          lintProblems = found.getOrElse(Vector.empty)
-          showProblems()
-      }
-    else if !plain && program.nonEmpty &&
-      (currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript)
-    then
+    node.flatMap(_.tool("eslint", "eslint")).foreach { program =>
       if linting.nonEmpty then lintPause.playFromStart()
       else
         val (text, opened) = (editorText, currentFile)
         Try(ToolRun(
           Vector(
             "node",
-            program.get.toString,
+            program.toString,
             "--stdin",
             "--stdin-filename",
-            file.get.toString,
+            file.toString,
             "--format",
             "json",
             "--no-warn-ignored"
@@ -610,6 +620,7 @@ private[forge] trait IdeEditor:
                 showProblems()
           }
         }
+    }
   private[forge] def showProblems(): Unit =
     diagnostics = exactProblems match
       case Some(found) if state.mode != PerformanceMode.Notepad =>
@@ -630,8 +641,8 @@ private[forge] trait IdeEditor:
       !item.file.contains(currentFile.name) || exactProblems.isEmpty
     ).distinctBy(item => (item.file, item.line, item.message))
     val here = if state.mode == PerformanceMode.Notepad then diagnostics
-    else if exactProblems.nonEmpty && currentFile.language == Language.Python then
-      PythonHelp.merge(diagnostics, lintProblems)
+    else if exactProblems.nonEmpty then
+      LanguageSupport.of(currentFile.language).diagnostics.merged(diagnostics, lintProblems)
     else diagnostics ++ lintProblems
     diagnostics = here
     // What the program of the language says about an unused name is not said twice.
