@@ -152,8 +152,8 @@ private[forge] trait IdeMenus:
           ).map(name => name -> name) ++ active.themes.map(t => t.title -> t.key))
             .map((title, key) => item(title)(state.theme.set(key)))
         ),
-        item("Lighter Theme")(changeDarkness(-10)),
-        item("Darker Theme")(changeDarkness(10)),
+        item("Lighter Theme")(appearance.changeDarkness(-10)),
+        item("Darker Theme")(appearance.changeDarkness(10)),
         Sub(
           "Profile",
           PerformanceMode.values.toVector.map(mode => item(mode.title)(state.performance.set(mode.title)))

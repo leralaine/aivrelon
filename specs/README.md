@@ -161,4 +161,5 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-155](aivrelon-155/spec.md) | Import from IntelliJ and VS Code at the first start (R8) | Merged |
 | [aivrelon-156](aivrelon-156/spec.md) | Voice as a component of the window (R1 2.1) | Merged |
 | [aivrelon-157](aivrelon-157/spec.md) | Downloads as a component of the window (R1 2.1) | Merged |
+| [aivrelon-158](aivrelon-158/spec.md) | Appearance as a component of the window (R1 2.1) | Merged |
 | [aivrelon-160](aivrelon-160/spec.md) | Make the changing-folder plugin test deterministic | Merged |

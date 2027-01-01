@@ -851,7 +851,6 @@ private[forge] trait IdeProjects:
 
   private[forge] var settingsStage: Stage = scala.compiletime.uninitialized
   private[forge] var predicted = Option.empty[String]
-  private[forge] var systemDark = false
   private[forge] val themeWatcher = Threads.scheduled("system-theme")
 
   private[forge] var root = BorderPane()
@@ -898,10 +897,6 @@ private[forge] trait IdeProjects:
   private[forge] val aiInput = TextArea()
   private[forge] val sendButton = Button("Send")
   private[forge] val stopAiButton = Button("Stop")
-  private[forge] val appIcon = javafx.beans.property.SimpleObjectProperty[javafx.scene.image.Image]()
-  private[forge] var iconLook: Option[AppIcon.Look] = None
-  private[forge] val iconPause = javafx.animation.PauseTransition(javafx.util.Duration.millis(400))
-  private[forge] val iconWorker = Threads.single("app-icon")
   private[forge] val aiInputHint = "Ask about your code…"
   private[forge] val bottomTabs = TabPane()
   private[forge] var consoleTabs = Vector.empty[Tab]
@@ -955,7 +950,6 @@ private[forge] trait IdeProjects:
   private[forge] val buildTaskCombo = ComboBox[BuildTask]()
   private[forge] val pythonFrameworkCombo = ComboBox[PythonFramework]()
   private[forge] val projectPathInput = TextField(System.getProperty("user.dir"))
-  private[forge] var customTheme: Option[ThemeDefinition] = None
   private[forge] var active = ActivePlugins.none
   private[forge] var installedPlugins = Vector.empty[InstalledPlugin]
   private[forge] val panelViews = mutable.Map.empty[String, PluginPanelView]

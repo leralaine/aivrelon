@@ -105,7 +105,7 @@ private[forge] trait IdeSetup:
           state.theme.set(own)
           done += "the theme " + own
         case Right(theme) =>
-          customTheme = Some(theme)
+          appearance.custom = Some(theme)
           state.theme.set("Custom")
           applyAppearance()
           done += "the theme " + theme.name

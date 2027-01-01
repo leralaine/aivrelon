@@ -210,7 +210,7 @@ private[forge] trait IdeSettings:
     refreshThemeList()
     themes.setOnAction(_ =>
       if filling || themes.getValue == null then ()
-      else if themes.getValue == "Custom" && customTheme.isEmpty then
+      else if themes.getValue == "Custom" && appearance.custom.isEmpty then
         themes.setValue(state.theme.get())
         setStatus("Generate a custom theme with AI first")
       else state.theme.set(themes.getValue)
@@ -262,10 +262,10 @@ private[forge] trait IdeSettings:
     val iconPreview = javafx.scene.image.ImageView()
     iconPreview.setFitWidth(72)
     iconPreview.setFitHeight(72)
-    iconPreview.imageProperty().bind(appIcon)
+    iconPreview.imageProperty().bind(appearance.icon)
     val mood = TextField()
     mood.setPromptText("e.g. calm light glass with blue accents")
-    val generate = button("Generate theme with AI", "", () => generateTheme(mood.getText))
+    val generate = button("Generate theme with AI", "", () => appearance.generate(mood.getText))
     page(
       // One heading for one thing, and every slider says what it changes (aivrelon-137).
       sectionHeader("Colours of the window", "Applied to every window"),
@@ -274,7 +274,7 @@ private[forge] trait IdeSettings:
       settingRow(
         "Darkness",
         Ui.row(
-          button("Original", "link-button", () => state.darkness.set(Shade.original(shaded._2))),
+          button("Original", "link-button", () => state.darkness.set(appearance.originalDarkness)),
           level(state.darkness, "Light", "Dark", "Darkness")
         )
       ),
@@ -310,7 +310,7 @@ private[forge] trait IdeSettings:
     choice.setAccessibleText("Colours of the code")
     choice.setOnAction(_ =>
       Settings.codeColours(preferences) = choice.getValue
-      applyTheme()
+      appearance.apply()
     )
     choice
 
@@ -359,6 +359,25 @@ private[forge] trait IdeSettings:
       )
     )
 
+  /** The look of aivrelon, set on the Appearance page. */
+  private[forge] lazy val appearance = Appearance(
+    state,
+    preferences,
+    ui,
+    () => active.themes,
+    setStatus,
+    () => terminalView.requestLayout(),
+    () => MacAppMenu.installWhenReady(() => showAbout(), () => openConstructor()),
+    () => applyAppearance(),
+    Appearance.Ai(
+      () => activeAi.nonEmpty,
+      () => providerAction(state.provider.get()),
+      () => aiSnapshot,
+      (what, text) => access.permit(what, text)
+    ),
+    taskQueue
+  )
+
   /** The download center, whose buttons are on the page below. */
   private[forge] lazy val downloads = Downloads(setStatus, appendTerminal, () => showConsole("Output"), taskQueue)
 
@@ -402,3 +421,39 @@ private[forge] trait IdeSettings:
         "muted small wrap"
       )
     )
+
+  private[forge] def linkedCheck(property: javafx.beans.property.SimpleBooleanProperty, title: String): CheckBox =
+    val check = CheckBox(title)
+    check.setSelected(property.get())
+    check.setOnAction(_ => property.set(check.isSelected))
+    check
+
+  private[forge] def moduleRow(title: String, subtitle: String, control: Control, color: String): HBox =
+    val icon = squircle(title.take(1), "module-squircle", "module-glyph")
+    icon.setStyle("-forge-module-color: " + color)
+    val text = VBox(2, label(title, "row-title"), label(subtitle, "muted small"))
+    val box = HBox(12, icon, text, spacerHBox(), control)
+    box.setAlignment(Pos.CENTER_LEFT)
+    box.getStyleClass.add("card")
+    box
+
+  /** A long list shows more of itself: a smaller picture and less space around. */
+  private[forge] def compact(row: HBox): Unit =
+    row.getStyleClass.add("compact-row")
+    row.getChildren.get(0) match
+      case icon: StackPane =>
+        icon.getChildren.get(0).setScaleX(30.0 / 44)
+        icon.getChildren.get(0).setScaleY(30.0 / 44)
+        // The shape keeps its size for the layout, so it is taken out of it.
+        icon.getChildren.get(0).setManaged(false)
+        icon.getChildren.get(0).relocate(-7, -7)
+        icon.setPrefSize(30, 30)
+        icon.setMinSize(30, 30)
+        icon.setMaxSize(30, 30)
+      case _ =>
+
+  private[forge] def settingRow(title: String, control: Region): HBox =
+    val box = HBox(16, label(title, "row-title"), spacerHBox(), control)
+    box.setAlignment(Pos.CENTER_LEFT)
+    box.getStyleClass.add("card")
+    box

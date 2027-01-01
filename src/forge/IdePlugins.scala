@@ -346,7 +346,7 @@ private[forge] trait IdePlugins:
     refreshNavigation()
     if state.theme.get().startsWith(ActivePlugins.themePrefix) && !active.themes.exists(_.key == state.theme.get()) then
       state.theme.set("aivrelon")
-    else applyTheme()
+    else appearance.apply()
     refreshThemeList()
     syncScripts()
 

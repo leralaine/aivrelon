@@ -19,7 +19,7 @@ private[forge] trait IdeCompletion:
     codeArea,
     box => {
       box.getStylesheets.setAll(root.getScene.getStylesheets)
-      box.setStyle(themeTokens)
+      box.setStyle(appearance.tokens)
     },
     insertCompletion
   )
