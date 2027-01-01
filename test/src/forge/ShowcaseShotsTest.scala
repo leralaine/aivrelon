@@ -21,6 +21,7 @@ class ShowcaseShotsTest extends UiSuite:
   private var ide: ForgeIde = scala.compiletime.uninitialized
   private var folder: Path = scala.compiletime.uninitialized
   private val out = Path.of(sys.env.getOrElse("AIVRELON_SHOTS", "/nonexistent"))
+  private val look = Path.of(sys.env.getOrElse("AIVRELON_LOOK", "/nonexistent"))
   private val theme = sys.env.getOrElse("AIVRELON_SHOTS_THEME", "Prism")
   private val node = "aivrelon-shots-" + ProcessHandle.current.pid
 
@@ -214,7 +215,7 @@ class ShowcaseShotsTest extends UiSuite:
     assert(process.waitFor() == 0, command.mkString(" "))
 
   override def beforeAll(): Unit =
-    if Files.isDirectory(out) then
+    if Files.isDirectory(out) || Files.isDirectory(look) then
       Try(Platform.startup(() => ()))
       Platform.setImplicitExit(false)
       folder = Files.createDirectory(Files.createTempDirectory("aivrelon-shots").toRealPath().resolve("aurora-shop"))
@@ -310,7 +311,7 @@ class ShowcaseShotsTest extends UiSuite:
     made.setRGB(0, 0, w, h, pixels, 0, w)
     made
 
-  private def shot(name: String): Unit =
+  private def shot(name: String, to: Path = out): Unit =
     pause()
     val (scene, popups, (sceneWidth, sceneHeight)) = on {
       ide.codeArea.requestFocus()
@@ -345,7 +346,7 @@ class ShowcaseShotsTest extends UiSuite:
     round.setPaint(java.awt.TexturePaint(base, java.awt.geom.Rectangle2D.Double(0, 0, w, h)))
     round.fill(java.awt.geom.RoundRectangle2D.Double(0, 0, w, h, 48, 48))
     round.dispose()
-    javax.imageio.ImageIO.write(out, "png", this.out.resolve(name + ".png").toFile)
+    javax.imageio.ImageIO.write(out, "png", to.resolve(name + ".png").toFile)
 
   test("pictures") {
     assume(Files.isDirectory(out), "set AIVRELON_SHOTS to a folder")
@@ -466,4 +467,56 @@ class ShowcaseShotsTest extends UiSuite:
     on(expand())
     console(false)
     shot("notepad-python")
+  }
+
+  /** The parts aivrelon-137 changed, to be looked at rather than shown on the front pages: the find bar, Replace, Go to
+    * Line and the rail, in a dark and a light theme and at the least window. Skipped unless AIVRELON_LOOK names a
+    * folder.
+    */
+  test("the look of the find bar, Go to Line and the rail") {
+    assume(Files.isDirectory(look), "set AIVRELON_LOOK to a folder")
+    System.setProperty("java.awt.headless", "true")
+    for (themeName, width, height) <- Vector(("Prism", 1280, 800), ("Light", 1280, 800), ("Prism", 1100, 700)) do
+      val tag = s"${themeName.toLowerCase}-$width"
+      on {
+        stage.setX(0); stage.setY(30)
+        stage.setWidth(width); stage.setHeight(height)
+        ide.state.performance.set(PerformanceMode.Full.title)
+        ide.state.theme.set(themeName)
+        ide.helpLater += Language.Java
+        if ide.rightPanel.isVisible then ide.toggleAi()
+        ide.showSide("explorer")
+      }
+      pause(1500)
+      open("src/main/java/shop/order/Order.java")
+      on(ide.codeArea.moveTo(0))
+      val bar = on(ide.findBar)
+      on {
+        bar.open(bar.Mode.Find, "items")
+        bar.matchCase.setSelected(true)
+      }
+      shot(s"find-$tag", look)
+      on(bar.open(bar.Mode.Replace, "items"))
+      on(bar.replacement.setText("lines"))
+      shot(s"replace-$tag", look)
+      on {
+        bar.matchCase.setSelected(false)
+        bar.open(bar.Mode.Line)
+      }
+      shot(s"line-$tag", look)
+      on(bar.query.setText("100"))
+      on(javafx.event.Event.fireEvent(
+        bar.query,
+        javafx.scene.input.KeyEvent(
+          javafx.scene.input.KeyEvent.KEY_PRESSED,
+          "",
+          "",
+          javafx.scene.input.KeyCode.ENTER,
+          false,
+          false,
+          false,
+          false
+        )
+      ))
+      shot(s"line-past-end-$tag", look)
   }

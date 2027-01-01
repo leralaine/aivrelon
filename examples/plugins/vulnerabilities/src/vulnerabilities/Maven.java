@@ -13,6 +13,9 @@ public final class Maven extends Ecosystem {
 
     private String mvn() { return tool(folder, "mvnw", WINDOWS ? "mvn.cmd" : "mvn"); }
 
+    @Override
+    public boolean treeFollowsFiles() { return true; }
+
     /** The pom of the folder and of its modules. */
     public List<Path> files() {
         List<Path> found = new ArrayList<>();
@@ -32,8 +35,46 @@ public final class Maven extends Ecosystem {
         while (matcher.find()) modules(at.resolve(matcher.group(1)).normalize(), found);
     }
 
+    /**
+     * The tree without the modules of the project itself, and with the parents that come from a repository: a parent
+     * such as spring-boot-starter-parent decides the versions that the poms do not write, so raising it is the update.
+     */
     public List<Model.Dep> dependencies(Runner runner) throws IOException, InterruptedException {
-        return tree(must(runner, folder, List.of(mvn(), "-B", "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree", "-DoutputType=text")).output());
+        List<Model.Dep> tree = tree(must(runner, folder, List.of(mvn(), "-B", "org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree", "-DoutputType=text")).output());
+        List<String> poms = new ArrayList<>();
+        for (Path pom : files()) poms.add(read(pom));
+        return withParents(tree, poms);
+    }
+
+    public static List<Model.Dep> withParents(List<Model.Dep> tree, List<String> poms) {
+        Set<String> own = new HashSet<>();
+        for (String pom : poms) own.add(coordinates(pom));
+        List<Model.Dep> found = new ArrayList<>();
+        for (String pom : poms) {
+            Model.Dep parent = parent(pom);
+            if (parent != null && !own.contains(parent.name()) && !parent.version().startsWith("${")) found.add(parent);
+        }
+        for (Model.Dep dep : tree) if (!own.contains(dep.name())) found.add(dep);
+        return unique(found);
+    }
+
+    /** What the pom names in its <parent>, or null. */
+    static Model.Dep parent(String pom) {
+        Matcher block = Pattern.compile("(?s)<parent>(.*?)</parent>").matcher(masked(pom));
+        if (!block.find()) return null;
+        String group = tag(block.group(1), "groupId"), artifact = tag(block.group(1), "artifactId"), version = tag(block.group(1), "version");
+        return group.isEmpty() || artifact.isEmpty() || version.isEmpty() ? null : new Model.Dep("Maven", group + ":" + artifact, version, "");
+    }
+
+    /** "group:artifact" of the pom itself; the group may come from the parent. */
+    static String coordinates(String pom) {
+        String top = masked(pom).replaceAll("(?s)<(parent|dependencies|dependencyManagement|build|profiles|reporting|distributionManagement|repositories|pluginRepositories)>.*?</\\1>", "");
+        String group = tag(top, "groupId");
+        if (group.isEmpty()) {
+            Model.Dep parent = parent(pom);
+            if (parent != null) group = parent.name().substring(0, parent.name().indexOf(':'));
+        }
+        return group + ":" + tag(top, "artifactId");
     }
 
     private static final Pattern LINE = Pattern.compile("^\\[INFO\\] ((?:[| ]  )*[+\\\\]- )?([^\\s:]+):([^\\s:]+):[^\\s:]+(?::[^\\s:]+)?:([^\\s:]+):(?:compile|runtime|test|provided|system)\\b");
@@ -132,17 +173,26 @@ public final class Maven extends Ecosystem {
     public List<String> apply(List<Model.Change> changes, Runner runner) throws IOException {
         Map<String, String> versions = new LinkedHashMap<>();
         changes.forEach(change -> versions.put(change.name(), change.to()));
-        Set<String> done = new HashSet<>();
+        Set<String> done = new HashSet<>(), root = new HashSet<>();
         for (Path pom : files()) {
             String before = read(pom);
-            String after = changed(before, versions, done);
+            String after = changed(before, versions, pom.equals(folder.resolve("pom.xml")) ? root : done);
             if (!after.equals(before)) Files.writeString(pom, after);
         }
+        done.addAll(root);
+        // A version written in one module does not reach the others, where another library brings it: only the root
+        // decides for all.
         Map<String, String> force = new LinkedHashMap<>();
-        for (Model.Change change : changes) if (!done.contains(change.name()) && !change.direct()) force.put(change.name(), change.to());
+        for (Model.Change change : changes) if (!root.contains(change.name()) && !change.direct()) force.put(change.name(), change.to());
         if (!force.isEmpty()) Files.writeString(folder.resolve("pom.xml"), forced(read(folder.resolve("pom.xml")), force));
-        return changes.stream().filter(change -> change.direct() && !done.contains(change.name()))
-                .map(change -> change.name() + ": its version is not written in the pom (it comes from the parent)").toList();
+        boolean parentRaised = false;
+        for (Path pom : files()) {
+            Model.Dep parent = parent(read(pom));
+            parentRaised |= parent != null && done.contains(parent.name());
+        }
+        String why = parentRaised ? ": its version is not written in the pom; it comes from the parent, which was raised"
+                : ": its version is not written in the pom (it comes from the parent)";
+        return changes.stream().filter(change -> change.direct() && !done.contains(change.name())).map(change -> change.name() + why).toList();
     }
 
     public List<List<String>> build() {

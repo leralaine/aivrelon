@@ -155,6 +155,18 @@ class AppEditingTest extends AppSuite:
     assert(text.contains("price"))
   }
 
+  test("refactoring in a language without it says which languages have it") {
+    open("notes.py")
+    val before = text
+    def status(title: String) =
+      menu(title)
+      on(ide.state.status.get)
+    assertEquals(status("Safe Delete Method"), "Safe Delete works for Java methods")
+    assertEquals(status("Change Signature…"), "Put the cursor in a method of Java")
+    assertEquals(status("Reformat Code"), "Reformat Code works for Java and Kotlin")
+    assertEquals(text, before)
+  }
+
   test("the list of words closes when the cursor leaves the word") {
     open("src/shop/Shop.java")
     on(ide.codeArea.moveTo(ide.codeArea.getText.indexOf("price * count") + 2))

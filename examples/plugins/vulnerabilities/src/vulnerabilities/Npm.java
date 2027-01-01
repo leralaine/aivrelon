@@ -328,9 +328,13 @@ public final class Npm extends Ecosystem {
         String outer = nested ? field.substring(0, field.indexOf('.')) : null;
         String inner = nested ? field.substring(field.indexOf('.') + 1) : field;
         String pad = nested ? "      " : "    ";
+        // npm refuses an override of a library the project names itself unless the specs are the same (EOVERRIDE);
+        // "$name" takes the project's own spec for every copy.
+        Set<String> own = field.equals("overrides") ? direct(Json.map(Json.parse(result))) : Set.of();
         StringBuilder added = new StringBuilder();
         for (Model.Change change : force) {
-            added.append(added.isEmpty() ? "" : ",").append("\n").append(pad).append(Json.quote(change.name())).append(": ").append(Json.quote(change.to()));
+            String to = own.contains(change.name()) ? "$" + change.name() : change.to();
+            added.append(added.isEmpty() ? "" : ",").append("\n").append(pad).append(Json.quote(change.name())).append(": ").append(Json.quote(to));
             done.add(change.name());
         }
         int from = 0;

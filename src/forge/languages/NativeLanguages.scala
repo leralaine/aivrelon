@@ -12,6 +12,14 @@ object SwiftLanguage extends LanguageSupport:
   def imports(text: String): Boolean = jvmImport(text)
   val abilities = usual
 
+  override val completing: Completing = new Completing:
+    override val words = Vector(
+      Completion("func", "func name() -> Void {\n    \n}", "Swift function"),
+      Completion("guard", "guard condition else {\n    return\n}", "Early exit"),
+      Completion("struct", "struct Name {\n    \n}", "Value type"),
+      Completion("print", "print(\"\")", "Standard output")
+    )
+
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean =
       val text = Running.clean(file.code)
@@ -34,6 +42,21 @@ object CppLanguage extends LanguageSupport:
   def imports(text: String): Boolean =
     text.matches("#\\s*(include|import)\\b.*") || text.matches("import\\s+[<\"\\w].*;")
   val abilities = usual
+
+  override val completing: Completing = new Completing:
+    override val words = Vector(
+      Completion("for", "for (const auto& item : items) {\n    \n}", "Range-based for"),
+      Completion("cout", "std::cout << \"\" << std::endl;", "Standard output"),
+      Completion("struct", "struct Name {\n    \n};", "C++ struct"),
+      Completion("vector", "std::vector<T>", "Dynamic array")
+    )
+  override val importing: Importing = new Importing:
+    // `#include <a>` has no brackets that go on.
+    override def brackets = false
+    override def missing(code: String, index: ClassIndex, only: String => Boolean) =
+      ImportTables.headers(language, code, only)
+    override def put(code: String, path: String, limits: StarLimits): String =
+      Imports.insertLine(language, code, s"#include <$path>")
 
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean = Running.found(
@@ -62,6 +85,23 @@ object GoLanguage extends LanguageSupport:
   def imports(text: String): Boolean = text.matches("import\\s*[(\"\\w._].*")
   val abilities = usual
 
+  override val completing: Completing = new Completing:
+    override val words = Vector(
+      Completion("func", "func name() {\n    \n}", "Go function"),
+      Completion("if err", "if err != nil {\n    return err\n}", "Error handling"),
+      Completion("go", "go func() {\n    \n}()", "Goroutine"),
+      Completion("fmt.Println", "fmt.Println(\"\")", "Standard output")
+    )
+    override val templates = Vector(Completion.snippet("main", "func main() {\n    $END$\n}", "func main"))
+  override val importing: Importing = new Importing:
+    override def lists = true
+    override def missing(code: String, index: ClassIndex, only: String => Boolean) =
+      ImportTables.packages(language, code, only)
+    override def put(code: String, path: String, limits: StarLimits): String =
+      ImportTables.addPackage(language, code, path)
+    override def removeUnused(code: String): String = Imports.removeUnusedPackages(language, code)
+    override def removesUnused = true
+
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean =
       val text = Running.clean(file.code)
@@ -86,6 +126,16 @@ object RustLanguage extends LanguageSupport:
   )
   def imports(text: String): Boolean = text.matches("(pub(\\([a-z]+\\))?\\s+)?(use|extern crate)\\s.*")
   val abilities = usual
+
+  override val completing: Completing = new Completing:
+    override val words = Vector(
+      Completion("fn", "fn name() {\n    \n}", "Rust function"),
+      Completion("match", "match value {\n    _ => {}\n}", "Pattern matching"),
+      Completion("impl", "impl Type {\n    \n}", "Implementation block"),
+      Completion("println!", "println!(\"{}\");", "Standard output")
+    )
+  override val importing: Importing = new Importing:
+    override def ending = ImportEnd.Semicolon
 
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean =

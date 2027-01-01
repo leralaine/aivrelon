@@ -26,6 +26,14 @@ public final class VulnerabilitiesCheck {
         yarnAndPnpm();
         dotnet();
         finding();
+        pythonTables();
+        pythonLocks();
+        goProjects();
+        mavenProjects();
+        gradleProjects();
+        cargoProjects();
+        settle();
+        nestedCopies();
     }
 
     private static void pythonProjects() throws Exception {
@@ -363,6 +371,17 @@ public final class VulnerabilitiesCheck {
         same(Versions.compare("1.0", "1.0.0"), 0);
         same(Versions.latest(List.of("32.0-jre", "33.0-android", "33.0-jre", "34.0-rc1"), "30.0-android"), "33.0-android");
         same(Versions.latest(List.of("3.2.2", "20040616", "4.0-alpha1"), "3.2.1"), "3.2.2");
+        // Seen on gin 1.7.0: OSV repairs golang.org/x/crypto in a pseudo-version, which comes before the release.
+        same(Versions.compare("Go", "0.58.1-0.20261009181718-2f1f834330b2", "0.58.1"), -1);
+        same(Versions.compare("Go", "0.60.0", "0.58.1-0.20261009181718-2f1f834330b2"), 1);
+        same(Versions.compare("Go", "1.2.3", "v1.2.3"), 0);
+        same(Versions.compare("npm", "1.0.0-rc.1", "1.0.0-beta.2"), 1);
+        // Seen on gson: OSV names only the Android flavour of Guava.
+        same(Versions.flavoured("32.0.0-android", "30.1.1-jre"), "32.0.0-jre");
+        same(Versions.flavoured("1.5", "1.0"), "1.5");
+        Map<String, Object> guava = Json.map(Json.parse("""
+                {"affected":[{"package":{"name":"com.google.guava:guava"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"1.0"},{"fixed":"32.0.0-android"}]}]}]}"""));
+        same(Sources.fixedIn(guava, new Model.Dep("Maven", "com.google.guava:guava", "30.1.1-jre", "x")), "32.0.0-jre");
     }
 
     private static void trees() {
@@ -447,8 +466,9 @@ public final class VulnerabilitiesCheck {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", exchange -> {
             String path = exchange.getRequestURI().getPath();
-            String body = path.equals("/v1/querybatch") ? "{\"results\":[{\"vulns\":[{\"id\":\"X-1\"}]},{}]}"
-                    : path.equals("/v1/vulns/X-1") ? """
+            // OSV keeps the same hole as X-1 and X-2 (GHSA and PYSEC, say): it is named once.
+            String body = path.equals("/v1/querybatch") ? "{\"results\":[{\"vulns\":[{\"id\":\"X-1\"},{\"id\":\"X-2\"}]},{}]}"
+                    : path.startsWith("/v1/vulns/X-") ? """
                     {"id":"X-1","aliases":["CVE-1"],"summary":"Hole","database_specific":{"severity":"HIGH"},
                     "affected":[{"package":{"name":"Good"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.5"}]}]}]}"""
                     : "{\"info\":{\"version\":\"2.0\"}}";
@@ -487,6 +507,398 @@ public final class VulnerabilitiesCheck {
             server.stop(0);
             Files.deleteIfExists(root.resolve("requirements.txt"));
             Files.deleteIfExists(root);
+        }
+    }
+
+    private static final Ecosystem.Runner NONE = (folder, command) -> new Ecosystem.Result(true, "");
+
+    private static void delete(Path root) throws Exception {
+        try (var all = Files.walk(root)) {
+            for (Path each : all.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(each);
+        }
+    }
+
+    /** Codex on PR 9: the forced versions go into the runtime table chosen by its name. */
+    private static void pythonTables() {
+        String extrasFirst = """
+                [project.optional-dependencies]
+                test = ["pytest>=7.0"]
+
+                [project]
+                name = "demo"
+                dependencies = ["requests==2.31.0"]
+                """;
+        Set<String> done = new HashSet<>();
+        same(Python.changedPyproject(extrasFirst, List.of(forced("idna", "3.7")), done),
+                extrasFirst.replace("[\"requests==2.31.0\"]", "[\"requests==2.31.0\", \"idna>=3.7\"]"));
+        same(done, Set.of("idna"));
+        String groupFirst = """
+                [tool.poetry.group.dev.dependencies]
+                black = "23.1.0"
+
+                [tool.poetry.dependencies]
+                python = "^3.11"
+                django = "^4.2"
+                """;
+        same(Python.changedPyproject(groupFirst, List.of(forced("sqlparse", "0.5")), new HashSet<>()),
+                groupFirst.replace("[tool.poetry.dependencies]\n", "[tool.poetry.dependencies]\nsqlparse = \">=0.5\"\n"));
+        // Only extras: there is no runtime table to put it in, so it is reported rather than hidden in an extra.
+        Set<String> none = new HashSet<>();
+        String onlyExtras = "[project.optional-dependencies]\ntest = [\"pytest>=7.0\"]\n";
+        same(Python.changedPyproject(onlyExtras, List.of(forced("idna", "3.7")), none), onlyExtras);
+        same(none, Set.of());
+    }
+
+    /**
+     * Codex on PR 9: poetry.lock and uv.lock follow pyproject.toml, and undo covers them. Seen with uv 0.14 and Poetry
+     * 2.5: the newest requests needs Python 3.10, a project that allows 3.9 cannot lock it, and pip alone would not tell.
+     */
+    private static void pythonLocks() throws Exception {
+        for (String tool : List.of("poetry", "uv")) {
+            Path root = Files.createTempDirectory("vulnerabilities-lock-");
+            try {
+                Files.writeString(root.resolve("pyproject.toml"), "[project]\nname = \"demo\"\ndependencies = [\"good==1.0\", \"bad==1.0\"]\n");
+                Python python = new Python(root);
+                same(python.files().containsAll(List.of(root.resolve("poetry.lock"), root.resolve("uv.lock"))), true);
+                same(python.build().get(0).get(1), "-m");
+                Files.writeString(root.resolve(tool + ".lock"), "old\n");
+                same(python.build().get(0), List.of(tool, "lock"));
+                python.cleanup();
+                HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+                server.createContext("/", exchange -> {
+                    byte[] bytes = "{\"info\":{\"version\":\"2.0\"}}".getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(200, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                    exchange.close();
+                });
+                server.start();
+                try {
+                    System.setProperty("aivrelon.vulnerabilities.pypi", "http://127.0.0.1:" + server.getAddress().getPort());
+                    Path pyproject = root.resolve("pyproject.toml");
+                    Ecosystem.Runner runner = (folder, command) -> {
+                        if (!command.equals(List.of(tool, "lock"))) return new Ecosystem.Result(true, "");
+                        if (Files.readString(pyproject).contains("bad==2.0"))
+                            return new Ecosystem.Result(false, "error: bad==2.0 depends on Python>=3.10\n");
+                        Files.writeString(folder.resolve(tool + ".lock"), "locked " + Files.readString(pyproject).hashCode() + "\n");
+                        return new Ecosystem.Result(true, "");
+                    };
+                    Engine engine = new Engine(new Sources(), runner, text -> { });
+                    List<Model.Dep> written = List.of(new Model.Dep("PyPI", "good", "1.0", ""), new Model.Dep("PyPI", "bad", "1.0", ""));
+                    Map<Path, String> undo = new LinkedHashMap<>();
+                    Engine.Outcome outcome = engine.update(new Engine.Module(python, written, List.of(), null), undo);
+                    same(outcome.built(), false);
+                    same(outcome.errors(), "error: bad==2.0 depends on Python>=3.10");
+                    same(outcome.broke().stream().map(text -> text.lines().findFirst().orElse("")).toList(), List.of("bad 1.0 → 2.0"));
+                    same(Files.readString(root.resolve(tool + ".lock")), "old\n");
+                    Engine.restore(undo);
+                    same(Files.readString(pyproject).contains("good==1.0"), true);
+                    // Without the culprit the lock follows the new pyproject.toml, and undo brings the old lock back.
+                    undo.clear();
+                    outcome = engine.update(new Engine.Module(python, written.subList(0, 1), List.of(), null), undo);
+                    same(outcome.built(), true);
+                    same(Files.readString(root.resolve(tool + ".lock")), "locked " + Files.readString(pyproject).hashCode() + "\n");
+                    Engine.restore(undo);
+                    same(Files.readString(root.resolve(tool + ".lock")), "old\n");
+                } finally {
+                    server.stop(0);
+                }
+            } finally {
+                delete(root);
+            }
+        }
+    }
+
+    /** Seen on gin 1.7.0 and cobra 1.5.0. */
+    private static void goProjects() throws Exception {
+        same(Go.needless("""
+                # golang.org/x/net
+                (main module does not need module golang.org/x/net)
+
+                # golang.org/x/sys
+                example.org/app
+                golang.org/x/sys/unix
+                """), Set.of("golang.org/x/net"));
+        Path root = Files.createTempDirectory("vulnerabilities-go-");
+        try {
+            Files.writeString(root.resolve("go.mod"), "module example.org/app\n\ngo 1.22\n");
+            // After the direct update x/net is already at 0.64.0 and x/text still at 0.3.2.
+            Map<String, String> chosen = new HashMap<>(Map.of("golang.org/x/net", "v0.64.0", "golang.org/x/text", "v0.3.2"));
+            List<List<String>> ran = new ArrayList<>();
+            Ecosystem.Runner runner = (folder, command) -> {
+                ran.add(command);
+                if (command.get(1).equals("list")) return new Ecosystem.Result(true, chosen.getOrDefault(command.getLast(), "") + "\n");
+                if (command.get(1).equals("mod") && command.get(2).equals("why"))
+                    return new Ecosystem.Result(true, "# golang.org/x/net\n(main module does not need module golang.org/x/net)\n");
+                return new Ecosystem.Result(true, "");
+            };
+            Go go = new Go(root);
+            same(go.apply(List.of(direct("github.com/gin-contrib/sse", "1.3.0"), forced("golang.org/x/net", "0.60.0"),
+                    forced("golang.org/x/text", "0.41.0")), runner), List.of());
+            same(ran.stream().filter(command -> command.get(1).equals("get") || command.get(1).equals("mod")).toList(), List.of(
+                    List.of("go", "get", "github.com/gin-contrib/sse@v1.3.0"),
+                    List.of("go", "get", "golang.org/x/text@v0.41.0"),
+                    List.of("go", "mod", "tidy")));
+            // A module that no package of the project uses is left out of the check.
+            Ecosystem.Runner tree = (folder, command) -> command.contains("why") ? runner.run(folder, command)
+                    : new Ecosystem.Result(true, "golang.org/x/net v0.63.0 true\ngolang.org/x/sys v0.44.0 true\nexample.org/direct v1.0.0 false\n");
+            same(names(go.dependencies(tree)), List.of("golang.org/x/sys 0.44.0 < another module", "example.org/direct 1.0.0"));
+        } finally {
+            delete(root);
+        }
+    }
+
+    /** Seen on spring-petclinic and gson. */
+    private static void mavenProjects() throws Exception {
+        String boot = """
+                <project>
+                  <parent>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-starter-parent</artifactId>
+                    <version>4.2.0</version>
+                  </parent>
+                  <groupId>demo</groupId>
+                  <artifactId>app</artifactId>
+                  <modules><module>lib</module></modules>
+                  <dependencies>
+                    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
+                  </dependencies>
+                </project>
+                """;
+        String lib = """
+                <project>
+                  <parent><groupId>demo</groupId><artifactId>app</artifactId><version>1.0-SNAPSHOT</version></parent>
+                  <artifactId>lib</artifactId>
+                  <dependencies>
+                    <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>33.8.0-jre</version></dependency>
+                  </dependencies>
+                </project>
+                """;
+        same(Maven.coordinates(lib), "demo:lib");
+        // The parent from a repository is a direct library; the project's own modules are not libraries.
+        List<Model.Dep> tree = List.of(new Model.Dep("Maven", "demo:lib", "1.0-SNAPSHOT", ""), new Model.Dep("Maven", "org.x:y", "1.0", ""));
+        same(names(Maven.withParents(tree, List.of(boot, lib))), List.of("org.springframework.boot:spring-boot-starter-parent 4.2.0", "org.x:y 1.0"));
+        Path root = Files.createTempDirectory("vulnerabilities-maven-");
+        try {
+            Files.writeString(root.resolve("pom.xml"), boot);
+            Files.createDirectories(root.resolve("lib"));
+            Files.writeString(root.resolve("lib/pom.xml"), lib);
+            Maven maven = new Maven(root);
+            // Guava is written in lib, but another module brings an old one: only the root decides for all.
+            List<String> skipped = maven.apply(List.of(direct("org.springframework.boot:spring-boot-starter-parent", "4.2.1"),
+                    direct("org.springframework.boot:spring-boot-starter-webmvc", "4.2.1"), forced("com.google.guava:guava", "33.8.0-jre")), NONE);
+            String written = Files.readString(root.resolve("pom.xml"));
+            same(written.contains("<version>4.2.1</version>") && written.contains("<artifactId>guava</artifactId>\n        <version>33.8.0-jre</version>"), true);
+            same(skipped, List.of("org.springframework.boot:spring-boot-starter-webmvc: its version is not written in the pom; it comes from the parent, which was raised"));
+        } finally {
+            delete(root);
+        }
+    }
+
+    /** Seen on picnic (Kotlin Multiplatform) and a Spring Boot build with a version catalog. */
+    private static void gradleProjects() {
+        same(names(Gradle.tree("""
+                compileClasspath - Compile classpath for source set 'main'.
+                +--- org.only:compile:1.0
+
+                productionRuntimeClasspath
+                +--- com.google.guava:guava:31.1-jre
+                |    \\--- com.google.guava:failureaccess:1.0.1
+                +--- com.google.guava:guava:{strictly 31.1-jre} -> 31.1-jre (c)
+                \\--- com.google.guava:failureaccess:{strictly 1.0.1} -> 1.0.1 (c)
+
+                jvmRuntimeClasspath - Runtime classpath of 'jvm/main'.
+                \\--- com.jakewharton.crossword:crossword:0.4.0
+
+                bootArchives - Configuration for Spring Boot archive artifacts. (n)
+                No dependencies
+                """)), List.of("com.google.guava:guava 31.1-jre", "com.google.guava:failureaccess 1.0.1 < com.google.guava:guava", "com.jakewharton.crossword:crossword 0.4.0"));
+        String script = "plugins {\n    java\n    id(\"io.spring.dependency-management\") version \"1.1.6\"\n    id 'org.example.other' version '2.0'\n    id(\"org.no.version\")\n}\n";
+        same(names(Gradle.plugins(script)), List.of("io.spring.dependency-management:io.spring.dependency-management.gradle.plugin 1.1.6",
+                "org.example.other:org.example.other.gradle.plugin 2.0"));
+        Set<String> done = new HashSet<>();
+        same(Gradle.changedScript(script, Map.of("io.spring.dependency-management:io.spring.dependency-management.gradle.plugin", "1.1.7"), done),
+                script.replace("1.1.6", "1.1.7"));
+        String catalog = """
+                [versions]
+                boot = "4.0.0"
+
+                [libraries]
+                jackson = "com.fasterxml.jackson.core:jackson-databind:2.13.0"
+                spotless = 'com.diffplug.spotless:spotless-plugin-gradle:8.12.0'
+
+                [plugins]
+                spring-boot = { id = "org.springframework.boot", version.ref = "boot" }
+                kotlin = { id = "org.jetbrains.kotlin.jvm", version = "2.0.0" }
+                """;
+        same(names(Gradle.catalogPlugins(catalog)), List.of("org.springframework.boot:org.springframework.boot.gradle.plugin 4.0.0",
+                "org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin 2.0.0"));
+        same(Gradle.changedCatalog(catalog, Map.of("com.fasterxml.jackson.core:jackson-databind", "2.23.1", "com.diffplug.spotless:spotless-plugin-gradle", "8.13.0",
+                        "org.springframework.boot:org.springframework.boot.gradle.plugin", "4.2.1", "org.jetbrains.kotlin.jvm:org.jetbrains.kotlin.jvm.gradle.plugin", "2.1.0"), done),
+                catalog.replace("2.13.0", "2.23.1").replace("8.12.0", "8.13.0").replace("\"4.0.0\"", "\"4.2.1\"").replace("\"2.0.0\"", "\"2.1.0\""));
+    }
+
+    /** Seen on hexyl 0.9.0 and fd 8.2.1. */
+    private static void cargoProjects() {
+        String manifest = """
+                [package]
+                name = "app"
+                version = "0.9.0"
+
+                [dependencies]
+                ansi_term = "0.12"
+
+                [dependencies.clap]
+                version = "2"
+                default-features = false
+
+                [target.'cfg(unix)'.dependencies]
+                libc = "0.2"
+
+                [dev-dependencies]
+                predicates = "2.0"
+                """;
+        String lock = """
+                [[package]]
+                name = "ansi_term"
+                version = "0.11.0"
+                source = "registry+https://github.com/rust-lang/crates.io-index"
+
+                [[package]]
+                name = "ansi_term"
+                version = "0.12.1"
+                source = "registry+https://github.com/rust-lang/crates.io-index"
+
+                [[package]]
+                name = "app"
+                version = "0.9.0"
+                dependencies = [
+                 "ansi_term 0.12.1",
+                 "clap",
+                ]
+
+                [[package]]
+                name = "clap"
+                version = "2.33.3"
+                source = "registry+https://github.com/rust-lang/crates.io-index"
+                dependencies = [
+                 "ansi_term 0.11.0",
+                ]
+                """;
+        same(names(Cargo.tree(manifest, lock)), List.of("ansi_term 0.11.0 < another crate", "ansi_term 0.12.1", "clap 2.33.3"));
+        // Without the project in the lock, Cargo.toml names the direct ones, tables of one crate included.
+        same(names(Cargo.tree(manifest, lock.replace("name = \"app\"", "name = \"app\"\nsource = \"path\""))).get(2), "clap 2.33.3");
+        Set<String> done = new HashSet<>();
+        same(Cargo.changed(manifest, List.of(direct("clap", "4.6.10"), direct("libc", "0.2.192"), direct("predicates", "3.1.4")), done),
+                manifest.replace("version = \"2\"", "version = \"4.6.10\"").replace("\"0.2\"", "\"0.2.192\"").replace("\"2.0\"", "\"3.1.4\""));
+        same(done, Set.of("clap", "libc", "predicates"));
+    }
+
+    /** An ecosystem whose tree follows its file: "parent=2" brings Tomcat 11.0.30, "parent=1" brings 11.0.27. */
+    private static final class Followed extends Ecosystem {
+        Followed(Path folder) { super(folder); }
+        public String title() { return "Followed"; }
+        public String osv() { return "Maven"; }
+        @Override public boolean treeFollowsFiles() { return true; }
+        public List<Path> files() { return List.of(folder.resolve("build.txt")); }
+        public List<Model.Dep> dependencies(Runner runner) throws java.io.IOException {
+            boolean raised = Files.readString(folder.resolve("build.txt")).contains("parent=2");
+            return List.of(new Model.Dep("Maven", "g:parent", raised ? "2" : "1", ""), new Model.Dep("Maven", "t:tomcat", raised ? "11.0.30" : "11.0.27", "g:parent"));
+        }
+        public List<String> apply(List<Model.Change> changes, Runner runner) throws java.io.IOException {
+            StringBuilder text = new StringBuilder();
+            for (Model.Change change : changes) text.append(change.name().equals("g:parent") ? "parent=" : change.name() + "=").append(change.to()).append('\n');
+            Files.writeString(folder.resolve("build.txt"), text.isEmpty() ? "parent=1\n" : text.toString());
+            return List.of();
+        }
+        public List<List<String>> build() { return List.of(List.of("build")); }
+    }
+
+    /** Seen on spring-petclinic: a new parent brings a newer Tomcat, and forcing the repaired one would lower it. */
+    private static void settle() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            boolean parent = exchange.getRequestURI().getPath().equals("/g/parent/maven-metadata.xml");
+            byte[] bytes = "<metadata><versioning><versions><version>1</version><version>2</version></versions></versioning></metadata>".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(parent ? 200 : 404, parent ? bytes.length : -1);
+            if (parent) exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        Path root = Files.createTempDirectory("vulnerabilities-settle-");
+        try {
+            System.setProperty("aivrelon.vulnerabilities.maven", "http://127.0.0.1:" + server.getAddress().getPort());
+            Files.writeString(root.resolve("build.txt"), "parent=1\n");
+            Followed ecosystem = new Followed(root);
+            Model.Dep tomcat = new Model.Dep("Maven", "t:tomcat", "11.0.27", "g:parent");
+            Engine.Module module = new Engine.Module(ecosystem, ecosystem.dependencies(NONE),
+                    List.of(new Model.Finding(tomcat, List.of("CVE-1"), "", "CRITICAL", "11.0.29")), null);
+            Engine engine = new Engine(new Sources(), NONE, text -> { });
+            same(engine.plan(module).stream().map(Model.Change::toString).toList(), List.of("g:parent 1 → 2", "t:tomcat 11.0.27 → 11.0.29 (forced)"));
+            Engine.Outcome outcome = engine.update(module, new LinkedHashMap<>());
+            same(outcome.changes().stream().map(Model.Change::toString).toList(), List.of("g:parent 1 → 2"));
+            same(Files.readString(root.resolve("build.txt")), "parent=2\n");
+            // A library written directly is never forced below the written version, and one forced library takes the
+            // highest repair of all its versions.
+            Model.Dep direct = new Model.Dep("Maven", "com.google.guava:guava", "33.8.0-jre", "");
+            Model.Dep old = new Model.Dep("Maven", "com.google.guava:guava", "30.1.1-jre", "x");
+            Model.Dep older = new Model.Dep("Maven", "com.google.guava:guava", "29.0-jre", "y");
+            Engine.Module guava = new Engine.Module(ecosystem, List.of(direct, old, older), List.of(
+                    new Model.Finding(old, List.of("CVE-2"), "", "HIGH", "32.0.0-jre"), new Model.Finding(older, List.of("CVE-3"), "", "HIGH", "32.0.0-jre")), null);
+            same(engine.plan(guava).stream().map(Model.Change::toString).toList(), List.of("com.google.guava:guava 30.1.1-jre → 33.8.0-jre (forced)"));
+            // A brought copy of a library that is also raised directly is forced too, and dropped only when the tree
+            // read again after the direct changes has no copy below the repair.
+            Files.writeString(root.resolve("build.txt"), "parent=1\n");
+            Model.Dep brought = new Model.Dep("Maven", "g:parent", "1", "x");
+            Engine.Module both = new Engine.Module(ecosystem, List.of(new Model.Dep("Maven", "g:parent", "1", ""), brought),
+                    List.of(new Model.Finding(brought, List.of("CVE-4"), "", "HIGH", "2")), null);
+            same(engine.plan(both).stream().map(Model.Change::toString).toList(), List.of("g:parent 1 → 2", "g:parent 1 → 2 (forced)"));
+            same(engine.update(both, new LinkedHashMap<>()).changes().stream().map(Model.Change::toString).toList(), List.of("g:parent 1 → 2"));
+        } finally {
+            server.stop(0);
+            delete(root);
+        }
+    }
+
+    /**
+     * Codex's case on PR 23: the project names a@2.0.0 and consumer@3.0.0, which brings a vulnerable a@1.0.0. Raising
+     * the direct a leaves consumer's copy where it is in npm and yarn, so that copy is still forced: yarn gets a
+     * resolution, npm an override that takes the project's own spec (npm refuses any other for a direct library).
+     */
+    private static void nestedCopies() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] bytes = "{\"dist-tags\": {\"latest\": \"3.0.0\"}}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        server.start();
+        Path root = Files.createTempDirectory("vulnerabilities-nested-");
+        try {
+            System.setProperty("aivrelon.vulnerabilities.npm", "http://127.0.0.1:" + server.getAddress().getPort());
+            String json = "{\n  \"dependencies\": {\n    \"a\": \"^2.0.0\",\n    \"consumer\": \"^3.0.0\"\n  }\n}\n";
+            Model.Dep nested = new Model.Dep("npm", "a", "1.0.0", "consumer");
+            List<Model.Dep> tree = List.of(new Model.Dep("npm", "a", "2.0.0", ""), new Model.Dep("npm", "consumer", "3.0.0", ""), nested);
+            List<Model.Finding> findings = List.of(new Model.Finding(nested, List.of("CVE-5"), "", "HIGH", "3.0.0"));
+            Engine engine = new Engine(new Sources(), NONE, text -> { });
+            for (String lock : List.of("yarn.lock", "package-lock.json")) {
+                Files.deleteIfExists(root.resolve("yarn.lock"));
+                Files.writeString(root.resolve("package.json"), json);
+                Files.writeString(root.resolve(lock), "");
+                Npm npm = new Npm(root);
+                List<Model.Change> plan = engine.plan(new Engine.Module(npm, tree, findings, null));
+                same(plan.stream().map(Model.Change::toString).toList(), List.of("a 2.0.0 → 3.0.0", "a 1.0.0 → 3.0.0 (forced)"));
+                same(npm.apply(plan, NONE), List.of());
+                String field = lock.equals("yarn.lock") ? "resolutions\": {\n    \"a\": \"3.0.0\"" : "overrides\": {\n    \"a\": \"$a\"";
+                same(Files.readString(root.resolve("package.json")),
+                        json.replace("^2.0.0", "^3.0.0").replace("\n  }\n}\n", "\n  },\n  \"" + field + "\n  }\n}\n"));
+            }
+            // A library the project does not name is forced to its version in npm too.
+            same(Npm.changed(json, List.of(forced("c", "4.2.0")), new HashSet<>(), "npm"),
+                    json.replace("\n  }\n}\n", "\n  },\n  \"overrides\": {\n    \"c\": \"4.2.0\"\n  }\n}\n"));
+        } finally {
+            server.stop(0);
+            delete(root);
         }
     }
 }

@@ -45,3 +45,14 @@ class IgnoreTest extends munit.FunSuite:
     assert(read(Project.scan(root)).exists(_.label == "B.two()"))
     assertEquals(index.parsed, 1)
   }
+
+  test("each language's reader gives the symbols, and a file that stops the compiler is read alone") {
+    val root = Files.createTempDirectory("aivrelon-index")
+    Files.writeString(root.resolve("A.java"), "class A { void one() {} }")
+    Files.writeString(root.resolve("Broken.java"), "class Broken { void f( {")
+    Files.writeString(root.resolve("K.kt"), "class K {\n  fun two() = 2\n}\n")
+    val project = Project.scan(root)
+    val found = SymbolIndex().read(project.files.map(file => (file, None, project.paths.get(file))), project.peek)
+    assert(found.exists(_.label == "A.one()"), found)
+    assert(found.exists(symbol => symbol.file == "K.kt" && symbol.name == "K"), found)
+  }
