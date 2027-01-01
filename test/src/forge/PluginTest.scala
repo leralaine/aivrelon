@@ -400,25 +400,21 @@ class PluginTest extends munit.FunSuite:
       import scala.concurrent.duration.*
       val store = PluginStore(dir.resolve("installed"), null, 300.millis)
       val plugin = folder(dir, "a", minimal(insert), "debug.log" -> "0")
-      // Large enough that every copy meets a change.
-      Files.write(plugin.resolve("large.bin"), new Array[Byte](20 * 1024 * 1024))
-      @volatile var going = true
-      val started = java.util.concurrent.CountDownLatch(3)
-      // Without a pause: a writer that sleeps, or has not begun yet, leaves a quiet moment in which a whole copy fits on
-      // a busy machine (it did on GitHub's Linux runner).
-      val writer = Threads.io { () =>
-        var count = 0
-        while going do
+      val target = Files.createDirectories(dir.resolve("installed/copy"))
+      // Every copy meets a change, made between the copy and the second look: no thread races the copy (one that got no
+      // turn during a whole copy let it through on GitHub's Linux runner).
+      var count = 0
+      val error = intercept[PluginError](PluginStore.settled(
+        plugin,
+        target,
+        PluginWriting(dir),
+        300.millis,
+        () =>
           count += 1
           Files.writeString(plugin.resolve("debug.log"), count.toString)
-          started.countDown()
-          Thread.`yield`()
-      }
-      assert(started.await(10, java.util.concurrent.TimeUnit.SECONDS), "the writer did not start")
-      try refused(store, plugin, "still changing (\"debug.log\")")
-      finally
-        going = false
-        writer.join()
+      )(()))
+      assert(error.getMessage.contains("still changing (\"debug.log\")"), error.getMessage)
+      assert(count > 1, "the folder was copied only once")
       // The same while Studio does not come to the end.
       PluginWriting(dir).during(plugin)(refused(store, plugin, "still writing"))
       store.discard(store.prepare(plugin))

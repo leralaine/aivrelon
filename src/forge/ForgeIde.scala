@@ -40,7 +40,6 @@ final class ForgeIde extends Application,
       IdeCompletion,
       IdeAssistant,
       IdeAssistantSetup,
-      IdeVoice,
       IdeBottomPanel,
       IdeMenus,
       IdeFiles,
@@ -345,10 +344,7 @@ final class ForgeIde extends Application,
     activeDownload.foreach(_.cancel())
     activeDownload = None
     jvm.cancel()
-    activeVoice.foreach(_.cancel())
-    activeVoice = None
-    recording.foreach(_.stop())
-    recording = None
+    voice.close()
     help.close()
     terminalView.close()
     tests.close()

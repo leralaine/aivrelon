@@ -6,36 +6,79 @@ import java.nio.file.{Files, Path, Paths}
 import scala.concurrent.duration.*
 import scala.util.Try
 
-/** Voice input. A part of the main window. */
-private[forge] trait IdeVoice:
-  app: ForgeIde =>
+/** Voice input of the assistant: Apple's dictation on macOS, Whisper on this computer on Windows and Linux. A component
+  * of the main window: it knows only what it is given, and the window holds its button.
+  *
+  * @param input
+  *   the assistant's text, where what is heard is written
+  * @param send
+  *   the assistant's Send button, off while somebody speaks
+  * @param hint
+  *   what `input` says when it is empty
+  * @param asking
+  *   whether the assistant is answering, so Send stays off afterwards
+  * @param chat
+  *   writes a message of a role ("error") into the assistant's conversation
+  * @param helper
+  *   the program that listens on macOS
+  * @param dictation
+  *   whether that program listens (macOS) or Whisper writes down a recording
+  */
+private[forge] final class VoiceInput(
+  input: TextArea,
+  send: Button,
+  hint: String,
+  asking: () => Boolean,
+  chat: (String, String) => Unit,
+  status: String => Unit,
+  tasks: TaskQueue,
+  ui: Ui,
+  helper: () => Path,
+  dictation: Boolean = PlatformTools.mac
+):
+  val button: Button = Button("Voice")
+  button.setOnAction(_ => toggle())
+  private var active: Option[CliExecution] = None
 
-  private[forge] def toggleVoice(): Unit =
-    if activeVoice.nonEmpty then
-      activeVoice.foreach(execution =>
+  /** Starts listening, or stops and writes down what was heard. */
+  def toggle(): Unit = if dictation then dictate() else whisper()
+
+  /** Whether it listens or writes down now. */
+  def busy: Boolean = active.nonEmpty || recording.nonEmpty
+
+  /** Stops everything when the window closes. */
+  def close(): Unit =
+    active.foreach(_.cancel())
+    active = None
+    recording.foreach(_.stop())
+    recording = None
+
+  private def dictate(): Unit =
+    if active.nonEmpty then
+      active.foreach(execution =>
         Problems.ignore("Whisper that has ended needs no line")(execution.process.getOutputStream.write("\n".getBytes))
         Try(execution.process.getOutputStream.flush())
       )
-      voiceButton.setText("Processing...")
-      aiInput.setPromptText("Recognizing speech...")
-      voiceButton.setDisable(true)
+      button.setText("Processing...")
+      input.setPromptText("Recognizing speech...")
+      button.setDisable(true)
     else
-      val helper = nativeHelper()
-      if !Files.isExecutable(helper) then
-        appendChat(
+      val program = helper()
+      if !Files.isExecutable(program) then
+        chat(
           "error",
           "VoiceCapture is not built or not found. Run ./build.sh and check macOS microphone and speech permissions."
         )
       else
         try
-          val written = aiInput.getText
+          val written = input.getText
           var heard = ""
           def show(text: String): Unit =
             heard = text
-            aiInput.setText((written.stripTrailing + " " + text).trim)
-            aiInput.positionCaret(aiInput.getLength)
+            input.setText((written.stripTrailing + " " + text).trim)
+            input.positionCaret(input.getLength)
           val execution = CliRunner.start(
-            Seq(helper.toString),
+            Seq(program.toString),
             Paths.get(System.getProperty("user.dir")),
             5.minutes,
             onLine = Some(line =>
@@ -43,33 +86,33 @@ private[forge] trait IdeVoice:
                 Platform.runLater(() =>
                   event match
                     case DictationEvent.Ready =>
-                      aiInput.setPromptText("Listening... Speak, then press Stop recording")
-                      setStatus("Listening · speak English or Russian for up to 2 minutes")
-                    case DictationEvent.Loading => setStatus("macOS is installing its speech model · this happens once")
+                      input.setPromptText("Listening... Speak, then press Stop recording")
+                      status("Listening · speak English or Russian for up to 2 minutes")
+                    case DictationEvent.Loading => status("macOS is installing its speech model · this happens once")
                     case DictationEvent.Heard(text, _) => show(text)
                 )
               )
             )
           )
-          taskQueue.track("Voice · listening", "voice", execution)
-          activeVoice = Some(execution)
-          aiInput.setEditable(false)
-          sendButton.setDisable(true)
-          voiceButton.setText("Stop recording")
-          aiInput.setPromptText("Starting the microphone...")
+          tasks.track("Voice · listening", "voice", execution)
+          active = Some(execution)
+          input.setEditable(false)
+          send.setDisable(true)
+          button.setText("Stop recording")
+          input.setPromptText("Starting the microphone...")
           execution.result.whenComplete((result, error) =>
             Platform.runLater(() =>
-              activeVoice = None
-              voiceButton.setText("Voice")
-              voiceButton.setDisable(false)
-              sendButton.setDisable(activeAi.nonEmpty)
-              aiInput.setEditable(true)
-              aiInput.setPromptText(aiInputHint)
-              if error != null then appendChat("error", error.getMessage)
+              active = None
+              button.setText("Voice")
+              button.setDisable(false)
+              send.setDisable(asking())
+              input.setEditable(true)
+              input.setPromptText(hint)
+              if error != null then chat("error", error.getMessage)
               else if result.exitCode == 0 && heard.nonEmpty then
-                setStatus("Speech recognized · review the text and press Send")
+                status("Speech recognized · review the text and press Send")
               else
-                appendChat(
+                chat(
                   "error",
                   if result.exitCode == 3 then "No speech heard. Check the microphone, then try again."
                   else if result.stderr.trim.nonEmpty then result.stderr.trim
@@ -78,17 +121,15 @@ private[forge] trait IdeVoice:
                 )
             )
           )
-        catch case error: Exception => appendChat("error", "Voice helper: " + error.getMessage)
+        catch case error: Exception => chat("error", "Voice helper: " + error.getMessage)
 
-  private[forge] var recording = Option.empty[Voice.Recorder]
-  private[forge] var fetchingVoice = false
+  private var recording = Option.empty[Voice.Recorder]
+  private var fetching = false
 
-  private[forge] def voiceError(text: String): Unit =
-    appendChat("error", text)
-    ()
+  private def failed(text: String): Unit = chat("error", text)
 
   /** Voice on Windows and Linux: record, then let Whisper on this computer write it down. */
-  private[forge] def toggleWhisper(): Unit = recording match
+  private def whisper(): Unit = recording match
     case Some(recorder) => finishRecording(recorder)
     case None           =>
       val folder = Voice.folder()
@@ -96,26 +137,26 @@ private[forge] trait IdeVoice:
         case (Some(_), Some(_)) =>
           try
             recording = Some(Voice.Recorder(() => Platform.runLater(() => recording.foreach(finishRecording))))
-            voiceButton.setText("Stop recording")
-            sendButton.setDisable(true)
-            setStatus("Listening · speak Russian or English for up to 2 minutes, then press Stop recording")
-          catch case error: Exception => voiceError("The microphone did not start: " + InBackground.message(error))
-        case (program, model) => setUpVoice(folder, program.isEmpty, model.isEmpty)
+            button.setText("Stop recording")
+            send.setDisable(true)
+            status("Listening · speak Russian or English for up to 2 minutes, then press Stop recording")
+          catch case error: Exception => failed("The microphone did not start: " + InBackground.message(error))
+        case (program, model) => setUp(folder, program.isEmpty, model.isEmpty)
 
-  private[forge] def finishRecording(recorder: Voice.Recorder): Unit =
+  private def finishRecording(recorder: Voice.Recorder): Unit =
     recording = None
     val samples = recorder.stop()
     val folder = Voice.folder()
     def rest(): Unit =
-      voiceButton.setText("Voice")
-      voiceButton.setDisable(false)
-      sendButton.setDisable(activeAi.nonEmpty)
+      button.setText("Voice")
+      button.setDisable(false)
+      send.setDisable(asking())
     (Voice.program(folder, AiSetup.here, PlatformTools.program), Voice.modelFile(folder)) match
       case (Some(program), Some(model)) if !Voice.silent(samples) =>
-        voiceButton.setText("Recognizing...")
-        voiceButton.setDisable(true)
-        setStatus("Whisper writes down what you said · this takes a while without a fast video card")
-        val written = aiInput.getText
+        button.setText("Recognizing...")
+        button.setDisable(true)
+        status("Whisper writes down what you said · this takes a while without a fast video card")
+        val written = input.getText
         try
           val sound = Files.createTempFile("aivrelon-voice", ".wav")
           Voice.wave(samples, sound)
@@ -124,22 +165,22 @@ private[forge] trait IdeVoice:
             folder,
             5.minutes
           )
-          taskQueue.track("Voice · writing down", "voice", execution)
-          activeVoice = Some(execution)
+          tasks.track("Voice · writing down", "voice", execution)
+          active = Some(execution)
           execution.result.whenComplete((result, error) =>
             Platform.runLater(() =>
-              activeVoice = None
+              active = None
               Problems.ignore("A recording in the temporary folder is emptied by the system")(
                 Files.deleteIfExists(sound)
               )
               rest()
               val text = if error == null && result.exitCode == 0 then Voice.clean(result.stdout) else ""
               if text.nonEmpty then
-                aiInput.setText((written.stripTrailing + " " + text).trim)
-                aiInput.positionCaret(aiInput.getLength)
-                setStatus("Speech recognized · review the text and press Send")
+                input.setText((written.stripTrailing + " " + text).trim)
+                input.positionCaret(input.getLength)
+                status("Speech recognized · review the text and press Send")
               else
-                voiceError(if error != null then error.getMessage
+                failed(if error != null then error.getMessage
                 else if result.exitCode != 0 then "Whisper stopped: " + result.stderr.takeRight(600).trim
                 else "No words were heard. Try again.")
             )
@@ -147,18 +188,18 @@ private[forge] trait IdeVoice:
         catch
           case error: Exception =>
             rest()
-            voiceError("Voice input: " + InBackground.message(error))
+            failed("Voice input: " + InBackground.message(error))
       case _ =>
         rest()
-        voiceError("No speech heard. Check the microphone, then try again.")
+        failed("No speech heard. Check the microphone, then try again.")
 
   /** Says what is missing, how large it is and where it comes from, and gets it after a yes. */
-  private[forge] def setUpVoice(folder: Path, noProgram: Boolean, noModel: Boolean): Unit =
+  private def setUp(folder: Path, noProgram: Boolean, noModel: Boolean): Unit =
     val windows = AiSetup.here == AiSetup.System.Windows
-    if fetchingVoice then setStatus("Voice input is still downloading")
+    if fetching then status("Voice input is still downloading")
     else if noProgram && !windows then
       if PlatformTools.program("pacman").isEmpty then
-        voiceError(
+        failed(
           "Voice input needs the program whisper.cpp. Install it so that the command whisper-cli works, then press Voice again."
         )
       else if ui.confirm(
@@ -170,7 +211,7 @@ private[forge] trait IdeVoice:
         AiSetup.openTerminal(
           "sudo pacman -S --needed whisper-cpp",
           "Done. Close this window and press Voice again."
-        ).left.foreach(voiceError)
+        ).left.foreach(failed)
     else
       val wanted = Vector(Option.when(noProgram)(Voice.windowsProgram), Option.when(noModel)(Voice.model)).flatten
       val list = wanted.map(file =>
@@ -182,7 +223,7 @@ private[forge] trait IdeVoice:
           "Download"
         )
       then
-        fetchingVoice = true
+        fetching = true
         val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
         // What this download adds that was not there before: removed when it is stopped.
         val whisperWasThere = Files.exists(folder.resolve("whisper"))
@@ -201,7 +242,7 @@ private[forge] trait IdeVoice:
           name.setText(file)
           bar.setProgress(value / 100.0)
           percent.setText(s"$value%")
-          setStatus(s"Downloading $file · $value%")
+          status(s"Downloading $file · $value%")
         }
         InBackground(wanted.foreach { file =>
           val got = Voice.fetch(file, folder, progress(file.name), () => stopped.get)
@@ -209,7 +250,7 @@ private[forge] trait IdeVoice:
             Voice.unpack(got, folder.resolve("whisper"))
             Files.delete(got)
         }) { outcome =>
-          fetchingVoice = false
+          fetching = false
           window.close()
           outcome.fold(
             error =>
@@ -218,8 +259,8 @@ private[forge] trait IdeVoice:
                   Problems.ignore("A program that was downloaded only for this stays until the next try")(
                     TreeFiles.erase(folder.resolve("whisper"))
                   )
-                setStatus("Voice download stopped. Nothing unfinished is kept.")
-              else voiceError("The download did not finish: " + InBackground.message(error)),
-            _ => setStatus("Voice input is ready · press Voice and speak")
+                status("Voice download stopped. Nothing unfinished is kept.")
+              else failed("The download did not finish: " + InBackground.message(error)),
+            _ => status("Voice input is ready · press Voice and speak")
           )
         }
