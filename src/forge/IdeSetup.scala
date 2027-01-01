@@ -22,11 +22,19 @@ private[forge] trait IdeSetup:
         setStatus(words)
       def take(next: Setup): Unit =
         Settings.setupBefore(preferences) = state.setup.json
+        // A preset leaves AI as it is, so its Undo does too.
+        Settings.aiBefore.remove(preferences)
         settle(next, "Your setup is ready. Undo is in Settings → My Setup")
       def before: Option[Setup] = Setup.read(Settings.setupBefore(preferences))
       def undo(): Unit = before.foreach { old =>
         Settings.setupBefore.remove(preferences)
-        settle(old, "The setup is as it was before the preset")
+        // Packs may have turned AI on or off; that comes back too.
+        Settings.aiBefore(preferences) match
+          case "yes" => state.aiEnabled.set(true)
+          case "no"  => state.aiEnabled.set(false)
+          case _     => ()
+        Settings.aiBefore.remove(preferences)
+        settle(old, "The setup is as it was before")
       }
       def aiOn: Boolean = state.aiEnabled.get()
       def sections: Vector[SetupSection] = setupSections
@@ -42,8 +50,42 @@ private[forge] trait IdeSetup:
           state.aiEnabled
         )
       def browse(url: String): Unit = getHostServices.showDocument(url)
-      def seen(): Unit = Settings.setupAsked(preferences) = "yes"
   )
+  // Packs: the first start and Settings → Packs…
+
+  private[forge] lazy val packs: PackWindow = PackWindow(
+    ui,
+    new PackWindow.Ide:
+      def current: Setup = state.setup
+      def aiOn: Boolean = state.aiEnabled.get()
+      def saved: Option[Set[String]] =
+        Option(Settings.packs(preferences)).filter(_.nonEmpty).map(text =>
+          if text == "-" then Set.empty else Packs.ids(text)
+        )
+      def use(ids: Set[String]): Unit =
+        Settings.setupBefore(preferences) = state.setup.json
+        Settings.aiBefore(preferences) = if state.aiEnabled.get() then "yes" else "no"
+        state.setup = Packs.setup(ids, state.setup)
+        state.aiEnabled.set(ids("ai"))
+        // "-" keeps the choice of no pack apart from no choice at all.
+        Settings.packs(preferences) = if ids.isEmpty then "-" else Packs.text(ids)
+        if !sideShown(sideMode) then showSide("project")
+        savePreferences()
+        setStatus(
+          if ids.isEmpty then "The editor alone. Packs come from Settings → Packs…"
+          else
+            "Packs: " + Packs.all.filter(pack => ids(pack.id)).map(_.title).mkString(", ") +
+              ". Undo: File → Presets… → Undo last preset"
+        )
+      def seen(): Unit = Settings.setupAsked(preferences) = "yes"
+      def browse(url: String): Unit = getHostServices.showDocument(url)
+      def openTerminal(commands: Vector[String]): Either[String, Unit] =
+        AiSetup.openTerminal(commands.mkString("\n"), "Done. Close this window and press Check again in aivrelon.")
+      def say(line: String): Unit = appendTerminal(line)
+      def presets(): Unit = setup.presets()
+      def detailed(): Unit = setup.detailed()
+  )
+
   private[forge] def sideShown(mode: String): Boolean = mode match
     case "vcs"      => state.gitPanel.get()
     case "database" => state.databaseEnabled.get()
@@ -128,6 +170,12 @@ private[forge] trait IdeSetup:
             "Not sure?",
             "A preset picks languages and tools for a kind of work",
             action("Presets…") { Option(otherWindow).flatten.foreach(_.close()); setup.presets() }
+          ) :+
+          SetupEntry(
+            "Packs",
+            "Editor only, with Git, terminal and AI, or everything; and the tools they need on this computer",
+            action("Packs…") { Option(otherWindow).flatten.foreach(_.close()); packs.show() },
+            words = "packs tools download install python java node jdk"
           )
       ),
       SetupSection(
@@ -513,8 +561,23 @@ private[forge] trait IdeSetup:
         settingsStage.close()
         setup.presets()
     )
+    val packed = button(
+      "Packs…",
+      "link-button",
+      () =>
+        settingsStage.close()
+        packs.show()
+    )
     val footer =
-      HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), presets, mine, close)
+      HBox(
+        8,
+        label("Changes apply instantly and are saved locally", "muted small"),
+        spacerHBox(),
+        packed,
+        presets,
+        mine,
+        close
+      )
     footer.setAlignment(Pos.CENTER_LEFT)
     footer.getStyleClass.add("window-footer")
     body.setLeft(navigation)

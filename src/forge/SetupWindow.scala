@@ -37,56 +37,9 @@ object SetupWindow:
     def watched: Vector[ObservableValue[?]]
     def browse(url: String): Unit
 
-    /** The user has seen the first window. */
-    def seen(): Unit
-
-/** The first start, the presets and the detailed setup. */
+/** The presets and the detailed setup. The first start is the window of packs (`PackWindow`). */
 final class SetupWindow(ui: Ui, ide: SetupWindow.Ide):
   import Ui.{button, label, row, space}
-
-  def welcome(): Unit =
-    var stage: Stage = null
-    var next = () => ()
-    def choice(title: String, text: String, classes: String)(action: => Unit): Button =
-      val b = button("", "setup-choice " + classes) {
-        next = () => action
-        stage.close()
-      }
-      val words = VBox(2, label(title, "row-title"), label(text, "small wrap"))
-      words.setPrefWidth(420)
-      b.setGraphic(words)
-      b.setAccessibleText(title)
-      b.setMaxWidth(Double.MaxValue)
-      b.setMinHeight(66)
-      b.setPrefHeight(66)
-      b
-    val body = VBox(
-      12,
-      label("Welcome to aivrelon", "window-title"),
-      label(
-        "This is the most basic version: your files and the editor. Here you can add what you need. You can change your mind at any time in Settings → My Setup.",
-        "wrap soft"
-      ),
-      choice(
-        "Choose a preset",
-        "Python for data, Kotlin for Android, React… Say what you do and get the right tools.",
-        "primary-button"
-      )(presets()),
-      choice(
-        "Set it up in detail",
-        "Languages, panels, plugins, AI and accounts, one simple question after another.",
-        ""
-      )(detailed()),
-      choice("Keep it simple", "Nothing more. Start writing.", "")(())
-    )
-    stage = ui.window("Welcome", body, 500, 390)
-    val hidden = stage.getOnHidden
-    stage.setOnHidden(event =>
-      hidden.handle(event)
-      ide.seen()
-      next()
-    )
-    stage.show()
 
   def presets(): Unit =
     val start = ide.current

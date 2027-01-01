@@ -87,7 +87,8 @@ private[forge] trait IdeMenus:
         Line,
         item("Settings…", "Shortcut+Comma")(openConstructor()),
         item("My Setup…")(setup.detailed()),
-        item("Presets…")(setup.presets())
+        item("Presets…")(setup.presets()),
+        item("Packs…")(packs.show())
       ),
       "Edit" -> Vector(
         typing("Undo", "Shortcut+Z")(editFocused(_.undo(), _.undo(), otherwise = true)),

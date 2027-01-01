@@ -148,6 +148,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-141](aivrelon-141/spec.md) | Roadmap for the next stage: agents, light base, cleanup | Merged |
 | [aivrelon-142](aivrelon-142/spec.md) | Finish the language contract (R1, 2.3): running | Merged |
 | [aivrelon-143](aivrelon-143/spec.md) | Issue-to-PR pipeline: stages, approvals and GitHub | Merged |
+| [aivrelon-144](aivrelon-144/spec.md) | Light base and packs, chosen at the first start (R2) | Done, not merged |
 | [aivrelon-145](aivrelon-145/spec.md) | A real plugin catalog and package delivery (R5) | Merged |
 | [aivrelon-146](aivrelon-146/spec.md) | Checks on real projects and leftover fixes (R6) | Merged |
 | [aivrelon-147](aivrelon-147/spec.md) | Debugging and lexing behind the language contract (R1, 2.3) | Merged |

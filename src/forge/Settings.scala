@@ -62,11 +62,17 @@ object Settings:
   val importsStarStatic: Setting[Int] = Setting("imports.star.static", StarLimits.usual)
   val keysSet: Setting[String] = Setting("keys.set", "")
   val lineHints: Setting[Boolean] = Setting("lineHints", true)
+
+  /** The packs chosen last, by id; "-" is the editor alone. */
+  val packs: Setting[String] = Setting("packs", "")
   val performance: Setting[String] = Setting("performance", PerformanceMode.Balanced.title)
   val provider: Setting[String] = Setting("provider", "Codex")
   val setup: Setting[String] = Setting("setup", "")
   val setupAsked: Setting[String] = Setting("setup.asked", "yes")
   val setupBefore: Setting[String] = Setting("setup.before", "")
+
+  /** Whether AI was on before packs changed it ("yes" or "no"); Undo in My Setup puts it back. */
+  val aiBefore: Setting[String] = Setting("setup.before.ai", "")
   val strength: Setting[Int] = Setting("strength", 100)
   val theme: Setting[String] = Setting("theme", "System")
   val updateChannel: Setting[String] = Setting("update.channel", "")
@@ -119,11 +125,13 @@ object Settings:
     "imports.star.static",
     "keys.set",
     "lineHints",
+    "packs",
     "performance",
     "provider",
     "setup",
     "setup.asked",
     "setup.before",
+    "setup.before.ai",
     "strength",
     "theme",
     "update.channel",
