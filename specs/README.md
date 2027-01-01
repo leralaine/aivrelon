@@ -155,6 +155,7 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-148](aivrelon-148/spec.md) | Issue-to-PR pipeline window | Merged |
 | [aivrelon-149](aivrelon-149/spec.md) | Plugin fixes for the LTS release of Plugin Studio | Merged |
 | [aivrelon-151](aivrelon-151/spec.md) | Diagnostics and code servers behind the language contract | Merged |
+| [aivrelon-152](aivrelon-152/spec.md) | Base without pack contents (R2) | Done, not merged |
 | [aivrelon-153](aivrelon-153/spec.md) | Completion and imports behind the language contract | Merged |
 | [aivrelon-154](aivrelon-154/spec.md) | Formatting and refactoring behind the language contract | Merged |
 | [aivrelon-156](aivrelon-156/spec.md) | Voice as a component of the window (R1 2.1) | Merged |

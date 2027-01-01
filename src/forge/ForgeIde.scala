@@ -24,6 +24,7 @@ object Main:
   def main(args: Array[String]): Unit =
     if args.headOption.contains("--check-plugin") then System.exit(PluginCheck.main(args.toVector.tail))
     else if args.headOption.contains("--write-catalog") then System.exit(PluginPublish.main(args.toVector.tail))
+    else if args.headOption.contains("--split-base") then System.exit(BaseSplit.main(args.toVector.tail))
     else if args.headOption.contains("--cli") then System.exit(Cli.main(args.toVector.tail))
     else if args.headOption.contains("--mcp") then System.exit(Mcp.main(args.toVector.tail))
     else if args.headOption.contains("--train") then
@@ -286,6 +287,12 @@ final class ForgeIde extends Application,
       InBackground(Recording.start())(_ => ())
       watchdog.start()
       if Settings.setupAsked(preferences) == "no" then packs.show(first = true)
+      // Once, for those who set aivrelon up before it came in packs: its Kotlin and Java code left the app.
+      else if Settings.packs(preferences).isEmpty && Settings.packsOffered(preferences) != "yes" &&
+        ContentPacks.all.exists(pack => !PackLoader.ready(pack))
+      then
+        Settings.packsOffered(preferences) = "yes"
+        packs.show()
       Option(
         getParameters
       ).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))

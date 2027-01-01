@@ -65,6 +65,9 @@ object Settings:
 
   /** The packs chosen last, by id; "-" is the editor alone. */
   val packs: Setting[String] = Setting("packs", "")
+
+  /** "yes" once the packs were offered to one who set aivrelon up before it came in packs. */
+  val packsOffered: Setting[String] = Setting("packs.offered", "no")
   val performance: Setting[String] = Setting("performance", PerformanceMode.Balanced.title)
   val provider: Setting[String] = Setting("provider", "Codex")
   val setup: Setting[String] = Setting("setup", "")
@@ -126,6 +129,7 @@ object Settings:
     "keys.set",
     "lineHints",
     "packs",
+    "packs.offered",
     "performance",
     "provider",
     "setup",

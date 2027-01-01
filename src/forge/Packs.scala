@@ -74,7 +74,7 @@ object Packs:
       Set(Java),
       Set("build"),
       programming + "JVM",
-      tools = Vector(T.java, T.maven, T.gradle)
+      tools = Vector(T.java, T.maven, T.gradle, T.javaFormat)
     ),
     Pack(
       "kotlin",
@@ -84,7 +84,7 @@ object Packs:
       Set(Kotlin, Java),
       Set("build"),
       programming + "JVM",
-      tools = Vector(T.java, T.kotlin, T.gradle)
+      tools = Vector(T.java, T.kotlin, T.gradle, T.kotlinCode)
     ),
     Pack(
       "scala",

@@ -21,7 +21,8 @@ private[forge] trait IdeDownloads:
       Some(Paths.get(System.getProperty("user.dir"), ".tools")),
       sourcePath.map(path => (if Files.isDirectory(path) then path else path.getParent).resolve("tools"))
     ).flatten.flatMap(folder => Seq("scala-cli", "scala-cli.exe").map(folder.resolve))
-    candidates.find(Files.isExecutable(_))
+    // The app no longer carries scala-cli: it comes with the Scala pack, into aivrelon's tool folder or the system.
+    candidates.find(Files.isExecutable(_)).orElse(PlatformTools.program("scala-cli").map(Paths.get(_)))
 
   private[forge] def startResourceInstall(resource: InstallResource, rawTarget: String): Unit =
     if downloadRunning then

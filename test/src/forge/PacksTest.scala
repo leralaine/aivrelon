@@ -44,7 +44,10 @@ class PacksTest extends munit.FunSuite:
 
   test("the tools of the chosen packs come once; of two AI programs one is enough") {
     val tools = Packs.tools(Set("java", "kotlin", "android"))
-    assertEquals(tools.map(_.id), Vector("java", "maven", "gradle", "kotlin", "android"))
+    assertEquals(
+      tools.map(_.id),
+      Vector("java", "maven", "gradle", "pack-java", "kotlin", "pack-kotlin", "android")
+    )
     assert(Packs.shown(Set("ai")).map(_.id) == Vector("claude", "codex"))
     val ai = Packs.tools(Set("ai")).map(_.id)
     assert(ai.isEmpty || ai == Vector("claude"), ai)

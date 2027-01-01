@@ -447,6 +447,32 @@ object ToolRecipes:
     platform => Vector(if platform.mac then "*/CMake.app/Contents/bin" else "*/bin")
   )
 
+  /** A pack of aivrelon's own code, in the version this aivrelon fits, as packs.json names it. */
+  def content(text: String, pack: ContentPack): Either[String, Download] =
+    Try {
+      list(json(text)).map(obj).find(entry =>
+        str(entry, "kind").contains("pack") && str(entry, "id").contains(pack.id) &&
+          str(entry, "version").contains(pack.version)
+      ).map { entry =>
+        val published = obj(entry.get("package"))
+        val url = str(published, "url").getOrElse("")
+        PluginCatalog.packageUrlProblem(url).toLeft(()).flatMap(_ =>
+          str(published, "sha256").toRight(s"packs.json names no SHA-256 for $url.").map(sha =>
+            Download(url, Digest.sha256(sha), Some(Archives.Kind.Package), pack.version, num(published, "size"))
+          )
+        )
+      }.getOrElse(Left(
+        s"packs.json has no ${pack.title} pack ${pack.version} yet: it is published when this version of aivrelon reaches main."
+      ))
+    }.toEither.left.map(_ => "packs.json cannot be read.").flatten.flatMap(checked)
+
+  def contentRecipe(pack: ContentPack): OwnRecipe = OwnRecipe(
+    "aivrelon (the release \"plugins\" of leralaine/aivrelon)",
+    ContentPacks.catalog,
+    (network, _) => fetched(network, ContentPacks.catalog)(content(_, pack)),
+    _ => Vector.empty
+  )
+
   /** A path with `*` for one folder, found inside `root`: the first folder in alphabetical order. */
   def locate(root: Path, pattern: String): Option[String] =
     pattern.split('/').filter(_.nonEmpty).foldLeft(Option(root)) { (at, part) =>

@@ -7,3 +7,4 @@ PKGBUILD text eol=lf
 *.icns binary
 examples/plugins/** -text
 catalog.json text eol=lf
+packs.json text eol=lf

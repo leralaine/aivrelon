@@ -121,7 +121,8 @@ class ToolchainTest extends munit.FunSuite:
     assertEquals(titles.filter(Toolchain.byTitle(_).isEmpty), Vector.empty)
     assertEquals(Toolchain.all.map(_.id).distinct.size, Toolchain.all.size)
     // Each tool with a recipe of aivrelon's folder can also come from a manager somewhere, or its maker says why not.
-    assert(Toolchain.all.filter(_.own.nonEmpty).forall(_.packages.nonEmpty))
+    // The packs of aivrelon's own code come only from aivrelon.
+    assert(Toolchain.all.filter(tool => tool.own.nonEmpty && tool.version.isEmpty).forall(_.packages.nonEmpty))
   }
 
   test("the plan says every address, digest and command before anything happens") {

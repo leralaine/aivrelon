@@ -24,11 +24,14 @@ cc -O2 -Wall -o .tools/aivrelon-pty native/pty.c
 sed $'s/\033\\[[0-9;]*m//g' .tools/test.log | sed -n 's/^==> s \(.*\) skipped .*/  \1/p' > .tools/skipped.log
 echo "Skipped tests: $(grep -c . .tools/skipped.log || true)"
 cat .tools/skipped.log
-mkdir -p release/aivrelon-input/native release/aivrelon-input/tools
-"$SCALA_CLI" --power package . --assembly --jvm system --server=false -o release/aivrelon-input/aivrelon.jar --force
+rm -rf release/aivrelon-input/tools
+mkdir -p release/aivrelon-input/native
+"$SCALA_CLI" --power package . --assembly --jvm system --server=false -o release/aivrelon-whole.jar --force
+# The base leaves the Kotlin compiler, ktfmt and google-java-format to their packs (docs/plugins/packages.md).
+"$SCALA_CLI" compile . --print-class-path --jvm system --server=false > release/classpath.txt
+java -cp release/aivrelon-whole.jar forge.Main --split-base release/aivrelon-whole.jar release/aivrelon-input/aivrelon.jar @release/classpath.txt
+rm -f release/aivrelon-whole.jar release/classpath.txt
 cp native/VoiceCapture release/aivrelon-input/native/VoiceCapture
-cp -L "$SCALA_CLI" release/aivrelon-input/tools/scala-cli
-chmod +x release/aivrelon-input/tools/scala-cli
 cp .tools/aivrelon-pty release/aivrelon-input/aivrelon-pty
 
 # Build beside the current app and replace it only when everything succeeded.

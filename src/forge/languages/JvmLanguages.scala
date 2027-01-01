@@ -4,7 +4,7 @@ import java.nio.file.{Files, Path}
 import scala.util.Try
 import Completion.snippet
 
-// Java, Kotlin and Scala: the languages of the JVM. Their compilers' internals stay in `JavaCode` and `KotlinParser`;
+// Java, Kotlin and Scala: the languages of the JVM. Their compilers' internals stay in `JavaCode` and the Kotlin pack (`KotlinParser`);
 // here is how their programs start.
 /** An import of Java, Kotlin, Scala and Swift, with an annotation before it or without. */
 private[forge] def jvmImport(text: String): Boolean = text.matches("(@\\w+\\s+)?import\\s.*")
@@ -144,7 +144,12 @@ object KotlinLanguage extends LanguageSupport:
 
   override val diagnostics: Diagnostics = new JvmChecks:
     override val naming = Some(Naming.Style(Naming.Methods.Fun))
-    override val jvm = Some(JvmAnalysis(KotlinLazy.find(_, _), properties = true, constructorOnly = true))
+    // The Kotlin compiler comes with the Kotlin pack; without it the simpler check of the text is left.
+    override val jvm = Some(JvmAnalysis(
+      (files, open) => PackLoader.kotlin.flatMap(_.find(files, open)),
+      properties = true,
+      constructorOnly = true
+    ))
     override val download = Some(HelpDownload(
       "Kotlin",
       () => JvmHelp.kotlin(),

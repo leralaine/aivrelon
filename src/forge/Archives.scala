@@ -14,13 +14,15 @@ import scala.util.Using
   */
 object Archives:
   enum Kind:
-    case Zip, TarGz, Gzip
+    /** Package: aivrelon's own format (`Packages`), in which the packs of aivrelon's code come. */
+    case Zip, TarGz, Gzip, Package
 
     /** The single file a gzip holds is named by the caller. */
     def title: String = this match
-      case Zip   => "zip"
-      case TarGz => "tar.gz"
-      case Gzip  => "gzip"
+      case Zip     => "zip"
+      case TarGz   => "tar.gz"
+      case Gzip    => "gzip"
+      case Package => "aivrelon package"
 
   object Kind:
     def of(name: String): Option[Kind] =
@@ -28,6 +30,7 @@ object Archives:
       if lower.endsWith(".zip") then Some(Zip)
       else if lower.endsWith(".tar.gz") || lower.endsWith(".tgz") then Some(TarGz)
       else if lower.endsWith(".gz") then Some(Gzip)
+      else if lower.endsWith(Packages.extension) then Some(Package)
       else None
 
   /** No tool needs more: a JDK has about 500 files, the .NET SDK about 5000. */
@@ -45,6 +48,22 @@ object Archives:
         val file = inside(root, single)
         Using.resource(GZIPInputStream(BufferedInputStream(Files.newInputStream(archive))))(in => write(in, file, 0))
         executable(file)
+      case Kind.Package =>
+        unpackPackage(archive, root)
+        ()
+
+  /** Unpacks a package of the kind `pack` with the checks of [[Packages.read]] into `target`, which must exist and be
+    * empty.
+    */
+  def unpackPackage(archive: Path, target: Path): PackageManifest =
+    val root = target.toAbsolutePath.normalize
+    Files.delete(root)
+    val manifest =
+      Packages.read(archive, None, root, ContentPacks.limits).fold(reason => throw ArchiveError(reason), identity)
+    if manifest.kind != "pack" then
+      PluginRepositories.deleteTree(root)
+      throw ArchiveError(s"The package is a ${manifest.kind}, not a pack.")
+    manifest
 
   /** The path of an entry inside `root`, or a failure when it would leave it. */
   private[forge] def inside(root: Path, name: String): Path =

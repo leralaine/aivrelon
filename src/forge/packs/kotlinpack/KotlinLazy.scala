@@ -1,4 +1,5 @@
 package forge
+package packs.kotlinpack
 
 import org.jetbrains.kotlin.com.intellij.psi.PsiElement
 import org.jetbrains.kotlin.lexer.KtTokens
