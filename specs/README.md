@@ -153,3 +153,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-148](aivrelon-148/spec.md) | Issue-to-PR pipeline window | Merged |
 | [aivrelon-149](aivrelon-149/spec.md) | Plugin fixes for the LTS release of Plugin Studio | Done, not merged |
 | [aivrelon-151](aivrelon-151/spec.md) | Diagnostics and code servers behind the language contract | Done, not merged |
+| [aivrelon-153](aivrelon-153/spec.md) | Completion and imports behind the language contract | Done, not merged |

@@ -113,7 +113,13 @@ class LanguageSupportTest extends munit.FunSuite:
       "IdeRunning",
       "IdeEditor",
       "IdeBottomPanel",
-      "Workflow"
+      "Workflow",
+      // Completion and imports (aivrelon-153).
+      "EditorIntelligence",
+      "IdeCompletion",
+      "WebSnippets",
+      "Imports",
+      "EditorImports"
     ).foreach { name =>
       val text = Files.readString(Path.of("src/forge", name + ".scala"))
       assertEquals((language.findAllIn(text) ++ extension.findAllIn(text)).toVector, Vector.empty, name)
@@ -126,8 +132,6 @@ class LanguageSupportTest extends munit.FunSuite:
       }
     (parts("IdeRunning.scala", "def runProgram", "def run(", "def runWorksheet") ++
       parts("IdeEditor.scala", "def askCondition") ++
-      parts("EditorIntelligence.scala", "def inText", "def analyze(code: String, language") ++
-      parts("Imports.scala", "object CodeText") ++
       parts("IdeProjects.scala", "def program(file: Path)") ++
       parts("Cli.scala", "case (\"problems\", Vector())"))
       .foreach(part => assertEquals(language.findAllIn(part).toVector, Vector.empty, part.linesIterator.next()))
@@ -208,4 +212,68 @@ class LanguageSupportTest extends munit.FunSuite:
     )
     assertEquals(Outline.of("A.java", "class A { void go() {} }").map(_._1), Vector("A", "go()"))
     assertEquals(CompletionEngine.inText(Language.Rust, "fn a<'a>("), false)
+  }
+
+  test("completion and imports come from each language") {
+    def completing(part: Completing => Boolean) =
+      Language.values.toVector.filter(one => part(LanguageSupport.of(one).completing))
+    def importing(part: Importing => Boolean) =
+      Language.values.toVector.filter(one => part(LanguageSupport.of(one).importing))
+    assertEquals(
+      completing(!_.common),
+      Vector(Language.CSharp, Language.JavaScript, Language.TypeScript, Language.Html, Language.Css, Language.Json)
+    )
+    assertEquals(completing(!_.whileTyping), Vector(Language.Json, Language.Text))
+    assertEquals(completing(_.libraries), Vector(Language.JavaScript, Language.TypeScript))
+    assertEquals(
+      completing(_.templates.nonEmpty),
+      Vector(Language.Java, Language.Kotlin, Language.Scala, Language.Go, Language.Python)
+    )
+    assertEquals(completing(_.words.isEmpty), Vector(Language.Json, Language.Text))
+    // TypeScript has the words of JavaScript and its own.
+    val script = LanguageSupport.of(Language.JavaScript).completing.words.map(_.label)
+    val typed = LanguageSupport.of(Language.TypeScript).completing.words.map(_.label)
+    assertEquals(typed.take(script.size), script)
+    assertEquals(typed.drop(script.size), Vector("interface", "type", "enum"))
+    assertEquals(CompletionEngine.predict(Language.TypeScript, "if (ready)"), Some(" {\n    \n}"))
+    assertEquals(CompletionEngine.predict(Language.CSharp, "System.out."), None)
+    assertEquals(CompletionEngine.predict(Language.Kotlin, "fun go()"), Some(" {\n    \n}"))
+    assertEquals(CompletionEngine.completions(Language.Text, "prin").map(_.label), Vector("println"))
+
+    assertEquals(importing(!_.written), Vector(Language.Html, Language.Css, Language.Json, Language.Text))
+    assertEquals(importing(_.classImports), Vector(Language.Java, Language.Kotlin))
+    assertEquals(importing(_.semicolon), Vector(Language.Java))
+    assertEquals(importing(!_.brackets), Vector(Language.Cpp))
+    assertEquals(importing(_.lists), Vector(Language.Go))
+    assertEquals(importing(_.commentsAbove), Vector(Language.Python))
+    assertEquals(importing(_.ending == ImportEnd.Backslash), Vector(Language.Python))
+    assertEquals(importing(_.ending == ImportEnd.Semicolon), Vector(Language.Rust))
+    assertEquals(
+      Language.values.toVector.flatMap(one => LanguageSupport.of(one).importing.classes.map(one -> _)),
+      Vector(Language.Java -> ClassSpace.Jvm, Language.Kotlin -> ClassSpace.Jvm, Language.CSharp -> ClassSpace.Dotnet)
+    )
+    assert(LanguageSupport.of(Language.Kotlin).importing.builtIn("MutableList"))
+    assert(!LanguageSupport.of(Language.Java).importing.builtIn("MutableList"))
+    assert(ClassIndex.standard(Language.Kotlin).find("Random").contains("kotlin.random.Random"))
+    assert(ClassIndex.standard(Language.Java).find("Random") == Vector("java.util.Random"))
+    assert(ClassIndex.standard(Language.CSharp).find("List").exists(_.startsWith("System.")))
+    assertEquals(ClassIndex.standard(Language.Go), ClassIndex.empty)
+    // Only the build files of .NET tell what every C# file sees.
+    val builds =
+      Vector("app.csproj" ->
+        (() => Some("<Project Sdk=\"Microsoft.NET.Sdk.Web\"><ImplicitUsings>enable</ImplicitUsings>")))
+    assert(LanguageSupport.of(Language.CSharp).importing.everywhere(builds).exists(_.imported.nonEmpty))
+    assertEquals(LanguageSupport.of(Language.Java).importing.everywhere(builds), None)
+    // Nothing in a page is an import, however it starts.
+    assertEquals(Imports.block(Language.Text, "import a.b.C\nimport d.E"), None)
+    assertEquals(Imports.put(Language.Swift, "let a = 1", "Foundation", StarLimits()), "let a = 1")
+    // React pieces know typed files by their kind.
+    val react = Vector(WebLibrary.React)
+    def component(file: String) =
+      WebSnippets.of(react, TestRunner.Node, file).find(_.label == "component").map(_.insert.contains("Props"))
+    assertEquals(component("src/App.tsx"), Some(true))
+    assertEquals(component("src/App.jsx"), Some(false))
+    assertEquals(component("src/App.js"), Some(false))
+    assertEquals(component("src/useThing.ts"), Some(true))
+    assertEquals(component("src/App.ts"), None)
   }

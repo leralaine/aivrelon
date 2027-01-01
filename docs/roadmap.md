@@ -47,9 +47,16 @@ current structure adds races like the one fixed in aivrelon-140.
     architecture checks). `Analyzer`, `CheckerState`, `Naming`, `JvmHelp`, `Firewall`, `ArchitectureChanges`,
     `IdeCodeNavigation`, `IdeMenus`, `IdeRunning` and the named parts of `IdeEditor`, `IdeProjects`, `Cli` and
     `Workflow` ask the registry; `Analyzer.reads` replaces the three written-out language sets.
-  - Left, one branch each, in this order: completion (`EditorIntelligence`, `IdeCompletion`) with imports
-    (`Imports`, `EditorImports`); formatting and refactoring (`Reformat`, `IdeSettings`, `IdeRefactoring`, `IdeFiles`,
-    `JavaCode.change`, `SymbolIndex`).
+  - Done in aivrelon-153: completion (`Completing`: words, short names, whether the shared words and guesses fit,
+    the language's own guess, whether the list opens while typing, the pieces for Node.js libraries) and imports
+    (`Importing`: whether there are any, what carries an import on, Go's lists, imports that keep their place, the
+    sort order, where a first import goes, one-class imports with stars and `;`, the family of languages that see each
+    other's classes, the standard classes, the names a language brings by itself, how a file is read for the class
+    index, what every file of a project sees, the missing names, how an import is added and which unused ones go).
+    The tables moved into the language objects; `EditorIntelligence`, `IdeCompletion`, `WebSnippets`, `Imports` and
+    `EditorImports` ask the registry.
+  - Left: formatting and refactoring (`Reformat`, `IdeSettings`, `IdeRefactoring`, `IdeFiles`, `JavaCode.change`,
+    `SymbolIndex`), one branch.
 - 2.1 components instead of mixins: leaves first (`IdeVoice`, `IdeDownloads`, `IdeAppearance`, `IdeSettings`), then
   running and debugging, then the editor, `IdeProjects` last. Window-independent state moves to a `Workbench` model
   without JavaFX. One `AppSuite` test per component before it moves.

@@ -48,6 +48,12 @@ trait LanguageSupport:
   /** How its problems are found, and the programs that know it exactly. */
   def diagnostics: Diagnostics = Diagnostics.Plain
 
+  /** What completion offers and what it guesses comes next. */
+  def completing: Completing = Completing.Plain
+
+  /** How its imports are read, put in order and added. */
+  def importing: Importing = Importing.Lines
+
 object LanguageSupport:
   private val known: Vector[LanguageSupport] = Vector(
     SwiftLanguage,
@@ -355,3 +361,117 @@ enum PackageSyntax:
 
   /** A statement may end with its line; `fun`, `val` and `var` declare, and block comments nest. */
   case Lines
+
+/** What completion offers for one language and what it guesses comes next. Every answer here is the one of a language
+  * with no words of its own, where the shared ones fit.
+  */
+trait Completing:
+  /** Pieces of code by a word. */
+  def words: Vector[Completion] = Vector.empty
+
+  /** Short names that unfold into code, as IntelliJ IDEA has them; a word of the same name gives way to them. */
+  def templates: Vector[Completion] = Vector.empty
+
+  /** Whether the shared `if`, `for` and `println` and the shared guesses fit the language. */
+  def common: Boolean = true
+
+  /** What comes after the line typed so far, given without its spaces and never empty. */
+  def predict(line: String): Option[String] = if common then CompletionEngine.usual(line) else None
+
+  /** Whether the list opens by itself while typing: code does, words and data do not. */
+  def whileTyping: Boolean = true
+
+  /** Whether the pieces for the libraries of the file's Node.js package are offered. */
+  def libraries: Boolean = false
+
+object Completing:
+  /** A language with no words of its own. */
+  object Plain extends Completing
+
+/** How the imports of one language are read, put in order and added. Every answer here is the one of a language whose
+  * imports are lines that stand alone and that aivrelon does not find by itself.
+  */
+trait Importing:
+  /** Whether the language has imports at all. */
+  def written: Boolean = true
+
+  /** Whether a bracket opened in an import carries it on to the line that closes it. */
+  def brackets: Boolean = true
+
+  /** What else carries an import on to the next line. */
+  def ending: ImportEnd = ImportEnd.Line
+
+  /** Whether the lines inside `import (` … `)` are imports of their own and are sorted as such. */
+  def lists: Boolean = false
+
+  /** Whether an import keeps its place when the others are sorted: it runs code, or it has to come first. */
+  def stays(text: String): Boolean = false
+
+  /** What the imports are sorted by. */
+  def order(text: String): String = text.trim.stripSuffix(";")
+
+  /** Whether a comment right above the first code belongs to that code, so that a first import goes above it, while one
+    * at the very top belongs to the file.
+    */
+  def commentsAbove: Boolean = false
+
+  /** Whether an import names one class, `import a.b.C`, with stars, statics and aliases, which aivrelon sorts and
+    * shortens itself.
+    */
+  def classImports: Boolean = false
+
+  /** Whether such an import ends with `;`. */
+  def semicolon: Boolean = false
+
+  /** The family of languages whose files see each other's classes; None when the classes of a project are not read. */
+  def classes: Option[ClassSpace] = None
+
+  /** The classes of the standard library. */
+  def standard: ClassIndex = ClassIndex.empty
+
+  /** Whether the language brings a class of this name by itself, without an import. */
+  def builtIn(name: String): Boolean = false
+
+  /** What a file declares and imports, for the classes of its project. */
+  def scan(code: String): ClassIndex.Found = ClassIndex.Found(Set.empty, Set.empty)
+
+  /** What every file of a project sees without an import, from its files by name and their texts, read when asked for
+    * (None when a file cannot be read); None when nothing.
+    */
+  def everywhere(files: Vector[(String, () => Option[String])]): Option[ClassIndex.Found] = None
+
+  /** Names that the code uses but that come from nowhere, with the places they could come from. */
+  def missing(code: String, index: ClassIndex, only: String => Boolean): Vector[Imports.Missing] = Vector.empty
+
+  /** The code with the import of `path`, one of the choices of `missing`. */
+  def put(code: String, path: String, limits: StarLimits): String = code
+
+  /** The code without the imports that nothing uses. */
+  def removeUnused(code: String): String = code
+
+object Importing:
+  /** Imports are lines that stand alone. */
+  object Lines extends Importing
+
+  /** A language without imports. */
+  object Never extends Importing:
+    override def written = false
+
+/** What carries an import on to the next line, besides its brackets. */
+enum ImportEnd:
+  /** Nothing: it ends with its line. */
+  case Line
+
+  /** A backslash at the end of the line. */
+  case Backslash
+
+  /** It goes on up to its `;`. */
+  case Semicolon
+
+/** Languages whose files see each other's classes. */
+enum ClassSpace(
+  /** Whether the libraries of the project's build bring classes too. */
+  val libraries: Boolean
+):
+  case Jvm extends ClassSpace(true)
+  case Dotnet extends ClassSpace(false)
