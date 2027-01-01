@@ -1,5 +1,7 @@
 package forge
 
+import forge.packs.kotlinpack.KotlinParser
+
 /** Files read side by side give the same trees as files read one after another. */
 class KotlinParserTest extends munit.FunSuite:
   test("many Kotlin files are read side by side into the same trees") {

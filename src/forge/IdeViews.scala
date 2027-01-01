@@ -71,7 +71,8 @@ private[forge] trait IdeViews:
         val path = name.takeWhile(_ != '$').replace('.', '/')
         project.exists(open =>
           open.files.find(file =>
-            Vector(".java", ".kt", ".scala", ".py").exists(end => ("/" + file.name).endsWith("/" + path + end))
+            LanguageSupport.of(file.language).running.traced &&
+              ("/" + file.name.substring(0, file.name.lastIndexOf('.').max(0))).endsWith("/" + path)
           ).exists { file =>
             val line = method.flatMap(wanted =>
               Try(open.peek(file)).toOption.flatMap(_.linesIterator.zipWithIndex.collectFirst {

@@ -4,7 +4,7 @@ import java.nio.file.{Files, Path}
 import scala.util.Try
 import Completion.snippet
 
-// Java, Kotlin and Scala: the languages of the JVM. Their compilers' internals stay in `JavaCode` and `KotlinParser`;
+// Java, Kotlin and Scala: the languages of the JVM. Their compilers' internals stay in `JavaCode` and the Kotlin pack (`KotlinParser`);
 // here is how their programs start.
 /** An import of Java, Kotlin, Scala and Swift, with an annotation before it or without. */
 private[forge] def jvmImport(text: String): Boolean = text.matches("(@\\w+\\s+)?import\\s.*")
@@ -90,7 +90,21 @@ object JavaLanguage extends LanguageSupport:
     )
   override val importing: Importing = ClassImporting(language, semicolon = true)
 
+  override val refactoring: Refactoring = new Refactoring:
+    override val layout: Option[String => Either[String, String]] = Some(Reformat.layout)
+    override val symbols: Option[SymbolReader] = Some(SymbolReader("javac", JavaCode.symbols))
+    override val deletes: Option[(Analyzer.Source, Int) => Option[(String, Int, Int)]] = Some(JavaCode.method)
+    // Only Java's calls are changed; a Kotlin file that names the method stops the change.
+    override val signatures: Option[Signatures] = Some(Signatures(
+      JavaCode.signature,
+      (files, file, line, wanted) =>
+        val (java, foreign) = files.partition(_.language == language)
+        JavaCode.change(java, foreign, file, line, wanted)
+    ))
+
   override val running: Running = new Running:
+    override def tests = Testing.Build
+    override def traced = true
     override def runnable(file: SourceFile): Boolean = Running.found(
       Running.clean(file.code),
       """\bvoid\s+main\s*\(\s*(?:(?:final\s+)?(?:java\.lang\.)?String\s*(?:\[\s*\]|\.\.\.)\s*\w+)?\s*\)\s*(?:throws\s+[\w., ]+)?\s*\{"""
@@ -130,7 +144,12 @@ object KotlinLanguage extends LanguageSupport:
 
   override val diagnostics: Diagnostics = new JvmChecks:
     override val naming = Some(Naming.Style(Naming.Methods.Fun))
-    override val jvm = Some(JvmAnalysis(KotlinLazy.find(_, _), properties = true, constructorOnly = true))
+    // The Kotlin compiler comes with the Kotlin pack; without it the simpler check of the text is left.
+    override val jvm = Some(JvmAnalysis(
+      (files, open) => PackLoader.kotlin.flatMap(_.find(files, open)),
+      properties = true,
+      constructorOnly = true
+    ))
     override val download = Some(HelpDownload(
       "Kotlin",
       () => JvmHelp.kotlin(),
@@ -162,11 +181,16 @@ object KotlinLanguage extends LanguageSupport:
       snippet("iter", "for ($item$ in $items$) {\n    $END$\n}", "Every item", "item" -> "item", "items" -> "items"),
       snippet("ifn", "if ($value$ == null) {\n    $END$\n}", "If null", "value" -> "value")
     )
+  override val refactoring: Refactoring = new Refactoring:
+    override val layout: Option[String => Either[String, String]] = Some(Reformat.kotlin)
+
   override val importing: Importing = new ClassImporting(language):
     override def builtIn(name: String): Boolean = KotlinClasses.builtIn(name)
     override def standard: ClassIndex = KotlinClasses.standard
 
   override val running: Running = new Running:
+    override def tests = Testing.Build
+    override def traced = true
     override def runnable(file: SourceFile): Boolean = Running.found(
       Running.clean(file.code),
       """\bfun\s+main\s*\(\s*(?:\w+\s*:\s*Array\s*<\s*String\s*>)?\s*\)\s*(?::\s*Unit\s*)?[={]"""
@@ -225,6 +249,7 @@ object ScalaLanguage extends LanguageSupport:
     )
 
   override val running: Running = new Running:
+    override def traced = true
     override def runnable(file: SourceFile): Boolean =
       val text = Running.clean(file.code)
       Running.found(text, """@main\b""") ||
@@ -309,6 +334,7 @@ class ClassImporting(language: Language, override val semicolon: Boolean = false
     Imports.missingClasses(language, code, index, only)
   override def put(code: String, path: String, limits: StarLimits): String = Imports.add(language, code, path, limits)
   override def removeUnused(code: String): String = Imports.removeUnusedClasses(code)
+  override def removesUnused = true
 
 /** The classes of Kotlin. */
 private object KotlinClasses:
