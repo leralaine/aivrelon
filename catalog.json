@@ -176,7 +176,7 @@
   {
     "id": "vulnerabilities",
     "name": "Vulnerable dependencies",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Finds vulnerable dependencies, updates them all and builds. Sends names and versions of libraries to osv.dev and package repositories.",
     "repository": "https://github.com/leralaine/aivrelon",
     "ref": "newer-aivrelon-needed.lock",
@@ -196,9 +196,9 @@
       ]
     ],
     "package": {
-      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/vulnerabilities-1.1.0-ead1a2166f74.aivpackage",
-      "sha256": "ead1a2166f74e801811855ee245ccafae5e404580527661bfc7d725d0ac1c66a",
-      "size": 116148
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/vulnerabilities-1.2.0-6a5f7937dbaf.aivpackage",
+      "sha256": "6a5f7937dbaf2eb15643315d8f8810800575a4074a8e58841d62640505249f7d",
+      "size": 134886
     }
   }
 ]

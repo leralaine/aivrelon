@@ -1,8 +1,8 @@
 # Packages and the catalog
 
 The catalog in **Settings → Plugins → Catalog…** lists plugins that aivrelon recommends. Each comes as a *package*: one
-file that aivrelon downloads, checks and installs only after you agreed to what the plugin may do. The same format is
-meant for the packs of a light aivrelon (R2) later.
+file that aivrelon downloads, checks and installs only after you agreed to what the plugin may do. The packs of
+aivrelon's own code come in the same format (see [Packs of aivrelon's code](#packs-of-aivrelons-code)).
 
 ## The package
 
@@ -33,7 +33,7 @@ files/main.py
 | Field | Meaning |
 |---|---|
 | `format` | The format of the archive. A newer number needs a newer aivrelon. |
-| `kind` | `plugin`, later `pack`. |
+| `kind` | `plugin`, or `pack` for a pack of aivrelon's code. |
 | `id`, `version` | As in `plugin.json`: the package must be the version the catalog promises. |
 | `api` | The oldest plugin API it needs. `1.4` means every 1.x from 1.4 on: the major number equal, the minor not newer than `aivrelon.plugin.Api`. |
 | `systems` | `mac`, `windows`, `linux`; empty means all. |
@@ -137,3 +137,34 @@ When `main` changes, `.github/workflows/rolling.yml` runs `scripts/catalog.sh --
 package that is not there yet to the release `plugins` of this repository. The name of a package holds its id, its
 version and the start of its digest, so a published package never changes and an older catalog still finds its files.
 A package from anywhere else is not downloaded at all.
+
+## Packs of aivrelon's code
+
+The app is the editor and what every pack shares. Two parts of aivrelon's own code need large libraries and come as
+packages of the kind `pack` when a pack that uses them is chosen (**File → Packs…**):
+
+| Pack | id | Libraries | For |
+|---|---|---|---|
+| Kotlin code | `kotlin` | the Kotlin compiler (embeddable) with its standard library, and ktfmt as `ktfmt.jar` | the checks of Kotlin while typing, Reformat Code of Kotlin |
+| Java formatting | `java` | google-java-format with Guava | Reformat Code of Java |
+
+`ContentPacks` names them: their libraries, the version this aivrelon fits and the package of aivrelon's code that uses
+them (`forge.packs.kotlinpack`, `forge.packs.javapack`). The package holds only the libraries, under `lib/`; the code
+that uses them stays in the app, and aivrelon loads it beside the pack's jars (`GlueLoader`). Nothing outside
+`forge.packs` names these libraries or that code: the rest of aivrelon reaches it through `PackLoader`.
+
+- **The build.** `build-mac.sh`, `build-linux.sh` and `build.cmd` assemble the whole jar and then run
+  `forge.Main --split-base`, which leaves out every entry that only a pack's jars hold, and ktfmt. Scala CLI is not in
+  the app either: it comes with the Scala pack, from its maker.
+- **The list.** `packs.json` on `main` names every published version of every pack with its package and SHA-256;
+  `scripts/catalog.sh` makes the packages from the jars of the class path and writes it with `catalog.json`. An older
+  version stays listed, so an older aivrelon still finds the one it fits. Changed libraries under the same version stop
+  the script: raise `version` in `ContentPacks`. `ContentPacksTest` fails when `packs.json` is out of date, and when a
+  new dependency belongs to neither the app nor a pack.
+- **Publishing.** `rolling.yml` fetches ktfmt, runs `scripts/catalog.sh --packages packages` and uploads the new
+  packages to the release `plugins`, as for plugins.
+- **Installing.** The pack comes into aivrelon's tool folder (`~/.aivrelon/tools/pack-kotlin`), never through a system
+  manager, with the checks above (at most 100 files and 400 MB). Its kind, id and version must be the ones `packs.json`
+  promises; only the version this aivrelon fits is used, and another one is offered again.
+- **A build from the sources** (`scala-cli run .`, the tests) has the libraries on its class path and uses them
+  directly.

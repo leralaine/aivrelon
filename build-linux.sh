@@ -24,7 +24,11 @@ rm -rf release
 mkdir -p release/input
 # Holds the pseudo-terminal of the Terminal tab.
 cc -O2 -Wall -o release/input/aivrelon-pty native/pty.c -lutil
-scala-cli --power package . --assembly --jvm system --server=false -o release/input/aivrelon.jar --force
+scala-cli --power package . --assembly --jvm system --server=false -o release/aivrelon-whole.jar --force
+# The base leaves the Kotlin compiler, ktfmt and google-java-format to their packs (docs/plugins/packages.md).
+scala-cli compile . --print-class-path --jvm system --server=false > release/classpath.txt
+java -cp release/aivrelon-whole.jar forge.Main --split-base release/aivrelon-whole.jar release/input/aivrelon.jar @release/classpath.txt
+rm -f release/aivrelon-whole.jar release/classpath.txt
 jpackage --type app-image --name aivrelon --app-version "$VERSION" --icon native/aivrelon.png --dest release --input release/input \
   --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent,java.se,jdk.zipfs \
   --java-options '-Djavafx.enablePreview=true' --java-options '-XX:AOTCache=$APPDIR/aivrelon.aot' --java-options '--enable-native-access=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED' --java-options '--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED'

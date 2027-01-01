@@ -158,14 +158,15 @@ private[forge] trait IdeFiles:
         }
       }
 
-  /** Takes a Java method away only when nothing in the project names it. */
+  /** Takes a method away only when nothing in the project names it. */
   private[forge] def safeDelete(): Unit =
     val text = editorText
     val source = Analyzer.Source(currentFile.name, currentFile.language, text)
-    JavaCode.method(source, codeArea.getCurrentParagraph) match
-      case _ if currentFile.language != Language.Java => setStatus("Safe Delete works for Java methods")
-      case None                                       => setStatus("Put the cursor in the method to delete")
-      case Some((name, from, to))                     =>
+    LanguageSupport.of(currentFile.language).refactoring.deletes.map(_(source, codeArea.getCurrentParagraph)) match
+      case None =>
+        setStatus("Safe Delete works for " + LanguageSupport.titles(_.refactoring.deletes.nonEmpty) + " methods")
+      case Some(None)                   => setStatus("Put the cursor in the method to delete")
+      case Some(Some((name, from, to))) =>
         val word = ("(?<![\\w$])" + java.util.regex.Pattern.quote(name) + "(?![\\w$])").r
         val rest = text.substring(0, from) + text.substring(to)
         val (opened, open, all) = (currentFile, project, files)
@@ -214,13 +215,15 @@ private[forge] trait IdeFiles:
       imports.edit(rest)
       setStatus("Deleted " + name)
 
-  /** New parameters for a Java method; the calls in the whole project follow. */
+  /** New parameters for a method; the calls in the whole project follow. */
   private[forge] def changeSignature(): Unit =
     val (opened, text, line) = (currentFile, editorText, codeArea.getCurrentParagraph)
     val here = Analyzer.Source(opened.name, opened.language, text)
-    JavaCode.signature(here, line).filter(_ => opened.language == Language.Java) match
-      case None        => setStatus("Put the cursor in a Java method")
-      case Some(found) =>
+    val signatures = LanguageSupport.of(opened.language).refactoring.signatures
+    signatures.flatMap(_.find(here, line)).zip(signatures) match
+      case None =>
+        setStatus("Put the cursor in a method of " + LanguageSupport.titles(_.refactoring.signatures.nonEmpty))
+      case Some((found, signatures)) =>
         ui.prompt(
           "Change signature of " + found.name,
           "int count, String name = \"x\"",
@@ -230,12 +233,12 @@ private[forge] trait IdeFiles:
         ).foreach { wanted =>
           val others = if project.isEmpty then Vector.empty
           else
-            files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
+            files.filter(file => file != opened && LanguageSupport.related(opened.language, file.language))
           val texts = textsBeside
           setStatus("Reading the calls of " + found.name + "…")
           searching { _ =>
             val read = others.map(file => file -> texts(file)).toMap
-            read -> JavaCode.change(
+            read -> signatures.change(
               here +: others.map(file => Analyzer.Source(file.name, file.language, read(file))),
               opened.name,
               line,
@@ -268,7 +271,9 @@ private[forge] trait IdeFiles:
 
   /** The same lines in several places of the project. */
   private[forge] def findDuplicates(): Unit =
-    val code = files.filter(file => state.languageEnabled(file.language) && file.language != Language.Text).take(2000)
+    val code = files.filter(file =>
+      state.languageEnabled(file.language) && LanguageSupport.of(file.language).refactoring.duplicates
+    ).take(2000)
     val read = code.map(file => file.name -> (if file == currentFile then editorText else textOf(file)))
     val open = project
     setStatus("Looking for repeated code…")
