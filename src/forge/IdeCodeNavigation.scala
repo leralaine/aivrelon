@@ -105,7 +105,7 @@ private[forge] trait IdeCodeNavigation:
           val box = VBox(words)
           box.getStyleClass.addAll("completion-popup", "description")
           box.getStylesheets.setAll(root.getScene.getStylesheets)
-          box.setStyle(themeTokens)
+          box.setStyle(appearance.tokens)
           val popup = Popup()
           popup.getContent.add(box)
           popup.setAutoHide(true)

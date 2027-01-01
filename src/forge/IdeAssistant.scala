@@ -195,7 +195,7 @@ private[forge] trait IdeAssistant:
     else appendChat("error", "Not a name of a model: " + name)
 
   private[forge] def localSettings(parent: javafx.stage.Window): Unit =
-    if activeAi.nonEmpty || themeGeneration.nonEmpty then return
+    if activeAi.nonEmpty || appearance.generating then return
     var dialog: Stage = null
     val profiles = ComboBox[String]()
     profiles.getItems.setAll((Vector("+ New profile") ++ localModels.map(_.name))*)

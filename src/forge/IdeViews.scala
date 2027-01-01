@@ -9,7 +9,9 @@ import java.nio.file.Path
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
-/** Lines and authors, search in files, history, split view, bookmarks. A part of the main window. */
+/** Lines and authors, search in files, history, split view, bookmarks, and how the window follows its settings. A part
+  * of the main window.
+  */
 private[forge] trait IdeViews:
   app: ForgeIde =>
 
@@ -473,7 +475,7 @@ private[forge] trait IdeViews:
   private[forge] def showAbout(): Unit =
     val version = Option(System.getProperty("jpackage.app-version")).fold("development build")("version " + _)
     val picture = javafx.scene.image.ImageView()
-    picture.imageProperty().bind(appIcon)
+    picture.imageProperty().bind(appearance.icon)
     picture.setFitWidth(72)
     picture.setFitHeight(72)
     ui.dialog(
@@ -484,3 +486,74 @@ private[forge] trait IdeViews:
       null,
       ButtonType.CLOSE
     ).show()
+
+  private[forge] def applyAppearance(): Unit =
+    val full = state.mode == PerformanceMode.Full
+    val footer = root.getBottom.asInstanceOf[VBox]
+    if full && !footer.getChildren.contains(docks.console) then
+      workspace.setBottom(null)
+      footer.getChildren.add(0, docks.console)
+    else if !full && workspace.getBottom == null then
+      footer.getChildren.remove(docks.console)
+      workspace.setBottom(docks.console)
+    diagnosticSummary.setManaged(full)
+    diagnosticSummary.setVisible(full)
+    related.setManaged(full)
+    related.setVisible(related.isManaged)
+    generation += 1
+    appearance.apply()
+    updateMetrics()
+    refreshAiVisibility()
+    refreshNavigation()
+    if codeArea != null then
+      scheduleHighlight()
+      scheduleDiagnostics()
+
+  private[forge] def updateMetrics(): Unit =
+    metricsLabel.setText(
+      s"RUNTIME\nJDK ${System.getProperty("java.version")} · Scala 3 · JavaFX\n\n${memoryHistory.summary}\n\nPROFILE\n${state.mode.title}\n${state.mode.subtitle}\n\nMODULES\nLanguages: ${state.languages.count(_._2.get())}/${Language.values.length}\nDatabase: ${state.databaseEnabled.get()}\nDocker: ${state.dockerEnabled.get()}\nAI: ${state.aiEnabled.get()}\n\nEDITOR\nSyntax highlighting: ${state.mode !=
+          PerformanceMode.Notepad}\nDiagnostics: ${state.mode != PerformanceMode.Notepad}\nPrediction: ${state.mode !=
+          PerformanceMode.Notepad}"
+    )
+
+  /** Reads the settings that are kept, then follows them: every change of one redraws what shows it. */
+  private[forge] def loadPreferences(): Unit =
+    appearance.custom = state.load(preferences)
+    state.languages.values.foreach(_.addListener((_, _, _) =>
+      if !state.settingUp then { refreshFileTree(); updateRelated() }
+    ))
+    Seq(
+      state.gitPanel,
+      state.buildPanel
+    ).foreach(_.addListener((_, _, _) => if !state.settingUp then refreshNavigation()))
+    state.tabs.addListener((_, _, _) =>
+      calledTabs = Set.empty
+      refreshTabs()
+    )
+    state.consoleAtStart.addListener((_, _, now) => bottomTabs.setVisible(now))
+    // The setup's tool counts only where the project does not tell its own.
+    state.tool.addListener((_, _, _) => showProjectTool())
+    watchChosenTool()
+    state.framework.addListener((_, _, now) => now.foreach(pythonFrameworkCombo.setValue))
+    def panelsChanged(): Unit =
+      refreshNavigation()
+      refreshAiVisibility()
+      updateMetrics()
+    Seq(state.databaseEnabled, state.dockerEnabled, state.aiEnabled).foreach(_.addListener((_, _, _) =>
+      if !state.settingUp then panelsChanged()
+    ))
+    state.afterSetup = () =>
+      refreshFileTree()
+      updateRelated()
+      panelsChanged()
+    state.performance.addListener((_, _, _) =>
+      syncScripts()
+      applyAppearance()
+    )
+    state.theme.addListener((_, _, _) => applyAppearance())
+    CliLocator.chosen = chosenAi
+    state.keymap.addListener((_, _, _) => showPlugins(installedPlugins))
+    appearance.listen()
+    state.fontSize.addListener((_, _, size) => terminalView.resizeText(size.toDouble - 1))
+
+  private[forge] def savePreferences(): Unit = state.save(preferences, appearance.custom)

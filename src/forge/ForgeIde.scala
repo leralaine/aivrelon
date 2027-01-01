@@ -48,8 +48,7 @@ final class ForgeIde extends Application,
       IdeDebugging,
       IdeSetup,
       IdePlugins,
-      IdeSettings,
-      IdeAppearance:
+      IdeSettings:
   private[forge] val state = IdeState()
   // A test keeps its own settings, so that it never touches those of the person.
   private[forge] val preferences = sys.props.get(
@@ -67,7 +66,6 @@ final class ForgeIde extends Application,
     val name = state.provider.get()
     localModels.find(_.name == name).map(m => m.name + " · " + m.base + " · " + m.model).getOrElse(name)
   private[forge] val ui = Ui(() => root)
-  private[forge] var themeTokens = ""
   private[forge] lazy val access = AccessUI(
     preferences.node("aiPermissions"),
     ui,
@@ -130,8 +128,8 @@ final class ForgeIde extends Application,
     val (width, height) = WindowSize.first(bounds.getWidth, bounds.getHeight, PlatformTools.linux)
     val scene = Scene(root, width, height)
     scene.getStylesheets.add(Stylesheet.address)
-    appIcon.addListener((_, _, image) => stage.getIcons.setAll(image))
-    if appIcon.get() != null then stage.getIcons.setAll(appIcon.get())
+    appearance.icon.addListener((_, _, image) => stage.getIcons.setAll(image))
+    if appearance.icon.get() != null then stage.getIcons.setAll(appearance.icon.get())
     stage.setTitle("aivrelon — aivrelon-demo")
     // Tiling window managers give narrow windows; a small screen, or a large one scaled up, gives less than 700 points.
     val (leastWidth, leastHeight) = WindowSize.least(bounds.getWidth, bounds.getHeight, PlatformTools.linux)
@@ -152,8 +150,8 @@ final class ForgeIde extends Application,
     // Themes of plugins count from the first colouring on.
     val installed = reading.join()
     installed.foreach(found => active = ActivePlugins.from(found))
-    systemDark = dark.join()
-    applyTheme()
+    appearance.systemDark = dark.join()
+    appearance.apply()
     if Training.running then stage.setOpacity(0)
     stage.show()
     if Training.running then
@@ -180,9 +178,9 @@ final class ForgeIde extends Application,
     themeWatcher.scheduleWithFixedDelay(
       () =>
         val dark = SystemTheme.isDark()
-        if dark != systemDark && state.theme.get() == "System" then
+        if dark != appearance.systemDark && state.theme.get() == "System" then
           Platform.runLater(() =>
-            systemDark = dark
+            appearance.systemDark = dark
             applyAppearance()
           )
       ,
@@ -326,11 +324,9 @@ final class ForgeIde extends Application,
     closeTraces()
     LocalHistory.usual.finish()
     themeWatcher.shutdownNow()
-    iconWorker.shutdown()
     diagnosticsWatcher.shutdownNow()
     cancelAi()
-    themeGeneration.foreach(_.cancel())
-    themeGeneration = None
+    appearance.close()
     activeBuild.foreach(_.cancel())
     activeBuild = None
     downloads.close()

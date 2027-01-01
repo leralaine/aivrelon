@@ -20,7 +20,7 @@ private[forge] trait IdeSides:
     projectButton.getStyleClass.add("project-switch")
     projectButton.setTooltip(Tooltip(if PlatformTools.mac then "Open a project · ⌘O" else "Open a project · Ctrl+O"))
     val logo = new javafx.scene.image.ImageView()
-    logo.imageProperty().bind(appIcon)
+    logo.imageProperty().bind(appearance.icon)
     logo.setSmooth(true)
     logo.setFitWidth(36)
     logo.setFitHeight(36)

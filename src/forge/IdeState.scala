@@ -1,6 +1,7 @@
 package forge
 
 import javafx.beans.property.{SimpleBooleanProperty, SimpleObjectProperty, SimpleStringProperty}
+import java.util.prefs.Preferences
 import scala.collection.mutable
 
 final class IdeState:
@@ -103,3 +104,90 @@ final class IdeState:
     PerformanceMode.values.find(_.title == performance.get()).getOrElse(PerformanceMode.Balanced)
 
   def languageEnabled(language: Language): Boolean = languages(language).get()
+
+  /** Reads the settings that are kept; gives the theme the person made, if there is one. */
+  def load(preferences: Preferences): Option[ThemeDefinition] =
+    Language.values.foreach(language =>
+      languages(language).set(Settings.language(language.title)(preferences))
+    )
+    databaseEnabled.set(Settings.database(preferences))
+    dockerEnabled.set(Settings.docker(preferences))
+    aiEnabled.set(Settings.ai(preferences))
+    aiCodeAccess.set(Settings.aiCode(preferences))
+    aiDatabaseAccess.set(Settings.aiDatabase(preferences))
+    aiTerminalAccess.set(Settings.aiTerminal(preferences))
+    aiDebugAccess.set(Settings.aiDebug(preferences))
+    provider.set(if Settings.codexAdapter(preferences) then Settings.provider(preferences)
+    else "Codex")
+    performance.set(Settings.performance(preferences))
+    theme.set(Settings.theme(preferences))
+    val custom = ThemeContract.parse(Settings.customTheme(preferences)).toOption
+    if theme.get() == "Custom" && custom.isEmpty then theme.set("Graphite")
+    if theme.get() == "Luma" then theme.set("aivrelon")
+    if !Settings.aivrelonDesign(preferences) &&
+      theme.get() != "Custom"
+    then theme.set("aivrelon")
+    accent.set(Settings.accent(preferences))
+    fontSize.set(Settings.fontSize(preferences))
+    glass.set(Settings.glass(preferences).max(0).min(100))
+    strength.set(Settings.strength(preferences).max(0).min(100))
+    iconVivid.set(Settings.iconVivid(preferences).max(0).min(100))
+    iconDepth.set(Settings.iconDepth(preferences).max(0).min(100))
+    iconMatchesTheme.set(Settings.iconTheme(preferences))
+    autoComplete.set(Settings.completeAuto(preferences))
+    analyzeBeforeRun.set(Settings.analyzeRun(preferences))
+    keymap.set(Keymap.of(Settings.keysSet(preferences)).title)
+    autoImports.set(Settings.importsAuto(preferences))
+    foldImports.set(Settings.importsFold(preferences))
+    starClasses.set(Settings.importsStar(preferences).max(1))
+    starStatics.set(Settings.importsStarStatic(preferences).max(1))
+    // Only somebody who never used aivrelon gets the simple view. Everybody else keeps what they had.
+    val fresh =
+      Vector("performance", "aivrelonDesign", "lumaDesign", "setup.asked").forall(preferences.get(_, null) == null)
+    if fresh then
+      setup = Setup.simple
+      Seq(
+        aiEnabled,
+        aiCodeAccess,
+        aiDatabaseAccess,
+        aiTerminalAccess,
+        aiDebugAccess
+      ).foreach(_.set(false))
+      Settings.setupAsked(preferences) = "no"
+    else Setup.read(Settings.setup(preferences)).foreach(kept)
+    custom
+
+  /** Keeps the settings, with the theme the person made. */
+  def save(preferences: Preferences, custom: Option[ThemeDefinition]): Unit =
+    Settings.setup(preferences) = setup.json
+    Language.values.foreach(language =>
+      Settings.language(language.title)(preferences) = (languageEnabled(language))
+    )
+    Settings.database(preferences) = databaseEnabled.get()
+    Settings.docker(preferences) = dockerEnabled.get()
+    Settings.ai(preferences) = aiEnabled.get()
+    Settings.aiCode(preferences) = aiCodeAccess.get()
+    Settings.aiDatabase(preferences) = aiDatabaseAccess.get()
+    Settings.aiTerminal(preferences) = aiTerminalAccess.get()
+    Settings.aiDebug(preferences) = aiDebugAccess.get()
+    Settings.codexAdapter(preferences) = true
+    Settings.provider(preferences) = provider.get()
+    Settings.aivrelonDesign(preferences) = true
+    Settings.performance(preferences) = performance.get()
+    Settings.theme(preferences) = theme.get()
+    custom.foreach(made => Settings.customTheme(preferences) = made.serialized)
+    Settings.accent(preferences) = accent.get()
+    Settings.fontSize(preferences) = fontSize.get()
+    Settings.glass(preferences) = glass.get()
+    Settings.strength(preferences) = strength.get()
+    Settings.iconVivid(preferences) = iconVivid.get()
+    Settings.iconDepth(preferences) = iconDepth.get()
+    Settings.iconTheme(preferences) = iconMatchesTheme.get()
+    Settings.completeAuto(preferences) = autoComplete.get()
+    Settings.analyzeRun(preferences) = analyzeBeforeRun.get()
+    Settings.keysSet(preferences) = keymap.get()
+    Settings.importsAuto(preferences) = autoImports.get()
+    Settings.importsFold(preferences) = foldImports.get()
+    Settings.importsStar(preferences) = starClasses.get()
+    Settings.importsStarStatic(preferences) = starStatics.get()
+    preferences.flush()

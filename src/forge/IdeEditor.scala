@@ -412,7 +412,7 @@ private[forge] trait IdeEditor:
       override def tidy(removeOnly: Boolean)(done: Vector[TextEdit] => Unit): Boolean = help.organize(removeOnly)(done)
       def dress(box: javafx.scene.Parent): Unit =
         box.getStylesheets.setAll(root.getScene.getStylesheets)
-        box.setStyle(themeTokens)
+        box.setStyle(appearance.tokens)
   )
 
   /** The text of the editor, put together once for a change: `getText` builds it anew from every line each time. */
