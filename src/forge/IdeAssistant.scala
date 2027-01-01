@@ -321,13 +321,12 @@ private[forge] trait IdeAssistant:
     sendButton.setOnAction(_ => sendAiPrompt())
     stopAiButton.setDisable(true)
     stopAiButton.setOnAction(_ => cancelAi())
-    voiceButton.setOnAction(_ => if PlatformTools.mac then toggleVoice() else toggleWhisper())
     sendButton.setGraphic(icon("send"))
     sendButton.setText("")
     sendButton.setAccessibleText("Send")
     stopAiButton.visibleProperty().bind(stopAiButton.disableProperty().not())
     stopAiButton.managedProperty().bind(stopAiButton.visibleProperty())
-    val actions = HBox(6, voiceButton, check, spacerHBox(), stopAiButton, sendButton)
+    val actions = HBox(6, voice.button, check, spacerHBox(), stopAiButton, sendButton)
     actions.setAlignment(Pos.CENTER_LEFT)
     val quick = VBox(
       9,
@@ -643,6 +642,19 @@ private[forge] trait IdeAssistant:
 
   private[forge] def modelLabel: String =
     CliKind.values.find(_.displayName == state.provider.get()).flatMap(chosenModel).fold("")(" · " + _.toUpperCase)
+
+  /** Voice input into the assistant's text. */
+  private[forge] lazy val voice = VoiceInput(
+    aiInput,
+    sendButton,
+    aiInputHint,
+    () => activeAi.nonEmpty,
+    (role, text) => { appendChat(role, text); () },
+    setStatus,
+    taskQueue,
+    ui,
+    () => nativeHelper()
+  )
 
   private[forge] def appendChat(role: String, text: String, model: String = modelLabel): VBox =
     chatMessages.getChildren.removeAll(welcome, diagnosticSummary, related)
