@@ -225,10 +225,16 @@ object JavaCode:
 
   /** Gives the method around `line` of `file` the parameters in `wanted`, as in `String b, int a, int limit = 10`: the
     * calls keep their values by the names of the parameters, and a new parameter takes the value after `=`. Without
-    * knowing the types of a whole project, it refuses whenever a call could mean another method.
+    * knowing the types of a whole project, it refuses whenever a call could mean another method, or when a file of
+    * another language (`foreign`, like Kotlin) names it.
     */
-  def change(files: Vector[Analyzer.Source], file: String, line: Int, wanted: String): Either[String, Changed] =
-    val java = files.filter(_.language == Language.Java)
+  def change(
+    java: Vector[Analyzer.Source],
+    foreign: Vector[Analyzer.Source],
+    file: String,
+    line: Int,
+    wanted: String
+  ): Either[String, Changed] =
     val units = parse(java, attributed = true)
     for
       unit <- units.find(_.source.name == file).toRight("Only a Java method can be changed")
@@ -276,9 +282,9 @@ object JavaCode:
         )
           .map(node => s"${other.source.name}:${other.line(other.at(node))}")
       ).headOption.map(place => s"Another $name with ${old.size} values is declared at $place").toLeft(())
-      _ <- files.find(other =>
-        other.language == Language.Kotlin && word(name).findFirstIn(Analyzer.blank(other.text)).nonEmpty
-      ).map(other => s"$name is also named in ${other.name}, which cannot be changed").toLeft(())
+      _ <- foreign.find(other => word(name).findFirstIn(Analyzer.blank(other.text)).nonEmpty).map(other =>
+        s"$name is also named in ${other.name}, which cannot be changed"
+      ).toLeft(())
       _ <- java.find(other =>
         ("::\\s*" + java_quote(name) + "(?![\\w$])").r.findFirstIn(Analyzer.blank(other.text)).nonEmpty
       ).map(other => s"$name is passed on as ::$name in ${other.name}").toLeft(())

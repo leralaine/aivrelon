@@ -56,11 +56,9 @@ private[forge] trait IdeRefactoring:
     some: Vector[SourceFile],
     texts: SourceFile => String
   ): String =
-    val declared = if here.language == Language.Java then
-      JavaCode.symbols(Vector(here)).filter(_.name == word).map(symbol =>
-        symbol.label + "  ·  line " + (symbol.line + 1)
-      )
-    else Vector.empty
+    val declared = LanguageSupport.of(here.language).refactoring.symbols.fold(Vector.empty[String])(reader =>
+      reader.read(Vector(here)).filter(_.name == word).map(symbol => symbol.label + "  ·  line " + (symbol.line + 1))
+    )
     val pattern = ("(?<![\\w$])" + java.util.regex.Pattern.quote(word) + "(?![\\w$])").r
     val places = some.map(file =>
       file.name -> pattern.findAllIn(Analyzer.blank(if file == opened then here.text else texts(file))).size
@@ -126,7 +124,7 @@ private[forge] trait IdeRefactoring:
   private[forge] def reformat(): Unit =
     val (opened, text) = (currentFile, editorText)
     val others = if project.isEmpty then Vector.empty
-    else files.filter(file => file != opened && (file.language == Language.Java || file.language == Language.Kotlin))
+    else files.filter(file => file != opened && LanguageSupport.related(opened.language, file.language))
     val read = others.map(file => file -> textOf(file)).toMap
     Reformat(
       Analyzer.Source(opened.name, opened.language, text),

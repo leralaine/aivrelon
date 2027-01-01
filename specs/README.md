@@ -148,15 +148,21 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-141](aivrelon-141/spec.md) | Roadmap for the next stage: agents, light base, cleanup | Merged |
 | [aivrelon-142](aivrelon-142/spec.md) | Finish the language contract (R1, 2.3): running | Merged |
 | [aivrelon-143](aivrelon-143/spec.md) | Issue-to-PR pipeline: stages, approvals and GitHub | Merged |
+| [aivrelon-144](aivrelon-144/spec.md) | Light base and packs, chosen at the first start (R2) | Merged |
 | [aivrelon-145](aivrelon-145/spec.md) | A real plugin catalog and package delivery (R5) | Merged |
+| [aivrelon-146](aivrelon-146/spec.md) | Checks on real projects and leftover fixes (R6) | Merged |
 | [aivrelon-147](aivrelon-147/spec.md) | Debugging and lexing behind the language contract (R1, 2.3) | Merged |
 | [aivrelon-148](aivrelon-148/spec.md) | Issue-to-PR pipeline window | Merged |
-| [aivrelon-149](aivrelon-149/spec.md) | Plugin fixes for the LTS release of Plugin Studio | Done, not merged |
-| [aivrelon-151](aivrelon-151/spec.md) | Diagnostics and code servers behind the language contract | Done, not merged |
-| [aivrelon-153](aivrelon-153/spec.md) | Completion and imports behind the language contract | Done, not merged |
-| [aivrelon-156](aivrelon-156/spec.md) | Voice as a component of the window (R1 2.1) | Done, not merged |
-| [aivrelon-157](aivrelon-157/spec.md) | Downloads as a component of the window (R1 2.1) | Done, not merged |
-| [aivrelon-158](aivrelon-158/spec.md) | Appearance as a component of the window (R1 2.1) | Done, not merged |
-| [aivrelon-159](aivrelon-159/spec.md) | Settings pages as a component of the window (R1 2.1) | Done, not merged |
-| [aivrelon-161](aivrelon-161/spec.md) | Debugging as a component of the window (R1 2.1) | Done, not merged |
-| [aivrelon-162](aivrelon-162/spec.md) | Running as a component of the window (R1 2.1) | Done, not merged |
+| [aivrelon-149](aivrelon-149/spec.md) | Plugin fixes for the LTS release of Plugin Studio | Merged |
+| [aivrelon-151](aivrelon-151/spec.md) | Diagnostics and code servers behind the language contract | Merged |
+| [aivrelon-152](aivrelon-152/spec.md) | Base without pack contents (R2) | Merged |
+| [aivrelon-153](aivrelon-153/spec.md) | Completion and imports behind the language contract | Merged |
+| [aivrelon-154](aivrelon-154/spec.md) | Formatting and refactoring behind the language contract | Merged |
+| [aivrelon-155](aivrelon-155/spec.md) | Import from IntelliJ and VS Code at the first start (R8) | Merged |
+| [aivrelon-156](aivrelon-156/spec.md) | Voice as a component of the window (R1 2.1) | Merged |
+| [aivrelon-157](aivrelon-157/spec.md) | Downloads as a component of the window (R1 2.1) | Merged |
+| [aivrelon-158](aivrelon-158/spec.md) | Appearance as a component of the window (R1 2.1) | Merged |
+| [aivrelon-159](aivrelon-159/spec.md) | Settings pages as a component of the window (R1 2.1) | Merged |
+| [aivrelon-160](aivrelon-160/spec.md) | Make the changing-folder plugin test deterministic | Merged |
+| [aivrelon-161](aivrelon-161/spec.md) | Debugging as a component of the window (R1 2.1) | Merged |
+| [aivrelon-162](aivrelon-162/spec.md) | Running as a component of the window (R1 2.1) | Merged |

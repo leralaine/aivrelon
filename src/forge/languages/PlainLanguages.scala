@@ -12,6 +12,7 @@ abstract class PlainLanguage(
   val lexing = Lexing(slashComments = false)
   def imports(text: String): Boolean = false
   override def importing: Importing = Importing.Never
+  override def openOrder(name: String): Int = 2
 
 private val markup = "Colours and completion of words · nothing to run"
 
@@ -62,5 +63,8 @@ object JsonLanguage extends PlainLanguage(Language.Json, markup, Some(WebKind.Js
     override def whileTyping = false
 
 object TextLanguage extends PlainLanguage(Language.Text, "Plain text", folding = Folding.Never):
+  override def openOrder(name: String): Int = 3
+  override val refactoring: Refactoring = new Refactoring:
+    override def duplicates = false
   override val completing: Completing = new Completing:
     override def whileTyping = false

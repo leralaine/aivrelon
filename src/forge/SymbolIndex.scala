@@ -75,19 +75,19 @@ final class SymbolIndex(most: Int = Outline.shown):
     // more than reading it.
     Threads.parallel(changed.grouped(SymbolIndex.batch).toVector) { group =>
       val read = group.map((file, held, at, stamp) => (file, at, stamp, held.orElse(Try(peek(file)).toOption)))
-      val java = read.collect {
-        case (file, _, _, Some(text)) if file.language == Language.Java =>
-          Analyzer.Source(file.name, file.language, text)
-      }
-      val together = JavaCode.symbols(java).groupBy(_.file)
-      // Nothing at all from many files means one of them stopped the compiler: then each is asked by itself.
-      val alone = together.isEmpty && java.size > 1
+      def reader(file: SourceFile) = LanguageSupport.of(file.language).refactoring.symbols
+      val sources = read.collect { case (file, _, _, Some(text)) => reader(file).map(_ -> file -> text) }.flatten
+        .groupMap(_._1._1)((found, text) => Analyzer.Source(found._2.name, found._2.language, text))
+      val together = sources.map((reader, files) => reader -> reader.read(files).groupBy(_.file))
       read.foreach { (file, at, stamp, text) =>
         val symbols = text.fold(Vector.empty[JavaCode.Symbol]) { text =>
-          if file.language != Language.Java then
-            Outline.of(file.name, text, most).map((name, line) => JavaCode.Symbol(name, name, file.name, line, false))
-          else if alone then JavaCode.symbols(Vector(Analyzer.Source(file.name, file.language, text)))
-          else together.getOrElse(file.name, Vector.empty)
+          reader(file) match
+            case None =>
+              Outline.of(file.name, text, most).map((name, line) => JavaCode.Symbol(name, name, file.name, line, false))
+            // Nothing at all from many files means one of them stopped the compiler: then each is asked by itself.
+            case Some(one) if together(one).isEmpty && sources(one).size > 1 =>
+              one.read(Vector(Analyzer.Source(file.name, file.language, text)))
+            case Some(one) => together(one).getOrElse(file.name, Vector.empty)
         }
         known.put(at, stamp -> symbols)
       }

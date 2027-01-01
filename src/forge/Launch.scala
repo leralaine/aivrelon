@@ -145,7 +145,7 @@ object LaunchPlan:
 final class Supervisor(event: (String, String, String) => Unit):
   private val running = scala.collection.mutable.Map.empty[String, Job]
   private var closed = false
-  private val path = PlatformTools.search
+  private def path = PlatformTools.search
   private def executable(name: String): String =
     if name.contains("/") || Path.of(name).isAbsolute || name.contains(java.io.File.separator) then name
     else

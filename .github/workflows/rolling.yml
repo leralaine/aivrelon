@@ -32,7 +32,7 @@ jobs:
         run: |
           gh release list --limit 100 --json tagName --jq '.[].tagName | select(endswith("-rolling"))' \
             | sort -rV | tail -n +11 | while read -r old; do gh release delete "$old" --yes; done
-  # The packages that catalog.json on main names. Building runs the project with a read-only token and nothing else
+  # The packages that catalog.json and packs.json on main name. Building runs the project with a read-only token and nothing else
   # in its environment; only the job below may write, and it builds nothing. Their names hold the start of their
   # digest, so a published package never changes: only new ones are uploaded. docs/plugins/packages.md.
   packages:
@@ -50,10 +50,12 @@ jobs:
           curl -fsSL -o cli.gz https://github.com/VirtusLab/scala-cli/releases/download/v1.20.0/scala-cli-x86_64-pc-linux.gz
           echo "851f337e64168fcb884d747ec44d45ced66b4426ce2b0a1b95c920118e197d29  cli.gz" | sha256sum -c
           gunzip -c cli.gz | sudo tee /usr/local/bin/scala-cli > /dev/null && sudo chmod +x /usr/local/bin/scala-cli && rm cli.gz
-      - name: Pack the examples
+      - name: Pack the examples and the packs of aivrelon's code
         run: |
+          # ktfmt goes into the Kotlin pack; the script checks its digest.
+          scala-cli run tools/FetchKtfmt.scala --jvm system --server=false
           scripts/catalog.sh --packages packages
-          git diff --exit-code catalog.json || { echo "catalog.json is out of date: run scripts/catalog.sh"; exit 1; }
+          git diff --exit-code catalog.json packs.json || { echo "catalog.json or packs.json is out of date: run scripts/catalog.sh"; exit 1; }
       - uses: actions/upload-artifact@v7
         with: { name: plugin-packages, path: packages/, retention-days: 3 }
 
@@ -73,7 +75,7 @@ jobs:
         run: |
           if ! gh release view plugins > /dev/null 2>&1; then
             gh release create plugins --prerelease --latest=false --target "$SHA" \
-              --title "Plugin packages" --notes "The packages of the plugin catalog (catalog.json). aivrelon installs them from Settings → Plugins → Catalog."
+              --title "Plugin packages" --notes "The packages of the plugin catalog (catalog.json) and the packs of aivrelon's code (packs.json). aivrelon installs them from Settings → Plugins → Catalog and File → Packs…."
           fi
           have=$(gh release view plugins --json assets --jq '.assets[].name')
           for file in packages/*; do

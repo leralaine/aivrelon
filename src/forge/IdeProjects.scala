@@ -23,9 +23,7 @@ private[forge] trait IdeProjects:
       if file == currentFile then imports.edit(text) else file.code = text
     if onSave("imports")(kind) then put(Imports.removeUnused(file.language, file.code))
     if onSave("format")(kind) then
-      val formatted =
-        if file.language == Language.Kotlin then Reformat.kotlin(file.code) else Reformat.layout(file.code)
-      formatted.foreach(put)
+      LanguageSupport.of(file.language).refactoring.layout.foreach(_(file.code).foreach(put))
 
   private[forge] def saveFile(file: SourceFile, asked: Boolean = false): Boolean =
     try
@@ -642,8 +640,10 @@ private[forge] trait IdeProjects:
   ): Unit =
     val open = file.orElse(project.flatMap(_.paths.get(currentFile)))
     val node = wanted.orElse(open.flatMap(NodeProject.of(nodes, _))).orElse(nodes.headOption)
-    // Java, Kotlin and Python: by the file in front, or when the project has no tests of another kind.
-    val own = open.exists(path => Vector(".java", ".kt", ".py").exists(path.toString.endsWith))
+    // The tests of the build (Java, Kotlin, Python): by the file in front, or when the project has no tests of another
+    // kind.
+    val runner = open.flatMap(path => LanguageSupport.named(path.toString)).map(_.running.tests)
+    val own = runner.contains(Testing.Build)
     val other = Option.when(wanted.isEmpty && (own || node.isEmpty && dotnet.isEmpty))(project.flatMap(found =>
       ProjectTests.find(found.root, open).map(found.root -> _)
     )).flatten
@@ -657,7 +657,7 @@ private[forge] trait IdeProjects:
     if coverage then
       setStatus("Coverage works for Java and Kotlin (Maven, Gradle) and for Python (pytest)")
       return
-    val sharp = wanted.isEmpty && dotnet.nonEmpty && (open.exists(_.toString.endsWith(".cs")) || nodes.isEmpty)
+    val sharp = wanted.isEmpty && dotnet.nonEmpty && (runner.contains(Testing.Dotnet) || nodes.isEmpty)
     if file.nonEmpty && !file.exists(path => Tests.file(path.toString.replace('\\', '/'))) then
       setStatus(if sharp then "This file has no tests. Their names end with Tests.cs"
       else "This file has no tests. Their names end with .test or .spec")
@@ -747,7 +747,7 @@ private[forge] trait IdeProjects:
     projectButton.setText(projectName)
     projectButton.setTooltip(Tooltip(next.map(_.root.toString).getOrElse("Open a project")))
     root.getScene.getWindow.asInstanceOf[Stage].setTitle("aivrelon — " + projectName)
-    currentFile = SourceFile("No file", Language.Text, "")
+    currentFile = SourceFile.none
     codeArea.setEditable(false)
     updatingEditor = true
     codeArea.clear()
@@ -768,10 +768,9 @@ private[forge] trait IdeProjects:
     scheduleDiagnostics()
     val enabled = files.filter(f => state.languageEnabled(f.language))
     // Settings and pages are rarely what somebody wants to see first.
-    def rank(file: SourceFile) = file.language match
-      case Language.Text                                => 3
-      case Language.Json | Language.Html | Language.Css => 2
-      case _ => if file.name.contains(".config.") then 1 else if file.name.endsWith("Program.cs") then -1 else 0
+    def rank(file: SourceFile) = LanguageSupport.of(file.language).openOrder(file.name) match
+      case 0     => if file.name.contains(".config.") then 1 else 0
+      case other => other
     // While the last session is restored, its own tabs are opened instead of one file.
     if restoring.isEmpty then enabled.minByOption(rank).foreach(openFile)
     if enabled.isEmpty then setStatus("No supported files in " + projectName)
