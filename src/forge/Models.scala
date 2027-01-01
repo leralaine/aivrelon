@@ -52,6 +52,10 @@ enum PerformanceMode(val title: String, val subtitle: String):
   case Balanced extends PerformanceMode("Balanced", "Editor, AI and core tools")
   case Full extends PerformanceMode("Full IDE", "All analyzers and advanced debugging")
 
+object SourceFile:
+  /** What the editor holds while no file is open. */
+  def none: SourceFile = SourceFile("No file", Language.Text, "")
+
 case class SourceFile(val name: String, val language: Language, val initialCode: String):
   private val buffer = new StringBuilder(initialCode)
   def code: String = buffer.toString

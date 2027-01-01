@@ -100,6 +100,7 @@ object GoLanguage extends LanguageSupport:
     override def put(code: String, path: String, limits: StarLimits): String =
       ImportTables.addPackage(language, code, path)
     override def removeUnused(code: String): String = Imports.removeUnusedPackages(language, code)
+    override def removesUnused = true
 
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean =

@@ -193,6 +193,7 @@ class ReviewFixesTest extends munit.FunSuite:
       "class Names {\n  static String replace(char from, char to) {\n    return \"\";\n  }\n  void use(String text) {\n    String a = text.replace('a', 'b');\n    String b = replace('c', 'd');\n    String c = Names.replace('e', 'f');\n  }\n}\n"
     val result = JavaCode.change(
       Vector(Analyzer.Source("Names.java", Language.Java, code)),
+      Vector.empty,
       "Names.java",
       1,
       "char to, char from"
