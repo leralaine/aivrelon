@@ -81,14 +81,13 @@ private[forge] trait IdeRunning:
       case None        => setStatus("No project here runs by itself. Libraries are started by their tests")
   }
 
-  /** Reads every file of the project for leaks, lazy loading and their kind. Python is also checked by its own
-    * programs, which takes a moment: `done` gets everything.
+  /** Reads every file of the project for leaks, lazy loading and their kind. Languages with project checks (Python) are
+    * also checked by their own programs, which takes a moment: `done` gets everything.
     */
   private[forge] def analyze(done: Vector[Diagnostic] => Unit): Unit =
-    val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
     val (opened, shown) = (project, files)
     val read = shown.filter(file =>
-      wanted(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)
+      Analyzer.reads(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)
     )
     val text = textsBeside
     setStatus("Analyzing…")
@@ -101,52 +100,60 @@ private[forge] trait IdeRunning:
         found.foreach(analyzed(_, done))
     }
   private lazy val analysis = Tasks.Latest()
+
+  /** The project checks that are installed, for the languages of the project that are turned on. */
+  private def installedChecks: Vector[ProjectChecks] = LanguageSupport.all.filter(one =>
+    state.languageEnabled(one.language) && files.exists(_.language == one.language)
+  ).flatMap(_.diagnostics.projectChecks).filter(_.installed())
+
   private def analyzed(found: Vector[Diagnostic], done: Vector[Diagnostic] => Unit): Unit =
     analyzerProblems = found
     showProblems()
-    val python = project.filter(_ =>
-      state.languageEnabled(Language.Python) && files.exists(_.language == Language.Python) && PythonHelp.installed
-    )
-    python match
-      case None       => done(inspections.apply(analyzerProblems))
-      case Some(open) =>
-        whenSaved:
-          setStatus("Checking Python…")
-          InBackground(PythonHelp.check(open.root, trust.trusted(open.root))) { found =>
-            if project.contains(open) then
-              found.failed.foreach(error => setStatus("Python was not checked: " + InBackground.message(error)))
-              projectProblems = projectProblems.filterNot(item =>
-                item.source.startsWith("Ruff") || item.source.startsWith("basedpyright")
-              ) ++ found.getOrElse(Vector.empty)
-              showProblems()
-              done(inspections.apply(analyzerProblems ++ found.getOrElse(Vector.empty)))
-          }
+    val checks = installedChecks
+    project match
+      case Some(open) if checks.nonEmpty => whenSaved(projectChecks(open, checks, Vector.empty, done))
+      case _                             => done(inspections.apply(analyzerProblems))
 
-  /** True when Python checks were offered and the person took them. */
-  private[forge] def offerPythonChecks(): Boolean =
-    project.nonEmpty && files.exists(_.language == Language.Python) && !PythonHelp.installed && {
-      val install = ButtonType("Install", ButtonBar.ButtonData.OK_DONE)
-      val later = ButtonType("Not now", ButtonBar.ButtonData.CANCEL_CLOSE)
-      val yes = ui.choose(
-        "Python checks are not installed",
-        "Ruff and basedpyright find mistakes before the program runs and mend many of them.\n" +
-          "They are downloaded from PyPI into " + PythonHelp.home + " (about 80 MB).",
-        Vector(install, later)
-      ) == install
-      if yes then installPythonChecks()
-      yes
-    }
-  private[forge] def installPythonChecks(): Unit = project.foreach { open =>
-    runs.runTool("Python checks", open.root, PythonHelp.install) { done =>
+  /** Runs the project checks one after another; `done` gets the analyzer's problems and all of theirs. */
+  private def projectChecks(
+    open: Project,
+    left: Vector[ProjectChecks],
+    seen: Vector[Diagnostic],
+    done: Vector[Diagnostic] => Unit
+  ): Unit = left.headOption match
+    case None         => done(inspections.apply(analyzerProblems ++ seen))
+    case Some(checks) =>
+      setStatus(s"Checking ${checks.name}…")
+      InBackground(checks.check(open.root, trust.trusted(open.root))) { found =>
+        if project.contains(open) then
+          found.failed.foreach(error => setStatus(s"${checks.name} was not checked: " + InBackground.message(error)))
+          projectProblems = projectProblems.filterNot(item => checks.sources.exists(item.source.startsWith)) ++
+            found.getOrElse(Vector.empty)
+          showProblems()
+          projectChecks(open, left.tail, seen ++ found.getOrElse(Vector.empty), done)
+      }
+
+  /** True when project checks were offered and the person took them. */
+  private[forge] def offerProjectChecks(): Boolean =
+    project.nonEmpty && LanguageSupport.all.filter(one => files.exists(_.language == one.language))
+      .flatMap(_.diagnostics.projectChecks).find(!_.installed()).exists { checks =>
+        val install = ButtonType("Install", ButtonBar.ButtonData.OK_DONE)
+        val later = ButtonType("Not now", ButtonBar.ButtonData.CANCEL_CLOSE)
+        val yes = ui.choose(s"${checks.name} checks are not installed", checks.offer, Vector(install, later)) == install
+        if yes then installChecks(checks)
+        yes
+      }
+  private[forge] def installChecks(checks: ProjectChecks): Unit = project.foreach { open =>
+    runs.runTool(s"${checks.name} checks", open.root, checks.install) { done =>
       if done then
         help.restart()
         scheduleDiagnostics()
-        setStatus("Python checks are installed")
+        setStatus(s"${checks.name} checks are installed")
     }
   }
 
   private[forge] def analyzeNow(): Unit = if project.isEmpty then setStatus("Open a project folder first")
-  else if !offerPythonChecks() then
+  else if !offerProjectChecks() then
     analyze { found =>
       showConsole("Problems")
       setStatus(if found.isEmpty then "The analyzer found nothing. It does not see every mistake"
@@ -330,17 +337,18 @@ private[forge] trait IdeRunning:
                 debugger.startBrowser(BrowserPage(url, browser), open.root)
             }
 
-  /** The errors and warnings of the Scala compiler for the whole project, in Problems. */
-  private[forge] def checkScala(): Unit = project match
-    case None       => setStatus("Open a Scala project first")
+  /** The errors and warnings of the compiler of a language for the whole project, in Problems. */
+  private[forge] def checkProject(language: Language): Unit = project match
+    case None       => setStatus(s"Open a ${language.title} project first")
     case Some(open) =>
-      if !open.files.exists(_.language == Language.Scala) then setStatus("This project has no Scala files")
+      val check = LanguageSupport.of(language).diagnostics.compilerCheck
+      if !open.files.exists(_.language == language) || check.isEmpty then
+        setStatus(s"This project has no ${language.title} files")
       else
-        InBackground(Checks.scalaCommands(open.root)) { found =>
+        InBackground(check.get.commands(open.root)) { found =>
           val commands = found.getOrElse(Vector.empty)
-          if commands.isEmpty then
-            setStatus("Scala needs scala-cli, or sbt for build.sbt: Tools → AI Setup lists how to get them")
-          else runChecks(commands, open.root)((_, result) => Checks.scalac(open.root, open.root, result.all))
+          if commands.isEmpty then setStatus(check.get.missing)
+          else runChecks(commands, open.root)((_, result) => check.get.read(open.root, result))
         }
 
   /** Shows what every line of the open Scala file gives. */

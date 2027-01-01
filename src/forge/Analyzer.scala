@@ -6,23 +6,47 @@ package forge
 object Analyzer:
   case class Source(name: String, language: Language, text: String)
 
+  /** Reads the files of the languages that share it. `all` is every file given, the settings of Spring included. */
+  trait Reader:
+    def find(files: Vector[Source], all: Vector[Source]): Vector[Diagnostic]
+
+  /** Whether Analyze Project and the agents read the files of a language. */
+  def reads(language: Language): Boolean = LanguageSupport.of(language).diagnostics.analyzed
+
+  /** Each file goes to the reader of its language; a file of a language without one is only there to be looked up. */
   def find(files: Vector[Source]): Vector[Diagnostic] =
-    val jvm = files.filter(file => file.language == Language.Java || file.language == Language.Kotlin).map(Parsed(_))
-    val entities = jvm.flatMap(entitiesOf).map(entity => entity.name -> entity).toMap
-    // Each language is read by the parser of its compiler. Where that is not possible, and where Kotlin uses entities
-    // written in Java, the simpler check of the text is left.
-    val open = OpenInView.on(files)
-    val java = JavaLazy.find(files.filter(_.language == Language.Java), open)
-    val kotlin = KotlinLazy.find(files.filter(_.language == Language.Kotlin), open)
-    def followed(file: Parsed) = (if file.source.language == Language.Java then java else kotlin).nonEmpty
-    (jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, followed(file))) ++
-      java.getOrElse(Vector.empty) ++ kotlin.getOrElse(Vector.empty) ++
-      JavaCode.problems(files.filter(_.language == Language.Java), files.filter(_.language == Language.Kotlin)) ++
-      files.filter(_.language == Language.Python).flatMap(python) ++
-      files.filter(file => file.language == Language.JavaScript || file.language == Language.TypeScript).flatMap(
-        script
-      ))
+    val read = files.flatMap(file => LanguageSupport.of(file.language).diagnostics.analyzer.map(_ -> file))
+    read.map(_._1).distinct.flatMap(reader => reader.find(read.collect { case (`reader`, file) => file }, files))
       .distinctBy(found => (found.file, found.line, found.message)).sortBy(found => (found.file, found.line))
+
+  /** The languages of the JVM: leaks, habits that bite and lazy loading of Hibernate, and what the parser of each
+    * compiler finds.
+    */
+  object Jvm extends Reader:
+    def find(files: Vector[Source], all: Vector[Source]): Vector[Diagnostic] =
+      val jvm = files.map(file => Parsed(file, dialect(file.language)))
+      val entities = jvm.flatMap(entitiesOf).map(entity => entity.name -> entity).toMap
+      // Each language is read by the parser of its compiler. Where that is not possible, and where one language uses
+      // entities written in another, the simpler check of the text is left.
+      val open = OpenInView.on(all)
+      val byParser = files.groupBy(_.language).map((language, mine) =>
+        language -> dialect(language).lazyLoading(mine, open)
+      )
+      def followed(file: Parsed) = byParser.get(file.source.language).flatten.nonEmpty
+      val (javac, others) = files.partition(file => dialect(file.language).javac)
+      jvm.flatMap(file => leaks(file) ++ habits(file) ++ hibernate(file, entities, followed(file))) ++
+        byParser.values.flatMap(_.getOrElse(Vector.empty)) ++ JavaCode.problems(javac, others)
+
+    private def dialect(language: Language): JvmAnalysis =
+      LanguageSupport.of(language).diagnostics.jvm.getOrElse(JvmAnalysis((_, _) => None))
+
+  /** Python: routes of FastAPI and files opened and never closed. */
+  object Python extends Reader:
+    def find(files: Vector[Source], all: Vector[Source]): Vector[Diagnostic] = files.flatMap(python)
+
+  /** JavaScript and TypeScript: listeners and timers that are added and never removed. */
+  object Scripts extends Reader:
+    def find(files: Vector[Source], all: Vector[Source]): Vector[Diagnostic] = files.flatMap(script)
 
   /** The code with comments and the insides of strings blanked out, so that places stay where they were. */
   private[forge] def blank(code: String): String =
@@ -39,7 +63,7 @@ object Analyzer:
   private case class Block(header: String, name: String, isClass: Boolean, start: Int, open: Int, close: Int):
     def has(annotation: String) = ("@" + annotation + "\\b").r.findFirstIn(header).nonEmpty
 
-  private final class Parsed(val source: Source):
+  private final class Parsed(val source: Source, val dialect: JvmAnalysis):
     val code: String = blank(source.text)
     val blocks: Vector[Block] =
       val found = Vector.newBuilder[Block]
@@ -206,7 +230,7 @@ object Analyzer:
         s"'${target.name}' is called from its own class, so its @Transactional does nothing here",
         "Call it from another bean, or make the caller @Transactional"
       )
-    val compared = if file.source.language != Language.Java then Vector.empty
+    val compared = if !file.dialect.identity then Vector.empty
     else
       """[\w)\]]\s*(==|!=)\s*"|"\s*(==|!=)\s*[\w(]""".r.findAllMatchIn(file.code).map(found =>
         file.report(
@@ -251,9 +275,9 @@ object Analyzer:
   private case class Lazy(field: String, hidden: Boolean, many: Boolean)
   private case class Entity(name: String, lazyFields: Vector[Lazy])
 
-  /** A class of Kotlin may have nothing but the round brackets, without a block in braces. */
+  /** A class may have nothing but the round brackets of its constructor, without a block in braces. */
   private def constructorOnly(file: Parsed): Vector[(String, String)] =
-    if file.source.language != Language.Kotlin then Vector.empty
+    if !file.dialect.constructorOnly then Vector.empty
     else
       """@Entity\b[^{};]*?\bclass\s+(\w+)\s*\(""".r.findAllMatchIn(file.code).map { found =>
         var depth = 1
@@ -313,7 +337,7 @@ object Analyzer:
               // Asking only for the id of one linked object needs no session.
               val access =
                 ("\\b" + variable + "\\s*(?:!!|\\?)?\\.\\s*(?:" + getter + "\\s*\\(\\s*\\)|" +
-                  (if file.source.language == Language.Kotlin then field.field + "\\b" else "(?!)") +
+                  (if file.dialect.properties then field.field + "\\b" else "(?!)") +
                   ")(?!\\s*(?:!!|\\?)?\\.\\s*(?:getId\\s*\\(|id\\b))").r
               access.findFirstMatchIn(body).map(found =>
                 file.report(

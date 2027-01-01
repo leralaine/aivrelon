@@ -57,11 +57,16 @@ class DotnetTest extends FunSuite:
       )
     )
     val more =
-      ImportTables.add(Language.CSharp, "using System;\nusing Xunit;\n\nclass A { }\n", "System.Text.StringBuilder")
+      Imports.put(
+        Language.CSharp,
+        "using System;\nusing Xunit;\n\nclass A { }\n",
+        "System.Text.StringBuilder",
+        StarLimits()
+      )
     assertEquals(more, "using System;\nusing System.Text;\nusing Xunit;\n\nclass A { }\n")
-    assertEquals(ImportTables.add(Language.CSharp, more, "System.Text.Encoding"), more)
+    assertEquals(Imports.put(Language.CSharp, more, "System.Text.Encoding", StarLimits()), more)
     assertEquals(
-      ImportTables.add(Language.CSharp, "namespace A;\n\nclass B { }\n", "System.Text.StringBuilder"),
+      Imports.put(Language.CSharp, "namespace A;\n\nclass B { }\n", "System.Text.StringBuilder", StarLimits()),
       "using System.Text;\n\nnamespace A;\n\nclass B { }\n"
     )
   }

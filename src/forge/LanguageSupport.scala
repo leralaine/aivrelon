@@ -45,6 +45,15 @@ trait LanguageSupport:
     */
   def outline(name: String, text: String): Option[Vector[(String, Int)]] = None
 
+  /** How its problems are found, and the programs that know it exactly. */
+  def diagnostics: Diagnostics = Diagnostics.Plain
+
+  /** What completion offers and what it guesses comes next. */
+  def completing: Completing = Completing.Plain
+
+  /** How its imports are read, put in order and added. */
+  def importing: Importing = Importing.Lines
+
 object LanguageSupport:
   private val known: Vector[LanguageSupport] = Vector(
     SwiftLanguage,
@@ -201,3 +210,268 @@ object Running:
 
   /** Java writes its output in UTF-8 whatever the computer's language. */
   val java: Vector[String] = Vector("java", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
+
+/** How the problems of one language are found: aivrelon's own look at the open file, the analyzer of the project, the
+  * programs that check it and the code server that knows it exactly. Every answer here is the one of a language where
+  * only brackets and quotes are looked at.
+  */
+trait Diagnostics:
+  /** Whether brackets and quotes are looked at: plain words in a page may hold any of them. */
+  def brackets: Boolean = true
+
+  /** The conventions of its names, when it has them. */
+  def naming: Option[Naming.Style] = None
+
+  /** Whether a statement ends with `;`, so that a line that surely ends without it is a mistake. */
+  def semicolons: Boolean = false
+
+  /** The parser of its compiler, which says the syntax errors exactly, and its name. */
+  def parser: Option[Parser] = None
+
+  /** The analyzer that reads its files in Analyze Project and for the agents; languages that read each other share one.
+    */
+  def analyzer: Option[Analyzer.Reader] = None
+
+  /** Whether Analyze Project reads its files. */
+  final def analyzed: Boolean = analyzer.nonEmpty
+
+  /** Whether the analyzer looks at the open file while it is written. */
+  def live: Boolean = false
+
+  /** How the analyzer of the JVM reads it. */
+  def jvm: Option[JvmAnalysis] = None
+
+  /** The code help that is downloaded when the person agrees. */
+  def download: Option[HelpDownload] = None
+
+  /** The program that knows the open file exactly, when it is there. `CodeServer` is the shared service; a language
+    * only says which program starts it.
+    */
+  def server(file: Path, at: HelpPlace): Option[HelpProgram] = None
+
+  /** What the line above the code says before the program first runs in a project. */
+  def serverNotice(title: String): String =
+    s"Exact hints and errors come from $title. It is a part of this project and runs on your computer."
+
+  /** Where Go to Definition looks. */
+  def definition: Definition = Definition.Server
+
+  /** The program that looks at the open text beside the code server. */
+  def linter: Option[Linter] = None
+
+  /** What the problems of the code server and of the linter make together. */
+  def merged(exact: Vector[Diagnostic], lint: Vector[Diagnostic]): Vector[Diagnostic] = exact ++ lint
+
+  /** Programs that check the whole project and are installed when the person agrees. */
+  def projectChecks: Option[ProjectChecks] = None
+
+  /** The check of the whole project by its compiler, in Code → Check … Project. */
+  def compilerCheck: Option[CompilerCheck] = None
+
+  /** How the architecture checks read its packages, imports and public declarations; None: they do not read it. */
+  def packages: Option[PackageSyntax] = None
+
+object Diagnostics:
+  /** A language where only brackets and quotes are looked at. */
+  object Plain extends Diagnostics
+
+/** The parser of a compiler: its name and the syntax errors of a text, None when it cannot read it. */
+final case class Parser(name: String, read: String => Option[Vector[Diagnostic]])
+
+/** How the analyzer of the JVM reads one of its languages. */
+final case class JvmAnalysis(
+  /** Lazy loading of Hibernate by the parser of the language's compiler; None when it cannot read the files. The flag
+    * says whether Spring keeps the session open in the view.
+    */
+  lazyLoading: (Vector[Analyzer.Source], Boolean) => Option[Vector[Diagnostic]],
+  /** The parser of javac reads it for unused names and nulls. */
+  javac: Boolean = false,
+  /** A field is read by its name, without a getter. */
+  properties: Boolean = false,
+  /** A class may be only its constructor in round brackets. */
+  constructorOnly: Boolean = false,
+  /** `==` between strings compares the objects, not the letters. */
+  identity: Boolean = false
+)
+
+/** A code help that is downloaded when the person agrees. `name` is the language in sentences. */
+final case class HelpDownload(
+  name: String,
+  wanted: () => JvmHelp.Package,
+  terms: String,
+  installed: Path => Boolean
+):
+  def title: String = name + " Code Help"
+
+/** What the window knows when it asks for the code server of the open file. */
+final case class HelpPlace(
+  root: Option[Path],
+  models: ProjectModels,
+  trusted: Path => Boolean,
+  /** The TypeScript of the computer, when there is one. */
+  typescript: () => Option[String],
+  /** The title and the command of the C# server, when one is found. */
+  csharp: Option[(String, Vector[String])]
+)
+
+/** Where Go to Definition looks. */
+enum Definition:
+  /** The code server. */
+  case Server
+
+  /** The component whose selector is the tag under the cursor, in the files of a language. */
+  case Tag(in: Language)
+
+/** Programs that look at the open text beside the code server. */
+enum Linter:
+  /** Ruff, installed by the project checks. */
+  case Ruff
+
+  /** ESLint of the project's Node.js package. */
+  case Eslint
+
+/** Programs that check the whole project, installed into aivrelon's own folder when the person agrees. */
+final case class ProjectChecks(
+  /** The language, as in "Install Python Checks". */
+  name: String,
+  /** What they do and where they come from, for the question before the download. */
+  offer: String,
+  installed: () => Boolean,
+  install: Vector[Vector[String]],
+  /** The problems of the project; the flag says whether the project is trusted. */
+  check: (Path, Boolean) => Vector[Diagnostic],
+  /** The sources of their problems, so that an older check is replaced. */
+  sources: Vector[String]
+)
+
+/** The check of a whole project by its compiler. */
+final case class CompilerCheck(
+  /** The commands that compile the project, with their names; empty when no compiler is found. */
+  commands: Path => Vector[(String, Vector[String])],
+  /** The problems in what a command wrote. */
+  read: (Path, ToolRun.Result) => Vector[Diagnostic],
+  /** What is said when no compiler is found. */
+  missing: String
+)
+
+/** How the architecture checks read the code of a language. */
+enum PackageSyntax:
+  /** A statement ends with `;` and a declaration starts with its type. */
+  case Semicolons
+
+  /** A statement may end with its line; `fun`, `val` and `var` declare, and block comments nest. */
+  case Lines
+
+/** What completion offers for one language and what it guesses comes next. Every answer here is the one of a language
+  * with no words of its own, where the shared ones fit.
+  */
+trait Completing:
+  /** Pieces of code by a word. */
+  def words: Vector[Completion] = Vector.empty
+
+  /** Short names that unfold into code, as IntelliJ IDEA has them; a word of the same name gives way to them. */
+  def templates: Vector[Completion] = Vector.empty
+
+  /** Whether the shared `if`, `for` and `println` and the shared guesses fit the language. */
+  def common: Boolean = true
+
+  /** What comes after the line typed so far, given without its spaces and never empty. */
+  def predict(line: String): Option[String] = if common then CompletionEngine.usual(line) else None
+
+  /** Whether the list opens by itself while typing: code does, words and data do not. */
+  def whileTyping: Boolean = true
+
+  /** Whether the pieces for the libraries of the file's Node.js package are offered. */
+  def libraries: Boolean = false
+
+object Completing:
+  /** A language with no words of its own. */
+  object Plain extends Completing
+
+/** How the imports of one language are read, put in order and added. Every answer here is the one of a language whose
+  * imports are lines that stand alone and that aivrelon does not find by itself.
+  */
+trait Importing:
+  /** Whether the language has imports at all. */
+  def written: Boolean = true
+
+  /** Whether a bracket opened in an import carries it on to the line that closes it. */
+  def brackets: Boolean = true
+
+  /** What else carries an import on to the next line. */
+  def ending: ImportEnd = ImportEnd.Line
+
+  /** Whether the lines inside `import (` … `)` are imports of their own and are sorted as such. */
+  def lists: Boolean = false
+
+  /** Whether an import keeps its place when the others are sorted: it runs code, or it has to come first. */
+  def stays(text: String): Boolean = false
+
+  /** What the imports are sorted by. */
+  def order(text: String): String = text.trim.stripSuffix(";")
+
+  /** Whether a comment right above the first code belongs to that code, so that a first import goes above it, while one
+    * at the very top belongs to the file.
+    */
+  def commentsAbove: Boolean = false
+
+  /** Whether an import names one class, `import a.b.C`, with stars, statics and aliases, which aivrelon sorts and
+    * shortens itself.
+    */
+  def classImports: Boolean = false
+
+  /** Whether such an import ends with `;`. */
+  def semicolon: Boolean = false
+
+  /** The family of languages whose files see each other's classes; None when the classes of a project are not read. */
+  def classes: Option[ClassSpace] = None
+
+  /** The classes of the standard library. */
+  def standard: ClassIndex = ClassIndex.empty
+
+  /** Whether the language brings a class of this name by itself, without an import. */
+  def builtIn(name: String): Boolean = false
+
+  /** What a file declares and imports, for the classes of its project. */
+  def scan(code: String): ClassIndex.Found = ClassIndex.Found(Set.empty, Set.empty)
+
+  /** What every file of a project sees without an import, from its files by name and their texts, read when asked for
+    * (None when a file cannot be read); None when nothing.
+    */
+  def everywhere(files: Vector[(String, () => Option[String])]): Option[ClassIndex.Found] = None
+
+  /** Names that the code uses but that come from nowhere, with the places they could come from. */
+  def missing(code: String, index: ClassIndex, only: String => Boolean): Vector[Imports.Missing] = Vector.empty
+
+  /** The code with the import of `path`, one of the choices of `missing`. */
+  def put(code: String, path: String, limits: StarLimits): String = code
+
+  /** The code without the imports that nothing uses. */
+  def removeUnused(code: String): String = code
+
+object Importing:
+  /** Imports are lines that stand alone. */
+  object Lines extends Importing
+
+  /** A language without imports. */
+  object Never extends Importing:
+    override def written = false
+
+/** What carries an import on to the next line, besides its brackets. */
+enum ImportEnd:
+  /** Nothing: it ends with its line. */
+  case Line
+
+  /** A backslash at the end of the line. */
+  case Backslash
+
+  /** It goes on up to its `;`. */
+  case Semicolon
+
+/** Languages whose files see each other's classes. */
+enum ClassSpace(
+  /** Whether the libraries of the project's build bring classes too. */
+  val libraries: Boolean
+):
+  case Jvm extends ClassSpace(true)
+  case Dotnet extends ClassSpace(false)

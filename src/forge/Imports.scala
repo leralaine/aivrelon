@@ -16,14 +16,14 @@ object CodeText:
 case class ImportBlock(first: Int, last: Int, count: Int):
   def lines: Int = last - first + 1
 
-/** An import of Java or Kotlin. */
+/** An import of one class, `import a.b.C`. */
 case class ClassImport(path: String, static: Boolean = false, alias: Option[String] = None):
   val name: String = path.split('.').last
   val owner: String = path.stripSuffix("." + name)
   def star: Boolean = name == "*"
   def write(language: Language): String =
     "import " + (if static then "static " else "") + path + alias.fold("")(" as " + _) +
-      (if language == Language.Java then ";" else "")
+      (if LanguageSupport.of(language).importing.semicolon then ";" else "")
 
 object Imports:
   private val line = """^\s*import\s+(static\s+)?([\w.]+(?:\.\*)?|`?[\w.`]+`?)(?:\s+as\s+(\w+))?\s*;?\s*(?://.*)?$""".r
@@ -35,6 +35,9 @@ object Imports:
 
   /** The imports at the top. An import further down, inside of a function for example, does not belong to them. */
   def block(language: Language, code: String): Option[ImportBlock] =
+    if LanguageSupport.of(language).importing.written then within(language, code) else None
+  private def within(language: Language, code: String): Option[ImportBlock] =
+    val rules = LanguageSupport.of(language).importing
     val lines = code.split("\n", -1)
     val masked = CodeText.mask(language, code).split("\n", -1)
 
@@ -42,7 +45,7 @@ object Imports:
     def finish(from: Int): Int =
       def text(index: Int) = masked(index)
       val opening = text(from).indexWhere("({".contains(_))
-      if opening >= 0 && language != Language.Cpp then
+      if opening >= 0 && rules.brackets then
         var depth = 0
         var index = from
         while {
@@ -50,9 +53,9 @@ object Imports:
           depth > 0 && index + 1 < lines.length
         } do index += 1
         index
-      else if language == Language.Python && text(from).trim.endsWith("\\") && from + 1 < lines.length then
+      else if rules.ending == ImportEnd.Backslash && text(from).trim.endsWith("\\") && from + 1 < lines.length then
         finish(from + 1)
-      else if language == Language.Rust && !text(from).contains(';') && from + 1 < lines.length then
+      else if rules.ending == ImportEnd.Semicolon && !text(from).contains(';') && from + 1 < lines.length then
         lines.indices.drop(from).find(text(_).contains(';')).getOrElse(from)
       else from
     def begins(index: Int) = masked(index).headOption.exists(!_.isWhitespace) && starts(language, lines(index).trim)
@@ -82,43 +85,35 @@ object Imports:
       case None        => code
       case Some(found) =>
         val inside = lines.slice(found.first, found.last + 1)
-        language match
-          case Language.Java | Language.Kotlin =>
-            val parsed = inside.filter(_.trim.nonEmpty).map(text => text -> parse(text))
-            // A comment between the imports belongs to one of them, so such a block stays in its order.
-            if parsed.exists((text, item) => item.isEmpty || text.contains("//")) then code
+        val rules = LanguageSupport.of(language).importing
+        if rules.classImports then
+          val parsed = inside.filter(_.trim.nonEmpty).map(text => text -> parse(text))
+          // A comment between the imports belongs to one of them, so such a block stays in its order.
+          if parsed.exists((text, item) => item.isEmpty || text.contains("//")) then code
+          else
+            (lines.take(found.first) ++ write(language, parsed.flatMap(_._2), limits) ++
+              lines.drop(found.last + 1)).mkString("\n")
+        else
+          // Only imports of one line can change places, and only with their neighbours.
+          val result = Vector.newBuilder[String]
+          var group = Vector.empty[String]
+          def flush(): Unit =
+            result ++= group.distinct.sortBy(rules.order)
+            group = Vector.empty
+          var open = 0
+          inside.zip(CodeText.mask(language, inside.mkString("\n")).split("\n", -1)).foreach { (text, masked) =>
+            val before = open
+            open += masked.count("({".contains(_)) - masked.count(")}".contains(_))
+            val listed = rules.lists && before == 1 && open == 1 && text.trim.nonEmpty && !text.trim.startsWith("//")
+            if listed ||
+              before == 0 && open == 0 && starts(language, text.trim) && !text.trim.endsWith("\\") && !rules.stays(text)
+            then group :+= text
             else
-              (lines.take(found.first) ++ write(language, parsed.flatMap(_._2), limits) ++
-                lines.drop(found.last + 1)).mkString("\n")
-          case Language.Text | Language.Html | Language.Css | Language.Json => code
-          case _                                                            =>
-            // Only imports of one line can change places, and only with their neighbours.
-            val result = Vector.newBuilder[String]
-            var group = Vector.empty[String]
-            def flush(): Unit =
-              result ++= group.distinct.sortBy(text =>
-                if language == Language.CSharp then CSharp.order(text) else text.trim.stripSuffix(";")
-              )
-              group = Vector.empty
-            var open = 0
-            val web = language == Language.JavaScript || language == Language.TypeScript
-            inside.zip(CodeText.mask(language, inside.mkString("\n")).split("\n", -1)).foreach { (text, masked) =>
-              val before = open
-              open += masked.count("({".contains(_)) - masked.count(")}".contains(_))
-              val listed = language == Language.Go && before == 1 && open == 1 && text.trim.nonEmpty &&
-                !text.trim.startsWith("//")
-              if listed ||
-                before == 0 && open == 0 && starts(language, text.trim) && !text.trim.endsWith("\\") &&
-                !(language == Language.Python && text.contains("__future__")) &&
-                // An import without a name runs the file, so its place matters.
-                !(web && !text.contains(" from "))
-              then group :+= text
-              else
-                flush()
-                result += text
-            }
-            flush()
-            (lines.take(found.first) ++ result.result() ++ lines.drop(found.last + 1)).mkString("\n")
+              flush()
+              result += text
+          }
+          flush()
+          (lines.take(found.first) ++ result.result() ++ lines.drop(found.last + 1)).mkString("\n")
 
   private def write(language: Language, all: Vector[ClassImport], limits: StarLimits): Vector[String] =
     def shorten(items: Vector[ClassImport], limit: Int): Vector[ClassImport] =
@@ -150,18 +145,15 @@ object Imports:
 
   private def insert(language: Language, lines: Vector[String], text: String): String =
     val code = lines.mkString("\n")
+    val rules = LanguageSupport.of(language).importing
     block(language, code) match
       case Some(found) =>
-        def key(value: String) =
-          if language == Language.CSharp then CSharp.order(value) else value.trim.stripSuffix(";")
         val candidates = (found.first to found.last).filter(index =>
-          parse(lines(index)).exists(!_.static) ||
-            language != Language.Java && language != Language.Kotlin && starts(language, lines(index).trim)
+          parse(lines(index)).exists(!_.static) || !rules.classImports && starts(language, lines(index).trim)
         )
-        val at = candidates.find(index => key(lines(index)) > key(text)).orElse(if language == Language.Java ||
-          language == Language.Kotlin
-        then candidates.lastOption.map(_ + 1)
-        else Some(found.last + 1)).getOrElse(found.first)
+        val at = candidates.find(index => rules.order(lines(index)) > rules.order(text)).orElse(
+          if rules.classImports then candidates.lastOption.map(_ + 1) else Some(found.last + 1)
+        ).getOrElse(found.first)
         (lines.take(at) ++ Vector(text) ++ lines.drop(at)).mkString("\n")
       case None =>
         val masked = CodeText.mask(language, code).split("\n", -1).toVector
@@ -171,7 +163,7 @@ object Imports:
               case -1 => 0
               // A comment right above the first code belongs to that code, one at the very top to the file.
               case first =>
-                if language == Language.Python then
+                if rules.commentsAbove then
                   (first - 1 to 0 by -1).find(index => lines(index).isBlank && index > 0).map(
                     _ + 1
                   ).getOrElse(if lines.head.startsWith("#") then first else 0)
@@ -201,36 +193,37 @@ object Imports:
     }
     (result.mkString("\n"), unknown)
 
-  def removeUnused(language: Language, code: String): String = language match
-    case Language.Java | Language.Kotlin =>
-      val lines = code.split("\n", -1).toVector
-      // A comment may point to a class too, so comments count as a use.
-      val used = "\\b\\w+\\b".r.findAllIn(lines.filter(parse(_).isEmpty).mkString("\n")).toSet
-      lines.filter(text =>
-        parse(text).forall(item =>
-          item.star || item.path.startsWith("kotlin.") || used(item.alias.getOrElse(item.name))
-        )
-      ).mkString("\n")
-    case Language.Go =>
-      val lines = code.split("\n", -1).toVector
-      val plain = "(?:import\\s+)?\"([\\w./-]+)\"".r
-      block(language, code).fold(code) { found =>
-        val body = CodeText.mask(language, lines.drop(found.last + 1).mkString("\n"))
-        lines.zipWithIndex.filter { (text, index) =>
-          text.trim match
-            // The name of a package from another place may differ from its path, so only known packages go.
-            case plain(path) if index >= found.first && index <= found.last && ImportTables.isGo(path) =>
-              s"\\b${Regex.quote(path.split('/').last)}\\s*\\.".r.findFirstIn(body).nonEmpty
-            case _ => true
-        }.map(_._1).mkString("\n")
-      }
-    case _ => code
+  def removeUnused(language: Language, code: String): String = LanguageSupport.of(language).importing.removeUnused(code)
+
+  /** Imports of one class that nothing uses. */
+  def removeUnusedClasses(code: String): String =
+    val lines = code.split("\n", -1).toVector
+    // A comment may point to a class too, so comments count as a use.
+    val used = "\\b\\w+\\b".r.findAllIn(lines.filter(parse(_).isEmpty).mkString("\n")).toSet
+    lines.filter(text =>
+      parse(text).forall(item => item.star || item.path.startsWith("kotlin.") || used(item.alias.getOrElse(item.name)))
+    ).mkString("\n")
+
+  /** Imports of packages of the standard library, `"path/name"`, whose `name.` the code does not use. */
+  def removeUnusedPackages(language: Language, code: String): String =
+    val lines = code.split("\n", -1).toVector
+    val plain = "(?:import\\s+)?\"([\\w./-]+)\"".r
+    block(language, code).fold(code) { found =>
+      val body = CodeText.mask(language, lines.drop(found.last + 1).mkString("\n"))
+      lines.zipWithIndex.filter { (text, index) =>
+        text.trim match
+          // The name of a package from another place may differ from its path, so only known packages go.
+          case plain(path) if index >= found.first && index <= found.last && ImportTables.isGo(path) =>
+            s"\\b${Regex.quote(path.split('/').last)}\\s*\\.".r.findFirstIn(body).nonEmpty
+          case _ => true
+      }.map(_._1).mkString("\n")
+    }
 
   /** The imports of one class whose name the code uses, comments too. Stars are not counted: it is not known what they
     * bring.
     */
   def inUse(language: Language, code: String): Set[String] =
-    if language != Language.Java && language != Language.Kotlin then Set.empty
+    if !LanguageSupport.of(language).importing.classImports then Set.empty
     else
       val lines = code.split("\n", -1).toVector
       val words = "\\b\\w+\\b".r.findAllIn(lines.filter(parse(_).isEmpty).mkString("\n")).toSet
@@ -265,45 +258,43 @@ object Imports:
     code: String,
     index: ClassIndex,
     only: String => Boolean = _ => true
-  ): Vector[Missing] = language match
-    case Language.Java | Language.Kotlin =>
-      val body = withoutImports(language, code)
-      val present = code.split("\n", -1).toVector.flatMap(parse)
-      val known = present.filterNot(_.star).map(item => item.alias.getOrElse(item.name)).toSet
-      val own = "(?m)^\\s*package\\s+([\\w.]+)".r.findFirstMatchIn(code).fold("")(_.group(1))
-      val stars = present.filter(_.star).filterNot(_.static).map(_.owner)
-      val declared = "\\b(?:class|interface|enum|record|object|typealias|@interface)\\s+(\\w+)".r.findAllMatchIn(
-        body
-      ).map(_.group(1)).toSet ++
-        "<\\s*(\\w+)\\s*(?:extends|:|,|>)".r.findAllMatchIn(body).map(_.group(1)).filter(name =>
-          name.length == 1 ||
-            s"\\b(?:class|interface|fun|record|public|static)\\b[^;{=]*<[^>]*\\b$name\\b".r.findFirstIn(
-              body
-            ).nonEmpty && index.find(name).isEmpty
-        )
-      val names = "(?<![\\w.@$])@?([A-Z]\\w*)\\b".r.findAllMatchIn(body).map(_.group(1)).distinct
-        .filter(name => name.length > 1 && only(name) && !known(name) && !declared(name)).toVector
-      names.flatMap { name =>
-        val found = index.find(name)
-        val here = found.exists(path => path == own + "." + name || stars.exists(star => path == star + "." + name))
-        if here || index.builtIn(language, name) then None
-        else Option.when(found.nonEmpty)(Missing(name, index.likely(found, present.map(_.owner))))
-      }
-    case Language.CSharp                              => CSharpNames.missing(code, index, only)
-    case Language.Go | Language.Python | Language.Cpp => ImportTables.missing(language, code, only)
-    case _                                            => Vector.empty
+  ): Vector[Missing] = LanguageSupport.of(language).importing.missing(code, index, only)
+
+  /** Classes that are used but imported neither by name nor by a star, nor declared in the file or its package. */
+  def missingClasses(language: Language, code: String, index: ClassIndex, only: String => Boolean): Vector[Missing] =
+    val body = withoutImports(language, code)
+    val present = code.split("\n", -1).toVector.flatMap(parse)
+    val known = present.filterNot(_.star).map(item => item.alias.getOrElse(item.name)).toSet
+    val own = "(?m)^\\s*package\\s+([\\w.]+)".r.findFirstMatchIn(code).fold("")(_.group(1))
+    val stars = present.filter(_.star).filterNot(_.static).map(_.owner)
+    val declared = "\\b(?:class|interface|enum|record|object|typealias|@interface)\\s+(\\w+)".r.findAllMatchIn(
+      body
+    ).map(_.group(1)).toSet ++
+      "<\\s*(\\w+)\\s*(?:extends|:|,|>)".r.findAllMatchIn(body).map(_.group(1)).filter(name =>
+        name.length == 1 ||
+          s"\\b(?:class|interface|fun|record|public|static)\\b[^;{=]*<[^>]*\\b$name\\b".r.findFirstIn(
+            body
+          ).nonEmpty && index.find(name).isEmpty
+      )
+    val names = "(?<![\\w.@$])@?([A-Z]\\w*)\\b".r.findAllMatchIn(body).map(_.group(1)).distinct
+      .filter(name => name.length > 1 && only(name) && !known(name) && !declared(name)).toVector
+    names.flatMap { name =>
+      val found = index.find(name)
+      val here = found.exists(path => path == own + "." + name || stars.exists(star => path == star + "." + name))
+      if here || index.builtIn(language, name) then None
+      else Option.when(found.nonEmpty)(Missing(name, index.likely(found, present.map(_.owner))))
+    }
 
   /** Whether something may be added without a question. A star of an unknown library may bring the name already. */
   def sure(language: Language, code: String, item: Missing, index: ClassIndex): Boolean =
     item.choices.size == 1 &&
-      (language != Language.Java && language != Language.Kotlin ||
+      (!LanguageSupport.of(language).importing.classImports ||
         code.split("\n", -1).flatMap(parse).filter(found => found.star && !found.static).forall(star =>
           index.classes(star.owner).nonEmpty
         ))
 
-  def put(language: Language, code: String, path: String, limits: StarLimits): String = language match
-    case Language.Java | Language.Kotlin => add(language, code, path, limits)
-    case _                               => ImportTables.add(language, code, path)
+  def put(language: Language, code: String, path: String, limits: StarLimits): String =
+    LanguageSupport.of(language).importing.put(code, path, limits)
   private[forge] def insertLine(language: Language, code: String, text: String): String =
     insert(language, code.split("\n", -1).toVector, text)
 
@@ -327,7 +318,7 @@ final class ClassIndex(found: Map[String, Vector[String]], seen: Set[String] = S
         val paths = find(name); val first = likely(paths, Vector.empty); (first ++ paths.diff(first)).map(name -> _)
       }
   def builtIn(language: Language, name: String): Boolean =
-    find(name).exists(_ == "java.lang." + name) || language == Language.Kotlin && ClassIndex.kotlin(name)
+    find(name).exists(_ == "java.lang." + name) || LanguageSupport.of(language).importing.builtIn(name)
 
   /** `List` means java.util.List, unless the project works with java.awt. */
   def likely(paths: Vector[String], used: Vector[String]): Vector[String] =
@@ -361,107 +352,8 @@ object ClassIndex:
     "java.lang.module."
   )
 
-  /** Kotlin brings these by itself. */
-  private val kotlin = Set(
-    "Any",
-    "Array",
-    "ArrayDeque",
-    "ArrayList",
-    "Boolean",
-    "BooleanArray",
-    "Byte",
-    "ByteArray",
-    "Char",
-    "CharArray",
-    "CharSequence",
-    "Collection",
-    "Comparable",
-    "Comparator",
-    "Deprecated",
-    "Double",
-    "DoubleArray",
-    "Enum",
-    "Error",
-    "Exception",
-    "Float",
-    "FloatArray",
-    "Function",
-    "HashMap",
-    "HashSet",
-    "IllegalArgumentException",
-    "IllegalStateException",
-    "IndexOutOfBoundsException",
-    "Int",
-    "IntArray",
-    "IntRange",
-    "Iterable",
-    "Iterator",
-    "LinkedHashMap",
-    "LinkedHashSet",
-    "List",
-    "ListIterator",
-    "Long",
-    "LongArray",
-    "LongRange",
-    "Map",
-    "MutableCollection",
-    "MutableIterable",
-    "MutableIterator",
-    "MutableList",
-    "MutableMap",
-    "MutableSet",
-    "NoSuchElementException",
-    "Nothing",
-    "NullPointerException",
-    "Number",
-    "NumberFormatException",
-    "Pair",
-    "RandomAccess",
-    "Regex",
-    "Result",
-    "RuntimeException",
-    "Sequence",
-    "Set",
-    "Short",
-    "ShortArray",
-    "String",
-    "StringBuilder",
-    "Throwable",
-    "Triple",
-    "UInt",
-    "ULong",
-    "Unit",
-    "UnsupportedOperationException",
-    "Lazy",
-    "Suppress",
-    "Annotation",
-    "Throws",
-    "JvmStatic",
-    "JvmField",
-    "JvmOverloads",
-    "JvmName",
-    "OptIn",
-    "Synchronized",
-    "Volatile",
-    "Transient"
-  )
-  private val alsoKotlin = Vector(
-    "kotlin.random.Random",
-    "kotlin.time.Duration",
-    "kotlin.time.TimeSource",
-    "kotlin.time.Clock",
-    "kotlin.time.Instant",
-    "kotlin.reflect.KClass",
-    "kotlin.reflect.KProperty",
-    "kotlin.reflect.KFunction",
-    "kotlin.properties.Delegates",
-    "kotlin.properties.ReadOnlyProperty",
-    "kotlin.properties.ReadWriteProperty",
-    "kotlin.uuid.Uuid",
-    "kotlin.concurrent.Volatile"
-  )
-
-  private lazy val jdk: ClassIndex = ClassIndex(
+  val empty: ClassIndex = ClassIndex(Map.empty)
+  private[forge] lazy val jdk: ClassIndex = ClassIndex(
     Using.resource(getClass.getResourceAsStream("/classes/java.txt"))(input =>
       String(input.readAllBytes(), "UTF-8")
     ).linesIterator
@@ -469,25 +361,22 @@ object ClassIndex:
         val parts = line.split(' '); parts.tail.map(name => name -> (parts.head + "." + name))
       }.toVector.groupMap(_._1)(_._2)
   )
-  private lazy val withKotlin: ClassIndex = jdk ++ Found(alsoKotlin.toSet, Set.empty)
-  def standard(language: Language): ClassIndex =
-    if language == Language.CSharp then dotnet else if language == Language.Kotlin then withKotlin else jdk
-  private lazy val dotnet: ClassIndex = ClassIndex(CSharpNames.types.groupBy(_.split('.').last))
+  def standard(language: Language): ClassIndex = LanguageSupport.of(language).importing.standard
 
   private val top =
     "(?m)^(?:(?:public|internal|abstract|final|open|sealed|data|strictfp|non-sealed|value|inline|annotation|fun|enum|expect|actual)\\s+)*(?:class|interface|enum|record|object|@interface|typealias)\\s+([A-Z]\\w*)".r
-  def scan(language: Language, code: String): Found = language match
-    case Language.Java | Language.Kotlin =>
-      val owner = "(?m)^\\s*package\\s+([\\w.]+)".r.findFirstMatchIn(code).map(_.group(1) + ".")
-      val own = owner.toVector.flatMap(prefix =>
-        top.findAllMatchIn(CodeText.mask(language, code)).map(prefix + _.group(1))
-      ).toSet
-      val imported = code.linesIterator.takeWhile(line => !line.contains('{')).flatMap(Imports.parse).filter(item =>
-        !item.star && !item.static && item.name.headOption.exists(_.isUpper)
-      ).map(_.path).toSet
-      Found(own ++ imported, imported)
-    case Language.CSharp => CSharpNames.scan(code)
-    case _               => Found(Set.empty, Set.empty)
+  def scan(language: Language, code: String): Found = LanguageSupport.of(language).importing.scan(code)
+
+  /** The classes a file of one-class imports declares in its package, and those it imports. */
+  def scanClasses(language: Language, code: String): Found =
+    val owner = "(?m)^\\s*package\\s+([\\w.]+)".r.findFirstMatchIn(code).map(_.group(1) + ".")
+    val own = owner.toVector.flatMap(prefix =>
+      top.findAllMatchIn(CodeText.mask(language, code)).map(prefix + _.group(1))
+    ).toSet
+    val imported = code.linesIterator.takeWhile(line => !line.contains('{')).flatMap(Imports.parse).filter(item =>
+      !item.star && !item.static && item.name.headOption.exists(_.isUpper)
+    ).map(_.path).toSet
+    Found(own ++ imported, imported)
 
 /** Parts of the standard libraries that are found by name in Go, Python and C++. */
 object ImportTables:
@@ -682,68 +571,68 @@ object ImportTables:
   )
     .flatMap((header, names) => names.split(' ').map(_ -> header)).toMap
 
-  def missing(language: Language, code: String, only: String => Boolean): Vector[Imports.Missing] =
+  /** The name is only used as `name.something`, so it is not a variable of the file. */
+  private def isModule(masked: String, name: String) =
+    s"(?<![\\w.])$name\\b(?!\\s*\\.\\s*\\w)".r.findFirstIn(masked.split("\n", -1).filterNot(line =>
+      line.trim.startsWith("import ") || line.trim.startsWith("from ")
+    ).mkString("\n")).isEmpty
+
+  /** Packages of the standard library whose `name.Thing` the code uses without their import. */
+  def packages(language: Language, code: String, only: String => Boolean): Vector[Imports.Missing] =
     val masked = CodeText.mask(language, code)
     val lines = code.split("\n", -1).toVector
+    val present = "\"([\\w./-]+)\"".r.findAllMatchIn(Imports.block(language, code).fold("")(b =>
+      lines.slice(b.first, b.last + 1).mkString("\n")
+    )).map(_.group(1).split('/').last).toSet
+    "(?<![\\w.])([a-z]\\w*)\\s*\\.\\s*[A-Z]".r.findAllMatchIn(masked).map(_.group(1)).distinct.filter(name =>
+      only(name) && !present(name) && isModule(masked, name)
+    ).flatMap(name => go.get(name).map(path => Imports.Missing(name, Vector(path)))).toVector
 
-    /** The name is only used as `name.something`, so it is not a variable of the file. */
-    def isModule(name: String) =
-      s"(?<![\\w.])$name\\b(?!\\s*\\.\\s*\\w)".r.findFirstIn(masked.split("\n", -1).filterNot(line =>
-        line.trim.startsWith("import ") || line.trim.startsWith("from ")
-      ).mkString("\n")).isEmpty
-    language match
-      case Language.Go =>
-        val present = "\"([\\w./-]+)\"".r.findAllMatchIn(Imports.block(language, code).fold("")(b =>
-          lines.slice(b.first, b.last + 1).mkString("\n")
-        )).map(_.group(1).split('/').last).toSet
-        "(?<![\\w.])([a-z]\\w*)\\s*\\.\\s*[A-Z]".r.findAllMatchIn(masked).map(_.group(1)).distinct.filter(name =>
-          only(name) && !present(name) && isModule(name)
-        ).flatMap(name => go.get(name).map(path => Imports.Missing(name, Vector(path)))).toVector
-      case Language.Python =>
-        val present = Imports.block(language, code).fold("")(b =>
-          masked.split("\n", -1).slice(b.first, b.last + 1).mkString("\n")
-        ) + masked.linesIterator.filter(_.trim.matches("(import|from)\\s.*")).mkString("\n")
-        def absent(name: String) = only(name) && s"\\b$name\\b".r.findFirstIn(present).isEmpty
-        val modules = "(?<![\\w.])([a-z]\\w*)\\s*\\.\\s*\\w".r.findAllMatchIn(masked).map(_.group(1)).distinct.filter(
-          name => python(name) && absent(name) && isModule(name)
-        ).map(name => Imports.Missing(name, Vector("import " + name)))
-        val names = "(?<![\\w.])(\\w+)\\b(?!\\s*=[^=])".r.findAllMatchIn(masked).map(_.group(1)).distinct
-          .filter(name =>
-            pythonNames.contains(name) && absent(name) &&
-              s"\\b(class|def)\\s+$name\\b|(?m)^\\s*$name\\s*=".r.findFirstIn(masked).isEmpty
-          ).map(name => Imports.Missing(name, Vector(s"from ${pythonNames(name)} import $name")))
-        (modules ++ names).toVector
-      case Language.Cpp =>
-        val present = "#\\s*include\\s*<([\\w/.]+)>".r.findAllMatchIn(code).map(_.group(1)).toSet
-        "\\bstd::(\\w+)".r.findAllMatchIn(masked).map(_.group(1)).distinct.filter(only).flatMap(name =>
-          cpp.get(name).filterNot(present).map(header => Imports.Missing(name, Vector(header)))
-        ).toVector.distinctBy(_.choices)
-      case _ => Vector.empty
+  /** Modules of the standard library and names from them that the code uses without their import. A choice is the whole
+    * line of the import.
+    */
+  def modules(language: Language, code: String, only: String => Boolean): Vector[Imports.Missing] =
+    val masked = CodeText.mask(language, code)
+    val present = Imports.block(language, code).fold("")(b =>
+      masked.split("\n", -1).slice(b.first, b.last + 1).mkString("\n")
+    ) + masked.linesIterator.filter(_.trim.matches("(import|from)\\s.*")).mkString("\n")
+    def absent(name: String) = only(name) && s"\\b$name\\b".r.findFirstIn(present).isEmpty
+    val modules =
+      "(?<![\\w.])([a-z]\\w*)\\s*\\.\\s*\\w".r.findAllMatchIn(masked).map(_.group(1)).distinct.filter(name =>
+        python(name) && absent(name) && isModule(masked, name)
+      ).map(name => Imports.Missing(name, Vector("import " + name)))
+    val names = "(?<![\\w.])(\\w+)\\b(?!\\s*=[^=])".r.findAllMatchIn(masked).map(_.group(1)).distinct
+      .filter(name =>
+        pythonNames.contains(name) && absent(name) &&
+          s"\\b(class|def)\\s+$name\\b|(?m)^\\s*$name\\s*=".r.findFirstIn(masked).isEmpty
+      ).map(name => Imports.Missing(name, Vector(s"from ${pythonNames(name)} import $name")))
+    (modules ++ names).toVector
 
-  def add(language: Language, code: String, path: String): String = language match
-    case Language.Cpp    => Imports.insertLine(language, code, s"#include <$path>")
-    case Language.Python => Imports.insertLine(language, code, path)
-    // The class is what the user chose, the namespace is what is written.
-    case Language.CSharp =>
-      val text = s"using ${path.take(path.lastIndexOf('.'))};"
-      if code.linesIterator.exists(_.trim == text) then code else Imports.insertLine(language, code, text)
-    case Language.Go =>
-      val lines = code.split("\n", -1).toVector
-      Imports.block(language, code) match
-        case Some(found) =>
-          lines.indices.slice(found.first, found.last + 1).find(index =>
-            lines(index).trim.matches("import\\s*\\(.*")
-          ) match
-            case Some(open) if !lines(open).contains(')') =>
-              val end = lines.indexWhere(_.trim.startsWith(")"), open)
-              val at = (open + 1 until end).find(index =>
-                lines(index).trim > "\"" + path + "\"" && lines(index).trim.startsWith("\"")
-              ).getOrElse(end)
-              (lines.take(at) ++ Vector("\t\"" + path + "\"") ++ lines.drop(at)).mkString("\n")
-            case _ if found.count == 1 && found.lines == 1 =>
-              val old = lines(found.first).trim.stripPrefix("import").trim
-              (lines.take(found.first) ++ Vector("import (") ++ Vector(old, "\"" + path + "\"").sorted.map("\t" + _) ++
-                Vector(")") ++ lines.drop(found.first + 1)).mkString("\n")
-            case _ => Imports.insertLine(language, code, "import \"" + path + "\"")
-        case None => Imports.insertLine(language, code, "import \"" + path + "\"")
-    case _ => code
+  /** Headers of the standard library whose `std::name` the code uses without their `#include`. */
+  def headers(language: Language, code: String, only: String => Boolean): Vector[Imports.Missing] =
+    val masked = CodeText.mask(language, code)
+    val present = "#\\s*include\\s*<([\\w/.]+)>".r.findAllMatchIn(code).map(_.group(1)).toSet
+    "\\bstd::(\\w+)".r.findAllMatchIn(masked).map(_.group(1)).distinct.filter(only).flatMap(name =>
+      cpp.get(name).filterNot(present).map(header => Imports.Missing(name, Vector(header)))
+    ).toVector.distinctBy(_.choices)
+
+  /** Adds the import of a package: into the list `import ( … )`, or a list is made of one import and this one. */
+  def addPackage(language: Language, code: String, path: String): String =
+    val lines = code.split("\n", -1).toVector
+    Imports.block(language, code) match
+      case Some(found) =>
+        lines.indices.slice(found.first, found.last + 1).find(index =>
+          lines(index).trim.matches("import\\s*\\(.*")
+        ) match
+          case Some(open) if !lines(open).contains(')') =>
+            val end = lines.indexWhere(_.trim.startsWith(")"), open)
+            val at = (open + 1 until end).find(index =>
+              lines(index).trim > "\"" + path + "\"" && lines(index).trim.startsWith("\"")
+            ).getOrElse(end)
+            (lines.take(at) ++ Vector("\t\"" + path + "\"") ++ lines.drop(at)).mkString("\n")
+          case _ if found.count == 1 && found.lines == 1 =>
+            val old = lines(found.first).trim.stripPrefix("import").trim
+            (lines.take(found.first) ++ Vector("import (") ++ Vector(old, "\"" + path + "\"").sorted.map("\t" + _) ++
+              Vector(")") ++ lines.drop(found.first + 1)).mkString("\n")
+          case _ => Imports.insertLine(language, code, "import \"" + path + "\"")
+      case None => Imports.insertLine(language, code, "import \"" + path + "\"")
