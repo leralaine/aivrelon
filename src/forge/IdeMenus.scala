@@ -183,31 +183,36 @@ private[forge] trait IdeMenus:
         item("Toggle Bookmark", "Shortcut+Shift+M")(inEditor(toggleBookmark())),
         item("Bookmarks…", "Shortcut+Shift+J")(showBookmarks())
       ),
-      "Code" -> Vector(
-        // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
-        item("Complete Code")(inEditor(showCompletions())),
-        item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())),
-        item("Reformat Code", "Ctrl+Shortcut+L")(inEditor(reformat())),
-        Line,
-        item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())),
-        Line,
-        item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
-        item("Add Missing Imports")(inEditor(imports.addMissing())),
-        item("Remove Unused Imports")(inEditor(imports.removeUnused())),
-        item("Expand Star Imports")(inEditor(imports.expandStars())),
-        item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())),
-        item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
-        item("Open All Blocks")(inEditor(imports.openBlocks())),
-        Line,
-        item("Analyze Code")(analyzeNow()),
-        item("Check Scala Project")(checkScala()),
-        item("Inspections…")(showInspections()),
-        item("Find Duplicates…")(findDuplicates()),
-        item("Install Python Checks")(if project.isEmpty then setStatus("Open a project folder first")
-        else installPythonChecks()),
-        Line,
-        item("Ask AI About Selection")(sendSelectionToAi())
-      ),
+      "Code" ->
+        (Vector(
+          // Ctrl+Space stays with the editor: macOS may use it to switch the keyboard.
+          item("Complete Code")(inEditor(showCompletions())),
+          item("Quick Fix", "Alt+Enter")(inEditor(applyQuickFix())),
+          item("Reformat Code", "Ctrl+Shortcut+L")(inEditor(reformat())),
+          Line,
+          item("Comment Lines", "Shortcut+Slash")(inEditor(commentLines())),
+          Line,
+          item("Organize Imports", "Shortcut+Alt+O")(inEditor(imports.organize())),
+          item("Add Missing Imports")(inEditor(imports.addMissing())),
+          item("Remove Unused Imports")(inEditor(imports.removeUnused())),
+          item("Expand Star Imports")(inEditor(imports.expandStars())),
+          item("Fold or Open Imports", "Shortcut+Period")(inEditor(imports.toggle())),
+          item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
+          item("Open All Blocks")(inEditor(imports.openBlocks())),
+          Line,
+          item("Analyze Code")(analyzeNow())
+        ) ++ LanguageSupport.all.filter(_.diagnostics.compilerCheck.nonEmpty).map(one =>
+          item(s"Check ${one.language.title} Project")(checkProject(one.language))
+        ) ++ Vector(
+          item("Inspections…")(showInspections()),
+          item("Find Duplicates…")(findDuplicates())
+        ) ++ LanguageSupport.all.flatMap(_.diagnostics.projectChecks).map(checks =>
+          item(s"Install ${checks.name} Checks")(if project.isEmpty then setStatus("Open a project folder first")
+          else installChecks(checks))
+        ) ++ Vector(
+          Line,
+          item("Ask AI About Selection")(sendSelectionToAi())
+        )),
       "Refactor" -> Vector(
         item("Rename…", "Shift+F6")(if fileTree.isFocused then treeMenu.rename() else inEditor(renameInFile())),
         item("Refactor This…")(inEditor(refactorThis())),
@@ -256,26 +261,28 @@ private[forge] trait IdeMenus:
         item("Breakpoint Condition…", "Shortcut+Shift+F8")(inEditor(if project.nonEmpty then
           imports.editCondition(codeArea.getCurrentParagraph)))
       ),
-      "Tools" -> Vector(
-        item("Proposed Changes…")(showProposals()),
-        item("Feature Passport…")(showPassport()),
-        item("Flight Recorder…")(showFlight()),
-        item("Agents and Battle…")(showBattle()),
-        item("Live Backend Map…")(showTraces()),
-        item("Workflows…")(showWorkflows()),
-        item("Issue to Pull Request…")(showPipeline()),
-        Line,
-        item("Install Java Code Help…")(if !offerJvmHelp(Language.Java) then setStatus("Java code help is installed")),
-        item("Install Kotlin Code Help…")(if !offerJvmHelp(Language.Kotlin) then
-          setStatus("Kotlin code help is installed")),
-        Sub("Plugin Commands", if pluginItems.isEmpty then nothing("No Plugin Commands") else pluginItems),
-        item("Plugins…")(openConstructor("Plugins")),
-        Line,
-        item("AI Setup…")(openConstructor("AI Setup")),
-        item("AI Access…")(openConstructor("AI Access")),
-        item("Local AI…")(localSettings(root.getScene.getWindow)),
-        item("Check AI Programs") { showAi(); checkCliVersions() }
-      ),
+      "Tools" ->
+        (Vector(
+          item("Proposed Changes…")(showProposals()),
+          item("Feature Passport…")(showPassport()),
+          item("Flight Recorder…")(showFlight()),
+          item("Agents and Battle…")(showBattle()),
+          item("Live Backend Map…")(showTraces()),
+          item("Workflows…")(showWorkflows()),
+          item("Issue to Pull Request…")(showPipeline()),
+          Line
+        ) ++ LanguageSupport.all.flatMap(one => one.diagnostics.download.map(one.language -> _)).map((language, help) =>
+          item(s"Install ${help.title}…")(if !offerHelp(language) then
+            setStatus(s"${help.name} code help is installed"))
+        ) ++ Vector(
+          Sub("Plugin Commands", if pluginItems.isEmpty then nothing("No Plugin Commands") else pluginItems),
+          item("Plugins…")(openConstructor("Plugins")),
+          Line,
+          item("AI Setup…")(openConstructor("AI Setup")),
+          item("AI Access…")(openConstructor("AI Access")),
+          item("Local AI…")(localSettings(root.getScene.getWindow)),
+          item("Check AI Programs") { showAi(); checkCliVersions() }
+        )),
       "Git" -> Vector(
         item("Commit…")(vcs.writeCommit()),
         item("Amend Last Commit")(vcs.amendNow()),

@@ -183,9 +183,8 @@ object Cli:
         ))
       case ("problems", Vector()) =>
         val read = texts.toVector
-        val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
         val found = Analyzer.find(read.collect {
-          case (file, text) if wanted(file.language) || OpenInView.isSettings(file.name) =>
+          case (file, text) if Analyzer.reads(file.language) || OpenInView.isSettings(file.name) =>
             Analyzer.Source(file.name, file.language, text)
         }) ++
           read.flatMap((file, text) => Specs.problems(file.name, text)) ++

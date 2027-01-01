@@ -24,55 +24,69 @@ object Naming:
   private val upperCamel = "^[A-Z][A-Za-z0-9]*$".r
   private val lowerCamel = "^[a-z][A-Za-z0-9]*$".r
 
-  /** Finds the names that break the conventions. Only Java and Kotlin have them. */
+  /** The conventions of a language's names: how its methods are declared, and the extension of a file that must bear
+    * the name of its public class.
+    */
+  final case class Style(methods: Methods, fileClass: Option[String] = None)
+
+  /** How methods are declared. */
+  enum Methods:
+    /** The type stands before the name: `void pay()`. */
+    case Typed
+
+    /** A word declares them: `fun pay()`. */
+    case Fun
+
+  /** Finds the names that break the conventions of the language, when it has them. */
   def hits(text: String, language: Language, file: String): Vector[Hit] =
-    if language != Language.Java && language != Language.Kotlin then Vector.empty
+    LanguageSupport.of(language).diagnostics.naming.fold(Vector.empty[Hit])(style => hits(text, style, file))
+
+  private def hits(text: String, style: Style, file: String): Vector[Hit] =
+    // Comments and the insides of strings are blanked, so that a word in them is not a name.
+    val code = Analyzer.blank(text)
+    val stem = file.lastIndexOf('.') match
+      case -1  => file
+      case dot => file.substring(0, dot)
+    val classes = Vector.newBuilder[(String, Int, Boolean)]
+    val types = declaration.matcher(code)
+    while types.find() do
+      val lineStart = code.lastIndexOf('\n', types.start) + 1
+      val isPublic = code.substring(lineStart, types.start).contains("public")
+      classes += ((types.group(1), types.start(1), isPublic))
+    val found = classes.result()
+    val classNames = found.map(_._1).toSet
+    val methods = Vector.newBuilder[(String, Int)]
+    if style.methods == Methods.Typed then
+      val java = javaMethod.matcher(code)
+      while java.find() do
+        val (kind, name) = (java.group(1), java.group(2))
+        if !notMethods(kind) && !notNames(name) && !classNames(name) then methods += (name -> java.start(2))
     else
-      // Comments and the insides of strings are blanked, so that a word in them is not a name.
-      val code = Analyzer.blank(text)
-      val stem = file.lastIndexOf('.') match
-        case -1  => file
-        case dot => file.substring(0, dot)
-      val classes = Vector.newBuilder[(String, Int, Boolean)]
-      val types = declaration.matcher(code)
-      while types.find() do
-        val lineStart = code.lastIndexOf('\n', types.start) + 1
-        val isPublic = code.substring(lineStart, types.start).contains("public")
-        classes += ((types.group(1), types.start(1), isPublic))
-      val found = classes.result()
-      val classNames = found.map(_._1).toSet
-      val methods = Vector.newBuilder[(String, Int)]
-      if language == Language.Java then
-        val java = javaMethod.matcher(code)
-        while java.find() do
-          val (kind, name) = (java.group(1), java.group(2))
-          if !notMethods(kind) && !notNames(name) && !classNames(name) then methods += (name -> java.start(2))
-      else
-        val kotlin = kotlinFunction.matcher(code)
-        while kotlin.find() do methods += (kotlin.group(1) -> kotlin.start(1))
-      val classHits =
-        found.filter((name, _, _) => !upperCamel.matches(name) && name.nonEmpty).map { (name, at, isPublic) =>
-          val fixed = camel(name, upperFirst = true)
-          // A public Java class has the name of its file: renaming it alone would break the file.
-          val sameFile = language == Language.Java && isPublic && name == stem
-          val message = s"Class name '$name' should use UpperCamelCase"
-          hitAt(text, code, at, name, message, fixed, sameFile, stem, file)
-        }
-      val methodHits = methods.result().filterNot((name, _) => lowerCamel.matches(name) || name.isEmpty).map {
-        (name, at) =>
-          hitAt(
-            text,
-            code,
-            at,
-            name,
-            s"Method name '$name' should use lowerCamelCase",
-            camel(name, upperFirst = false),
-            sameFile = false,
-            stem,
-            file
-          )
+      val kotlin = kotlinFunction.matcher(code)
+      while kotlin.find() do methods += (kotlin.group(1) -> kotlin.start(1))
+    val classHits =
+      found.filter((name, _, _) => !upperCamel.matches(name) && name.nonEmpty).map { (name, at, isPublic) =>
+        val fixed = camel(name, upperFirst = true)
+        // A public class may have to bear the name of its file: renaming it alone would break the file.
+        val sameFile = style.fileClass.nonEmpty && isPublic && name == stem
+        val message = s"Class name '$name' should use UpperCamelCase"
+        hitAt(text, code, at, name, message, fixed, sameFile, style.fileClass.getOrElse(""), file)
       }
-      (classHits ++ methodHits).sortBy(_.from)
+    val methodHits = methods.result().filterNot((name, _) => lowerCamel.matches(name) || name.isEmpty).map {
+      (name, at) =>
+        hitAt(
+          text,
+          code,
+          at,
+          name,
+          s"Method name '$name' should use lowerCamelCase",
+          camel(name, upperFirst = false),
+          sameFile = false,
+          "",
+          file
+        )
+    }
+    (classHits ++ methodHits).sortBy(_.from)
 
   private def hitAt(
     text: String,
@@ -82,7 +96,7 @@ object Naming:
     message: String,
     fixed: String,
     sameFile: Boolean,
-    stem: String,
+    extension: String,
     file: String
   ): Hit =
     val line = code.substring(0, at).count(_ == '\n') + 1
@@ -90,7 +104,7 @@ object Naming:
     val fix = Option.when(!sameFile && fixed != name && fixed.nonEmpty)(renamed(text, code, name, fixed))
     val suggestion =
       if sameFile then
-        s"Rename the file to '$fixed.java' with Shift+F6 on the file, so that the class and the file keep one name"
+        s"Rename the file to '$fixed$extension' with Shift+F6 on the file, so that the class and the file keep one name"
       else s"Rename to '$fixed'"
     Hit(
       at,
@@ -152,11 +166,12 @@ object Naming:
     "implements"
   )
 
-  /** A Java statement that ends without `;` does not compile. Only lines that surely end there are reported: a line
-    * that may go on, like one ending in an operator or a comma, or followed by a line that continues it, is left alone.
+  /** In a language whose statements end with `;`, one that ends without it does not compile. Only lines that surely end
+    * there are reported: a line that may go on, like one ending in an operator or a comma, or followed by a line that
+    * continues it, is left alone.
     */
   def semicolons(text: String, language: Language, file: String): Vector[Diagnostic] =
-    if language != Language.Java then Vector.empty
+    if !LanguageSupport.of(language).diagnostics.semicolons then Vector.empty
     else
       val code = Analyzer.blank(text)
       val lines = code.split("\n", -1)

@@ -94,10 +94,29 @@ class LanguageSupportTest extends munit.FunSuite:
       "Outline",
       "Structural",
       "Replacement",
-      "AppMenu"
+      "AppMenu",
+      "JvmHelp"
     ).foreach { name =>
       val text = Files.readString(Path.of("src/forge", name + ".scala"))
       assertEquals(language.findAllIn(text).toVector, Vector.empty, name)
+    }
+    // Diagnostics (aivrelon-151): neither a language nor the extension of its files.
+    val extension = raw""""\.(java|kts?|py|scala|[cm]?[jt]sx?|cs)"""".r
+    Vector(
+      "Analyzer",
+      "CheckerState",
+      "Naming",
+      "Firewall",
+      "ArchitectureChanges",
+      "IdeCodeNavigation",
+      "IdeMenus",
+      "IdeRunning",
+      "IdeEditor",
+      "IdeBottomPanel",
+      "Workflow"
+    ).foreach { name =>
+      val text = Files.readString(Path.of("src/forge", name + ".scala"))
+      assertEquals((language.findAllIn(text) ++ extension.findAllIn(text)).toVector, Vector.empty, name)
     }
     def parts(file: String, starts: String*) =
       val text = Files.readString(Path.of("src/forge", file))
@@ -108,8 +127,47 @@ class LanguageSupportTest extends munit.FunSuite:
     (parts("IdeRunning.scala", "def runProgram", "def run(", "def runWorksheet") ++
       parts("IdeEditor.scala", "def askCondition") ++
       parts("EditorIntelligence.scala", "def inText", "def analyze(code: String, language") ++
-      parts("Imports.scala", "object CodeText"))
+      parts("Imports.scala", "object CodeText") ++
+      parts("IdeProjects.scala", "def program(file: Path)") ++
+      parts("Cli.scala", "case (\"problems\", Vector())"))
       .foreach(part => assertEquals(language.findAllIn(part).toVector, Vector.empty, part.linesIterator.next()))
+  }
+
+  test("diagnostics and code servers come from each language") {
+    def having(part: Diagnostics => Boolean) =
+      Language.values.toVector.filter(one => part(LanguageSupport.of(one).diagnostics))
+    assertEquals(
+      having(_.analyzed),
+      Vector(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
+    )
+    assertEquals(having(_.analyzer.contains(Analyzer.Jvm)), Vector(Language.Java, Language.Kotlin))
+    assertEquals(having(_.live), Vector(Language.Java, Language.Kotlin))
+    assertEquals(having(_.download.nonEmpty), Vector(Language.Java, Language.Kotlin))
+    assertEquals(having(_.parser.nonEmpty), Vector(Language.Java))
+    assertEquals(having(_.semicolons), Vector(Language.Java))
+    assertEquals(having(_.naming.nonEmpty), Vector(Language.Java, Language.Kotlin))
+    assertEquals(having(!_.brackets), Vector(Language.Html))
+    assertEquals(having(_.projectChecks.nonEmpty), Vector(Language.Python))
+    assertEquals(having(_.compilerCheck.nonEmpty), Vector(Language.Scala))
+    assertEquals(having(_.packages.nonEmpty), Vector(Language.Java, Language.Kotlin))
+    assertEquals(
+      Language.values.toVector.flatMap(one => LanguageSupport.of(one).diagnostics.linter.map(one -> _)),
+      Vector(Language.Python -> Linter.Ruff, Language.JavaScript -> Linter.Eslint, Language.TypeScript -> Linter.Eslint)
+    )
+    assertEquals(LanguageSupport.of(Language.Html).diagnostics.definition, Definition.Tag(Language.TypeScript))
+    assertEquals(LanguageSupport.of(Language.Java).diagnostics.download.map(_.title), Some("Java Code Help"))
+    // A program is started only with what the project has.
+    val file = Files.createTempFile("aivrelon-help", ".cs")
+    val place = HelpPlace(None, ProjectModels(), _ => true, () => None, Some("C# server" -> Vector("server")))
+    assertEquals(LanguageSupport.of(Language.CSharp).diagnostics.server(file, place), None)
+    assertEquals(LanguageSupport.of(Language.Java).diagnostics.server(file, place), None)
+    assertEquals(LanguageSupport.of(Language.Text).diagnostics.server(file, place), None)
+    // Analyze Project, the agents and the workflows ask one place.
+    assert(Analyzer.reads(Language.Python) && !Analyzer.reads(Language.Scala))
+    // The architecture checks read sources of Java and Kotlin, not build scripts.
+    assert(Firewall.source("src/a/B.java") && Firewall.source("src/a/B.kt"))
+    assert(!Firewall.source("build.gradle.kts") && !Firewall.source("a/b.py") && !Firewall.source("java"))
+    assertEquals(Firewall.syntax("build.gradle.kts"), Some(PackageSyntax.Lines))
   }
 
   test("debugging, lexing, folds and web readers come from each language") {

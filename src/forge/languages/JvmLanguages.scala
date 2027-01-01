@@ -26,6 +26,20 @@ object JavaLanguage extends LanguageSupport:
     ))
   val abilities = "Run · debug · tests · coverage · exact hints with a server you install"
 
+  override val diagnostics: Diagnostics = new JvmChecks:
+    override val naming = Some(Naming.Style(Naming.Methods.Typed, fileClass = Some(".java")))
+    override def semicolons = true
+    override val parser = Some(Parser("javac", JavaCode.syntax))
+    override val jvm = Some(JvmAnalysis(JavaLazy.find(_, _), javac = true, identity = true))
+    override val download = Some(HelpDownload(
+      "Java",
+      () => JvmHelp.javaServer,
+      "It comes from download.eclipse.org under the Eclipse Public License.",
+      JvmHelp.javaInstalled
+    ))
+    override def server(file: Path, at: HelpPlace) = at.root.flatMap(JvmHelp.javaProgram(_))
+    override val packages = Some(PackageSyntax.Semicolons)
+
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean = Running.found(
       Running.clean(file.code),
@@ -63,6 +77,18 @@ object KotlinLanguage extends LanguageSupport:
       JavaProgram(root, Vector(KotlinHome.compile(sources ++ Vector("-include-runtime", "-d", jar))), () => jar, main)
   ))
   val abilities = "Run · debug · tests · coverage · exact hints with a server you install"
+
+  override val diagnostics: Diagnostics = new JvmChecks:
+    override val naming = Some(Naming.Style(Naming.Methods.Fun))
+    override val jvm = Some(JvmAnalysis(KotlinLazy.find(_, _), properties = true, constructorOnly = true))
+    override val download = Some(HelpDownload(
+      "Kotlin",
+      () => JvmHelp.kotlin(),
+      "It comes from download.jetbrains.com. It is an alpha version, a part of it is closed source, and it takes about 1.1 GB on disk. No statistics are sent.",
+      JvmHelp.kotlinInstalled
+    ))
+    override def server(file: Path, at: HelpPlace) = at.root.flatMap(JvmHelp.kotlinProgram(_))
+    override val packages = Some(PackageSyntax.Lines)
 
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean = Running.found(
@@ -102,6 +128,13 @@ object ScalaLanguage extends LanguageSupport:
       Some(JavaProgram.ofScala(file, path, root, files)))
   val abilities = "Run · debug · worksheet · errors of the compiler with scala-cli or sbt"
 
+  override val diagnostics: Diagnostics = new Diagnostics:
+    override val compilerCheck = Some(CompilerCheck(
+      Checks.scalaCommands(_),
+      (root, result) => Checks.scalac(root, root, result.all),
+      "Scala needs scala-cli, or sbt for build.sbt: Tools → AI Setup lists how to get them"
+    ))
+
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean =
       val text = Running.clean(file.code)
@@ -135,6 +168,13 @@ object ScalaLanguage extends LanguageSupport:
 /** The debugger of the JVM for Java and Kotlin: Gradle or Maven builds the program, else the language's compiler.
   * `extension` names the files that show where a program stands.
   */
+/** Java and Kotlin share one analyzer, which reads them together, and read the build when their server starts. */
+abstract class JvmChecks extends Diagnostics:
+  override val analyzer = Some(Analyzer.Jvm)
+  override def live = true
+  override def serverNotice(title: String): String =
+    s"Exact hints and errors come from the $title. It reads the build of this project, and code of the build may run."
+
 final class JvmDebugging(extension: String, compile: JavaProgram.Compile) extends Debugging:
   val engine = DebugEngine.Jvm
   override def conditionHint: String = JvmDebugging.hint

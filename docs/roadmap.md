@@ -40,13 +40,16 @@ current structure adds races like the one fixed in aivrelon-140.
   - Done in aivrelon-147: debugging (`Debugging`: the engine, the condition hint, the JVM build in `JavaProgram`) and
     lexing (`Lexing` for the shared `Lexer`, web kinds, C#'s own reader, folds, Java's outline, `#` comments in
     `commentMark`, `Replacement`, `Structural` and `inText`).
-  - Left, one branch each, in this order: diagnostics and code servers (`Analyzer`, `CheckerState`, `Naming`,
-    `JvmHelp`, `Firewall`, `IdeEditor`, `IdeProjects`, `IdeCodeNavigation`, `IdeMenus`, `IdeRunning.analyze` and
-    `checkScala`, the language set written out in `IdeRunning`, `Cli` and `Workflow`), with `DiagnosticsEngine` on
-    `Lexer` tokens; completion
-    (`EditorIntelligence`, `IdeCompletion`); imports (`Imports`, `EditorImports`); formatting and refactoring
-    (`Reformat`, `IdeSettings`, `IdeRefactoring`, `IdeFiles`, `JavaCode.change`). `CodeServer` becomes a shared service
-    in the diagnostics branch.
+  - Done in aivrelon-151: diagnostics and code servers (`Diagnostics`: brackets, naming conventions, the `;` check,
+    the compiler's parser, the analyzer's reader and its JVM dialect, the code help to download, the code server of
+    the open file with `CodeServer` as the shared service, the notice before it runs, Go to Definition, the linter and
+    how its problems merge, the project checks of Python, the compiler check of Scala and the package syntax of the
+    architecture checks). `Analyzer`, `CheckerState`, `Naming`, `JvmHelp`, `Firewall`, `ArchitectureChanges`,
+    `IdeCodeNavigation`, `IdeMenus`, `IdeRunning` and the named parts of `IdeEditor`, `IdeProjects`, `Cli` and
+    `Workflow` ask the registry; `Analyzer.reads` replaces the three written-out language sets.
+  - Left, one branch each, in this order: completion (`EditorIntelligence`, `IdeCompletion`) with imports
+    (`Imports`, `EditorImports`); formatting and refactoring (`Reformat`, `IdeSettings`, `IdeRefactoring`, `IdeFiles`,
+    `JavaCode.change`, `SymbolIndex`).
 - 2.1 components instead of mixins: leaves first (`IdeVoice`, `IdeDownloads`, `IdeAppearance`, `IdeSettings`), then
   running and debugging, then the editor, `IdeProjects` last. Window-independent state moves to a `Workbench` model
   without JavaFX. One `AppSuite` test per component before it moves.

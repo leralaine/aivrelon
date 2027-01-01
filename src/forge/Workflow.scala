@@ -228,9 +228,8 @@ object Workflow:
             if requirements.isEmpty then Some(false) -> "no specs/<feature>/requirements.md"
             else found(requirements.flatMap((file, text) => Specs.problems(file.name, text)))
           case _ =>
-            val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
             found(Analyzer.find(texts.collect {
-              case (file, text) if wanted(file.language) => Analyzer.Source(file.name, file.language, text)
+              case (file, text) if Analyzer.reads(file.language) => Analyzer.Source(file.name, file.language, text)
             }))
 
   /** An agent step: the task goes to the assistant as in Battle, files it asks for are added twice at most, and its
