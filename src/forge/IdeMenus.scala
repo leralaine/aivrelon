@@ -206,15 +206,14 @@ private[forge] trait IdeMenus:
           item("Fold or Open Block", "Shortcut+Shift+Period")(inEditor(imports.toggleBlock())),
           item("Open All Blocks")(inEditor(imports.openBlocks())),
           Line,
-          item("Analyze Code")(analyzeNow())
+          item("Analyze Code")(analysis.now())
         ) ++ LanguageSupport.all.filter(_.diagnostics.compilerCheck.nonEmpty).map(one =>
-          item(s"Check ${one.language.title} Project")(checkProject(one.language))
+          item(s"Check ${one.language.title} Project")(analysis.check(one.language))
         ) ++ Vector(
           item("Inspections…")(showInspections()),
           item("Find Duplicates…")(findDuplicates())
         ) ++ LanguageSupport.all.flatMap(_.diagnostics.projectChecks).map(checks =>
-          item(s"Install ${checks.name} Checks")(if project.isEmpty then setStatus("Open a project folder first")
-          else installChecks(checks))
+          item(s"Install ${checks.name} Checks")(analysis.install(checks))
         ) ++ Vector(
           Line,
           item("Ask AI About Selection")(sendSelectionToAi())
