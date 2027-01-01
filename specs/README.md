@@ -158,3 +158,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-157](aivrelon-157/spec.md) | Downloads as a component of the window (R1 2.1) | Done, not merged |
 | [aivrelon-158](aivrelon-158/spec.md) | Appearance as a component of the window (R1 2.1) | Done, not merged |
 | [aivrelon-159](aivrelon-159/spec.md) | Settings pages as a component of the window (R1 2.1) | Done, not merged |
+| [aivrelon-161](aivrelon-161/spec.md) | Debugging as a component of the window (R1 2.1) | Done, not merged |

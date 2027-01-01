@@ -1,6 +1,6 @@
 package forge
 import javafx.application.Platform
-import javafx.geometry.{Insets, Orientation, Pos}
+import javafx.geometry.{Insets, Pos}
 import javafx.scene.control.*
 import javafx.scene.layout.*
 import java.nio.file.Path
@@ -19,37 +19,6 @@ private[forge] trait IdeBottomPanel:
     terminalInput.getStyleClass.add("terminal-input")
     val terminalBox = VBox(terminalOutput, terminalInput)
     VBox.setVgrow(terminalOutput, Priority.ALWAYS)
-
-    debugOutput.setEditable(false)
-    debugOutput.getStyleClass.add("terminal-output")
-    val debugToolbar = HBox(
-      6,
-      debugStateLabel,
-      spacerHBox(),
-      debugPauseButton,
-      debugStepButton,
-      debugStopButton,
-      button("Breakpoint", "", () => toggleBreakpoint()),
-      button("AI Debug Agent", "primary-button", () => runAiDebugAgent())
-    )
-    debugToolbar.setAlignment(Pos.CENTER_LEFT)
-    debugPauseButton.setOnAction(_ => pauseOrResumeDebug())
-    debugStepButton.setOnAction(_ => stepDebug())
-    debugStopButton.setOnAction(_ => stopDebug())
-    val variables = TableView[VariableRow](variableRows)
-    variables.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN)
-    variables.setPlaceholder(label("Variables appear while debugging", "muted"))
-    variables.getColumns.add(stringColumn("Variable", _.name))
-    variables.getColumns.add(stringColumn("Value", _.value))
-    val debugSplit = SplitPane(debugOutput, variables)
-    debugSplit.setOrientation(Orientation.HORIZONTAL)
-    debugSplit.setDividerPositions(0.62)
-    val debugBox = VBox(debugToolbar, debugSplit)
-    debugBox.getStyleClass.add("tool-view")
-    VBox.setVgrow(debugSplit, Priority.ALWAYS)
-
-    debugArea.getChildren.setAll(debugBox, debugger.pane)
-    showDebugger()
 
     problemsList.getStyleClass.add("problems-list")
     problemsList.setCellFactory(_ =>
@@ -116,7 +85,7 @@ private[forge] trait IdeBottomPanel:
         tab.setOnSelectionChanged(_ => if tab.isSelected then Platform.runLater(() => terminalView.open()))
       ),
       Tab("Output", terminalBox),
-      Tab("Debug", debugArea),
+      Tab("Debug", debuggers.area),
       Tab("Problems", problemBox),
       Tab("Logs", logsOutput),
       Tab("Metrics", metricsLabel),

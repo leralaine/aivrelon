@@ -247,7 +247,7 @@ private[forge] trait IdeEditor:
     val quickFix = MenuItem("Quick Fix")
     quickFix.setOnAction(_ => applyQuickFix())
     val breakpoint = MenuItem("Toggle breakpoint on current line")
-    breakpoint.setOnAction(_ => toggleBreakpoint())
+    breakpoint.setOnAction(_ => debuggers.toggleBreakpoint())
     val condition = MenuItem("Breakpoint condition...")
     condition.setOnAction(_ => if project.nonEmpty then imports.editCondition(codeArea.getCurrentParagraph))
     menu.getItems.addAll(
@@ -398,7 +398,7 @@ private[forge] trait IdeEditor:
       def loading: Boolean = updatingEditor
       def filling: Boolean = snippet.nonEmpty
       def status(text: String): Unit = setStatus(text)
-      override def canStop: Boolean = debuggable(currentFile)
+      override def canStop: Boolean = debuggers.debuggable(currentFile)
       override def breakpoint(line: Int, on: Boolean): Unit =
         project.flatMap(_.paths.get(currentFile)).foreach(debugger.point(_, line, on))
       override def condition(line: Int, text: Option[String]): Unit =

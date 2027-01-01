@@ -23,7 +23,7 @@ class AppBuildTest extends AppSuite:
 
   test("Debug with a file without main open starts the main of the project") {
     open("src/shop/Other.java")
-    on(ide.startDebug())
+    on(ide.debuggers.start())
     waitFor("the debugger runs the project's main", 120)(
       ide.debugger.active || ide.state.status.get.contains("Main")
     )

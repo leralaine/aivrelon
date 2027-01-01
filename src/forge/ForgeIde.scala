@@ -1,7 +1,6 @@
 package forge
 
 import javafx.application.{Application, Platform}
-import javafx.beans.property.ReadOnlyStringWrapper
 import javafx.scene.Scene
 import javafx.scene.control.*
 import javafx.scene.input.KeyEvent
@@ -17,8 +16,6 @@ import java.util.prefs.Preferences
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
-
-case class VariableRow(name: String, value: String)
 
 object Main:
   def main(args: Array[String]): Unit =
@@ -54,7 +51,6 @@ final class ForgeIde extends Application,
   private[forge] val preferences = sys.props.get(
     "aivrelon.prefs"
   ).fold(Preferences.userNodeForPackage(classOf[ForgeIde]))(Preferences.userRoot().node(_))
-  private[forge] val debugSession = DebugSession()
   private[forge] val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
   private[forge] lazy val session = SessionMemory(preferences.node("session"))
   private[forge] lazy val places = Places(preferences.node("places"))
@@ -272,7 +268,7 @@ final class ForgeIde extends Application,
         if state.mode == PerformanceMode.Full then
           available.slice(1, 3).foreach(openFile)
           available.headOption.foreach(openFile)
-    renderDebug()
+    debuggers.render()
     updateMetrics()
     Platform.runLater(() =>
       appendTerminal("aivrelon shell · type 'help' · JVM " + System.getProperty("java.version"))
@@ -335,14 +331,13 @@ final class ForgeIde extends Application,
     help.close()
     terminalView.close()
     tests.close()
-    debugger.stop()
+    debuggers.close()
     linting.foreach(_.stop())
     checking.foreach(_.stop())
     scripts.close()
     modules.close()
     startGuard.done()
     runs.close()
-    if debugTimeline != null then debugTimeline.stop()
     savePreferences()
 
   private[forge] def appendTerminal(text: String): Unit =
@@ -386,10 +381,6 @@ final class ForgeIde extends Application,
     val result = HBox()
     HBox.setHgrow(result, Priority.ALWAYS)
     result
-  private[forge] def stringColumn(title: String, value: VariableRow => String): TableColumn[VariableRow, String] =
-    val column = TableColumn[VariableRow, String](title)
-    column.setCellValueFactory(data => ReadOnlyStringWrapper(value(data.getValue)))
-    column
   private[forge] def squircle(glyph: String, shapeClass: String, glyphClass: String): StackPane =
     val shape = SVGPath()
     shape.setContent("M14 0 C4 0 0 4 0 14 L0 30 C0 40 4 44 14 44 L30 44 C40 44 44 40 44 30 L44 14 C44 4 40 0 30 0 Z")
