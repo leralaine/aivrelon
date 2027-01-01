@@ -239,9 +239,9 @@ private[forge] trait IdeMenus:
         item("Build Settings")(showSide("build"))
       ),
       "Run" -> Vector(
-        item("Run", "Ctrl+R")(runs.run(runCurrentFile())),
+        item("Run", "Ctrl+R")(runs.run(launcher.current())),
         item("Send HTTP Request", "Shortcut+Enter")(sendHttpRequest()),
-        item("Run Another Program…")(withMain(ask = true)),
+        item("Run Another Program…")(launcher.withMain(ask = true)),
         item("Edit Services…")(runs.edit()),
         item("Show Running Services")(showRuns()),
         Line,
@@ -249,9 +249,9 @@ private[forge] trait IdeMenus:
         item("Run Tests of This File")(runTests(None, project.flatMap(_.paths.get(currentFile)))),
         item("Run Tests with Coverage")(runTests(None, None, coverage = true)),
         Line,
-        item("Run Scala Worksheet")(runWorksheet()),
+        item("Run Scala Worksheet")(launcher.worksheet()),
         item("Debug", "Ctrl+D")(debuggers.start()),
-        item("Debug in Browser…")(debugInBrowser()),
+        item("Debug in Browser…")(launcher.inBrowser()),
         item("Pause or Resume Debugging")(debuggers.pauseOrResume()),
         item("Step Over", "F8")(debuggers.step()),
         item("Step Into", "F7")(debugger.step(_.into())),

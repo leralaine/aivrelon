@@ -66,7 +66,7 @@ private[forge] trait IdeAssistant:
           debuggers.snapshot,
           memoryHistory.summary,
           if state.aiTerminalAccess.get() then terminalOutput.getText + "\n" + terminalView.text else "",
-          jvm.text,
+          launcher.jvm.text,
           inspectOnly
         )
         try

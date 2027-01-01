@@ -64,7 +64,7 @@ private[forge] trait IdeSides:
       5,
       performance,
       runs.target,
-      tool("Run selected target", "run", () => runs.run(runCurrentFile())),
+      tool("Run selected target", "run", () => runs.run(launcher.current())),
       tool("Debug", "debug", () => debuggers.start()),
       tool(
         "Toggle console",

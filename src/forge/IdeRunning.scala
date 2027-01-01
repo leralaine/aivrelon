@@ -1,23 +1,47 @@
 package forge
 import javafx.application.Platform
 import javafx.scene.control.*
-import javafx.scene.layout.*
 import java.nio.file.{Path, Paths}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import scala.concurrent.duration.*
 import scala.util.Try
 
-/** Building and running programs. A part of the main window. */
+/** Running programs (held here as the `Launcher` component), the project's analysis and the commands of the terminal. A
+  * part of the main window.
+  */
 private[forge] trait IdeRunning:
   app: ForgeIde =>
 
-  private[forge] lazy val jvm: JvmPanel = JvmPanel(new JvmPanel.Ide:
-    def recording: Path =
-      Downloads.userPath(projectPathInput.getText).toAbsolutePath.normalize().resolve("aivrelon-analysis.jfr")
-    def show(): Unit = showConsole("JVM")
-    def analyze(): Unit = runAiDebugAgent(inspectOnly = true)
-    def status(text: String): Unit = setStatus(text))
+  /** The launcher of programs (`Launcher`): Run, the programs of the project, the worksheet, a page in the browser, the
+    * JVM tab.
+    */
+  private[forge] lazy val launcher: Launcher = Launcher(
+    new Launcher.Window:
+      def project: Option[Project] = app.project
+      def file: SourceFile = currentFile
+      def files: Vector[SourceFile] = app.files
+      def enabled(language: Language): Boolean = state.languageEnabled(language)
+      def texts: SourceFile => String = textsBeside
+      def nodes: Vector[NodeProject] = app.nodes
+      def dotnet: Option[Dotnet] = app.dotnet
+      def dotnetChosen: Option[DotnetProject] = dotnetPanel.current
+      def startDotnet(project: DotnetProject): Unit = app.startDotnet(project)
+      def saveOpened(): Boolean = app.saveOpened()
+      def whenSaved(work: => Unit): Unit = app.whenSaved(work)
+      def whenClear(go: () => Unit): Unit = app.whenClear(go)
+      def sendRequest(): Unit = sendHttpRequest()
+      def browser: Option[String] = NodeDebug.browser
+      def debugPage(page: BrowserPage, root: Path): Unit = debugger.startBrowser(page, root)
+      def folder: String = projectPathInput.getText
+      def analyzeJvm(): Unit = runAiDebugAgent(inspectOnly = true)
+      def console(title: String): Unit = showConsole(title)
+      def status(text: String): Unit = setStatus(text)
+    ,
+    runs,
+    ui,
+    preferences
+  )
 
   private[forge] def configureTerminal(): Unit =
     terminalInput.setOnAction(_ =>
@@ -52,7 +76,7 @@ private[forge] trait IdeRunning:
       )
     case TerminalCommand.DbTables =>
       appendTerminal(databases.described.getOrElse("Open the Database panel and choose a database."))
-    case TerminalCommand.Run      => runCurrentFile()
+    case TerminalCommand.Run      => launcher.current()
     case TerminalCommand.Debug    => debuggers.start()
     case TerminalCommand.AiStatus => appendTerminal(CliKind.values.toSeq.map(k =>
         k.displayName + ": " + CliLocator.locate(k).getOrElse("not found")
@@ -71,15 +95,6 @@ private[forge] trait IdeRunning:
         )
       )
     catch case error: Exception => appendTerminal(error.getMessage)
-
-  /** The program of the open file, else the one chosen in the panel. */
-  private[forge] def runDotnet(): Unit = dotnet.foreach { all =>
-    project.flatMap(
-      _.paths.get(currentFile)
-    ).flatMap(all.of).filter(_.runs).orElse(dotnetPanel.current.filter(_.runs)).orElse(all.projects.find(_.runs)) match
-      case Some(found) => startDotnet(found)
-      case None        => setStatus("No project here runs by itself. Libraries are started by their tests")
-  }
 
   /** Reads every file of the project for leaks, lazy loading and their kind. Languages with project checks (Python) are
     * also checked by their own programs, which takes a moment: `done` gets everything.
@@ -183,28 +198,6 @@ private[forge] trait IdeRunning:
           if answer == run then go() else showConsole("Problems")
       }
 
-  /** The open file when it is a program, else the program of the project. */
-  private[forge] def runCurrentFile(): Unit =
-    if HttpRequests.isFile(currentFile.name) then sendHttpRequest() else whenClear(() => runProgram())
-
-  private[forge] def runProgram(): Unit =
-    if byBuild(currentFile) then runDotnet()
-    else if EntryPoint.runnable(currentFile) then run(currentFile)
-    else
-      programs { found =>
-        if found.nonEmpty then choose(found, ask = false)
-        else if dotnet.exists(_.projects.exists(_.runs)) then runDotnet()
-        else if !runScript() then setStatus("No main entry point in this project")
-      }
-
-  /** The programs of the project; the files are read beside the window. */
-  private[forge] def programs(done: Vector[SourceFile] => Unit): Unit =
-    val (opened, first) = (project, Some(currentFile.language))
-    val read = files.filter(file => state.languageEnabled(file.language))
-    val text = textsBeside
-    mains(_ => FindMain.in(read, first, text))(found => if project == opened then done(found.getOrElse(Vector.empty)))
-  private lazy val mains = Tasks.Latest()
-
   /** The text of a file, also of one that was never opened. */
   private[forge] def textOf(file: SourceFile): String = textOrNone(file).getOrElse("")
 
@@ -219,124 +212,6 @@ private[forge] trait IdeRunning:
   private[forge] def textOrNone(file: SourceFile): Option[String] =
     project.fold(Some(file.code))(open => open.loaded(file).orElse(Try(open.peek(file)).toOption))
 
-  /** Runs a program of the project. With several the person chooses once, and it is remembered. */
-  private[forge] def withMain(ask: Boolean): Unit = project match
-    case None    => setStatus("Open a project folder first")
-    case Some(_) => programs(choose(_, ask))
-
-  /** `start` runs the program chosen: `run`, or the debugger, which looks for its program the same way. */
-  private[forge] def choose(
-    found: Vector[SourceFile],
-    ask: Boolean,
-    start: SourceFile => Unit = run(_),
-    word: String = "Run"
-  ): Unit = project.foreach { open =>
-    val chosen = Settings.main(open.root)
-    val remembered = found.find(_.name == chosen(preferences))
-    if found.isEmpty then setStatus("No main entry point in this project")
-    else if found.size == 1 then start(found.head)
-    else if !ask && remembered.nonEmpty then start(remembered.get)
-    else
-      val list = ListView[String]()
-      list.getItems.setAll(found.map(_.name)*)
-      list.getSelectionModel.select(remembered.fold(0)(found.indexOf))
-      list.setPrefHeight(260)
-      val go = ButtonType(word, ButtonBar.ButtonData.OK_DONE)
-      val dialog = ui.dialog(word, "Which program?", list, 460, null, go, ButtonType.CANCEL)
-      list.setOnMouseClicked(event =>
-        if event.getClickCount == 2 then
-          dialog.setResult(go)
-          dialog.close()
-      )
-      if dialog.showAndWait().filter(_ == go).isPresent then
-        found.find(_.name == list.getSelectionModel.getSelectedItem).foreach { file =>
-          chosen(preferences) = file.name
-          start(file)
-        }
-  }
-
-  /** A web project without a single main has its scripts. */
-  private[forge] def runScript(): Boolean =
-    nodes.sortBy(_.folder.getNameCount).iterator.flatMap(node =>
-      Vector("dev", "start").find(name => node.scripts.exists(_._1 == name)).map(node -> _)
-    ).nextOption().exists { (node, name) =>
-      if saveOpened() then
-        runs.runTool(
-          node.manager.toString.toLowerCase + " run " + name,
-          node.folder,
-          Vector(Vector(node.manager.toString.toLowerCase, "run", name))
-        )(_ => ())
-      true
-    }
-
-  private[forge] def run(file: SourceFile): Unit =
-    if !state.languageEnabled(file.language) then
-      setStatus("Language module disabled: " + file.language.title)
-      return
-    if byBuild(file) then
-      runDotnet()
-      return
-    val unreadable = Try(project.foreach(_.load(file))).failed.toOption
-    if unreadable.nonEmpty then
-      setStatus("Cannot read " + file.name + ": " + unreadable.get.getMessage)
-      return
-    val path = project.flatMap(_.paths.get(file))
-    val opened = project
-    val others =
-      files.filter(_.language == file.language).flatMap(other => opened.flatMap(_.paths.get(other)).map(other -> _))
-    val text = textsBeside
-    val models = projectModels
-    path match
-      case None     => runs.runFile(file)
-      case Some(at) =>
-        placing(_ =>
-          InPlace.of(
-            file,
-            at,
-            opened.get.root,
-            others.map((other, path) => SourceFile(other.name, other.language, text(other)) -> path),
-            models
-          )
-        ) { placed =>
-          if project == opened then
-            placed.toOption.flatten match
-              case Some((folder, commands)) =>
-                whenSaved:
-                  runs.runTool(LanguageSupport.of(file.language).running.title(file), folder, commands)(_ => ())
-              case None => runs.runFile(file)
-        }
-
-  /** The builds of the project that the window knows, for a language to choose how its file runs. */
-  private[forge] def projectModels: ProjectModels = ProjectModels(nodes, dotnet)
-
-  /** Whether a build of the project (a .NET project) starts the program instead of the file. */
-  private def byBuild(file: SourceFile): Boolean =
-    val path = project.flatMap(_.paths.get(file))
-    path.nonEmpty && LanguageSupport.of(file.language).running.byBuild(path, projectModels)
-
-  private lazy val placing = Tasks.Latest()
-
-  /** A page of the project in Chrome, held at the breakpoints of its scripts. */
-  private[forge] def debugInBrowser(): Unit = project match
-    case None       => setStatus("Open a folder first")
-    case Some(open) =>
-      NodeDebug.browser match
-        case None          => setStatus("Chrome, Edge or Chromium is needed to debug a page")
-        case Some(browser) =>
-          val here = open.paths.get(currentFile).filter(_.toString.endsWith(".html")).map(_.toUri.toString)
-          ui.prompt(
-            "Debug a page in the browser",
-            "http://localhost:3000",
-            "Debug",
-            here.getOrElse("http://localhost:3000"),
-            "Start your server first. Breakpoints work in JavaScript files that the page loads as they are; built or TypeScript code is not mapped back."
-          )
-            .map(_.trim).filter(_.matches("(https?|file)://.+")).foreach { url =>
-              whenSaved:
-                showConsole("Debug")
-                debugger.startBrowser(BrowserPage(url, browser), open.root)
-            }
-
   /** The errors and warnings of the compiler of a language for the whole project, in Problems. */
   private[forge] def checkProject(language: Language): Unit = project match
     case None       => setStatus(s"Open a ${language.title} project first")
@@ -350,22 +225,3 @@ private[forge] trait IdeRunning:
           if commands.isEmpty then setStatus(check.get.missing)
           else runChecks(commands, open.root)((_, result) => check.get.read(open.root, result))
         }
-
-  /** Shows what every line of the open Scala file gives. */
-  private[forge] def runWorksheet(): Unit =
-    val worksheet = LanguageSupport.of(currentFile.language).running.worksheet
-    project.flatMap(open => open.paths.get(currentFile).map(open -> _)).zip(worksheet) match
-      case Some(((open, path), show)) =>
-        whenSaved:
-          setStatus("Running the worksheet…")
-          val name = currentFile.name
-          InBackground(show(path, open.root)) { done =>
-            val result = done.toEither.left.map(InBackground.message).flatten
-            setStatus(if result.isRight then "Worksheet finished" else "The worksheet did not run")
-            val text = TextArea(result.fold(identity, identity))
-            text.setEditable(false)
-            text.getStyleClass.add("code-output")
-            VBox.setVgrow(text, Priority.ALWAYS)
-            ui.window("Worksheet · " + name, VBox(text), 640, 460).show()
-          }
-      case _ => setStatus("Open a Scala file of a project, then run the worksheet")

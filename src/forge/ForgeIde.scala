@@ -326,7 +326,7 @@ final class ForgeIde extends Application,
     activeBuild.foreach(_.cancel())
     activeBuild = None
     downloads.close()
-    jvm.cancel()
+    launcher.close()
     voice.close()
     help.close()
     terminalView.close()

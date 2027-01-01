@@ -89,7 +89,9 @@ private[forge] trait IdeBottomPanel:
       Tab("Problems", problemBox),
       Tab("Logs", logsOutput),
       Tab("Metrics", metricsLabel),
-      Tab("JVM", jvm.view()).tap(tab => tab.setOnSelectionChanged(_ => if tab.isSelected then jvm.list())),
+      Tab("JVM", launcher.jvm.view()).tap(tab =>
+        tab.setOnSelectionChanged(_ => if tab.isSelected then launcher.jvm.list())
+      ),
       servicesTab,
       testsTab,
       gitTab,

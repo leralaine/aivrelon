@@ -88,6 +88,7 @@ class LanguageSupportTest extends munit.FunSuite:
       "JavaProgram",
       "IdeDebugging",
       "Debuggers",
+      "Launcher",
       "Lexer",
       "Folds",
       "WebCode",
@@ -131,8 +132,7 @@ class LanguageSupportTest extends munit.FunSuite:
         assert(text.contains(start), file + " has no " + start)
         text.drop(text.indexOf(start)).split("\n  (private|override|def )").head
       }
-    (parts("IdeRunning.scala", "def runProgram", "def run(", "def runWorksheet") ++
-      parts("IdeEditor.scala", "def askCondition") ++
+    (parts("IdeEditor.scala", "def askCondition") ++
       parts("IdeProjects.scala", "def program(file: Path)") ++
       parts("Cli.scala", "case (\"problems\", Vector())"))
       .foreach(part => assertEquals(language.findAllIn(part).toVector, Vector.empty, part.linesIterator.next()))
