@@ -55,6 +55,19 @@ final class AiAccessTest extends FunSuite:
       assertEquals(p.decide(g), AccessDecision.Ask)
     }
   }
+  test("Reading outside the project and other commands are asked about in every mode") {
+    check { p =>
+      val read = g.copy(action = "Read /etc/hosts")
+      for mode <- AccessMode.values do
+        p.change(g.scope, mode)
+        assertEquals(p.decideAsking(read), AccessDecision.Ask, mode.title)
+      p.remember(read)
+      p.change(g.scope, AccessMode.Partial)
+      assertEquals(p.decideAsking(read), AccessDecision.Allow)
+      p.change(g.scope, AccessMode.Full)
+      assertEquals(p.decideAsking(read), AccessDecision.Ask)
+    }
+  }
   test("Only exact requests for available argv are proposals") {
     def parse(text: String) = Proposals.parse(text, Vector(command), false)
     val json = """{"aivrelon":"run","argv":["git","status","--short"]}"""
