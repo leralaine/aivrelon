@@ -20,3 +20,23 @@ What changed:
   analyzer when it found nothing; what was found for a project that is no longer open is dropped (the test counts the
   window's reads of the project instead of waiting for a time); the compiler's check of a language needs a project
   with files of it. The window given to the component keeps the problems in its own lists and runs no check.
+- Merged `origin/aivrelon-162` at `a2352bf` (the stack with `main`, R2+R8): `specs/README.md` keeps every row.
+
+Checks:
+- `scripts/check.sh AppProjectAnalysisTest AppLauncherTest WindowRuleTest LanguageSupportTest AppProblemsTest
+  AppMenuTest` after the merge: exit 0.
+- `scripts/check.sh --all` after the merge: 172 suites, 15 skipped, all passed (exit 0).
+- `scripts/format.sh --test`: exit 0.
+
+Not checked: the real window (rules); the question "likely problems before the start" and the offer to install project
+checks (dialogs that wait; the code is as it was); a real install or run of project checks or of a compiler's check
+(the test window runs none).
+
+## Map for the next branch of R1 2.1
+
+Next: the Output tab with the aivrelon shell as one component (`OutputTab`; the names `Shell`, `TerminalView`,
+`TerminalParser` and `TerminalCommand` are taken): `terminalOutput`/`terminalInput` (vals of `IdeProjects`), their
+set-up in `IdeBottomPanel.createBottomPanel`, `appendTerminal` (in `ForgeIde`, called by `Downloads`, `IdeSides`,
+`IdeProjects.runChecks`, the start message), and from `IdeRunning` `configureTerminal`, `executeTerminal`,
+`runTerminalProcess`. `IdeAssistant` reads the output's text (give it `text`). After that `IdeRunning` holds only the
+components and `textsBeside`/`textOf`/`textOrNone`; then the editor group, then `IdeProjects` with `Workbench`.
