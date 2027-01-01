@@ -242,8 +242,20 @@
 .code-area .paragraph-box .find-match { -rtfx-background-color: rgba(255, 190, 0, 0.38); }
 .find-hit { -fx-font-weight: bold; -fx-fill: -forge-text; }
 .find-line { -fx-fill: -forge-text; }
-.find-bar { -fx-padding: 6px 10px; -fx-background-color: -forge-panel; -fx-border-color: transparent transparent -forge-border transparent; }
-.find-toggle { -fx-font-family: "Menlo"; -fx-font-size: 11px; -fx-min-width: 28px; -fx-min-height: 24px; }
+/* The find bar lies inside the editor, which is dark in every theme: it takes the editor's colours, as the start page
+   does, not those of the side panels (a grey band with faint words in Light, seen in aivrelon-146). */
+.find-bar { -fx-padding: 6px 10px; -fx-background-color: derive(-forge-code-bg, 8%); -fx-border-color: transparent transparent derive(-forge-code-bg, 30%) transparent; }
+.find-bar .text-field, .find-bar .button, .find-toggle {
+    -fx-background-color: derive(-forge-code-bg, 18%); -fx-border-color: derive(-forge-code-bg, 38%); -fx-text-fill: -forge-code-text;
+}
+.find-bar .text-field { -fx-prompt-text-fill: derive(-forge-code-text, -30%); }
+.find-bar .text-field:focused { -fx-border-color: -forge-accent; }
+.find-bar .button:hover, .find-toggle:hover { -fx-background-color: derive(-forge-code-bg, 28%); }
+.find-bar .icon-button { -fx-background-color: transparent; -fx-border-color: transparent; }
+.find-bar .icon-button:hover { -fx-background-color: derive(-forge-code-bg, 22%); }
+.find-bar .label { -fx-text-fill: derive(-forge-code-text, -15%); }
+/* A ToggleButton is not a Button: without this an off switch kept the grey of JavaFX's own theme, brighter than an on one. */
+.find-toggle { -fx-font-family: "Menlo"; -fx-font-size: 11px; -fx-min-width: 28px; -fx-min-height: 24px; -fx-background-insets: 0; -fx-background-radius: 7px; -fx-border-radius: 7px; -fx-border-width: 1px; -fx-cursor: hand; }
 /* A switch that is on looks on: in the window Aa on and W off looked the same (aivrelon-137). */
 .find-toggle:selected { -fx-background-color: -forge-accent-strong; -fx-text-fill: -forge-on-accent; -fx-border-color: -forge-accent-strong; }
 .code-area .paragraph-box .error-underline { -rtfx-underline-color: -forge-danger; -rtfx-underline-width: 1.5px; -rtfx-underline-dash-array: 3 2; }

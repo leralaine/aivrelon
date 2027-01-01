@@ -119,10 +119,22 @@ class LanguageSupportTest extends munit.FunSuite:
       "IdeCompletion",
       "WebSnippets",
       "Imports",
-      "EditorImports"
+      "EditorImports",
+      // Formatting and refactoring (aivrelon-154).
+      "Reformat",
+      "SymbolIndex",
+      "JavaCode"
     ).foreach { name =>
       val text = Files.readString(Path.of("src/forge", name + ".scala"))
       assertEquals((language.findAllIn(text) ++ extension.findAllIn(text)).toVector, Vector.empty, name)
+    }
+    // The window asks the registry: a language is added without editing it (R1 2.3, done in aivrelon-154).
+    val window = Files.list(Path.of("src/forge")).toArray.toVector.map(_.asInstanceOf[Path])
+      .filter(path => path.getFileName.toString.matches("(Ide\\w*|ForgeIde)\\.scala"))
+    assert(window.size > 20, window)
+    window.foreach { path =>
+      val text = Files.readString(path)
+      assertEquals((language.findAllIn(text) ++ extension.findAllIn(text)).toVector, Vector.empty, path.toString)
     }
     def parts(file: String, starts: String*) =
       val text = Files.readString(Path.of("src/forge", file))
@@ -133,8 +145,48 @@ class LanguageSupportTest extends munit.FunSuite:
     (parts("IdeRunning.scala", "def runProgram", "def run(", "def runWorksheet") ++
       parts("IdeEditor.scala", "def askCondition") ++
       parts("IdeProjects.scala", "def program(file: Path)") ++
-      parts("Cli.scala", "case (\"problems\", Vector())"))
+      parts("Cli.scala", "case (\"problems\", Vector())", "case (\"symbols\", _)"))
       .foreach(part => assertEquals(language.findAllIn(part).toVector, Vector.empty, part.linesIterator.next()))
+  }
+
+  test("formatting and refactoring come from each language") {
+    def having(part: LanguageSupport => Boolean) = Language.values.toVector.filter(one => part(LanguageSupport.of(one)))
+    assertEquals(having(_.refactoring.layout.nonEmpty), Vector(Language.Java, Language.Kotlin))
+    assertEquals(having(_.refactoring.symbols.nonEmpty), Vector(Language.Java))
+    assertEquals(having(_.refactoring.deletes.nonEmpty), Vector(Language.Java))
+    assertEquals(having(_.refactoring.signatures.nonEmpty), Vector(Language.Java))
+    assertEquals(having(!_.refactoring.duplicates), Vector(Language.Text))
+    assertEquals(having(_.importing.removesUnused), Vector(Language.Java, Language.Kotlin, Language.Go))
+    // A language that says it removes nothing indeed leaves the imports as they are.
+    val unused = "import java.util.List;\nimport os\nimport \"fmt\"\nclass A {}\n"
+    Language.values.filterNot(LanguageSupport.of(_).importing.removesUnused).foreach(one =>
+      assertEquals(LanguageSupport.of(one).importing.removeUnused(unused), unused, one.title)
+    )
+    assertEquals(LanguageSupport.titles(_.refactoring.layout.nonEmpty), "Java and Kotlin")
+    assertEquals(LanguageSupport.titles(_ => false), "no language")
+    assert(Reformat(
+      Analyzer.Source("a.py", Language.Python, "x=1"),
+      Vector.empty
+    ).left.exists(_.endsWith("Java and Kotlin")))
+    // A rename reaches the files that see each other's classes.
+    assert(LanguageSupport.related(Language.Java, Language.Kotlin))
+    assert(!LanguageSupport.related(Language.Java, Language.Scala) &&
+      !LanguageSupport.related(Language.Java, Language.CSharp))
+    assert(!LanguageSupport.related(Language.Python, Language.Python))
+    // Run Tests, the backend map and the first file of a project.
+    assertEquals(having(_.running.tests == Testing.Build), Vector(Language.Java, Language.Kotlin, Language.Python))
+    assertEquals(having(_.running.tests == Testing.Dotnet), Vector(Language.CSharp))
+    assertEquals(having(_.running.traced), Vector(Language.Java, Language.Kotlin, Language.Scala, Language.Python))
+    assertEquals(LanguageSupport.named("src/a/Main.java").map(_.language), Some(Language.Java))
+    assertEquals(LanguageSupport.named("C:\\app\\Program.CS").map(_.language), Some(Language.CSharp))
+    assertEquals(LanguageSupport.named("src.d/Makefile"), None)
+    // Plain text has no extension of its own in `Language.of`: a project reads it as the file's fallback.
+    val order = Vector("README.txt", "package.json", "index.html", "Main.java", "Program.cs")
+      .map(name => name -> LanguageSupport.named(name).getOrElse(TextLanguage).openOrder(name))
+    assertEquals(
+      order.sortBy(_._2).map(_._1),
+      Vector("Program.cs", "Main.java", "package.json", "index.html", "README.txt")
+    )
   }
 
   test("diagnostics and code servers come from each language") {

@@ -46,12 +46,12 @@ private[forge] trait IdeSettings:
       explainedRow(
         "Reformat the code",
         "Indents and spaces. Names stay as they are.",
-        onSaveChoice("format", Vector(Language.Java, Language.Kotlin))
+        onSaveChoice("format", LanguageSupport.all.filter(_.refactoring.layout.nonEmpty).map(_.language))
       ),
       explainedRow(
         "Remove unused imports",
         "Nothing else in the file changes.",
-        onSaveChoice("imports", Vector(Language.Java, Language.Kotlin, Language.Go))
+        onSaveChoice("imports", LanguageSupport.all.filter(_.importing.removesUnused).map(_.language))
       ),
       sectionHeader("Rules of the open file", "What .editorconfig says"),
       label(fileRules, "wrap soft"),

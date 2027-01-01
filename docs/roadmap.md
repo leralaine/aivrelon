@@ -22,7 +22,7 @@ order; an item may start earlier only when what it needs is done.
 | R3 | Issue-to-PR pipeline with stages and approvals (done: aivrelon-143, aivrelon-148) | — (better after R1 2.1) | large |
 | R4 | Errors in the editor at once | R1 2.3 | medium |
 | R5 | A real plugin catalog | R2 (the same delivery) | medium |
-| R6 | Checks on real projects | — | small, any time |
+| R6 | Checks on real projects (done: aivrelon-146) | — | small, any time |
 | R7 | Speed: tree-sitter, rope, native image | R1 | large |
 | R8 | Import from IntelliJ and VS Code | R2 (the first-start window) | medium |
 
@@ -31,8 +31,9 @@ order; an item may start earlier only when what it needs is done.
 Why first: a pack cannot leave the base (R2) while its code is tangled with the window, and every new feature on the
 current structure adds races like the one fixed in aivrelon-140.
 
-- 2.3 one contract per language: finish `LanguageSupport`. Running, completion and diagnostics still name languages in
-  about 300 places; each language becomes one implementation behind the contract.
+- 2.3 one contract per language (done: aivrelon-142, aivrelon-147, aivrelon-151, aivrelon-153, aivrelon-154): finish
+  `LanguageSupport`. Running, completion and diagnostics named languages in about 300 places; each language became one
+  implementation behind the contract, and no file of the window names a language.
   - Done in aivrelon-142: `LanguageSupport` is a trait with one implementation per language in `src/forge/languages/`
     and a registry keyed by `Language`; running (`Running`: `main`, commands alone, in the project, several files, the
     JVM main class, a .NET project, the worksheet) moved there from `Launch`, `FindMain`, `IdeRunning` and the editor's
@@ -55,8 +56,13 @@ current structure adds races like the one fixed in aivrelon-140.
     index, what every file of a project sees, the missing names, how an import is added and which unused ones go).
     The tables moved into the language objects; `EditorIntelligence`, `IdeCompletion`, `WebSnippets`, `Imports` and
     `EditorImports` ask the registry.
-  - Left: formatting and refactoring (`Reformat`, `IdeSettings`, `IdeRefactoring`, `IdeFiles`, `JavaCode.change`,
-    `SymbolIndex`), one branch.
+  - Done in aivrelon-154: formatting and refactoring (`Refactoring`: the layout of Reformat Code and of the save, the
+    declarations read by the compiler for the symbol index and the rename question, Safe Delete, Change Signature,
+    which files count in Find Duplicates; `Importing.removesUnused` for the imports on save), which tests Run Tests
+    starts for the file in front, the languages a trace names by the path of the file, and the order in which files
+    open with a project. Renames reach the languages that see each other's classes (`LanguageSupport.related`).
+    `Reformat`, `SymbolIndex`, `JavaCode` and every `Ide*.scala` file name no language; `LanguageSupportTest` checks
+    it.
 - 2.1 components instead of mixins: leaves first (`IdeVoice`, `IdeDownloads`, `IdeAppearance`, `IdeSettings`), then
   running and debugging, then the editor, `IdeProjects` last. Window-independent state moves to a `Workbench` model
   without JavaFX. One `AppSuite` test per component before it moves.
@@ -120,6 +126,10 @@ Today the catalog is empty. Publishing, versions, updates and a check of a plugi
 may be catalog entries; the specification of R2 decides whether the two share one delivery.
 
 ### R6. Checks on real projects
+
+Done in [aivrelon-146](../specs/aivrelon-146/done.md): the vulnerability plugin ran on public Maven, Gradle, Go and
+Cargo projects and on uv and Poetry projects, and every fault it met is fixed with a test; both Codex remarks;
+pytest 9.2.0 in the example; the update check against the real rolling release; the find bar's look in every theme.
 
 - The vulnerability plugin on real Maven, Gradle, Go and Cargo projects.
 - Two remarks of Codex on PR 9: `Python.changedPyproject` must choose the runtime table by name; `Python.apply` must
