@@ -33,19 +33,37 @@ object Keymap:
     */
   def withOwn(
     menus: Vector[(String, Vector[MenuEntry])],
-    own: Map[String, String]
+    own: Map[String, String],
+    mac: Boolean
   ): Vector[(String, Vector[MenuEntry])] =
     if own.isEmpty then menus
     else
-      val taken = own.values.toSet
+      val taken = own.values.flatMap(pressed(_, mac)).toSet
       def change(entry: MenuEntry): MenuEntry = entry match
         case item: MenuEntry.Item =>
-          own.get(item.title).fold(if taken(item.keys) then item.copy(keys = "") else item)(keys =>
-            item.copy(keys = keys)
-          )
+          own.get(item.title).fold(
+            if pressed(item.keys, mac).exists(taken) then item.copy(keys = "") else item
+          )(keys => item.copy(keys = keys))
         case MenuEntry.Sub(title, entries) => MenuEntry.Sub(title, entries.map(change))
         case MenuEntry.Line                => entry
       menus.map((title, entries) => title -> entries.map(change))
+
+  /** The keys a combination means on this system: `Shortcut+G` and `Ctrl+G` are the same keys outside a Mac, and
+    * `Shortcut+G` and `Meta+G` on a Mac. The key, then Shift, Ctrl, Alt and Meta.
+    */
+  private[forge] def pressed(keys: String, mac: Boolean): Option[(String, Boolean, Boolean, Boolean, Boolean)] =
+    import javafx.scene.input.{KeyCombination, KeyCodeCombination}
+    import KeyCombination.ModifierValue.DOWN
+    scala.util.Try(KeyCombination.valueOf(keys)).toOption.collect { case combination: KeyCodeCombination =>
+      val shortcut = combination.getShortcut == DOWN
+      (
+        combination.getCode.getName,
+        combination.getShift == DOWN,
+        combination.getControl == DOWN || (shortcut && !mac),
+        combination.getAlt == DOWN,
+        combination.getMeta == DOWN || (shortcut && mac)
+      )
+    }
 
   /** Keys of one's own as a setting keeps them: one command a line, its title and its keys apart by a tab. */
   def ownText(own: Map[String, String]): String =

@@ -254,7 +254,7 @@ class EditorImportTest extends munit.FunSuite:
     )
     val own = Keymap.own(Keymap.ownText(Map("Reformat Code" -> "Shortcut+L", "Rename…" -> "F2")))
     assertEquals(own, Map("Reformat Code" -> "Shortcut+L", "Rename…" -> "F2"))
-    val changed = Keymap.withOwn(menus, own).head._2
+    val changed = Keymap.withOwn(menus, own, mac = true).head._2
     def keys(entry: MenuEntry): Vector[(String, String)] = entry match
       case item: MenuEntry.Item     => Vector(item.title -> item.keys)
       case MenuEntry.Sub(_, inside) => inside.flatMap(keys)
@@ -263,5 +263,24 @@ class EditorImportTest extends munit.FunSuite:
       changed.flatMap(keys),
       Vector("Reformat Code" -> "Shortcut+L", "Go to Line…" -> "", "Rename…" -> "F2")
     )
-    assertEquals(Keymap.withOwn(menus, Map.empty), menus)
+    assertEquals(Keymap.withOwn(menus, Map.empty, mac = true), menus)
+    // The same keys written another way: Ctrl is the Shortcut outside a Mac, Meta on a Mac.
+    val ctrl = Vector(
+      "Navigate" -> Vector(MenuEntry.Item("Go to Line…", "Ctrl+G", false, false, run)),
+      "Code" -> Vector(MenuEntry.Item("Reformat Code", "Ctrl+Shortcut+L", false, false, run))
+    )
+    def all(menus: Vector[(String, Vector[MenuEntry])]) = menus.flatMap(_._2).flatMap(keys)
+    assertEquals(
+      all(Keymap.withOwn(ctrl, Map("Reformat Code" -> "Shortcut+G"), mac = false)),
+      Vector("Go to Line…" -> "", "Reformat Code" -> "Shortcut+G")
+    )
+    assertEquals(
+      all(Keymap.withOwn(ctrl, Map("Reformat Code" -> "Shortcut+G"), mac = true)),
+      Vector("Go to Line…" -> "Ctrl+G", "Reformat Code" -> "Shortcut+G"),
+      "on a Mac the Shortcut is the command key, not Ctrl"
+    )
+    assertEquals(
+      all(Keymap.withOwn(ctrl, Map("Go to Line…" -> "Meta+L"), mac = true)),
+      Vector("Go to Line…" -> "Meta+L", "Reformat Code" -> "Ctrl+Shortcut+L")
+    )
   }

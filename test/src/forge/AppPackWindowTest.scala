@@ -1,6 +1,6 @@
 package forge
 
-import javafx.scene.control.{CheckBox, Labeled, RadioButton}
+import javafx.scene.control.{Button, CheckBox, Labeled, RadioButton}
 import javafx.stage.{Stage, Window}
 import scala.jdk.CollectionConverters.*
 
@@ -118,6 +118,42 @@ class AppPackWindowTest extends AppSuite:
     val all = on(ide.usualMenus).flatMap(_._2).flatMap(titles).toSet
     val unknown = (EditorImport.vscodeCommands.values ++ EditorImport.jetbrainsActions.values).toSet -- all
     assertEquals(unknown, Set.empty[String])
+  }
+
+  test("a read that ends after the choice changed is dropped: Nothing stays nothing") {
+    val home = java.nio.file.Files.createTempDirectory("aivrelon-editors")
+    java.nio.file.Files.createDirectories(home.resolve("Library/Application Support/Code/User"))
+    val places = EditorImport.Places(AiSetup.System.Mac, home, None, None)
+    val slow = java.util.concurrent.CountDownLatch(1)
+    val finished = java.util.concurrent.CountDownLatch(1)
+    val panel = on(ImportPanel(
+      () => places,
+      (_, _) => fail("nothing is brought"),
+      (editor, _) =>
+        try
+          slow.await()
+          Imported(editor.title, fontSize = Some(15))
+        finally finished.countDown()
+    ))
+    try
+      on(panel.load())
+      waitFor("the editor is offered")(nodes(panel.node).exists {
+        case radio: RadioButton => radio.getText == "Visual Studio Code"
+        case _                  => false
+      })
+      press(panel.node, "From Visual Studio Code")
+      press(panel.node, "From no other editor")
+      slow.countDown()
+      assert(finished.await(10, java.util.concurrent.TimeUnit.SECONDS))
+      // The result is handed to the window thread just after the read ends; a moment later it has been there.
+      Thread.sleep(300)
+      on(())
+      on {
+        assert(!nodes(panel.node).exists(_.isInstanceOf[CheckBox]), "no part of the editor is offered")
+        val bring = nodes(panel.node).collectFirst { case button: Button if button.getText == "Bring these" => button }
+        assert(bring.exists(_.isDisabled))
+      }
+    finally PluginRepositories.deleteTree(home)
   }
 
   test("what VS Code has comes along: the ticked parts only, and the window says what was brought") {

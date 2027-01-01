@@ -36,3 +36,18 @@ Not checked:
   `test/data/vscode-state.vscdb` was made with sqlite3.
 - Windows and Linux paths are covered only by the places in tests.
 - The window itself was not opened (the owner uses the screen). `AppPackWindowTest` drives it invisibly.
+
+## Review (Codex, P2, both fixed)
+
+- Keys of one's own cleared only a conflicting command whose keys were written the same way. Outside a Mac,
+  `Shortcut+G` and `Ctrl+G` are the same keys, and Go to Line kept them. `Keymap.withOwn` now compares the keys each
+  combination means on the system (`Keymap.pressed`). Covered by `EditorImportTest`.
+- A read of another editor's settings that ended after the choice had changed still filled the panel, even with
+  Nothing chosen. `ImportPanel` counts the choices and drops an old read. Covered by `AppPackWindowTest`, which uses a
+  read held back by the test.
+
+## After merging main (R1 2.3 and R6)
+
+- Kotlin's lazy loading in the new language contract (`JvmLanguages`) goes through `PackLoader.kotlin`.
+- `JvmHelp.installed` is now `javaInstalled` / `kotlinInstalled`.
+- The `PluginTest` race that failed on Linux is fixed by R6.

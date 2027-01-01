@@ -7,7 +7,11 @@ import javafx.scene.layout.*
 /** The part of the window of packs that brings the keys, the theme, the settings and the recent projects of VS Code or
   * a JetBrains IDE. It shows only when one of them is on this computer; the files are read beside the window.
   */
-final class ImportPanel(places: () => EditorImport.Places, bring: (Imported, Set[ImportPart]) => String):
+final class ImportPanel(
+  places: () => EditorImport.Places,
+  bring: (Imported, Set[ImportPart]) => String,
+  reading: (FoundEditor, EditorImport.Places) => Imported = EditorImport.read
+):
   import Ui.{button, label, row}
 
   private val editors = VBox(4)
@@ -18,6 +22,9 @@ final class ImportPanel(places: () => EditorImport.Places, bring: (Imported, Set
   private val choices = ToggleGroup()
   private var read: Option[Imported] = None
   private var ticked = Map.empty[ImportPart, CheckBox]
+
+  /** Counts the choices: a read that ends after another choice was made is dropped. */
+  private var asked = 0
 
   val node: VBox = VBox(
     6,
@@ -59,6 +66,8 @@ final class ImportPanel(places: () => EditorImport.Places, bring: (Imported, Set
     }
 
   private def clear(): Unit =
+    asked += 1
+    answer.setText("")
     read = None
     ticked = Map.empty
     parts.getChildren.clear()
@@ -67,27 +76,31 @@ final class ImportPanel(places: () => EditorImport.Places, bring: (Imported, Set
 
   private def choose(editor: FoundEditor, where: EditorImport.Places): Unit =
     clear()
+    val mine = asked
     answer.setText("Reading the settings of " + editor.title + "…")
-    InBackground(EditorImport.read(editor, where)) { result =>
-      result.toEither.left.map(Problems.text) match
-        case Left(problem)   => answer.setText(s"The settings of ${editor.title} cannot be read: $problem")
-        case Right(imported) =>
-          answer.setText("")
-          read = Some(imported)
-          val lines = imported.lines
-          ticked = lines.map((part, text) =>
-            val box = CheckBox(text)
-            box.setWrapText(true)
-            box.setSelected(true)
-            box.setAccessibleText(text)
-            box.setOnAction(_ => take.setDisable(!ticked.values.exists(_.isSelected)))
-            part -> box
-          ).toMap
-          parts.getChildren.setAll(lines.map((part, _) => ticked(part))*)
-          if lines.isEmpty then answer.setText(s"${editor.title} has nothing aivrelon can take.")
-          notes.setText(imported.notes.mkString("\n"))
-          take.setDisable(lines.isEmpty)
+    InBackground(reading(editor, where)) { result =>
+      if mine == asked then shown(editor, result)
     }
+
+  private def shown(editor: FoundEditor, result: scala.util.Try[Imported]): Unit =
+    result.toEither.left.map(Problems.text) match
+      case Left(problem)   => answer.setText(s"The settings of ${editor.title} cannot be read: $problem")
+      case Right(imported) =>
+        answer.setText("")
+        read = Some(imported)
+        val lines = imported.lines
+        ticked = lines.map((part, text) =>
+          val box = CheckBox(text)
+          box.setWrapText(true)
+          box.setSelected(true)
+          box.setAccessibleText(text)
+          box.setOnAction(_ => take.setDisable(!ticked.values.exists(_.isSelected)))
+          part -> box
+        ).toMap
+        parts.getChildren.setAll(lines.map((part, _) => ticked(part))*)
+        if lines.isEmpty then answer.setText(s"${editor.title} has nothing aivrelon can take.")
+        notes.setText(imported.notes.mkString("\n"))
+        take.setDisable(lines.isEmpty)
 
   take.setOnAction(_ =>
     read.foreach { imported =>
