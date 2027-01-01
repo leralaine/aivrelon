@@ -155,3 +155,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-151](aivrelon-151/spec.md) | Diagnostics and code servers behind the language contract | Done, not merged |
 | [aivrelon-153](aivrelon-153/spec.md) | Completion and imports behind the language contract | Done, not merged |
 | [aivrelon-156](aivrelon-156/spec.md) | Voice as a component of the window (R1 2.1) | Done, not merged |
+| [aivrelon-157](aivrelon-157/spec.md) | Downloads as a component of the window (R1 2.1) | Done, not merged |

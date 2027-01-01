@@ -8,8 +8,8 @@ import scala.jdk.CollectionConverters.*
   */
 class WindowRuleTest extends munit.FunSuite:
   private val allowed = Map(
+    "Downloads.scala" -> 3,
     "IdeCodeNavigation.scala" -> 3,
-    "IdeDownloads.scala" -> 3,
     "IdeFiles.scala" -> 6,
     "IdeMenus.scala" -> 1,
     "IdePlugins.scala" -> 1,
@@ -20,7 +20,7 @@ class WindowRuleTest extends munit.FunSuite:
   )
 
   /** Parts that left the window as components of their own (R1 2.1) run on its thread too. */
-  private val components = Set("VoiceInput.scala")
+  private val components = Set("VoiceInput.scala", "Downloads.scala")
   private val slow = raw"\bFiles\.|\.waitFor\(|JavaCode\.".r
 
   test("the parts of the window get no new slow work") {
