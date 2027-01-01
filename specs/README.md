@@ -158,3 +158,5 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-152](aivrelon-152/spec.md) | Base without pack contents (R2) | Done, not merged |
 | [aivrelon-153](aivrelon-153/spec.md) | Completion and imports behind the language contract | Merged |
 | [aivrelon-154](aivrelon-154/spec.md) | Formatting and refactoring behind the language contract | Merged |
+| [aivrelon-156](aivrelon-156/spec.md) | Voice as a component of the window (R1 2.1) | Merged |
+| [aivrelon-160](aivrelon-160/spec.md) | Make the changing-folder plugin test deterministic | Done, not merged |
