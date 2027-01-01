@@ -77,7 +77,9 @@ object PlatformTools:
     if !windows then Seq(name)
     else if name.toLowerCase.endsWith(".exe") || name.toLowerCase.endsWith(".cmd") then Seq(name)
     else Seq(name + ".exe", name + ".cmd")
-  val search =
+  /** The folders a program is looked for in: those of the system, then the tools in aivrelon's own folder. */
+  def search: Vector[String] = (fixed ++ ToolFolder.bins).distinct
+  private val fixed =
     (Option(System.getenv("PATH")).getOrElse("").split(java.io.File.pathSeparator).toVector ++
       (if windows then Vector.empty
        else
@@ -120,6 +122,8 @@ object PlatformTools:
   def putPath(environment: java.util.Map[String, String], folders: String): Unit =
     environment.keySet.removeIf(_.equalsIgnoreCase("PATH"))
     environment.put("PATH", folders)
+    // A tool of aivrelon's folder needs its home (a JDK, rustup); what the person set stays.
+    ToolFolder.environment.foreach((key, value) => if !environment.containsKey(key) then environment.put(key, value))
 
   /** A tool that a service starts. In Windows npm and its relatives are .cmd files beside a script for other systems.
     */
