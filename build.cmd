@@ -18,7 +18,11 @@ if not defined AIVRELON_VERSION for /f "tokens=1 delims=-" %%v in ('git describe
 if not defined AIVRELON_VERSION if defined TAG set AIVRELON_VERSION=%TAG:~1%
 if not defined AIVRELON_VERSION set AIVRELON_VERSION=1.0.0
 if not exist release\input mkdir release\input
-call scala-cli --power package . --assembly --jvm system --server=false -o release\input\aivrelon.jar --force || exit /b 1
+call scala-cli --power package . --assembly --jvm system --server=false -o release\aivrelon-whole.jar --force || exit /b 1
+rem The base leaves the Kotlin compiler, ktfmt and google-java-format to their packs (docs/plugins/packages.md).
+call scala-cli compile . --print-class-path --jvm system --server=false > release\classpath.txt || exit /b 1
+"%JAVA_HOME%\bin\java.exe" -cp release\aivrelon-whole.jar forge.Main --split-base release\aivrelon-whole.jar release\input\aivrelon.jar @release\classpath.txt || exit /b 1
+del release\aivrelon-whole.jar release\classpath.txt
 if exist release\aivrelon (echo Move or delete release\aivrelon, then build again & exit /b 1)
 "%JAVA_HOME%\bin\jpackage.exe" --type app-image --name aivrelon --app-version %AIVRELON_VERSION% --icon native\aivrelon.ico --dest release --input release\input --main-jar aivrelon.jar --main-class forge.Main --add-modules java.desktop,java.logging,java.prefs,java.management,jdk.unsupported,jdk.jcmd,jdk.jfr,jdk.compiler,java.net.http,jdk.jdi,jdk.jdwp.agent,java.se,jdk.zipfs --java-options "-XX:AOTCache=$APPDIR\aivrelon.aot" --java-options "--enable-native-access=ALL-UNNAMED" --java-options "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED" --java-options "--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED" --java-options "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED" --java-options "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED" --java-options "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED" --java-options "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED" || exit /b 1
 for %%f in (java jcmd jfr) do copy /y "%JAVA_HOME%\bin\%%f.exe" release\aivrelon\runtime\bin\ >nul

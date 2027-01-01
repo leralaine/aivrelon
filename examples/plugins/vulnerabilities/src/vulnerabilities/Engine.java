@@ -44,24 +44,39 @@ public final class Engine {
         return ecosystem.title() + (inside.isEmpty() ? "" : " in " + inside);
     }
 
-    /** Every direct library goes to its newest version; a vulnerable one that others bring is forced to the repaired one. */
+    /**
+     * Every direct library goes to its newest version; a vulnerable one that others bring is forced to the repaired
+     * one. A library that is direct somewhere and brought elsewhere is not forced below the direct version: that would
+     * lower the written one. Raising the direct one does not by itself repair a copy that another library brings (npm
+     * and yarn keep a nested copy), so that copy is still forced; only a tree read again can show it is not needed.
+     */
     public List<Model.Change> plan(Module module) throws IOException, InterruptedException {
         List<Model.Change> changes = new ArrayList<>();
-        Map<String, String> newest = new HashMap<>();
+        Map<String, String> direct = new HashMap<>();
+        Set<String> asked = new HashSet<>();
         for (Model.Dep dep : module.dependencies()) {
             if (!dep.direct()) continue;
+            direct.merge(dep.name(), dep.version(), (a, b) -> Versions.compare(dep.ecosystem(), a, b) >= 0 ? a : b);
+            if (!asked.add(dep.name())) continue;
             progress.accept("Newest version of " + dep.name() + "…");
             String latest = sources.latest(dep.ecosystem(), dep.name(), dep.version());
-            if (latest == null || Versions.compare(latest, dep.version()) <= 0) continue;
-            newest.put(dep.name(), latest);
+            if (latest == null || Versions.compare(dep.ecosystem(), latest, dep.version()) <= 0) continue;
+            direct.put(dep.name(), latest);
             changes.add(new Model.Change(dep.name(), dep.version(), latest, true));
         }
-        Set<String> forced = new HashSet<>();
+        // One library may come in several versions, each with its own repair: the highest one is forced on all.
+        Map<String, Model.Change> forced = new LinkedHashMap<>();
         for (Model.Finding finding : module.findings()) {
             Model.Dep dep = finding.dependency();
-            if (!dep.direct() && finding.fixed() != null && forced.add(dep.name()))
-                changes.add(new Model.Change(dep.name(), dep.version(), finding.fixed(), false));
+            if (dep.direct() || finding.fixed() == null) continue;
+            String to = finding.fixed();
+            String written = direct.get(dep.name());
+            if (written != null && Versions.compare(dep.ecosystem(), written, to) > 0) to = written;
+            Model.Change known = forced.get(dep.name());
+            if (known == null || Versions.compare(dep.ecosystem(), to, known.to()) > 0)
+                forced.put(dep.name(), new Model.Change(dep.name(), known == null ? dep.version() : known.from(), to, false));
         }
+        changes.addAll(forced.values());
         return changes;
     }
 
@@ -95,6 +110,33 @@ public final class Engine {
         return null;
     }
 
+    /**
+     * A new direct version often brings a repaired one by itself: a new Spring Boot parent brings a new Tomcat. Where
+     * the tree follows the build files, it is read again after the direct changes, and a library is forced only while
+     * some version of it is still below the repaired one; a forced version would otherwise hold it lower.
+     */
+    private List<Model.Change> settled(Ecosystem ecosystem, List<Model.Change> changes) throws IOException, InterruptedException {
+        List<Model.Change> direct = changes.stream().filter(Model.Change::direct).toList();
+        if (!ecosystem.treeFollowsFiles() || direct.isEmpty() || direct.size() == changes.size()) return changes;
+        Map<Path, String> before = snapshot(ecosystem);
+        try {
+            progress.accept("Reading the tree again after the direct updates…");
+            ecosystem.apply(direct, runner);
+            Map<String, List<String>> now = new HashMap<>();
+            for (Model.Dep dep : ecosystem.dependencies(runner)) now.computeIfAbsent(dep.name(), name -> new ArrayList<>()).add(dep.version());
+            List<Model.Change> kept = new ArrayList<>(direct);
+            for (Model.Change change : changes)
+                if (!change.direct() && now.getOrDefault(change.name(), List.of()).stream()
+                        .anyMatch(version -> Versions.compare(ecosystem.osv(), version, change.to()) < 0)) kept.add(change);
+            return kept;
+        } catch (IOException error) {
+            // The build will tell what is wrong with the direct versions.
+            return changes;
+        } finally {
+            restore(before);
+        }
+    }
+
     /** Updates everything and builds. When the build fails, finds which changes it does not stand.
       * `undo` receives the files as they were.
       */
@@ -114,6 +156,7 @@ public final class Engine {
         before.forEach(undo::putIfAbsent);
         List<String> skipped;
         try {
+            changes = settled(ecosystem, changes);
             progress.accept("Writing " + changes.size() + " new versions…");
             skipped = ecosystem.apply(changes, runner);
         } catch (IOException | InterruptedException error) {

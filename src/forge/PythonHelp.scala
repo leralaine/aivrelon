@@ -24,6 +24,18 @@ object PythonHelp:
     Vector(inside(home, "python").toString, "-m", "pip", "install", "--upgrade", "ruff", "basedpyright")
   )
 
+  /** The Python that runs the tests of a project: its `.venv`, else the Python of the computer when it has pytest, else
+    * aivrelon's environment, which the Python pack sets up with pytest. Waits for Python: never on the window's thread.
+    */
+  def forTests(folder: Path, has: String => Boolean = python => pytestIn(python)): String =
+    Some(PythonHome.inside(folder)).filter(Files.isExecutable(_)).map(_.toString).getOrElse {
+      val mine = tool("python").filter(_ => tool("pytest").nonEmpty).map(_.toString)
+      mine.filterNot(_ => has(PythonHome.name)).getOrElse(PythonHome.name)
+    }
+
+  private def pytestIn(python: String): Boolean =
+    Try(ToolRun(Vector(python, "-c", "import pytest"), home.getParent, minutes = 1).result().exit == 0).getOrElse(false)
+
   /** Packages of the project are read from its `.venv`; its Python is run only for a project that is trusted. */
   private def interpreter(root: Path, trusted: Boolean): Option[String] =
     Some(PythonHome.inside(root)).filter(path => trusted && Files.isExecutable(path)).map(_.toString)
