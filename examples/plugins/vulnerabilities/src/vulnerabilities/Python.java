@@ -29,8 +29,9 @@ public final class Python extends Ecosystem {
     private Path requirements() { return folder.resolve("requirements.txt"); }
     private Path pyproject() { return folder.resolve("pyproject.toml"); }
 
+    /** The locks are here so that undo puts them back too. */
     public List<Path> files() {
-        return List.of(requirements(), pyproject());
+        return List.of(requirements(), pyproject(), folder.resolve("poetry.lock"), folder.resolve("uv.lock"));
     }
 
     private static final Pattern PINNED = Pattern.compile("(?m)^[ \\t]*([A-Za-z0-9][A-Za-z0-9._\\-]*)(\\[[^\\]]*\\])?[ \\t]*(==|>=|~=)[ \\t]*([0-9][A-Za-z0-9.+!\\-]*)");
@@ -94,8 +95,12 @@ public final class Python extends Ecosystem {
         return found;
     }
 
-    /** A part of pyproject.toml that holds requirements: `poetry` tells which of the two ways they are written. */
-    private record Part(int start, int end, boolean poetry) { }
+    /**
+     * A part of pyproject.toml that holds requirements: `poetry` tells which of the two ways they are written, and
+     * `runtime` whether it is what the project needs to run ([project] dependencies, [tool.poetry.dependencies]),
+     * not an extra, a group or a dev table.
+     */
+    private record Part(int start, int end, boolean poetry, boolean runtime) { }
 
     private static boolean poetrySection(String name) {
         return name.equals("tool.poetry.dependencies") || name.equals("tool.poetry.dev-dependencies")
@@ -119,13 +124,13 @@ public final class Python extends Ecosystem {
             int from = starts.get(i)[1];
             int until = i + 1 < names.size() ? starts.get(i + 1)[0] : toml.length();
             String name = names.get(i);
-            if (poetrySection(name)) parts.add(new Part(from, until, true));
+            if (poetrySection(name)) parts.add(new Part(from, until, true, name.equals("tool.poetry.dependencies")));
             else if (name.equals("project") || name.equals("project.optional-dependencies") || name.equals("dependency-groups")) {
                 Matcher array = (name.equals("project") ? DEPENDENCIES : ARRAY).matcher(toml).region(from, until);
                 int after = from;
                 while (after < until && array.find(after) && array.start() < until) {
                     int end = closing(toml, array.end());
-                    parts.add(new Part(array.end(), end, false));
+                    parts.add(new Part(array.end(), end, false, name.equals("project")));
                     after = end + 1;
                     if (name.equals("project")) break;
                     array = ARRAY.matcher(toml).region(after, until);
@@ -224,11 +229,15 @@ public final class Python extends Ecosystem {
     public static String changedPyproject(String toml, List<Model.Change> changes, Set<String> done) {
         Map<String, String> versions = new HashMap<>();
         changes.forEach(change -> versions.put(plain(change.name()), change.to()));
+        List<Part> parts = parts(toml);
+        // The forced versions go where the project lists what it needs to run, chosen by the name of the table, never
+        // into an extra or a group that happens to come first. [project] wins over Poetry, which reads it too.
+        Part forcedInto = parts.stream().filter(part -> part.runtime() && !part.poetry()).findFirst()
+                .orElse(parts.stream().filter(Part::runtime).findFirst().orElse(null));
         StringBuilder out = new StringBuilder();
         int last = 0;
-        Part forcedInto = null;
-        boolean poetryOnly = true;
-        for (Part part : parts(toml)) {
+        int at = -1;
+        for (Part part : parts) {
             String piece = toml.substring(part.start(), part.end());
             String changed = replaced(piece, (part.poetry() ? POETRY : QUOTED).matcher(piece), part.poetry() ? 3 : 4, found -> {
                 String to = plain(found.group(1)).equals("python") ? null : versions.get(plain(found.group(1)));
@@ -236,25 +245,15 @@ public final class Python extends Ecosystem {
                 return to;
             });
             out.append(toml, last, part.start());
-            // The first array of [project] or the first table of Poetry takes the forced versions.
-            if (forcedInto == null || poetryOnly && !part.poetry()) {
-                forcedInto = part;
-                poetryOnly = part.poetry();
-                out.append('\u0000');
-            }
+            if (part == forcedInto) at = out.length();
             out.append(changed);
             last = part.end();
         }
-        out.append(toml.substring(last));
-        String result = out.toString();
+        String clean = out.append(toml.substring(last)).toString();
         List<Model.Change> forced = changes.stream().filter(change -> !change.direct() && !done.contains(plain(change.name()))).toList();
-        // Only the last mark stays: the place chosen above.
-        int mark = result.lastIndexOf('\u0000');
-        String clean = result.replace("\u0000", "");
-        if (forced.isEmpty() || mark < 0) return clean;
-        int at = mark - (int) result.substring(0, mark).chars().filter(c -> c == 0).count();
+        if (forced.isEmpty() || forcedInto == null) return clean;
         StringBuilder added = new StringBuilder();
-        if (poetryOnly) {
+        if (forcedInto.poetry()) {
             int line = clean.indexOf('\n', at - 1);
             at = line < 0 ? clean.length() : line + 1;
             if (clean.charAt(at - 1) != '\n') added.append('\n');
@@ -302,6 +301,19 @@ public final class Python extends Ecosystem {
                 .map(change -> change.name() + ": no version in requirements.txt or pyproject.toml").toList();
     }
 
+    /**
+     * poetry.lock and uv.lock are brought in line with pyproject.toml first: a lock that still names the old versions
+     * would install them again. It is a step of the build, so a new version that the lock cannot take (it needs a
+     * newer Python than the project allows, say) fails the build and is named as the culprit.
+     */
+    List<List<String>> locks() {
+        List<List<String>> found = new ArrayList<>();
+        if (!Files.isRegularFile(pyproject())) return found;
+        if (Files.isRegularFile(folder.resolve("poetry.lock"))) found.add(List.of("poetry", "lock"));
+        if (Files.isRegularFile(folder.resolve("uv.lock"))) found.add(List.of("uv", "lock"));
+        return found;
+    }
+
     /** Installs into an environment of its own, so that the one of the project is not touched. */
     public List<List<String>> build() throws IOException {
         Path own = Files.createTempDirectory("aivrelon-venv-");
@@ -311,10 +323,12 @@ public final class Python extends Ecosystem {
         List<String> install = Files.isRegularFile(requirements())
                 ? List.of(inside, "-m", "pip", "install", "--disable-pip-version-check", "-r", "requirements.txt")
                 : List.of(inside, "-m", "pip", "install", "--disable-pip-version-check", ".");
-        return List.of(
+        List<List<String>> steps = new ArrayList<>(locks());
+        steps.addAll(List.of(
                 List.of(python, "-m", "venv", own.toString()),
                 install,
                 List.of(inside, "-m", "pip", "check"),
-                List.of(inside, "-c", "import compileall,re,sys; sys.exit(0 if compileall.compile_dir('.', quiet=1, rx=re.compile(r'[/\\\\]([.]?venv|node_modules)[/\\\\]')) else 1)"));
+                List.of(inside, "-c", "import compileall,re,sys; sys.exit(0 if compileall.compile_dir('.', quiet=1, rx=re.compile(r'[/\\\\]([.]?venv|node_modules)[/\\\\]')) else 1)")));
+        return steps;
     }
 }

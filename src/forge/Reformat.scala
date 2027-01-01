@@ -1,12 +1,11 @@
 package forge
 
-import com.google.googlejavaformat.java.{Formatter, FormatterException, JavaFormatterOptions}
 import java.util.regex.Pattern
 import scala.util.control.NonFatal
 
 /** Brings code to the usual conventions: names, indents, line breaks at 100 characters and the order of imports. The
   * layout of Java is that of google-java-format with indents of four spaces (its AOSP style); the layout of Kotlin is
-  * that of ktfmt in the style of kotlinlang.org.
+  * that of ktfmt in the style of kotlinlang.org. Both formatters come with packs (`ContentPacks`).
   */
 object Reformat:
   /** `text` is the open file; `others` are the other files that a rename changes, by name. */
@@ -18,36 +17,37 @@ object Reformat:
   )
 
   def apply(open: Analyzer.Source, others: Vector[Analyzer.Source]): Either[String, Result] =
-    if open.language != Language.Java && open.language != Language.Kotlin then
-      Left("Reformat Code works for Java and Kotlin")
-    else
-      def tidied(code: String) = if open.language == Language.Kotlin then kotlin(code) else layout(code)
-      // Names are found line by line, so the lines are laid out first, and again after the names change their length.
-      tidied(open.text).flatMap { tidy =>
-        val (text, changed, renamed, kept) = names(open.copy(text = tidy), others)
-        tidied(text).map(Result(_, changed, renamed, kept))
-      }
+    LanguageSupport.of(open.language).refactoring.layout match
+      case None =>
+        Left("Reformat Code works for " + LanguageSupport.titles(_.refactoring.layout.nonEmpty))
+      case Some(tidied) =>
+        // Names are found line by line, so the lines are laid out first, and again after the names change their
+        // length.
+        tidied(open.text).flatMap { tidy =>
+          val (text, changed, renamed, kept) = names(open.copy(text = tidy), others)
+          tidied(text).map(Result(_, changed, renamed, kept))
+        }
 
   /** Left when the code cannot be read: then nothing is changed. */
   def layout(code: String): Either[String, String] =
-    guarded(Formatter(
-      JavaFormatterOptions.builder().style(JavaFormatterOptions.Style.AOSP).build()
-    ).formatSourceAndFixImports(code))
+    PackLoader.javaFormat match
+      case Some(java) => guarded(java.layout(code)).flatten
+      case None       => Left(PackLoader.missing(ContentPacks.javaFormat))
 
   def kotlin(code: String): Either[String, String] =
-    guarded(Ktfmt.format(code.replace("\r\n", "\n"))).flatMap(_.left.map("Fix the mistake in the code first: " + _))
+    if Ktfmt.jar.isEmpty then Left(PackLoader.missing(ContentPacks.kotlin))
+    else
+      guarded(Ktfmt.format(code.replace("\r\n", "\n"))).flatMap(_.left.map("Fix the mistake in the code first: " + _))
 
   private def guarded[A](format: => A): Either[String, A] =
-    def first(error: Throwable) = Option(error.getMessage).flatMap(_.linesIterator.nextOption()).getOrElse("")
     try Right(format)
     catch
-      case error: FormatterException => Left("Fix the mistake in the code first: " + first(error))
-      case NonFatal(error)           => Left("The formatter failed: " + error)
+      case NonFatal(error)     => Left("The formatter failed: " + error)
       case error: LinkageError => Left("This Java does not let the formatter read its compiler: " + error.getMessage)
 
   private def names(open: Analyzer.Source, others: Vector[Analyzer.Source]) =
     var text = open.text
-    var rest = others.filter(file => file.language == Language.Java || file.language == Language.Kotlin)
+    var rest = others.filter(file => LanguageSupport.related(open.language, file.language))
     var renamed = Vector.empty[(String, String)]
     var kept = Vector.empty[String]
     val code = Analyzer.blank(open.text)

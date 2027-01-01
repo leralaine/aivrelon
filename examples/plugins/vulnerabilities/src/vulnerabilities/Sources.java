@@ -69,12 +69,13 @@ public final class Sources {
                     String id = Json.text(full.get("id"));
                     for (Object alias : Json.list(full.get("aliases")))
                         if (Json.text(alias).startsWith("CVE-")) id = Json.text(alias);
-                    ids.add(id);
+                    // OSV keeps one hole under several records (GO-, GHSA-), which name the same CVE.
+                    if (!ids.contains(id)) ids.add(id);
                     words.add(Json.text(full.get("summary")));
                     String severity = Json.text(Json.map(full.get("database_specific")).get("severity"));
                     if (weight(severity) > weight(worst)) worst = severity;
                     String repair = fixedIn(full, dep);
-                    if (repair != null && (fixed == null || Versions.compare(repair, fixed) > 0)) fixed = repair;
+                    if (repair != null && (fixed == null || Versions.compare(dep.ecosystem(), repair, fixed) > 0)) fixed = repair;
                 }
                 if (!ids.isEmpty()) found.add(new Model.Finding(dep, ids, words.stream().filter(w -> !w.isEmpty()).findFirst().orElse(""), worst, fixed));
             }
@@ -107,9 +108,10 @@ public final class Sources {
                     Map<String, Object> one = Json.map(event);
                     if (one.containsKey("introduced")) since = Json.text(one.get("introduced"));
                     String fixed = Json.text(one.get("fixed"));
-                    boolean inside = since != null && (since.equals("0") || Versions.compare(dependency.version(), since) >= 0);
-                    if (!fixed.isEmpty() && inside && Versions.compare(dependency.version(), fixed) < 0
-                            && (best == null || Versions.compare(fixed, best) < 0)) best = fixed;
+                    boolean inside = since != null && (since.equals("0") || Versions.compare(dependency.ecosystem(), dependency.version(), since) >= 0);
+                    if (!fixed.isEmpty() && dependency.ecosystem().equals("Maven")) fixed = Versions.flavoured(fixed, dependency.version());
+                    if (!fixed.isEmpty() && inside && Versions.compare(dependency.ecosystem(), dependency.version(), fixed) < 0
+                            && (best == null || Versions.compare(dependency.ecosystem(), fixed, best) < 0)) best = fixed;
                     if (!fixed.isEmpty()) since = null;
                 }
             }
@@ -123,7 +125,10 @@ public final class Sources {
             case "Maven" -> {
                 String[] parts = name.split(":");
                 if (parts.length != 2) return null;
-                String body = get(address("maven", "https://repo1.maven.org/maven2") + "/" + parts[0].replace('.', '/') + "/" + parts[1] + "/maven-metadata.xml");
+                String path = "/" + parts[0].replace('.', '/') + "/" + parts[1] + "/maven-metadata.xml";
+                String body = get(address("maven", "https://repo1.maven.org/maven2") + path);
+                // Many Gradle plugins are only in the Plugin Portal.
+                if (body == null && parts[1].endsWith(".gradle.plugin")) body = get(address("gradle-plugins", "https://plugins.gradle.org/m2") + path);
                 if (body == null) return null;
                 List<String> versions = new ArrayList<>();
                 Matcher matcher = Pattern.compile("<version>([^<]+)</version>").matcher(body);

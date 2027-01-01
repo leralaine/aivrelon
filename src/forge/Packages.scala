@@ -314,7 +314,14 @@ object Packages:
     }
 
   /** One file as the central directory of the archive lists it. */
-  private[forge] case class Listed(name: String, link: Boolean, encrypted: Boolean, special: Boolean = false)
+  private[forge] case class Listed(
+    name: String,
+    link: Boolean,
+    encrypted: Boolean,
+    special: Boolean = false,
+    /** The Unix mode of the entry (kind and permissions), 0 when the archive was not made on Unix. */
+    mode: Int = 0
+  )
 
   private def check(entry: Listed): Unit =
     val name = entry.name
@@ -369,7 +376,8 @@ object Packages:
           name,
           unix && kind == 0xa000,
           (flags & 1) != 0,
-          unix && kind != 0x8000 && kind != 0x4000 && kind != 0xa000
+          unix && kind != 0x8000 && kind != 0x4000 && kind != 0xa000,
+          if unix then ((external >>> 16) & 0xffff).toInt else 0
         )
       }
     }

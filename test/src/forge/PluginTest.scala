@@ -400,20 +400,21 @@ class PluginTest extends munit.FunSuite:
       import scala.concurrent.duration.*
       val store = PluginStore(dir.resolve("installed"), null, 300.millis)
       val plugin = folder(dir, "a", minimal(insert), "debug.log" -> "0")
-      // Large enough that every copy meets a change.
-      Files.write(plugin.resolve("large.bin"), new Array[Byte](20 * 1024 * 1024))
-      @volatile var going = true
-      val writer = Threads.io { () =>
-        var count = 0
-        while going do
+      val target = Files.createDirectories(dir.resolve("installed/copy"))
+      // Every copy meets a change, made between the copy and the second look: no thread races the copy (one that got no
+      // turn during a whole copy let it through on GitHub's Linux runner).
+      var count = 0
+      val error = intercept[PluginError](PluginStore.settled(
+        plugin,
+        target,
+        PluginWriting(dir),
+        300.millis,
+        () =>
           count += 1
           Files.writeString(plugin.resolve("debug.log"), count.toString)
-          Thread.sleep(1)
-      }
-      try refused(store, plugin, "still changing (\"debug.log\")")
-      finally
-        going = false
-        writer.join()
+      )(()))
+      assert(error.getMessage.contains("still changing (\"debug.log\")"), error.getMessage)
+      assert(count > 1, "the folder was copied only once")
       // The same while Studio does not come to the end.
       PluginWriting(dir).during(plugin)(refused(store, plugin, "still writing"))
       store.discard(store.prepare(plugin))
