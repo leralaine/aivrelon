@@ -1,4 +1,5 @@
 package forge
+package packs.kotlinpack
 
 import org.jetbrains.kotlin.cli.FrontendConfigurationKeysKt
 import org.jetbrains.kotlin.cli.common.messages.MessageCollector

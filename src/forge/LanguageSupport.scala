@@ -54,6 +54,14 @@ trait LanguageSupport:
   /** How its imports are read, put in order and added. */
   def importing: Importing = Importing.Lines
 
+  /** How its code is laid out and changed: Reformat Code, declarations, Safe Delete and Change Signature. */
+  def refactoring: Refactoring = Refactoring.Never
+
+  /** How soon a file of it opens when a project opens: the lowest first. Settings and pages are rarely what somebody
+    * wants to see first.
+    */
+  def openOrder(name: String): Int = 0
+
 object LanguageSupport:
   private val known: Vector[LanguageSupport] = Vector(
     SwiftLanguage,
@@ -76,6 +84,23 @@ object LanguageSupport:
 
   def of(language: Language): LanguageSupport = byLanguage(language)
   def all: Vector[LanguageSupport] = known
+
+  /** The language of a file by the extension of its name, as in `src/Main.java`. */
+  def named(name: String): Option[LanguageSupport] =
+    val file = name.substring(name.lastIndexOf('/').max(name.lastIndexOf('\\')) + 1)
+    Option.when(file.contains('.'))(file.substring(file.lastIndexOf('.') + 1).toLowerCase)
+      .flatMap(Language.of).map(of)
+
+  /** Whether files of the two languages see each other's classes, so a rename in one changes the other. */
+  def related(one: Language, other: Language): Boolean =
+    of(one).importing.classes.exists(of(other).importing.classes.contains)
+
+  /** The titles of the languages that have something, for a message: "Java", "Java and Kotlin". */
+  def titles(having: LanguageSupport => Boolean): String =
+    known.filter(having).map(_.language.title) match
+      case Vector()    => "no language"
+      case Vector(one) => one
+      case many        => many.init.mkString(", ") + " and " + many.last
 
 /** How the shared `Lexer` reads the comments and strings of one language. */
 final case class Lexing(
@@ -183,6 +208,14 @@ trait Running:
 
   /** Shows what every line of a file gives: the file and the project's folder in, the output or the error out. */
   def worksheet: Option[(Path, Path) => Either[String, String]] = None
+
+  /** Which tests Run Tests starts when a file of the language is in front. */
+  def tests: Testing = Testing.Node
+
+  /** Whether a trace of a running program names its code by the path of the file, like `com.shop.Order` for
+    * `com/shop/Order.java`.
+    */
+  def traced: Boolean = false
 
 object Running:
   /** A language with nothing to run. */
@@ -449,6 +482,9 @@ trait Importing:
   /** The code without the imports that nothing uses. */
   def removeUnused(code: String): String = code
 
+  /** Whether `removeUnused` does anything, so the settings offer it on save. */
+  def removesUnused: Boolean = false
+
 object Importing:
   /** Imports are lines that stand alone. */
   object Lines extends Importing
@@ -456,6 +492,17 @@ object Importing:
   /** A language without imports. */
   object Never extends Importing:
     override def written = false
+
+/** The tests of a project that Run Tests starts for a file in front. */
+enum Testing:
+  /** Those of the project's build: Maven, Gradle or pytest (`ProjectTests`). */
+  case Build
+
+  /** Those of the .NET project. */
+  case Dotnet
+
+  /** Those of the Node.js project, when there is one. */
+  case Node
 
 /** What carries an import on to the next line, besides its brackets. */
 enum ImportEnd:
@@ -475,3 +522,41 @@ enum ClassSpace(
 ):
   case Jvm extends ClassSpace(true)
   case Dotnet extends ClassSpace(false)
+
+/** How the code of one language is laid out and changed. */
+trait Refactoring:
+  /** Lays the code out: indents, spaces, line breaks and the order of imports. Left, with the reason, when the code
+    * cannot be read; then nothing changes. None: Reformat Code does not work for the language.
+    */
+  def layout: Option[String => Either[String, String]] = None
+
+  /** The classes and methods of several files at once; None: the shared `Outline` reads them one by one. */
+  def symbols: Option[SymbolReader] = None
+
+  /** The method around a line (from 0) for Safe Delete: its name and the text to take away. None: Safe Delete does not
+    * work for the language.
+    */
+  def deletes: Option[(Analyzer.Source, Int) => Option[(String, Int, Int)]] = None
+
+  /** Change Signature; None when it does not work for the language. */
+  def signatures: Option[Signatures] = None
+
+  /** Whether repeated pieces of its files count in Find Duplicates: not in plain text. */
+  def duplicates: Boolean = true
+
+object Refactoring:
+  /** A language whose code is left as it is written. */
+  object Never extends Refactoring
+
+/** Reads the declarations of several files in one run, as a compiler does. One reader is asked once for all files of
+  * its languages.
+  */
+final case class SymbolReader(name: String, read: Vector[Analyzer.Source] => Vector[JavaCode.Symbol])
+
+/** Change Signature: the method around a line (from 0), and the texts of the files after its parameters change, as in
+  * `String b, int a, int limit = 10`. `change` gets the open file and every file that sees its classes.
+  */
+final case class Signatures(
+  find: (Analyzer.Source, Int) => Option[JavaCode.Signature],
+  change: (Vector[Analyzer.Source], String, Int, String) => Either[String, JavaCode.Changed]
+)

@@ -661,13 +661,15 @@ object PluginStore:
     found.toMap
 
   /** Copies the folder at a moment when nothing in it changes: half of a save is a version that never was. Returns what
-    * `begin` gave when the copying that counts began. A folder that does not rest is not copied at all.
+    * `begin` gave when the copying that counts began. A folder that does not rest is not copied at all. `copied` runs
+    * after each copy, before the folder is looked at again: a test changes a file there instead of racing a thread.
     */
   private[forge] def settled[A](
     source: Path,
     target: Path,
     writing: PluginWriting,
-    patience: scala.concurrent.duration.FiniteDuration = usualPatience
+    patience: scala.concurrent.duration.FiniteDuration = usualPatience,
+    copied: () => Unit = () => ()
   )(begin: => A): A =
     val end = System.nanoTime() + patience.toNanos
     @scala.annotation.tailrec
@@ -685,6 +687,7 @@ object PluginStore:
         val begun = begin
         val before = look(source)
         val made = Try(copyFolder(source, target))
+        if made.isSuccess then copied()
         // What was read is compared with what is there now: a program may put the old time of a file back.
         val other = made.toOption.flatMap(_ =>
           before.keys.find(name => Try(Files.mismatch(source.resolve(name), target.resolve(name))).getOrElse(0L) != -1L)
