@@ -22,7 +22,7 @@ order; an item may start earlier only when what it needs is done.
 | R3 | Issue-to-PR pipeline with stages and approvals (done: aivrelon-143, aivrelon-148) | — (better after R1 2.1) | large |
 | R4 | Errors in the editor at once | R1 2.3 | medium |
 | R5 | A real plugin catalog | R2 (the same delivery) | medium |
-| R6 | Checks on real projects | — | small, any time |
+| R6 | Checks on real projects (done: aivrelon-146) | — | small, any time |
 | R7 | Speed: tree-sitter, rope, native image | R1 | large |
 | R8 | Import from IntelliJ and VS Code | R2 (the first-start window) | medium |
 
@@ -120,6 +120,10 @@ Today the catalog is empty. Publishing, versions, updates and a check of a plugi
 may be catalog entries; the specification of R2 decides whether the two share one delivery.
 
 ### R6. Checks on real projects
+
+Done in [aivrelon-146](../specs/aivrelon-146/done.md): the vulnerability plugin ran on public Maven, Gradle, Go and
+Cargo projects and on uv and Poetry projects, and every fault it met is fixed with a test; both Codex remarks;
+pytest 9.2.0 in the example; the update check against the real rolling release; the find bar's look in every theme.
 
 - The vulnerability plugin on real Maven, Gradle, Go and Cargo projects.
 - Two remarks of Codex on PR 9: `Python.changedPyproject` must choose the runtime table by name; `Python.apply` must
