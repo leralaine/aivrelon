@@ -14,6 +14,21 @@ object PythonLanguage extends LanguageSupport:
   override val folding = Folding.Indent
   val abilities = "Run · debug · tests · coverage · exact errors with tools you install"
 
+  override val diagnostics: Diagnostics = new Diagnostics:
+    override val analyzer = Some(Analyzer.Python)
+    override def server(file: Path, at: HelpPlace) = at.root.flatMap(root => PythonHelp.server(root, at.trusted(root)))
+    override val linter = Some(Linter.Ruff)
+    override def merged(exact: Vector[Diagnostic], lint: Vector[Diagnostic]) = PythonHelp.merge(exact, lint)
+    override def projectChecks = Some(ProjectChecks(
+      "Python",
+      "Ruff and basedpyright find mistakes before the program runs and mend many of them.\n" +
+        "They are downloaded from PyPI into " + PythonHelp.home + " (about 80 MB).",
+      () => PythonHelp.installed,
+      PythonHelp.install,
+      PythonHelp.check,
+      Vector("Ruff", "basedpyright")
+    ))
+
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean =
       """(?m)^if\s+__name__\s*==\s*['"]__main__['"]\s*:""".r
@@ -35,6 +50,16 @@ object CSharpLanguage extends LanguageSupport:
   override val masker = Some(CSharp.mask)
   override val colours = Some(CSharp.styles)
   val abilities = "Run · tests · exact hints with a server you install · no debugger"
+
+  override val diagnostics: Diagnostics = new Diagnostics:
+    // A file outside the .NET projects is not known to the server.
+    override def server(file: Path, at: HelpPlace) =
+      if !at.models.dotnet.exists(_.of(file).nonEmpty) then None
+      else
+        val root = at.root.getOrElse(file.getParent)
+        at.csharp.map((title, command) => HelpProgram("csharp", title, true, () => Dotnet.startServer(root, command)))
+    override def serverNotice(title: String): String =
+      s"Exact hints and errors come from $title. It loads this project, and code of the project may run."
 
   override val running: Running = new Running:
     override def runnable(file: SourceFile): Boolean =
@@ -63,6 +88,20 @@ abstract class NodeLanguage extends LanguageSupport:
   def imports(text: String): Boolean = text.matches("import\\b\\s*[\\w$*{\"'].*")
   override val debugging = Some(new Debugging:
     val engine = DebugEngine.Node)
+
+  override val diagnostics: Diagnostics = new Diagnostics:
+    override val analyzer = Some(Analyzer.Scripts)
+    override val linter = Some(Linter.Eslint)
+    // The TypeScript of the file's package, else the one of the computer.
+    override def server(file: Path, at: HelpPlace) =
+      val choice = TypeScript.choose(NodeProject.of(at.models.nodes, file), at.typescript())
+      val root = at.root.getOrElse(file.getParent)
+      choice match
+        case TypeScript.Choice.Own(folder, version) =>
+          Some(HelpProgram(folder.toString, "TypeScript " + version, true, () => TypeScript.start(choice, root)))
+        case TypeScript.Choice.Shared(program) =>
+          Some(HelpProgram(program, "TypeScript", false, () => TypeScript.start(choice, root)))
+        case TypeScript.Choice.Missing => None
 
   override val running: Running = new Running:
     // Code for a browser and tags need the project's own scripts.

@@ -324,23 +324,11 @@ private[forge] trait IdeProjects:
       def text: String = editorText
       def program(file: Path): Option[HelpProgram] =
         if state.mode == PerformanceMode.Notepad || !state.languageEnabled(currentFile.language) then None
-        else if currentFile.language == Language.JavaScript || currentFile.language == Language.TypeScript then
-          val choice = TypeScript.choose(NodeProject.of(nodes, file), sharedTypeScript)
-          val at = root.getOrElse(file.getParent)
-          choice match
-            case TypeScript.Choice.Own(folder, version) =>
-              Some(HelpProgram(folder.toString, "TypeScript " + version, true, () => TypeScript.start(choice, at)))
-            case TypeScript.Choice.Shared(program) =>
-              Some(HelpProgram(program, "TypeScript", false, () => TypeScript.start(choice, at)))
-            case TypeScript.Choice.Missing => None
-        else if currentFile.language == Language.Python && root.nonEmpty then
-          PythonHelp.server(root.get, trust.trusted(root.get))
-        else if (currentFile.language == Language.Java || currentFile.language == Language.Kotlin) && root.nonEmpty then
-          JvmHelp.server(currentFile.language, root.get)
-        else if currentFile.language == Language.CSharp && dotnet.exists(_.of(file).nonEmpty) then
-          val at = root.getOrElse(file.getParent)
-          sharpServer.map((title, command) => HelpProgram("csharp", title, true, () => Dotnet.startServer(at, command)))
-        else None
+        else
+          LanguageSupport.of(currentFile.language).diagnostics.server(
+            file,
+            HelpPlace(root, ProjectModels(nodes, dotnet), trust.trusted, () => sharedTypeScript, sharpServer)
+          )
       def problems(found: Vector[ServerProblem]): Unit =
         exactProblems = Some(found.filter(_.serious))
         showProblems()

@@ -4,7 +4,9 @@ package forge
   * when only brackets were looked at (aivrelon-137).
   */
 object CheckerState:
-  /** The file and the checks it gets now. `checker` names who found the plain problems: "javac" or "aivrelon". */
+  /** The file and the checks it gets now. `checker` names who found the plain problems: the parser of the compiler
+    * ("javac") or "aivrelon".
+    */
   case class Seen(
     language: Language,
     checker: String,
@@ -17,41 +19,40 @@ object CheckerState:
     /** The language whose code help would check more, while it is not there. */
     def missingHelp: Option[Language] =
       Option.when(
-        (language == Language.Java || language == Language.Kotlin) && !server && !installed && !later && !notepad &&
+        LanguageSupport.of(language).diagnostics.download.nonEmpty && !server && !installed && !later && !notepad &&
           !large
       )(language)
 
-  /** The problems aivrelon finds in a file by itself, and who found them: the parser of javac for Java (it knows
-    * brackets and strings better than the plain look, and says each once), brackets and quotes for the rest.
+  /** The problems aivrelon finds in a file by itself, and who found them: the parser of the compiler where the language
+    * has one (javac knows brackets and strings better than the plain look, and says each once), brackets and quotes for
+    * the rest.
     */
   def look(name: String, kind: Language, text: String): (Vector[Diagnostic], String) =
+    val language = LanguageSupport.of(kind).diagnostics
     // Plain words in a page may hold any bracket or quote.
-    if kind == Language.Html then (Vector.empty, "aivrelon")
+    if !language.brackets then (Vector.empty, "aivrelon")
     else if WebKind.of(name).nonEmpty then
       (DiagnosticsEngine.analyze(text, CodeText.mask(name, kind, text)), "aivrelon")
     else
       val semicolons = Naming.semicolons(text, kind, name)
       val rest = Naming.hits(text, kind, name).map(_.diagnostic) ++ Specs.problems(name, text)
-      Option.when(kind == Language.Java)(JavaCode.syntax(text)).flatten match
-        // A missing semicolon that the check of its own marks, with a fix, is not said again by javac.
-        case Some(found) =>
+      language.parser.flatMap(parser => parser.read(text).map(_ -> parser.name)) match
+        // A missing semicolon that the check of its own marks, with a fix, is not said again by the parser.
+        case Some((found, parser)) =>
           (
             found.filterNot(item => item.message == "';' expected" && semicolons.exists(_.line == item.line)) ++
               semicolons ++ rest,
-            "javac"
+            parser
           )
         case None => (DiagnosticsEngine.analyze(text, kind) ++ semicolons ++ rest, "aivrelon")
 
-  def helpPackage(language: Language): JvmHelp.Package =
-    if language == Language.Java then JvmHelp.javaServer else JvmHelp.kotlin()
-
   /** The line above the list, while a code help is missing. */
-  def notice(seen: Seen): Option[String] = seen.missingHelp.map { language =>
-    val name = if language == Language.Java then "Java" else "Kotlin"
-    val now =
-      if seen.checker == "javac" then "only syntax is checked (javac)" else "only brackets and quotes are checked"
-    s"$name: $now. Types and names need $name Code Help (${helpPackage(language).megabytes} MB)."
-  }
+  def notice(seen: Seen): Option[String] =
+    seen.missingHelp.flatMap(LanguageSupport.of(_).diagnostics.download).map { help =>
+      val now = if seen.checker != "aivrelon" then s"only syntax is checked (${seen.checker})"
+      else "only brackets and quotes are checked"
+      s"${help.name}: $now. Types and names need ${help.title} (${help.wanted().megabytes} MB)."
+    }
 
   /** What an empty list says: who looked and found nothing. */
   def empty(seen: Seen): String =
@@ -59,9 +60,6 @@ object CheckerState:
     else if seen.large then "Checks are off for a file this large"
     else if seen.server then
       "No problems found by " +
-        (seen.language match
-          case Language.Java   => "Java Code Help"
-          case Language.Kotlin => "Kotlin Code Help"
-          case _               => "the language program")
-    else if seen.checker == "javac" then "No problems found by javac"
+        LanguageSupport.of(seen.language).diagnostics.download.fold("the language program")(_.title)
+    else if seen.checker != "aivrelon" then "No problems found by " + seen.checker
     else "No problems found by aivrelon (brackets and quotes only)"

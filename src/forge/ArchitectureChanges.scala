@@ -81,7 +81,7 @@ object ArchitectureChanges:
 
   /** The public declarations of a file, in the order of the text. Comments and strings do not count. */
   def declarations(name: String, code: String): Vector[Declaration] =
-    val kotlin = name.endsWith(".kt") || name.endsWith(".kts")
+    val kotlin = Firewall.syntax(name).contains(PackageSyntax.Lines)
     val bare = Firewall.bare(code, kotlin)
     val pack = """(?m)^\s*package\s+([\w.]+)""".r.findFirstMatchIn(bare).map(_.group(1) + ".").getOrElse("")
     val file = name.substring(name.lastIndexOf('/') + 1).takeWhile(_ != '.')
@@ -187,7 +187,7 @@ object ArchitectureChanges:
 
   /** What was taken away or changed in the public API since the base. A new declaration only adds and is no change. */
   def apiChanges(rules: Rules, file: String, before: Option[String], now: Option[String]): Vector[Diagnostic] =
-    if rules.apiRule.isEmpty || !(file.endsWith(".java") || file.endsWith(".kt")) then Vector.empty
+    if rules.apiRule.isEmpty || !Firewall.source(file) then Vector.empty
     else
       val old = before.toVector.flatMap(declarations(file, _))
       val fresh = now.toVector.flatMap(declarations(file, _))
@@ -344,10 +344,9 @@ object ArchitectureChanges:
 
   /** A call that waits, in a file of code that uses a reactive library. Tests may wait. */
   def blockingCalls(rules: Rules, file: String, code: String): Vector[Diagnostic] =
-    if rules.blockingRule.isEmpty || AffectedTests.isTest(file) || !(file.endsWith(".java") || file.endsWith(".kt"))
-    then Vector.empty
+    if rules.blockingRule.isEmpty || AffectedTests.isTest(file) || !Firewall.source(file) then Vector.empty
     else
-      val bare = Firewall.bare(code, file.endsWith(".kt"))
+      val bare = Firewall.bare(code, Firewall.syntax(file).contains(PackageSyntax.Lines))
       if reactive.findFirstIn(bare).isEmpty then Vector.empty
       else
         bare.linesIterator.zipWithIndex.flatMap((row, index) =>
@@ -402,7 +401,7 @@ object ArchitectureChanges:
       )
       // A source file deleted since the base takes its public declarations with it: it is judged as well.
       val judged = files ++ found.toVector.flatMap(deleted(root, _)).filter(file =>
-        (file.endsWith(".java") || file.endsWith(".kt")) && !files.contains(file)
+        Firewall.source(file) && !files.contains(file)
       )
       old match
         case Left(_) =>

@@ -66,8 +66,8 @@ object JvmHelp:
         path.getFileName.toString == (if PlatformTools.windows then "intellij-server.exe" else "intellij-server") &&
           path.getParent.getFileName.toString == "bin"
     )
-  def installed(language: Language, base: Path = home): Boolean =
-    if language == Language.Java then javaLauncher(base).nonEmpty else kotlinLauncher(base).nonEmpty
+  def javaInstalled(base: Path = home): Boolean = javaLauncher(base).nonEmpty
+  def kotlinInstalled(base: Path = home): Boolean = kotlinLauncher(base).nonEmpty
 
   private def fetch(url: String, target: Path, progress: Long => Unit): Unit =
     val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
@@ -246,24 +246,30 @@ object JvmHelp:
       "type" -> obj("variable" -> true, "property" -> true, "function" -> obj("return" -> true, "parameter" -> true))
     ))
 
-  def server(language: Language, root: Path, base: Path = home): Option[HelpProgram] =
-    val found =
-      if language == Language.Java then
-        javaLauncher(base).map(launcher => ("Java server", () => javaCommand(launcher, root, ownJava, base), "java"))
-      else kotlinLauncher(base).map(launcher => ("Kotlin server", () => kotlinCommand(launcher, root, base), "kotlin"))
-    found.map { (title, command, id) =>
-      HelpProgram(
-        s"$id $root",
-        title,
-        hasBuild(root),
-        () =>
-          Try(LanguageServer(
-            command(),
-            root,
-            _ => id,
-            if id == "java" then javaOptions(root) else JsonObject(),
-            environment = if id == "kotlin" then mavenEnvironment() else Map.empty,
-            settings = if id == "kotlin" then Map("jetbrains.kotlin" -> kotlinSettings) else Map.empty
-          )).toEither.left.map(error => s"The $title did not start: " + Problems.text(error))
-      )
-    }
+  /** The Java server for a project, when it is installed. */
+  def javaProgram(root: Path, base: Path = home): Option[HelpProgram] =
+    javaLauncher(base).map(launcher =>
+      program("Java server", () => javaCommand(launcher, root, ownJava, base), "java", root)
+    )
+
+  /** The Kotlin server for a project, when it is installed. */
+  def kotlinProgram(root: Path, base: Path = home): Option[HelpProgram] =
+    kotlinLauncher(base).map(launcher =>
+      program("Kotlin server", () => kotlinCommand(launcher, root, base), "kotlin", root)
+    )
+
+  private def program(title: String, command: () => Vector[String], id: String, root: Path): HelpProgram =
+    HelpProgram(
+      s"$id $root",
+      title,
+      hasBuild(root),
+      () =>
+        Try(LanguageServer(
+          command(),
+          root,
+          _ => id,
+          if id == "java" then javaOptions(root) else JsonObject(),
+          environment = if id == "kotlin" then mavenEnvironment() else Map.empty,
+          settings = if id == "kotlin" then Map("jetbrains.kotlin" -> kotlinSettings) else Map.empty
+        )).toEither.left.map(error => s"The $title did not start: " + Problems.text(error))
+    )

@@ -45,6 +45,9 @@ trait LanguageSupport:
     */
   def outline(name: String, text: String): Option[Vector[(String, Int)]] = None
 
+  /** How its problems are found, and the programs that know it exactly. */
+  def diagnostics: Diagnostics = Diagnostics.Plain
+
 object LanguageSupport:
   private val known: Vector[LanguageSupport] = Vector(
     SwiftLanguage,
@@ -201,3 +204,154 @@ object Running:
 
   /** Java writes its output in UTF-8 whatever the computer's language. */
   val java: Vector[String] = Vector("java", "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
+
+/** How the problems of one language are found: aivrelon's own look at the open file, the analyzer of the project, the
+  * programs that check it and the code server that knows it exactly. Every answer here is the one of a language where
+  * only brackets and quotes are looked at.
+  */
+trait Diagnostics:
+  /** Whether brackets and quotes are looked at: plain words in a page may hold any of them. */
+  def brackets: Boolean = true
+
+  /** The conventions of its names, when it has them. */
+  def naming: Option[Naming.Style] = None
+
+  /** Whether a statement ends with `;`, so that a line that surely ends without it is a mistake. */
+  def semicolons: Boolean = false
+
+  /** The parser of its compiler, which says the syntax errors exactly, and its name. */
+  def parser: Option[Parser] = None
+
+  /** The analyzer that reads its files in Analyze Project and for the agents; languages that read each other share one.
+    */
+  def analyzer: Option[Analyzer.Reader] = None
+
+  /** Whether Analyze Project reads its files. */
+  final def analyzed: Boolean = analyzer.nonEmpty
+
+  /** Whether the analyzer looks at the open file while it is written. */
+  def live: Boolean = false
+
+  /** How the analyzer of the JVM reads it. */
+  def jvm: Option[JvmAnalysis] = None
+
+  /** The code help that is downloaded when the person agrees. */
+  def download: Option[HelpDownload] = None
+
+  /** The program that knows the open file exactly, when it is there. `CodeServer` is the shared service; a language
+    * only says which program starts it.
+    */
+  def server(file: Path, at: HelpPlace): Option[HelpProgram] = None
+
+  /** What the line above the code says before the program first runs in a project. */
+  def serverNotice(title: String): String =
+    s"Exact hints and errors come from $title. It is a part of this project and runs on your computer."
+
+  /** Where Go to Definition looks. */
+  def definition: Definition = Definition.Server
+
+  /** The program that looks at the open text beside the code server. */
+  def linter: Option[Linter] = None
+
+  /** What the problems of the code server and of the linter make together. */
+  def merged(exact: Vector[Diagnostic], lint: Vector[Diagnostic]): Vector[Diagnostic] = exact ++ lint
+
+  /** Programs that check the whole project and are installed when the person agrees. */
+  def projectChecks: Option[ProjectChecks] = None
+
+  /** The check of the whole project by its compiler, in Code → Check … Project. */
+  def compilerCheck: Option[CompilerCheck] = None
+
+  /** How the architecture checks read its packages, imports and public declarations; None: they do not read it. */
+  def packages: Option[PackageSyntax] = None
+
+object Diagnostics:
+  /** A language where only brackets and quotes are looked at. */
+  object Plain extends Diagnostics
+
+/** The parser of a compiler: its name and the syntax errors of a text, None when it cannot read it. */
+final case class Parser(name: String, read: String => Option[Vector[Diagnostic]])
+
+/** How the analyzer of the JVM reads one of its languages. */
+final case class JvmAnalysis(
+  /** Lazy loading of Hibernate by the parser of the language's compiler; None when it cannot read the files. The flag
+    * says whether Spring keeps the session open in the view.
+    */
+  lazyLoading: (Vector[Analyzer.Source], Boolean) => Option[Vector[Diagnostic]],
+  /** The parser of javac reads it for unused names and nulls. */
+  javac: Boolean = false,
+  /** A field is read by its name, without a getter. */
+  properties: Boolean = false,
+  /** A class may be only its constructor in round brackets. */
+  constructorOnly: Boolean = false,
+  /** `==` between strings compares the objects, not the letters. */
+  identity: Boolean = false
+)
+
+/** A code help that is downloaded when the person agrees. `name` is the language in sentences. */
+final case class HelpDownload(
+  name: String,
+  wanted: () => JvmHelp.Package,
+  terms: String,
+  installed: Path => Boolean
+):
+  def title: String = name + " Code Help"
+
+/** What the window knows when it asks for the code server of the open file. */
+final case class HelpPlace(
+  root: Option[Path],
+  models: ProjectModels,
+  trusted: Path => Boolean,
+  /** The TypeScript of the computer, when there is one. */
+  typescript: () => Option[String],
+  /** The title and the command of the C# server, when one is found. */
+  csharp: Option[(String, Vector[String])]
+)
+
+/** Where Go to Definition looks. */
+enum Definition:
+  /** The code server. */
+  case Server
+
+  /** The component whose selector is the tag under the cursor, in the files of a language. */
+  case Tag(in: Language)
+
+/** Programs that look at the open text beside the code server. */
+enum Linter:
+  /** Ruff, installed by the project checks. */
+  case Ruff
+
+  /** ESLint of the project's Node.js package. */
+  case Eslint
+
+/** Programs that check the whole project, installed into aivrelon's own folder when the person agrees. */
+final case class ProjectChecks(
+  /** The language, as in "Install Python Checks". */
+  name: String,
+  /** What they do and where they come from, for the question before the download. */
+  offer: String,
+  installed: () => Boolean,
+  install: Vector[Vector[String]],
+  /** The problems of the project; the flag says whether the project is trusted. */
+  check: (Path, Boolean) => Vector[Diagnostic],
+  /** The sources of their problems, so that an older check is replaced. */
+  sources: Vector[String]
+)
+
+/** The check of a whole project by its compiler. */
+final case class CompilerCheck(
+  /** The commands that compile the project, with their names; empty when no compiler is found. */
+  commands: Path => Vector[(String, Vector[String])],
+  /** The problems in what a command wrote. */
+  read: (Path, ToolRun.Result) => Vector[Diagnostic],
+  /** What is said when no compiler is found. */
+  missing: String
+)
+
+/** How the architecture checks read the code of a language. */
+enum PackageSyntax:
+  /** A statement ends with `;` and a declaration starts with its type. */
+  case Semicolons
+
+  /** A statement may end with its line; `fun`, `val` and `var` declare, and block comments nest. */
+  case Lines
