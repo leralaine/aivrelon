@@ -829,7 +829,6 @@ private[forge] trait IdeProjects:
 
   /** What runs for the person now, shown in the Tasks panel. */
   private[forge] val taskQueue = TaskQueue()
-  private[forge] var activeVoice: Option[CliExecution] = None
   private[forge] var debugTimeline: Timeline = scala.compiletime.uninitialized
   private[forge] lazy val docks = Docks(root, sideContent, rightPanel, bottomTabs, preferences)
   private[forge] lazy val runs = RunPanel(
@@ -905,7 +904,6 @@ private[forge] trait IdeProjects:
   private[forge] val iconPause = javafx.animation.PauseTransition(javafx.util.Duration.millis(400))
   private[forge] val iconWorker = Threads.single("app-icon")
   private[forge] val aiInputHint = "Ask about your code…"
-  private[forge] val voiceButton = Button("Voice")
   private[forge] val bottomTabs = TabPane()
   private[forge] var consoleTabs = Vector.empty[Tab]
   private[forge] var calledTabs = Set.empty[String]
