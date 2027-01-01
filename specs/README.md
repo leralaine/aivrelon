@@ -157,3 +157,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-156](aivrelon-156/spec.md) | Voice as a component of the window (R1 2.1) | Done, not merged |
 | [aivrelon-157](aivrelon-157/spec.md) | Downloads as a component of the window (R1 2.1) | Done, not merged |
 | [aivrelon-158](aivrelon-158/spec.md) | Appearance as a component of the window (R1 2.1) | Done, not merged |
+| [aivrelon-159](aivrelon-159/spec.md) | Settings pages as a component of the window (R1 2.1) | Done, not merged |

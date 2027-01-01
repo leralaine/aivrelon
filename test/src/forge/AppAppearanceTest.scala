@@ -1,7 +1,6 @@
 package forge
 
 import java.util.concurrent.CompletableFuture
-import java.util.prefs.Preferences
 import scala.jdk.CollectionConverters.*
 
 /** The look of aivrelon as a component of the window: the colours reach every window, the Darkness of a theme is kept
@@ -30,8 +29,7 @@ class AppAppearanceTest extends AppSuite:
   /** Its own state and settings, so the window's stay as they are. */
   private def appearance(provider: Option[AiProvider], yes: Boolean, relaid: () => Unit = () => ()) =
     val state = IdeState()
-    val preferences = Preferences.userRoot().node("aivrelon-test-appearance-" + ProcessHandle.current.pid)
-    preferences.clear()
+    val preferences = MemoryPreferences()
     on(Appearance(
       state,
       preferences,

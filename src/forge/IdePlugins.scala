@@ -347,7 +347,7 @@ private[forge] trait IdePlugins:
     if state.theme.get().startsWith(ActivePlugins.themePrefix) && !active.themes.exists(_.key == state.theme.get()) then
       state.theme.set("aivrelon")
     else appearance.apply()
-    refreshThemeList()
+    settings.refreshThemes()
     syncScripts()
 
   /** The first commands as buttons, the rest behind one more button. */
@@ -506,11 +506,21 @@ private[forge] trait IdePlugins:
       moduleRow(
         "Database",
         "Demo tables · SQL console · AI context",
-        linkedCheck(state.databaseEnabled, ""),
+        SettingsPages.linkedCheck(state.databaseEnabled, ""),
         "#68d5db"
       ),
-      moduleRow("Docker", "Containers · logs · lifecycle controls", linkedCheck(state.dockerEnabled, ""), "#72a7ff"),
-      moduleRow("AI Assistant", "Codex · Kimi · Claude · voice", linkedCheck(state.aiEnabled, ""), "#c6f45d")
+      moduleRow(
+        "Docker",
+        "Containers · logs · lifecycle controls",
+        SettingsPages.linkedCheck(state.dockerEnabled, ""),
+        "#72a7ff"
+      ),
+      moduleRow(
+        "AI Assistant",
+        "Codex · Kimi · Claude · voice",
+        SettingsPages.linkedCheck(state.aiEnabled, ""),
+        "#c6f45d"
+      )
     )
     page(
       sectionHeader("Languages", "Enable only what you need"),
@@ -532,3 +542,27 @@ private[forge] trait IdePlugins:
     // An empty field or a zero goes back to the number that is in use.
     field.focusedProperty().addListener((_, _, focused) => if !focused then field.setText(property.get().toString))
     field
+
+  private[forge] def moduleRow(title: String, subtitle: String, control: Control, color: String): HBox =
+    val icon = squircle(title.take(1), "module-squircle", "module-glyph")
+    icon.setStyle("-forge-module-color: " + color)
+    val text = VBox(2, label(title, "row-title"), label(subtitle, "muted small"))
+    val box = HBox(12, icon, text, spacerHBox(), control)
+    box.setAlignment(Pos.CENTER_LEFT)
+    box.getStyleClass.add("card")
+    box
+
+  /** A long list shows more of itself: a smaller picture and less space around. */
+  private[forge] def compact(row: HBox): Unit =
+    row.getStyleClass.add("compact-row")
+    row.getChildren.get(0) match
+      case icon: StackPane =>
+        icon.getChildren.get(0).setScaleX(30.0 / 44)
+        icon.getChildren.get(0).setScaleY(30.0 / 44)
+        // The shape keeps its size for the layout, so it is taken out of it.
+        icon.getChildren.get(0).setManaged(false)
+        icon.getChildren.get(0).relocate(-7, -7)
+        icon.setPrefSize(30, 30)
+        icon.setMinSize(30, 30)
+        icon.setMaxSize(30, 30)
+      case _ =>

@@ -1,13 +1,8 @@
 package forge
 
-import java.util.prefs.Preferences
-
 /** The settings of the window are kept and read back without a window. */
 class IdeStateTest extends munit.FunSuite:
-  private def node(name: String) =
-    val found = Preferences.userRoot().node("aivrelon-test-state-" + name + "-" + ProcessHandle.current.pid)
-    found.clear()
-    found
+  private def node(name: String) = MemoryPreferences().node(name)
 
   test("what is kept is read back, with the theme the person made") {
     val preferences = node("round")
@@ -28,7 +23,6 @@ class IdeStateTest extends munit.FunSuite:
       ("Custom", "Green", "15", 40)
     )
     assertEquals((read.autoImports.get(), read.starClasses.get(), read.aiTerminalAccess.get()), (false, 7, false))
-    preferences.removeNode()
   }
 
   test("a made theme that is gone falls back to Graphite, and a first start gets the simple view without AI") {
@@ -38,11 +32,9 @@ class IdeStateTest extends munit.FunSuite:
     val state = IdeState()
     assertEquals(state.load(gone), None)
     assertEquals(state.theme.get(), "Graphite")
-    gone.removeNode()
     val fresh = node("fresh")
     val first = IdeState()
     first.load(fresh)
     assertEquals(first.aiEnabled.get(), false)
     assertEquals(Settings.setupAsked(fresh), "no")
-    fresh.removeNode()
   }
