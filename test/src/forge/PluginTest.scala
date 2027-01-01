@@ -403,13 +403,18 @@ class PluginTest extends munit.FunSuite:
       // Large enough that every copy meets a change.
       Files.write(plugin.resolve("large.bin"), new Array[Byte](20 * 1024 * 1024))
       @volatile var going = true
+      val started = java.util.concurrent.CountDownLatch(3)
+      // Without a pause: a writer that sleeps, or has not begun yet, leaves a quiet moment in which a whole copy fits on
+      // a busy machine (it did on GitHub's Linux runner).
       val writer = Threads.io { () =>
         var count = 0
         while going do
           count += 1
           Files.writeString(plugin.resolve("debug.log"), count.toString)
-          Thread.sleep(1)
+          started.countDown()
+          Thread.`yield`()
       }
+      assert(started.await(10, java.util.concurrent.TimeUnit.SECONDS), "the writer did not start")
       try refused(store, plugin, "still changing (\"debug.log\")")
       finally
         going = false

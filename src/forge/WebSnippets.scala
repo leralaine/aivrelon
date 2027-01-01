@@ -172,10 +172,13 @@ object WebSnippets:
   def of(libraries: Vector[WebLibrary], runner: TestRunner, file: String): Vector[Completion] =
     if Tests.file(file) then tests(runner)
     else
-      val tags = file.endsWith("x") || file.endsWith(".js")
+      val kind = WebKind.of(file)
+      // JSX may be written in every file of JavaScript.
+      val tags = kind.contains(WebKind.Script) || kind.contains(WebKind.Tsx)
+      val typed = kind.contains(WebKind.TypeScript) || kind.contains(WebKind.Tsx)
       libraries.flatMap {
         case WebLibrary.React =>
-          if tags || file.contains("use") then react(file.endsWith(".tsx") || file.endsWith(".ts")) else Vector.empty
+          if tags || file.contains("use") then react(typed) else Vector.empty
         case WebLibrary.Angular => angular
         case WebLibrary.Nest    => nest
         case WebLibrary.Express => if libraries.contains(WebLibrary.Nest) then Vector.empty else express

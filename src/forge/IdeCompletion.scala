@@ -96,7 +96,7 @@ private[forge] trait IdeCompletion:
 
   /** Pieces for the libraries of the project. */
   private[forge] def webSnippets(word: String): Vector[Completion] =
-    if currentFile.language != Language.JavaScript && currentFile.language != Language.TypeScript then Vector.empty
+    if !LanguageSupport.of(currentFile.language).completing.libraries then Vector.empty
     else
       project.flatMap(_.paths.get(currentFile)).flatMap(NodeProject.of(nodes, _)).toVector.flatMap(node =>
         WebSnippets.of(node.libraries, node.tests, currentFile.name)
@@ -110,7 +110,7 @@ private[forge] trait IdeCompletion:
 
   /** Opens the list while typing, where a program knows the language. */
   private[forge] def completeWhileTyping(inserted: String): Unit =
-    val coded = currentFile.language != Language.Text && currentFile.language != Language.Json
+    val coded = LanguageSupport.of(currentFile.language).completing.whileTyping
     if state.autoComplete.get() && inserted.length == 1 && snippet.isEmpty && !cursors.active && !plain &&
       (help.active || coded || springFile)
     then

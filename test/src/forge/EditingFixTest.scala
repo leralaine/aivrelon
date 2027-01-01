@@ -31,9 +31,12 @@ class EditingFixTest extends munit.FunSuite:
 
   test("strings in three quotes and single characters are not read as code") {
     val scala = "val a = \"\"\"one \" ( {\ntwo\"\"\"\nval q = '\"'\nval b = '{'\n"
-    assertEquals(DiagnosticsEngine.analyze(scala), Vector.empty)
-    assertEquals(DiagnosticsEngine.analyze("val a = \"open\n").map(_.message), Vector("Unclosed string"))
-    assertEquals(DiagnosticsEngine.analyze("f(\"\\\"\\\"\\\"\")"), Vector.empty)
+    assertEquals(DiagnosticsEngine.analyze(scala, Language.Scala), Vector.empty)
+    assertEquals(
+      DiagnosticsEngine.analyze("val a = \"open\n", Language.Scala).map(_.message),
+      Vector("Unclosed string")
+    )
+    assertEquals(DiagnosticsEngine.analyze("f(\"\\\"\\\"\\\"\")", Language.Scala), Vector.empty)
   }
 
   test("Enter keeps the indentation and opens a block") {

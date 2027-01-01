@@ -19,32 +19,28 @@ private[forge] trait IdeCodeNavigation:
       codeArea.requestFocus()
   private[forge] def noHelp(): Unit =
     if help.question.nonEmpty then setStatus("Turn on code help for this project first")
-    else if !offerJvmHelp(currentFile.language) then setStatus("No program for this language knows the project")
+    else if !offerHelp(currentFile.language) then setStatus("No program for this language knows the project")
 
   private[forge] var installingHelp = Set.empty[Language]
 
-  /** True when the person was asked about the program for Java or Kotlin that is not there yet. */
-  private[forge] def offerJvmHelp(language: Language): Boolean =
-    (language == Language.Java || language == Language.Kotlin) && !JvmHelp.installed(language) && {
-      val wanted = if language == Language.Java then JvmHelp.javaServer else JvmHelp.kotlin()
+  /** True when the person was asked about the code help of the language that is downloaded and is not there yet. */
+  private[forge] def offerHelp(language: Language): Boolean =
+    LanguageSupport.of(language).diagnostics.download.filterNot(_.installed(JvmHelp.home)).exists { help =>
+      val wanted = help.wanted()
       if installingHelp(language) then setStatus(wanted.title + " is on its way")
       else
         val install = ButtonType("Download", ButtonBar.ButtonData.OK_DONE)
         val later = ButtonType("Not now", ButtonBar.ButtonData.CANCEL_CLOSE)
-        val terms = if language == Language.Java then
-          "It comes from download.eclipse.org under the Eclipse Public License."
-        else
-          "It comes from download.jetbrains.com. It is an alpha version, a part of it is closed source, and it takes about 1.1 GB on disk. No statistics are sent."
         if ui.choose(
             wanted.title + " is not installed",
             "Mistakes before the program runs, methods of objects, Go to Definition and Rename by meaning.\n" +
-              s"$terms\nThe download is ${wanted.megabytes} MB, into ${JvmHelp.home}.",
+              s"${help.terms}\nThe download is ${wanted.megabytes} MB, into ${JvmHelp.home}.",
             Vector(install, later)
           ) == install
-        then installJvmHelp(language, wanted)
+        then installHelp(language, wanted)
       true
     }
-  private[forge] def installJvmHelp(language: Language, wanted: JvmHelp.Package): Unit =
+  private[forge] def installHelp(language: Language, wanted: JvmHelp.Package): Unit =
     installingHelp += language
     InBackground(JvmHelp.install(wanted, text => Platform.runLater(() => setStatus(text)))) { done =>
       installingHelp -= language
@@ -54,24 +50,28 @@ private[forge] trait IdeCodeNavigation:
         help.restart()
         setStatus(wanted.title + " is installed. It reads the project now, the first time takes a while")
     }
-  private[forge] def goToDefinition(): Unit = if currentFile.language == Language.Html then goToTag()
-  else if !help.definition(codeArea.getCaretPosition)(found =>
-      found.distinct match
-        case Vector()    => setStatus("Nothing to go to from here")
-        case Vector(one) => showPlace(one)
-        case many        => choosePlace("Where to?", many)
-    )
-  then noHelp()
+  private[forge] def goToDefinition(): Unit = LanguageSupport.of(currentFile.language).diagnostics.definition match
+    case Definition.Tag(in) => goToTag(in)
+    case Definition.Server  => goToServerDefinition()
 
-  /** From a tag of an Angular page to the class that draws it. */
-  private[forge] def goToTag(): Unit =
+  private def goToServerDefinition(): Unit =
+    if !help.definition(codeArea.getCaretPosition)(found =>
+        found.distinct match
+          case Vector()    => setStatus("Nothing to go to from here")
+          case Vector(one) => showPlace(one)
+          case many        => choosePlace("Where to?", many)
+      )
+    then noHelp()
+
+  /** From a tag of an Angular page to the class that draws it, in the files of a language. */
+  private[forge] def goToTag(in: Language): Unit =
     val (text, at) = (editorText, codeArea.getCaretPosition)
     def part(char: Char) = char.isLetterOrDigit || char == '-'
     val tag = text.take(at).reverseIterator.takeWhile(part).mkString.reverse + text.drop(at).takeWhile(part)
     if !tag.contains('-') then setStatus("Put the cursor on the tag of a component")
     else
       project.foreach { open =>
-        val sources = open.files.filter(_.language == Language.TypeScript)
+        val sources = open.files.filter(_.language == in)
         InBackground(sources.find(file => RelatedFiles.selector(tag, Try(open.peek(file)).getOrElse("")))) { found =>
           found.toOption.flatten.fold(setStatus(s"No component with the tag $tag in this project"))(openFile)
         }
@@ -122,14 +122,7 @@ private[forge] trait IdeCodeNavigation:
     notice.setVisible(asked.nonEmpty)
     notice.setManaged(asked.nonEmpty)
     asked.foreach { title =>
-      val text = label(
-        if currentFile.language == Language.CSharp then
-          s"Exact hints and errors come from $title. It loads this project, and code of the project may run."
-        else if currentFile.language == Language.Java || currentFile.language == Language.Kotlin then
-          s"Exact hints and errors come from the $title. It reads the build of this project, and code of the build may run."
-        else s"Exact hints and errors come from $title. It is a part of this project and runs on your computer.",
-        "small wrap"
-      )
+      val text = label(LanguageSupport.of(currentFile.language).diagnostics.serverNotice(title), "small wrap")
       HBox.setHgrow(text, Priority.ALWAYS)
       text.setMaxWidth(Double.MaxValue)
       def answer(yes: Boolean): Unit = project.foreach { open =>

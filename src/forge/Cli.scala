@@ -167,7 +167,9 @@ object Cli:
       case ("symbols", _) if rest.size <= 1 =>
         val wanted = rest.headOption.getOrElse("").toLowerCase
         // A class named in a note is not a class of the project.
-        val sources = project.files.filter(file => file.language == Language.Java || file.language == Language.Kotlin)
+        val sources = project.files.filter(file =>
+          LanguageSupport.of(file.language).importing.classes.contains(ClassSpace.Jvm)
+        )
         index.restore(project.root)
         val found = index.read(sources.map(file => (file, None, project.paths.get(file))), project.peek)
         index.persist(project.root)
@@ -183,9 +185,8 @@ object Cli:
         ))
       case ("problems", Vector()) =>
         val read = texts.toVector
-        val wanted = Set(Language.Java, Language.Kotlin, Language.Python, Language.JavaScript, Language.TypeScript)
         val found = Analyzer.find(read.collect {
-          case (file, text) if wanted(file.language) || OpenInView.isSettings(file.name) =>
+          case (file, text) if Analyzer.reads(file.language) || OpenInView.isSettings(file.name) =>
             Analyzer.Source(file.name, file.language, text)
         }) ++
           read.flatMap((file, text) => Specs.problems(file.name, text)) ++

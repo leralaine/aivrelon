@@ -150,6 +150,10 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-143](aivrelon-143/spec.md) | Issue-to-PR pipeline: stages, approvals and GitHub | Merged |
 | [aivrelon-144](aivrelon-144/spec.md) | Light base and packs, chosen at the first start (R2) | Done, not merged |
 | [aivrelon-145](aivrelon-145/spec.md) | A real plugin catalog and package delivery (R5) | Merged |
+| [aivrelon-146](aivrelon-146/spec.md) | Checks on real projects and leftover fixes (R6) | Merged |
 | [aivrelon-147](aivrelon-147/spec.md) | Debugging and lexing behind the language contract (R1, 2.3) | Merged |
 | [aivrelon-148](aivrelon-148/spec.md) | Issue-to-PR pipeline window | Merged |
-| [aivrelon-149](aivrelon-149/spec.md) | Plugin fixes for the LTS release of Plugin Studio | Done, not merged |
+| [aivrelon-149](aivrelon-149/spec.md) | Plugin fixes for the LTS release of Plugin Studio | Merged |
+| [aivrelon-151](aivrelon-151/spec.md) | Diagnostics and code servers behind the language contract | Merged |
+| [aivrelon-153](aivrelon-153/spec.md) | Completion and imports behind the language contract | Merged |
+| [aivrelon-154](aivrelon-154/spec.md) | Formatting and refactoring behind the language contract | Merged |

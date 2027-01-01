@@ -119,7 +119,7 @@ final class ServicesTest extends FunSuite:
   }
 
   test("Diagnostics produce a deterministic quick fix") {
-    val found = DiagnosticsEngine.analyze("val greeting = \"hello\nval next = 1\n")
+    val found = DiagnosticsEngine.analyze("val greeting = \"hello\nval next = 1\n", Language.Scala)
     assertEquals(found.map(_.message), Vector("Unclosed string"))
     assertEquals(found.head.fixedCode, Some("val greeting = \"hello\"\nval next = 1\n"))
   }

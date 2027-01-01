@@ -61,7 +61,7 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     at > block.first && at <= block.last || at == block.first && area.getCaretColumn > 0
   private def fold(): Unit =
     stale = false
-    folded = Option.when(language != Language.Text)(Imports.block(language, area.getText)).flatten.filter(found =>
+    folded = Imports.block(language, area.getText).filter(found =>
       found.lines > 1 && found.last < area.getParagraphs.size && !(found.first to found.last).exists(errors)
     )
     folded.foreach { found =>
@@ -322,11 +322,15 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
   // Classes of the project
 
   private var shown = Option.empty[SourceFile]
-  @volatile private var found = Map.empty[String, ClassIndex.Found]
+
+  /** What every file declares and imports, with the family of languages that sees it. The libraries of a build and what
+    * every file sees have names that no file has, starting with `/`.
+    */
+  @volatile private var found = Map.empty[String, (ClassSpace, ClassIndex.Found)]
   private case class Ready(from: Map[String, ClassIndex.Found], indexes: Map[Language, ClassIndex])
   @volatile private var ready = Ready(Map.empty, Map.empty)
   private def index(language: Language): ClassIndex =
-    val now = if language == Language.CSharp then sharp else others
+    val now = space(language).flatMap(spaces.get).getOrElse(Map.empty)
     val before = ready
     if (before.from eq now) && before.indexes.contains(language) then before.indexes(language)
     else
@@ -337,22 +341,22 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
 
   /** C# and Java may live in one folder and do not know each other. */
   private var split =
-    (Map.empty[String, ClassIndex.Found], Map.empty[String, ClassIndex.Found], Map.empty[String, ClassIndex.Found])
-  private def parts =
+    (Map.empty[String, (ClassSpace, ClassIndex.Found)], Map.empty[ClassSpace, Map[String, ClassIndex.Found]])
+  private def spaces =
     if !(split._1 eq found) then
-      val (cs, rest) = found.partition(_._1.endsWith(".cs"))
-      split = (found, cs, rest)
-    split
-  private def sharp = parts._2
-  private def others = parts._3
+      split = (found, found.groupMap(_._2._1)((name, item) => name -> item._2).view.mapValues(_.toMap).toMap)
+    split._2
   private def learnShown(): Unit =
-    shown.filter(item => hasClasses(item.language) && item.code.nonEmpty).foreach { item =>
-      val known = ClassIndex.scan(item.language, item.code)
-      if !found.get(item.name).contains(known) then found = found.updated(item.name, known)
+    shown.filter(item => item.code.nonEmpty).foreach { item =>
+      space(item.language).foreach { at =>
+        val known = ClassIndex.scan(item.language, item.code)
+        if !found.get(item.name).contains(at -> known) then found = found.updated(item.name, at -> known)
+      }
     }
-  private def hasClasses(language: Language): Boolean = language == Language.Java || language == Language.Kotlin ||
-    language == Language.CSharp
+  private def space(language: Language): Option[ClassSpace] = LanguageSupport.of(language).importing.classes
+  private def hasClasses(language: Language): Boolean = space(language).nonEmpty
   private var reading = 0
+  private def libraries(at: ClassSpace) = s"/libraries/$at"
 
   /** Reads what the files of the project declare and import, without holding up the window. */
   def readProject(project: Option[Project]): Unit =
@@ -361,23 +365,29 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     found = Map.empty
     shown = None
     project.foreach { open =>
-      val files = open.files.filter(item => hasClasses(item.language))
+      val files = open.files.flatMap(item => space(item.language).map(item -> _))
       // The libraries are read on the side: a big class path takes longer than the sources.
-      CompletableFuture.supplyAsync(() => LibraryClasses.of(open.root))
-        .thenAccept(names =>
-          Platform.runLater(() =>
-            if ticket == reading then found = found.updated("/libraries", ClassIndex.Found(names, Set.empty))
+      ClassSpace.values.filter(_.libraries).foreach(at =>
+        CompletableFuture.supplyAsync(() => LibraryClasses.of(open.root))
+          .thenAccept(names =>
+            Platform.runLater(() =>
+              if ticket == reading then
+                found = found.updated(libraries(at), at -> ClassIndex.Found(names, Set.empty))
+            )
           )
-        )
+      )
+      // A build file that cannot be read is left out.
+      val builds = open.files.map(item => item.name -> (() => Try(open.peek(item)).toOption))
       CompletableFuture.supplyAsync(() =>
-        files.flatMap(item => Try(item.name -> ClassIndex.scan(item.language, open.peek(item))).toOption).toMap +
-          // Every C# file sees these without a line of its own. The name only has to be one that no file has.
-          ("/.cs" -> ClassIndex.Found(
-            Set.empty,
-            CSharpNames.everywhere(open.files.filter(item =>
-              item.name.endsWith(".csproj") || item.name.endsWith(".props")
-            ).flatMap(item => Try(open.peek(item)).toOption))
-          ))
+        files.flatMap((item, at) =>
+          Try(item.name -> (at -> ClassIndex.scan(item.language, open.peek(item)))).toOption
+        ).toMap ++
+          // What every file of a language sees without a line of its own.
+          LanguageSupport.all.flatMap(one =>
+            one.importing.classes.zip(one.importing.everywhere(builds)).map((at, seen) =>
+              s"/${one.language}" -> (at -> seen)
+            )
+          )
       )
         .thenAccept(read => Platform.runLater(() => if ticket == reading then found = read ++ found))
     }
@@ -771,9 +781,10 @@ final class EditorImports(area: EditorArea, state: IdeState, ide: EditorImports.
     if !hasClasses(language) || prefix.length < 2 || !prefix.head.isLetter || prefix.contains('.') then Vector.empty
     else
       val known = index(language)
-      val own = found.iterator.filterNot(_._1 == "/libraries").flatMap(_._2.classes).map(path =>
-        path.substring(path.lastIndexOf('.') + 1)
-      ).toSet
+      val own = found.iterator.filter((name, item) => !name.startsWith("/") && space(language).contains(item._1))
+        .flatMap(_._2._2.classes).map(path =>
+          path.substring(path.lastIndexOf('.') + 1)
+        ).toSet
       known.matching(prefix, 40, own).map((name, path) =>
         Completion(name, name, path.stripSuffix("." + name), path = Some(path))
       )

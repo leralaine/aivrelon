@@ -197,7 +197,19 @@ object Firewall:
 
   private def within(name: String, prefix: String) = name == prefix || name.startsWith(prefix + ".")
 
-  /** `files` are names and texts of the Java and Kotlin files. */
+  /** How the checks read a file of code; None for a file they do not read. */
+  def syntax(name: String): Option[PackageSyntax] =
+    val dot = name.lastIndexOf('.')
+    Option.when(dot > name.lastIndexOf('/'))(name.substring(dot + 1)).flatMap(Language.of)
+      .flatMap(LanguageSupport.of(_).diagnostics.packages)
+
+  /** Whether the checks read a file as a source of the project: build scripts in the same language are not. */
+  def source(name: String): Boolean =
+    syntax(name).nonEmpty && Language.of(name.substring(name.lastIndexOf('.') + 1)).exists(
+      LanguageSupport.of(_).running.compiled(name)
+    )
+
+  /** `files` are names and texts of the files of code that the checks read. */
   def check(rules: Rules, files: Vector[(String, String)]): Vector[Diagnostic] =
     if rules.layers.isEmpty then rules.problems
     else
@@ -207,8 +219,8 @@ object Firewall:
       var uses = Vector.empty[Use]
       var broken = Vector.empty[Diagnostic]
       files.foreach { (name, text) =>
-        val kotlin = name.endsWith(".kt") || name.endsWith(".kts")
-        val written = joined(if kotlin then plain(bare(text, kotlin)) else bare(text, kotlin))
+        val lines = syntax(name).contains(PackageSyntax.Lines)
+        val written = joined(if lines then plain(bare(text, lines)) else bare(text, lines))
         val declared = packaged.findFirstMatchIn(written)
         val own = declared.map(_.group(1)).getOrElse("")
         // Only the declaration is not a use; what stands after it on the same line is read.
@@ -235,7 +247,7 @@ object Firewall:
               left.patch(found.start, " " * found.matched.length, found.matched.length)
             )
             val named = imports.map(found => found.start(1) -> found.group(1)) ++
-              (if kotlin then fullKotlin else full).findAllMatchIn(rest).map(found => found.start -> found.matched)
+              (if lines then fullKotlin else full).findAllMatchIn(rest).map(found => found.start -> found.matched)
             named.foreach { (column, target) =>
               def report(message: String, rule: Int) =
                 if !allowed(target, column) then
@@ -315,7 +327,7 @@ object Firewall:
       Try(Files.readString(rules)).fold(
         error => Vector(problem(1, "The rules cannot be read: " + Problems.text(error), "Save them as UTF-8 text")),
         written =>
-          val read = files.filter(one => one.language == Language.Java || one.language == Language.Kotlin).map(one =>
+          val read = files.filter(one => LanguageSupport.of(one.language).diagnostics.packages.nonEmpty).map(one =>
             one -> Try(one.name -> text(one))
           )
           val skipped = read.collect {
@@ -339,9 +351,7 @@ object Firewall:
           val judged = ArchitectureChanges.check(
             root,
             changes,
-            files.map(_.name).filter(name =>
-              name.endsWith(".java") || name.endsWith(".kt") || ArchitectureChanges.isBuildFile(name)
-            ),
+            files.map(_.name).filter(name => source(name) || ArchitectureChanges.isBuildFile(name)),
             name => texts.get(name).flatMap(one => Try(text(one)).toOption)
           )
           check(parse(written), read.flatMap(_._2.toOption)) ++ wrong ++ judged ++ skipped ++ cut
@@ -358,14 +368,14 @@ object Firewall:
       Try(Files.readString(rules)).toOption.toVector.flatMap { written =>
         val names = after.keys.toVector.sorted
         def text(name: String) = after.getOrElse(name, Try(Files.readString(root.resolve(name))).toOption)
-        val code = names.filter(name => name.endsWith(".java") || name.endsWith(".kt")).flatMap(name =>
+        val code = names.filter(source).flatMap(name =>
           text(name).map(name -> _)
         )
         val layered = check(parse(written).copy(cycles = None), code)
         val changes = ArchitectureChanges.check(
           root,
           ArchitectureChanges.parse(written),
-          names.filter(name => name.endsWith(".java") || name.endsWith(".kt") || ArchitectureChanges.isBuildFile(name)),
+          names.filter(name => source(name) || ArchitectureChanges.isBuildFile(name)),
           text
         )
         (layered ++ changes).filter(_.file.exists(after.contains))

@@ -120,6 +120,8 @@ object CSharpNames:
     }
 
   /** Types that people use most. A language server knows all of them. */
+  /** The classes of .NET by their short names. */
+  lazy val standard: ClassIndex = ClassIndex(types.groupBy(_.split('.').last))
   val types: Vector[String] = Vector(
     "System" ->
       "Action Array ArgumentException ArgumentNullException ArgumentOutOfRangeException Attribute BitConverter Buffer Console ConsoleColor ConsoleKey Convert DateOnly DateTime DateTimeKind DateTimeOffset DayOfWeek Enum Environment EventArgs EventHandler Exception Func GC Guid HashCode IAsyncDisposable IComparable IDisposable IEquatable IFormatProvider IndexOutOfRangeException InvalidOperationException Lazy Math MathF Memory NotImplementedException NotSupportedException Nullable NullReferenceException ObjectDisposedException OperationCanceledException OverflowException Predicate Random ReadOnlyMemory ReadOnlySpan Span StringComparer StringComparison StringSplitOptions TimeOnly TimeProvider TimeSpan TimeZoneInfo TimeoutException Tuple Type Uri UriBuilder Version WeakReference Obsolete Flags",
