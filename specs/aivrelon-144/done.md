@@ -39,3 +39,13 @@
 - The window was not looked at on the screen (the owner uses it); it is checked invisibly on `AppSuite`.
 - Windows and Linux: the paths of the recipes (`*/bin`, `python` on Windows, `.` for .NET) follow the makers' archives
   as documented; they are not tried on those systems.
+
+## Review (Codex, P2, both fixed)
+
+- A download whose set-up failed (rustup-init) counted as installed: its `tool.json` was written before the commands
+  after unpacking. `Tool.found` now also wants every folder the record names (`ToolFolder.whole`), so such a tool is
+  offered again (`ToolInstallTest`).
+- Undo after packs did not put back whether AI was on. Packs keep it in `setup.before.ai`, and Undo restores it; a
+  preset clears it (`AppPackWindowTest`). The status after packs names where Undo is (File → Presets…).
+- Checked: `scripts/check.sh AppPackWindowTest ToolInstallTest ToolchainTest SettingsTest PacksTest`: green;
+  `scripts/format.sh --test`: exit 0.

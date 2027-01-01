@@ -70,6 +70,9 @@ object Settings:
   val setup: Setting[String] = Setting("setup", "")
   val setupAsked: Setting[String] = Setting("setup.asked", "yes")
   val setupBefore: Setting[String] = Setting("setup.before", "")
+
+  /** Whether AI was on before packs changed it ("yes" or "no"); Undo in My Setup puts it back. */
+  val aiBefore: Setting[String] = Setting("setup.before.ai", "")
   val strength: Setting[Int] = Setting("strength", 100)
   val theme: Setting[String] = Setting("theme", "System")
   val updateChannel: Setting[String] = Setting("update.channel", "")
@@ -128,6 +131,7 @@ object Settings:
     "setup",
     "setup.asked",
     "setup.before",
+    "setup.before.ai",
     "strength",
     "theme",
     "update.channel",

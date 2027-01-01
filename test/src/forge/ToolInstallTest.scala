@@ -130,3 +130,19 @@ class ToolInstallTest extends munit.FunSuite:
     // The Python of the computer with pytest is always taken; aivrelon's environment only stands in for one without.
     assertEquals(PythonHelp.forTests(bare, _ => true), PythonHome.name)
   }
+
+  folders.test("a tool whose set-up did not make its folders is not found, so it is offered again") { folder =>
+    ToolFolder.using(folder) {
+      val home = Files.createDirectories(folder.resolve("rusty"))
+      ToolFolder.writeRecord(
+        home,
+        OwnTool("rusty", "Rusty", "1.0", "https://example.com", "", Vector("cargo/bin"), None, Map.empty)
+      )
+      ToolFolder.refresh()
+      val rusty = Tool("rusty", Need("Rusty", "https://example.com", () => false))
+      assert(rusty.mine.nonEmpty)
+      assert(!rusty.found)
+      Files.createDirectories(home.resolve("cargo/bin"))
+      assert(rusty.found)
+    }
+  }

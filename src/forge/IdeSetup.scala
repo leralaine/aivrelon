@@ -22,11 +22,19 @@ private[forge] trait IdeSetup:
         setStatus(words)
       def take(next: Setup): Unit =
         Settings.setupBefore(preferences) = state.setup.json
+        // A preset leaves AI as it is, so its Undo does too.
+        Settings.aiBefore.remove(preferences)
         settle(next, "Your setup is ready. Undo is in Settings → My Setup")
       def before: Option[Setup] = Setup.read(Settings.setupBefore(preferences))
       def undo(): Unit = before.foreach { old =>
         Settings.setupBefore.remove(preferences)
-        settle(old, "The setup is as it was before the preset")
+        // Packs may have turned AI on or off; that comes back too.
+        Settings.aiBefore(preferences) match
+          case "yes" => state.aiEnabled.set(true)
+          case "no"  => state.aiEnabled.set(false)
+          case _     => ()
+        Settings.aiBefore.remove(preferences)
+        settle(old, "The setup is as it was before")
       }
       def aiOn: Boolean = state.aiEnabled.get()
       def sections: Vector[SetupSection] = setupSections
@@ -56,6 +64,7 @@ private[forge] trait IdeSetup:
         )
       def use(ids: Set[String]): Unit =
         Settings.setupBefore(preferences) = state.setup.json
+        Settings.aiBefore(preferences) = if state.aiEnabled.get() then "yes" else "no"
         state.setup = Packs.setup(ids, state.setup)
         state.aiEnabled.set(ids("ai"))
         // "-" keeps the choice of no pack apart from no choice at all.
@@ -66,7 +75,7 @@ private[forge] trait IdeSetup:
           if ids.isEmpty then "The editor alone. Packs come from Settings → Packs…"
           else
             "Packs: " + Packs.all.filter(pack => ids(pack.id)).map(_.title).mkString(", ") +
-              ". Undo is in Settings → My Setup"
+              ". Undo: File → Presets… → Undo last preset"
         )
       def seen(): Unit = Settings.setupAsked(preferences) = "yes"
       def browse(url: String): Unit = getHostServices.showDocument(url)

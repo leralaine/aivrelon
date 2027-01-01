@@ -8,7 +8,9 @@ import scala.jdk.CollectionConverters.*
   */
 class AppPackWindowTest extends AppSuite:
   override protected def keeps(opened: Stage): Boolean =
-    Option(opened.getTitle).exists(title => title.endsWith("Welcome") || title.endsWith("Packs"))
+    Option(opened.getTitle).exists(title =>
+      title.endsWith("Welcome") || title.endsWith("Packs") || title.endsWith("Presets")
+    )
 
   private def window: Option[Stage] =
     Window.getWindows.asScala.collectFirst { case found: Stage if found.isShowing && keeps(found) => found }
@@ -86,4 +88,24 @@ class AppPackWindowTest extends AppSuite:
     press(on(root), "Cancel")
     waitFor("the window is closed")(window.isEmpty)
     assertEquals(on(ide.state.mode), PerformanceMode.Notepad)
+  }
+
+  test("Undo after packs puts back the setup and whether AI was on") {
+    on {
+      ide.state.aiEnabled.set(false)
+      ide.packs.show()
+    }
+    waitFor("the window is shown")(window.exists(_.getTitle.endsWith("Packs")))
+    press(on(root), PackChoice.Essentials.title)
+    press(on(root), "Use these packs")
+    waitFor("the window is closed")(window.isEmpty)
+    assert(on(ide.state.aiEnabled.get()))
+    on(ide.setup.presets())
+    waitFor("the presets are shown")(window.exists(_.getTitle.endsWith("Presets")))
+    press(on(root), "Undo last preset")
+    waitFor("the window is closed")(window.isEmpty)
+    on {
+      assert(!ide.state.aiEnabled.get())
+      assertEquals(Settings.aiBefore(ide.preferences), "")
+    }
   }

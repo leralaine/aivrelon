@@ -46,7 +46,11 @@ case class Tool(
   gives: String = ""
 ):
   def title: String = need.title
-  def found: Boolean = need.found() || ToolFolder.find(id).nonEmpty
+
+  /** Found on the computer, or whole in aivrelon's folder: a download whose set-up failed (rustup-init) is offered
+    * again.
+    */
+  def found: Boolean = need.found() || ToolFolder.find(id).exists(ToolFolder.whole)
   def mine: Option[OwnTool] = ToolFolder.find(id)
 
   /** Whether the system can bring it: a package of its manager, Xcode's tools or the maker's installer. */

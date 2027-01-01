@@ -67,6 +67,11 @@ object ToolFolder:
       tool.home.filter(_ => tool.id == "java").map(home => "JAVA_HOME" -> folder.resolve(home).normalize.toString)
   }.toMap
 
+  /** Whether the folders the record names are there: the commands after unpacking make some of them. */
+  def whole(tool: OwnTool): Boolean =
+    val base = folder(tool.id)
+    (tool.bins ++ tool.home).forall(path => Files.isDirectory(base.resolve(path)))
+
   def writeRecord(folder: Path, tool: OwnTool): Unit =
     val json = JsonObject()
     json.addProperty("id", tool.id)
