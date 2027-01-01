@@ -47,12 +47,13 @@ public final class Engine {
     /**
      * Every direct library goes to its newest version; a vulnerable one that others bring is forced to the repaired
      * one. A library that is direct somewhere and brought elsewhere is not forced below the direct version: that would
-     * lower the written one.
+     * lower the written one. Raising the direct one does not by itself repair a copy that another library brings (npm
+     * and yarn keep a nested copy), so that copy is still forced; only a tree read again can show it is not needed.
      */
     public List<Model.Change> plan(Module module) throws IOException, InterruptedException {
         List<Model.Change> changes = new ArrayList<>();
         Map<String, String> direct = new HashMap<>();
-        Set<String> asked = new HashSet<>(), raised = new HashSet<>();
+        Set<String> asked = new HashSet<>();
         for (Model.Dep dep : module.dependencies()) {
             if (!dep.direct()) continue;
             direct.merge(dep.name(), dep.version(), (a, b) -> Versions.compare(dep.ecosystem(), a, b) >= 0 ? a : b);
@@ -61,14 +62,13 @@ public final class Engine {
             String latest = sources.latest(dep.ecosystem(), dep.name(), dep.version());
             if (latest == null || Versions.compare(dep.ecosystem(), latest, dep.version()) <= 0) continue;
             direct.put(dep.name(), latest);
-            raised.add(dep.name());
             changes.add(new Model.Change(dep.name(), dep.version(), latest, true));
         }
         // One library may come in several versions, each with its own repair: the highest one is forced on all.
         Map<String, Model.Change> forced = new LinkedHashMap<>();
         for (Model.Finding finding : module.findings()) {
             Model.Dep dep = finding.dependency();
-            if (dep.direct() || finding.fixed() == null || raised.contains(dep.name())) continue;
+            if (dep.direct() || finding.fixed() == null) continue;
             String to = finding.fixed();
             String written = direct.get(dep.name());
             if (written != null && Versions.compare(dep.ecosystem(), written, to) > 0) to = written;

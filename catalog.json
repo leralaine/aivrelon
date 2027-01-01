@@ -196,9 +196,9 @@
       ]
     ],
     "package": {
-      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/vulnerabilities-1.2.0-6a4405dd165e.aivpackage",
-      "sha256": "6a4405dd165ebaba9e9453e4193597de69b16e76495ee541753644851065ac10",
-      "size": 134410
+      "url": "https://github.com/leralaine/aivrelon/releases/download/plugins/vulnerabilities-1.2.0-6a5f7937dbaf.aivpackage",
+      "sha256": "6a5f7937dbaf2eb15643315d8f8810800575a4074a8e58841d62640505249f7d",
+      "size": 134886
     }
   }
 ]

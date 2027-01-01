@@ -56,6 +56,20 @@ the uv project with `requires-python >=3.10` refreshes `uv.lock` and its second 
   `requests` needs Python 3.10, a project that allows 3.9 cannot lock it, while pip on Python 3.15 installed it without a
   word. Now the build fails and the search names the culprit.
 
+## 2a. Codex on PR 23
+
+- The first version of this change dropped the forced repair of a library that was also raised directly. In npm and
+  yarn a raised direct `a` does not move the copy that `consumer` brings (seen with real npm 11: `optimist` 0.6.1 keeps
+  its own `minimist` 0.0.10 beside a direct `minimist` 1.2.8). The copy is forced again, to at least the direct version;
+  only the tree read again after the direct changes (Maven, Gradle) may drop it.
+- npm refuses an override of a library the project names itself unless the specs are the same (`EOVERRIDE`, seen with
+  real npm). For such a library the override is `"$name"`, the project's own spec; real npm then takes 1.2.8 for the
+  nested copy. Yarn `resolutions` and pnpm keep the version itself.
+- Tests: Codex's case (direct `a@2.0.0`, `consumer@3.0.0` bringing `a@1.0.0`, repaired and newest 3.0.0) for yarn and
+  npm, from the plan to `package.json`; a raised direct library whose brought copy the re-read tree shows repaired.
+  Putting the old skip back, or writing the version instead of `"$a"`, makes them fail.
+- `catalog.json` was taken from `main` and written again, so the plugin stays 1.2.0 (never published).
+
 ## 3. Dependabot alert 1
 
 `pytest==9.2.0` in `examples/angular-python-tasks/backend/requirements.txt` (CVE-2025-71176, fixed in 9.0.3; 9.2.0 has no
@@ -97,7 +111,9 @@ Seen and right: the count "1 of 3", the filled Aa, the marks, the Replace row, t
 - `AIVRELON_REAL_RELEASE=1 scripts/check.sh UpdateRealRelease`: exit 0, 2 tests.
 - `AIVRELON_LOOK=… scripts/check.sh ShowcaseShots`: exit 0; the pictures were looked at.
 - `scripts/check.sh PluginTest`: exit 0 in six runs, one failure while another suite compiled beside it.
-- `scripts/catalog.sh`: the plugin is 1.2.0, `catalog.json` regenerated.
+- `scripts/catalog.sh`: the plugin is 1.2.0, `catalog.json` regenerated (again after the PR 23 fix; `--check` up to date).
+- After the PR 23 fix: `scripts/check.sh VulnerabilityPlugin PluginPublish` exit 0; the two mutations above fail;
+  `scripts/format.sh --test` exit 0; `scripts/check.sh --all` exit 0, 157 suites (15 skipped), 244 s.
 - `scripts/format.sh --test`: exit 0. `scripts/check.sh --all`: exit 0, 157 suites (15 skipped by their switches), 246 s.
 
 Remarks, left as they are:
