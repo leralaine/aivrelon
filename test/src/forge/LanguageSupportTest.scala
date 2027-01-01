@@ -132,7 +132,8 @@ class LanguageSupportTest extends munit.FunSuite:
     // The window asks the registry: a language is added without editing it (R1 2.3, done in aivrelon-154).
     val window = Files.list(Path.of("src/forge")).toArray.toVector.map(_.asInstanceOf[Path])
       .filter(path => path.getFileName.toString.matches("(Ide\\w*|ForgeIde)\\.scala"))
-    assert(window.size > 20, window)
+    // The files are found at all; R1 2.1 moves parts of the window out of them into components, so their number falls.
+    assert(window.size > 10, window)
     window.foreach { path =>
       val text = Files.readString(path)
       assertEquals((language.findAllIn(text) ++ extension.findAllIn(text)).toVector, Vector.empty, path.toString)
