@@ -1,14 +1,13 @@
 package forge
 import javafx.application.Platform
-import javafx.scene.control.*
 import java.nio.file.{Path, Paths}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import scala.concurrent.duration.*
 import scala.util.Try
 
-/** Running programs (held here as the `Launcher` component), the project's analysis and the commands of the terminal. A
-  * part of the main window.
+/** Running programs and the project's analysis (held here as the `Launcher` and `ProjectAnalysis` components) and the
+  * commands of the terminal. A part of the main window.
   */
 private[forge] trait IdeRunning:
   app: ForgeIde =>
@@ -29,7 +28,7 @@ private[forge] trait IdeRunning:
       def startDotnet(project: DotnetProject): Unit = app.startDotnet(project)
       def saveOpened(): Boolean = app.saveOpened()
       def whenSaved(work: => Unit): Unit = app.whenSaved(work)
-      def whenClear(go: () => Unit): Unit = app.whenClear(go)
+      def whenClear(go: () => Unit): Unit = analysis.whenClear(go)
       def sendRequest(): Unit = sendHttpRequest()
       def browser: Option[String] = NodeDebug.browser
       def debugPage(page: BrowserPage, root: Path): Unit = debugger.startBrowser(page, root)
@@ -41,6 +40,37 @@ private[forge] trait IdeRunning:
     runs,
     ui,
     preferences
+  )
+
+  /** The analysis of the project (`ProjectAnalysis`): Analyze Code, the project checks, the compiler's check of a
+    * language and the analyzer before a start.
+    */
+  private[forge] lazy val analysis: ProjectAnalysis = ProjectAnalysis(
+    new ProjectAnalysis.Window:
+      def project: Option[Project] = app.project
+      def files: Vector[SourceFile] = app.files
+      def enabled(language: Language): Boolean = state.languageEnabled(language)
+      def texts: SourceFile => String = textsBeside
+      def analyzeBeforeRun: Boolean = state.analyzeBeforeRun.get()
+      def trusted(root: Path): Boolean = trust.trusted(root)
+      def analyzerProblems: Vector[Diagnostic] = app.analyzerProblems
+      def analyzerProblems_=(found: Vector[Diagnostic]): Unit = app.analyzerProblems = found
+      def projectProblems: Vector[Diagnostic] = app.projectProblems
+      def projectProblems_=(found: Vector[Diagnostic]): Unit = app.projectProblems = found
+      def showProblems(): Unit = app.showProblems()
+      def inspected(found: Vector[Diagnostic]): Vector[Diagnostic] = inspections.apply(found)
+      def whenSaved(work: => Unit): Unit = app.whenSaved(work)
+      def checksInstalled(): Unit =
+        help.restart()
+        scheduleDiagnostics()
+      def runChecks(commands: Vector[(String, Vector[String])], folder: Path)(
+        read: (String, ToolRun.Result) => Vector[Diagnostic]
+      ): Unit = app.runChecks(commands, folder)(read)
+      def console(title: String): Unit = showConsole(title)
+      def status(text: String): Unit = setStatus(text)
+    ,
+    runs,
+    ui
   )
 
   private[forge] def configureTerminal(): Unit =
@@ -96,108 +126,6 @@ private[forge] trait IdeRunning:
       )
     catch case error: Exception => appendTerminal(error.getMessage)
 
-  /** Reads every file of the project for leaks, lazy loading and their kind. Languages with project checks (Python) are
-    * also checked by their own programs, which takes a moment: `done` gets everything.
-    */
-  private[forge] def analyze(done: Vector[Diagnostic] => Unit): Unit =
-    val (opened, shown) = (project, files)
-    val read = shown.filter(file =>
-      Analyzer.reads(file.language) && state.languageEnabled(file.language) || OpenInView.isSettings(file.name)
-    )
-    val text = textsBeside
-    setStatus("Analyzing…")
-    analysis { _ =>
-      Analyzer.find(read.map(file => Analyzer.Source(file.name, file.language, text(file)))) ++
-        opened.toVector.flatMap(open => Firewall.of(open.root, shown, text, open.truncated))
-    } { found =>
-      if project == opened then
-        found.failed.foreach(error => setStatus("The project was not analyzed: " + InBackground.message(error)))
-        found.foreach(analyzed(_, done))
-    }
-  private lazy val analysis = Tasks.Latest()
-
-  /** The project checks that are installed, for the languages of the project that are turned on. */
-  private def installedChecks: Vector[ProjectChecks] = LanguageSupport.all.filter(one =>
-    state.languageEnabled(one.language) && files.exists(_.language == one.language)
-  ).flatMap(_.diagnostics.projectChecks).filter(_.installed())
-
-  private def analyzed(found: Vector[Diagnostic], done: Vector[Diagnostic] => Unit): Unit =
-    analyzerProblems = found
-    showProblems()
-    val checks = installedChecks
-    project match
-      case Some(open) if checks.nonEmpty => whenSaved(projectChecks(open, checks, Vector.empty, done))
-      case _                             => done(inspections.apply(analyzerProblems))
-
-  /** Runs the project checks one after another; `done` gets the analyzer's problems and all of theirs. */
-  private def projectChecks(
-    open: Project,
-    left: Vector[ProjectChecks],
-    seen: Vector[Diagnostic],
-    done: Vector[Diagnostic] => Unit
-  ): Unit = left.headOption match
-    case None         => done(inspections.apply(analyzerProblems ++ seen))
-    case Some(checks) =>
-      setStatus(s"Checking ${checks.name}…")
-      InBackground(checks.check(open.root, trust.trusted(open.root))) { found =>
-        if project.contains(open) then
-          found.failed.foreach(error => setStatus(s"${checks.name} was not checked: " + InBackground.message(error)))
-          projectProblems = projectProblems.filterNot(item => checks.sources.exists(item.source.startsWith)) ++
-            found.getOrElse(Vector.empty)
-          showProblems()
-          projectChecks(open, left.tail, seen ++ found.getOrElse(Vector.empty), done)
-      }
-
-  /** True when project checks were offered and the person took them. */
-  private[forge] def offerProjectChecks(): Boolean =
-    project.nonEmpty && LanguageSupport.all.filter(one => files.exists(_.language == one.language))
-      .flatMap(_.diagnostics.projectChecks).find(!_.installed()).exists { checks =>
-        val install = ButtonType("Install", ButtonBar.ButtonData.OK_DONE)
-        val later = ButtonType("Not now", ButtonBar.ButtonData.CANCEL_CLOSE)
-        val yes = ui.choose(s"${checks.name} checks are not installed", checks.offer, Vector(install, later)) == install
-        if yes then installChecks(checks)
-        yes
-      }
-  private[forge] def installChecks(checks: ProjectChecks): Unit = project.foreach { open =>
-    runs.runTool(s"${checks.name} checks", open.root, checks.install) { done =>
-      if done then
-        help.restart()
-        scheduleDiagnostics()
-        setStatus(s"${checks.name} checks are installed")
-    }
-  }
-
-  private[forge] def analyzeNow(): Unit = if project.isEmpty then setStatus("Open a project folder first")
-  else if !offerProjectChecks() then
-    analyze { found =>
-      showConsole("Problems")
-      setStatus(if found.isEmpty then "The analyzer found nothing. It does not see every mistake"
-      else s"The analyzer found ${found.size} likely problem${if found.size == 1 then "" else "s"}")
-    }
-
-  /** Runs `go` when the analyzer is off, found nothing, or the person says so. */
-  private[forge] def whenClear(go: () => Unit): Unit =
-    if !state.analyzeBeforeRun.get() || project.isEmpty then go()
-    else
-      analyze { all =>
-        // An unused name is no reason to hold the start.
-        val found = all.filter(Inspections.stopsRun)
-        if found.isEmpty then go()
-        else
-          val run = ButtonType("Run anyway", ButtonBar.ButtonData.OK_DONE)
-          val look = ButtonType("Show them", ButtonBar.ButtonData.CANCEL_CLOSE)
-          val first = found.take(5).map(item =>
-            "• " + item.file.getOrElse("") + ":" + item.line + "  " + item.message
-          ).mkString("\n")
-          val more = if found.size > 5 then s"\n… and ${found.size - 5} more" else ""
-          val answer = ui.choose(
-            s"${found.size} likely problem${if found.size == 1 then "" else "s"} before the start",
-            first + more,
-            Vector(run, look)
-          )
-          if answer == run then go() else showConsole("Problems")
-      }
-
   /** The text of a file, also of one that was never opened. */
   private[forge] def textOf(file: SourceFile): String = textOrNone(file).getOrElse("")
 
@@ -211,17 +139,3 @@ private[forge] trait IdeRunning:
   /** None when the file cannot be read: too large, not text or gone. */
   private[forge] def textOrNone(file: SourceFile): Option[String] =
     project.fold(Some(file.code))(open => open.loaded(file).orElse(Try(open.peek(file)).toOption))
-
-  /** The errors and warnings of the compiler of a language for the whole project, in Problems. */
-  private[forge] def checkProject(language: Language): Unit = project match
-    case None       => setStatus(s"Open a ${language.title} project first")
-    case Some(open) =>
-      val check = LanguageSupport.of(language).diagnostics.compilerCheck
-      if !open.files.exists(_.language == language) || check.isEmpty then
-        setStatus(s"This project has no ${language.title} files")
-      else
-        InBackground(check.get.commands(open.root)) { found =>
-          val commands = found.getOrElse(Vector.empty)
-          if commands.isEmpty then setStatus(check.get.missing)
-          else runChecks(commands, open.root)((_, result) => check.get.read(open.root, result))
-        }

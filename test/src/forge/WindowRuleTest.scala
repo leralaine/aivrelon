@@ -27,7 +27,8 @@ class WindowRuleTest extends munit.FunSuite:
       "Appearance.scala",
       "SettingsPages.scala",
       "Debuggers.scala",
-      "Launcher.scala"
+      "Launcher.scala",
+      "ProjectAnalysis.scala"
     )
   private val slow = raw"\bFiles\.|\.waitFor\(|JavaCode\.".r
 

@@ -365,7 +365,7 @@ class ShowcaseShotsTest extends UiSuite:
     // 1. The analyzer sees lazy loading that will fail.
     open("src/main/java/shop/order/ReportService.java")
     on(expand())
-    on(ide.analyzeNow())
+    on(ide.analysis.now())
     waitFor("problems")(ide.diagnostics.nonEmpty || ide.analyzerProblems.nonEmpty)
     on(ide.showConsole("Problems"))
     shot("full-analyzer")
