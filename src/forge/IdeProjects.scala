@@ -993,11 +993,7 @@ private[forge] trait IdeProjects:
   private[forge] var careful = false
   private[forge] val pluginChips = FlowPane(6, 6)
   private[forge] val commandResults = VBox(2)
-  private[forge] var themeGeneration: Option[AiRequest] = None
   private[forge] var activeBuild: Option[CliExecution] = None
-  private[forge] var activeDownload: Option[CliExecution] = None
-  private[forge] var downloadRunning = false
-  private[forge] var downloadCancelled = false
 
   /** True while a background operation changes files on disk: the editor and its commands wait. */
   private[forge] var editorLocked = false

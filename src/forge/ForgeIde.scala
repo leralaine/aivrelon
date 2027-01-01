@@ -50,7 +50,6 @@ final class ForgeIde extends Application,
       IdeSetup,
       IdePlugins,
       IdeSettings,
-      IdeDownloads,
       IdeAppearance:
   private[forge] val state = IdeState()
   // A test keeps its own settings, so that it never touches those of the person.
@@ -341,8 +340,7 @@ final class ForgeIde extends Application,
     themeGeneration = None
     activeBuild.foreach(_.cancel())
     activeBuild = None
-    activeDownload.foreach(_.cancel())
-    activeDownload = None
+    downloads.close()
     jvm.cancel()
     voice.close()
     help.close()

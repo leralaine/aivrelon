@@ -359,6 +359,9 @@ private[forge] trait IdeSettings:
       )
     )
 
+  /** The download center, whose buttons are on the page below. */
+  private[forge] lazy val downloads = Downloads(setStatus, appendTerminal, () => showConsole("Output"), taskQueue)
+
   private[forge] def constructorDownloads(): ScrollPane =
     val resources = ComboBox[InstallResource](FXCollections.observableArrayList(InstallResource.values*))
     resources.setValue(InstallResource.Jdk25)
@@ -375,11 +378,11 @@ private[forge] trait IdeSettings:
     )
     val targetRow = HBox(6, target, browse)
     HBox.setHgrow(target, Priority.ALWAYS)
-    val install = button("Install", "primary-button", () => startResourceInstall(resources.getValue, target.getText))
-    val cancel = button("Cancel download", "", () => cancelDownload())
+    val install = button("Install", "primary-button", () => downloads.install(resources.getValue, target.getText))
+    val cancel = button("Cancel download", "", () => downloads.cancel())
     val coordinates = TextField()
     coordinates.setPromptText("org.apache.commons:commons-lang3:3.20.0")
-    val library = button("Resolve library", "", () => startLibraryDownload(coordinates.getText, target.getText))
+    val library = button("Resolve library", "", () => downloads.resolveLibrary(coordinates.getText, target.getText))
     page(
       sectionHeader("Download center", "SDKs and libraries stay inside your chosen directory"),
       label("Language or SDK", "small"),

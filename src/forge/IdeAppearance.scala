@@ -280,3 +280,43 @@ private[forge] trait IdeAppearance:
     Settings.importsStar(preferences) = state.starClasses.get()
     Settings.importsStarStatic(preferences) = state.starStatics.get()
     preferences.flush()
+
+  /** The AI request that makes a theme now; owned by the window's thread. */
+  private[forge] var themeGeneration: Option[AiRequest] = None
+
+  private[forge] def generateTheme(mood: String): Unit =
+    if mood == null || mood.trim.isEmpty then
+      setStatus("Describe the desired theme first")
+      return
+    if themeGeneration.nonEmpty || activeAi.nonEmpty then
+      setStatus("Another AI request is already running")
+      return
+    val snapshot = aiSnapshot
+    providerAction(state.provider.get()) match
+      case None               => setStatus("Choose an available AI provider")
+      case Some(requestModel) =>
+        setStatus("Generating a validated theme…")
+        try
+          val execution =
+            taskQueue.track("Theme · " + mood.take(40), "ai", requestModel(ThemeContract.generatorPrompt(mood)))
+          themeGeneration = Some(execution)
+          execution.result.whenComplete((result, error) =>
+            Platform.runLater(() =>
+              themeGeneration = None
+              if error != null then setStatus(error.getMessage)
+              else if result.exitCode != 0 then setStatus(result.combinedOutput)
+              else
+                ThemeContract.parse(result.stdout) match
+                  case Left(reason) => setStatus("Theme rejected: " + reason)
+                  case Right(theme)
+                      if snapshot != aiSnapshot ||
+                        !access.permit("Apply theme " + theme.serialized, theme.serialized) =>
+                    setStatus("Theme not applied. Review AI permissions.")
+                  case Right(theme) =>
+                    customTheme = Some(theme)
+                    state.theme.set("Custom")
+                    applyAppearance()
+                    setStatus("Applied AI theme: " + theme.name)
+            )
+          )
+        catch case error: Exception => setStatus(error.getMessage)

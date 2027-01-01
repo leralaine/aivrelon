@@ -14,7 +14,7 @@ private[forge] trait IdeRunning:
 
   private[forge] lazy val jvm: JvmPanel = JvmPanel(new JvmPanel.Ide:
     def recording: Path =
-      resolveUserPath(projectPathInput.getText).toAbsolutePath.normalize().resolve("aivrelon-analysis.jfr")
+      Downloads.userPath(projectPathInput.getText).toAbsolutePath.normalize().resolve("aivrelon-analysis.jfr")
     def show(): Unit = showConsole("JVM")
     def analyze(): Unit = runAiDebugAgent(inspectOnly = true)
     def status(text: String): Unit = setStatus(text))
