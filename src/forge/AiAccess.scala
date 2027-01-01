@@ -77,6 +77,7 @@ object PlatformTools:
     if !windows then Seq(name)
     else if name.toLowerCase.endsWith(".exe") || name.toLowerCase.endsWith(".cmd") then Seq(name)
     else Seq(name + ".exe", name + ".cmd")
+
   /** The folders a program is looked for in: those of the system, then the tools in aivrelon's own folder. */
   def search: Vector[String] = (fixed ++ ToolFolder.bins).distinct
   private val fixed =

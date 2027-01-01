@@ -18,9 +18,14 @@ object Manager:
 /** What sets a tool up once it is there. `ready` says whether it is done already; `commands` are the programs that run,
   * by their names: they are looked for when the step runs, so a tool installed just before is found.
   */
-case class SetupStep(title: String, ready: () => Boolean, commands: () => Vector[Vector[String]] = () => Vector.empty,
-  /** Work of aivrelon itself, for example a language server with its digest written in aivrelon; it says what it does. */
-  work: Option[(String, (String => Unit) => Unit)] = None):
+case class SetupStep(
+  title: String,
+  ready: () => Boolean,
+  commands: () => Vector[Vector[String]] = () => Vector.empty,
+  /** Work of aivrelon itself, for example a language server with its digest written in aivrelon; it says what it does.
+    */
+  work: Option[(String, (String => Unit) => Unit)] = None
+):
   def words: Vector[String] =
     work.map(_._1).toVector ++ commands().map(command => "Run: " + PluginScript.shown(command))
 

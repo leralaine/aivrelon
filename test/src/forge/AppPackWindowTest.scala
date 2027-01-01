@@ -4,7 +4,8 @@ import javafx.scene.control.{CheckBox, Labeled, RadioButton}
 import javafx.stage.{Stage, Window}
 import scala.jdk.CollectionConverters.*
 
-/** The window of packs in the whole program, without the network: the four choices, the checkboxes and what Use does. */
+/** The window of packs in the whole program, without the network: the four choices, the checkboxes and what Use does.
+  */
 class AppPackWindowTest extends AppSuite:
   override protected def keeps(opened: Stage): Boolean =
     Option(opened.getTitle).exists(title => title.endsWith("Welcome") || title.endsWith("Packs"))
@@ -40,7 +41,8 @@ class AppPackWindowTest extends AppSuite:
     // Ticking one more makes it Custom.
     press(on(root), Packs.find("python").map(pack => pack.title + ". " + pack.detail).get)
     assertEquals(on(choice), Some(PackChoice.Custom.title))
-    waitFor("the tools of the packs are checked")(texts.exists(_.contains("Python")) && !texts.exists(_.startsWith("…")))
+    waitFor("the tools of the packs are checked")(texts.exists(_.contains("Python")) &&
+      !texts.exists(_.startsWith("…")))
     press(on(root), "Use these packs")
     waitFor("the window is closed")(window.isEmpty)
     on {

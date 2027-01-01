@@ -20,7 +20,8 @@ ${"c" * 64}  node-v24.12.0-linux-x64.tar.gz
 {"filename":"go1.27.5.src.tar.gz","os":"","arch":"","sha256":"$sha","size":1,"kind":"source"},
 {"filename":"go1.27.5.darwin-arm64.pkg","os":"darwin","arch":"arm64","sha256":"$sha","size":1,"kind":"installer"},
 {"filename":"go1.27.5.darwin-arm64.tar.gz","os":"darwin","arch":"arm64","sha256":"$sha","size":70000000,"kind":"archive"},
-{"filename":"go1.27.5.windows-amd64.zip","os":"windows","arch":"amd64","sha256":"${"d" * 64}","size":70000000,"kind":"archive"}]}]"""
+{"filename":"go1.27.5.windows-amd64.zip","os":"windows","arch":"amd64","sha256":"${"d" *
+        64}","size":70000000,"kind":"archive"}]}]"""
   val pythonLatest =
     """{"version":1,"tag":"20261215","asset_url_prefix":"https://github.com/astral-sh/python-build-standalone/releases/download/20261215"}"""
   val pythonSums =
@@ -38,8 +39,10 @@ ${"5" * 64}  cpython-3.14.4+20261215-x86_64-pc-windows-msvc-install_only.tar.gz
     """{"releases-index":[{"channel-version":"11.0","release-type":"sts","support-phase":"active","releases.json":"https://builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json"},{"channel-version":"10.0","release-type":"lts","support-phase":"active","releases.json":"https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json"}]}"""
   val dotnetReleases =
     s"""{"latest-sdk":"10.0.405","releases":[{"sdk":{"version":"10.0.405","files":[
-{"name":"dotnet-sdk-osx-arm64.pkg","rid":"osx-arm64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-osx-arm64.pkg","hash":"${"e" * 128}"},
-{"name":"dotnet-sdk-osx-arm64.tar.gz","rid":"osx-arm64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-osx-arm64.tar.gz","hash":"${"F" * 128}"}]}}]}"""
+{"name":"dotnet-sdk-osx-arm64.pkg","rid":"osx-arm64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-osx-arm64.pkg","hash":"${"e" *
+        128}"},
+{"name":"dotnet-sdk-osx-arm64.tar.gz","rid":"osx-arm64","url":"https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-osx-arm64.tar.gz","hash":"${"F" *
+        128}"}]}}]}"""
   val kotlin =
     s"""{"tag_name":"v2.5.0","assets":[
 {"name":"kotlin-compiler-2.5.0.spdx.json","size":1,"digest":"sha256:$sha","browser_download_url":"https://github.com/JetBrains/kotlin/releases/download/v2.5.0/kotlin-compiler-2.5.0.spdx.json"},
@@ -54,14 +57,19 @@ class ToolchainTest extends munit.FunSuite:
     val jdk = ToolRecipes.jdk(adoptium).toOption.get
     assert(jdk.url.endsWith("_mac_hotspot_25.0.5.1_2.tar.gz"))
     assertEquals((jdk.digest, jdk.kind, jdk.version), (Digest.sha256(sha), Some(Archives.Kind.TarGz), "25.0.5+2"))
-    assert(ToolRecipes.jdkList(macArm).contains("architecture=aarch64") && ToolRecipes.jdkList(windows).contains("os=windows"))
+    assert(ToolRecipes.jdkList(macArm).contains("architecture=aarch64") &&
+      ToolRecipes.jdkList(windows).contains("os=windows"))
 
     assertEquals(ToolRecipes.nodeVersion(nodeIndex), Right("v24.12.0"))
     assertEquals(
       ToolRecipes.node("v24.12.0", nodeSums, windows).map(_.url),
       Right("https://nodejs.org/dist/v24.12.0/node-v24.12.0-win-x64.zip")
     )
-    assert(ToolRecipes.node("v24.12.0", nodeSums, Platform(System.Linux, arm = true)).left.exists(_.contains("linux-arm64")))
+    assert(ToolRecipes.node(
+      "v24.12.0",
+      nodeSums,
+      Platform(System.Linux, arm = true)
+    ).left.exists(_.contains("linux-arm64")))
 
     val go = ToolRecipes.go(SavedLists.go, macArm).toOption.get
     assertEquals((go.url, go.version), ("https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz", "1.27.5"))
@@ -89,7 +97,8 @@ class ToolchainTest extends munit.FunSuite:
     assert(dotnet.url.endsWith("osx-arm64.tar.gz"))
     assertEquals(dotnet.digest, Digest.sha512("f" * 128))
 
-    val kotlin = ToolRecipes.github(SavedLists.kotlin, "JetBrains/kotlin", "kotlin-compiler-[\\d.]+\\.zip".r).toOption.get
+    val kotlin =
+      ToolRecipes.github(SavedLists.kotlin, "JetBrains/kotlin", "kotlin-compiler-[\\d.]+\\.zip".r).toOption.get
     assertEquals((kotlin.version, kotlin.kind, kotlin.size), ("2.5.0", Some(Archives.Kind.Zip), Some(91490731L)))
     assertEquals(ToolRecipes.rust(sha + " *./rustup-init", macArm).map(_.kind), Right(None))
   }
@@ -135,14 +144,20 @@ class ToolchainTest extends munit.FunSuite:
         assertEquals(plan.problems, Vector.empty)
 
         // Through the manager: Homebrew in a terminal; the set-up waits for Check again.
-        val system = ToolPlan.make(Vector(tool.copy(packages = Map(Manager.Homebrew -> "gradle"))), Where.System, macArm,
-          network, name => Option.when(name == "brew")("/opt/homebrew/bin/brew"))
+        val system = ToolPlan.make(
+          Vector(tool.copy(packages = Map(Manager.Homebrew -> "gradle"))),
+          Where.System,
+          macArm,
+          network,
+          name => Option.when(name == "brew")("/opt/homebrew/bin/brew")
+        )
         assertEquals(system.terminal, Vector("'/opt/homebrew/bin/brew' install gradle"))
         assertEquals(system.later, Vector("Warm up"))
         assert(system.text(folder).contains("press Check again"))
 
         // Neither here nor there: its site is named.
-        val nowhere = ToolPlan.make(Vector(tool.copy(own = None)), Where.Own, Platform(System.Linux, false), network, _ => None)
+        val nowhere =
+          ToolPlan.make(Vector(tool.copy(own = None)), Where.Own, Platform(System.Linux, false), network, _ => None)
         assert(nowhere.problems.head.contains("https://gradle.org"), nowhere.problems)
         assertEquals(network.downloads, Vector.empty)
       }
@@ -150,8 +165,15 @@ class ToolchainTest extends munit.FunSuite:
   }
 
   test("a tool that is there is not installed again; only what is not set up yet runs") {
-    val found = Tool("here", Need("Here", "", () => true), Some(ToolRecipes.gradleRecipe),
-      setup = Vector(SetupStep("done", () => true, () => Vector(Vector("x"))), SetupStep("todo", () => false, () => Vector(Vector("y")))))
+    val found = Tool(
+      "here",
+      Need("Here", "", () => true),
+      Some(ToolRecipes.gradleRecipe),
+      setup = Vector(
+        SetupStep("done", () => true, () => Vector(Vector("x"))),
+        SetupStep("todo", () => false, () => Vector(Vector("y")))
+      )
+    )
     val plan = ToolPlan.make(Vector(found, found), Where.Own, macArm, SavedNetwork(Map.empty), _ => None)
     assertEquals(plan.steps.map(_.words(Path.of("/t"))), Vector("todo: run y"))
   }

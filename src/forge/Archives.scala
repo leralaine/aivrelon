@@ -39,8 +39,9 @@ object Archives:
     val root = target.toAbsolutePath.normalize
     kind match
       case Kind.Zip   => zip(archive, root)
-      case Kind.TarGz => Using.resource(GZIPInputStream(BufferedInputStream(Files.newInputStream(archive))))(tar(_, root))
-      case Kind.Gzip  =>
+      case Kind.TarGz =>
+        Using.resource(GZIPInputStream(BufferedInputStream(Files.newInputStream(archive))))(tar(_, root))
+      case Kind.Gzip =>
         val file = inside(root, single)
         Using.resource(GZIPInputStream(BufferedInputStream(Files.newInputStream(archive))))(in => write(in, file, 0))
         executable(file)
@@ -60,7 +61,8 @@ object Archives:
   private def parents(root: Path, file: Path): Unit =
     var at = file.getParent
     while at != null && at.startsWith(root) && at != root do
-      if Files.isSymbolicLink(at) then throw ArchiveError(s"The archive writes through a link: \"${root.relativize(file)}\".")
+      if Files.isSymbolicLink(at) then
+        throw ArchiveError(s"The archive writes through a link: \"${root.relativize(file)}\".")
       at = at.getParent
     Files.createDirectories(file.getParent)
 
@@ -159,7 +161,7 @@ object Archives:
             val fields = pax(String(body(size), UTF_8))
             longName = fields.get("path")
             longLink = fields.get("linkpath")
-          case 'g' => skip(size + (512 - size % 512) % 512)
+          case 'g'                  => skip(size + (512 - size % 512) % 512)
           case '0' | '\u0000' | '7' =>
             files += 1
             if files > maxFiles then throw ArchiveError(s"The archive has more than $maxFiles files.")

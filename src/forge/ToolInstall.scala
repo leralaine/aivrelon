@@ -58,7 +58,11 @@ object ToolPlan:
       val recipe = tool.own.get
       val folder = ToolFolder.folder(tool.id)
       PlanStep.Fetch(tool, recipe, download) +: recipe.after(folder, platform).map(command =>
-        PlanStep.Run(tool.title, command, recipe.environment.map((key, value) => key -> folder.resolve(value).normalize.toString))
+        PlanStep.Run(
+          tool.title,
+          command,
+          recipe.environment.map((key, value) => key -> folder.resolve(value).normalize.toString)
+        )
       )
     }.flatten
     val coming = fetched.collect { case (tool, Right(_)) => tool }
@@ -71,7 +75,9 @@ object ToolPlan:
     ToolPlan(
       fetches ++ ready.flatMap(setup) ++ Option.when(terminal.nonEmpty)(PlanStep.Terminal(terminal)),
       fetched.collect { case (_, Left(problem)) => problem } ++ nowhere.map(tool =>
-        s"${tool.title}: aivrelon cannot bring it here${if where == Where.System then " through the package manager" else ""}; " +
+        s"${tool.title}: aivrelon cannot bring it here${
+            if where == Where.System then " through the package manager" else ""
+          }; " +
           s"get it from ${tool.need.site}"
       ),
       system.flatMap(_.setup.map(_.title))
@@ -96,13 +102,13 @@ object ToolInstall:
         if cancelled() then Left("Stopped.")
         else
           Try(step match
-            case PlanStep.Fetch(tool, recipe, download) => fetch(tool, recipe, download, network, platform, say, cancelled)
+            case PlanStep.Fetch(tool, recipe, download) =>
+              fetch(tool, recipe, download, network, platform, say, cancelled)
             case PlanStep.Run(title, command, environment) => execute(title, command, environment, say, cancelled)
             case PlanStep.Work(title, _, work)             =>
               say(title + "…")
               work(say)
-            case PlanStep.Terminal(_) => ()
-          ).toEither.left.map(error => Problems.text(error))
+            case PlanStep.Terminal(_) => ()).toEither.left.map(error => Problems.text(error))
       }
     }
 
@@ -201,7 +207,8 @@ object ToolInstall:
         }
     )
     val deadline = System.nanoTime + 30L * 60 * 1_000_000_000
-    while process.isAlive && System.nanoTime < deadline && !cancelled() do process.waitFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+    while process.isAlive && System.nanoTime < deadline && !cancelled() do
+      process.waitFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
     if process.isAlive then
       Processes.end(process)
       throw java.io.IOException(if cancelled() then "Stopped." else s"$title took longer than 30 minutes.")

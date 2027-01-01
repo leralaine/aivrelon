@@ -116,7 +116,16 @@ object Packs:
       programming,
       tools = Vector(T.dotnet)
     ),
-    Pack("go", "Languages", "Go", "The Go compiler, modules and tests", Set(Go), Set.empty, programming, tools = Vector(T.go)),
+    Pack(
+      "go",
+      "Languages",
+      "Go",
+      "The Go compiler, modules and tests",
+      Set(Go),
+      Set.empty,
+      programming,
+      tools = Vector(T.go)
+    ),
     Pack(
       "rust",
       "Languages",
@@ -157,8 +166,21 @@ object Packs:
       programming,
       tools = Vector(T.java, T.android)
     ),
-    Pack("docker", "Services", "Docker", "Containers in the Docker panel", panels = Set("docker"), tools = Vector(T.docker)),
-    Pack("database", "Services", "Database", "PostgreSQL, MySQL and SQLite in the Database panel", panels = Set("database"))
+    Pack(
+      "docker",
+      "Services",
+      "Docker",
+      "Containers in the Docker panel",
+      panels = Set("docker"),
+      tools = Vector(T.docker)
+    ),
+    Pack(
+      "database",
+      "Services",
+      "Database",
+      "PostgreSQL, MySQL and SQLite in the Database panel",
+      panels = Set("database")
+    )
   )
 
   val groups: Vector[String] = all.map(_.group).distinct
@@ -173,7 +195,11 @@ object Packs:
 
   /** The choice these packs are, or Custom. */
   def choice(ids: Set[String]): PackChoice =
-    Vector(PackChoice.EditorOnly, PackChoice.Essentials, PackChoice.Full).find(of(_) == ids).getOrElse(PackChoice.Custom)
+    Vector(
+      PackChoice.EditorOnly,
+      PackChoice.Essentials,
+      PackChoice.Full
+    ).find(of(_) == ids).getOrElse(PackChoice.Custom)
 
   /** The window these packs make. Without a pack it is the Notepad profile. Kits, starters and presets stay. */
   def setup(ids: Set[String], current: Setup): Setup =
@@ -193,7 +219,8 @@ object Packs:
     else
       all.filter(pack =>
         (pack.languages.isEmpty || pack.languages.subsetOf(current.languages)) &&
-          pack.panels.subsetOf(current.panels) && (pack.tabs -- programming).subsetOf(current.tabs) && (!pack.ai || ai) &&
+          pack.panels.subsetOf(current.panels) && (pack.tabs -- programming).subsetOf(current.tabs) &&
+          (!pack.ai || ai) &&
           (pack.languages.nonEmpty || pack.panels.nonEmpty || pack.tabs.nonEmpty || pack.ai)
       ).map(_.id).toSet
 

@@ -1,8 +1,8 @@
 package forge
 
 /** Getting programs through the package manager of the system. The person reads the commands and watches them run in a
-  * terminal, because a manager may ask for a password. Everything comes from the manager, with its own checks of what it
-  * downloads. The packages of each tool are in `Toolchain`.
+  * terminal, because a manager may ask for a password. Everything comes from the manager, with its own checks of what
+  * it downloads. The packages of each tool are in `Toolchain`.
   */
 object Installer:
   import AiSetup.System

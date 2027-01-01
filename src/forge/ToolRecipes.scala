@@ -73,7 +73,9 @@ object ToolNetwork:
       Using.resource(client) { http =>
         val response = http.send(request(url), HttpResponse.BodyHandlers.ofInputStream())
         if response.statusCode != 200 then throw java.io.IOException(s"$url answered ${response.statusCode}")
-        Using.resource(response.body)(in => String(in.readNBytes(8 * 1024 * 1024), java.nio.charset.StandardCharsets.UTF_8))
+        Using.resource(response.body)(in =>
+          String(in.readNBytes(8 * 1024 * 1024), java.nio.charset.StandardCharsets.UTF_8)
+        )
       }
     def download(url: String, file: Path, limit: Long, progress: Long => Unit): Unit =
       Using.resource(client) { http =>
@@ -150,7 +152,8 @@ object ToolRecipes:
         url <- str(file, "link")
         sha <- str(file, "checksum")
         kind <- Archives.Kind.of(url)
-        version <- Option(asset.get("version")).map(obj).flatMap(str(_, "semver")).orElse(str(obj(asset), "release_name"))
+        version <-
+          Option(asset.get("version")).map(obj).flatMap(str(_, "semver")).orElse(str(obj(asset), "release_name"))
       yield Download(url, Digest.sha256(sha), Some(kind), version, num(file, "size"))
     }
   }.flatMap(checked)
@@ -178,7 +181,12 @@ object ToolRecipes:
   def node(version: String, sums: String, platform: Platform): Either[String, Download] =
     val name = nodeFile(version, platform)
     ToolRecipes.sums(sums).get(name).toRight(s"SHASUMS256.txt of Node.js $version does not name $name.").map(hex =>
-      Download(s"https://nodejs.org/dist/$version/$name", Digest.sha256(hex), Archives.Kind.of(name), version.stripPrefix("v"))
+      Download(
+        s"https://nodejs.org/dist/$version/$name",
+        Digest.sha256(hex),
+        Archives.Kind.of(name),
+        version.stripPrefix("v")
+      )
     ).flatMap(checked)
   val nodeRecipe: OwnRecipe = OwnRecipe(
     "nodejs.org",
@@ -206,21 +214,33 @@ object ToolRecipes:
           name <- str(file, "filename")
           sha <- str(file, "sha256")
           kind <- Archives.Kind.of(name)
-        yield Download(s"https://go.dev/dl/$name", Digest.sha256(sha), Some(kind), str(release, "version").getOrElse(name).stripPrefix("go"), num(file, "size"))
+        yield Download(
+          s"https://go.dev/dl/$name",
+          Digest.sha256(sha),
+          Some(kind),
+          str(release, "version").getOrElse(name).stripPrefix("go"),
+          num(file, "size")
+        )
       )
     }
   }.flatMap(checked)
-  val goRecipe: OwnRecipe = OwnRecipe("go.dev", goList, (network, platform) => fetched(network, goList)(go(_, platform)), _ => Vector("go/bin"))
+  val goRecipe: OwnRecipe =
+    OwnRecipe("go.dev", goList, (network, platform) => fetched(network, goList)(go(_, platform)), _ => Vector("go/bin"))
 
   // Python from python-build-standalone: the newest CPython 3 that installs as it is.
-  val pythonList = "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
-  def pythonPrefix(text: String): Either[String, String] = read("python-build-standalone")(str(obj(json(text)), "asset_url_prefix").filter(_.startsWith("https://github.com/astral-sh/python-build-standalone/releases/download/")))
+  val pythonList =
+    "https://raw.githubusercontent.com/astral-sh/python-build-standalone/latest-release/latest-release.json"
+  def pythonPrefix(text: String): Either[String, String] = read("python-build-standalone")(str(
+    obj(json(text)),
+    "asset_url_prefix"
+  ).filter(_.startsWith("https://github.com/astral-sh/python-build-standalone/releases/download/")))
   def python(prefix: String, sums: String, platform: Platform): Either[String, Download] =
     val target = platform.system match
       case AiSetup.System.Mac     => if platform.arm then "aarch64-apple-darwin" else "x86_64-apple-darwin"
       case AiSetup.System.Windows => if platform.arm then "aarch64-pc-windows-msvc" else "x86_64-pc-windows-msvc"
       case AiSetup.System.Linux   => if platform.arm then "aarch64-unknown-linux-gnu" else "x86_64-unknown-linux-gnu"
-    val pattern = ("cpython-(3\\.(\\d+)\\.(\\d+))\\+\\d+-" + java.util.regex.Pattern.quote(target) + "-install_only\\.tar\\.gz").r
+    val pattern =
+      ("cpython-(3\\.(\\d+)\\.(\\d+))\\+\\d+-" + java.util.regex.Pattern.quote(target) + "-install_only\\.tar\\.gz").r
     ToolRecipes.sums(sums).toVector.flatMap((name, hex) =>
       name match
         case pattern(version, minor, patch) => Some((minor.toInt, patch.toInt, version, name, hex))
@@ -250,7 +270,12 @@ object ToolRecipes:
       version <- str(json, "version")
     yield Download(url, Digest.sha256(sha), Some(Archives.Kind.Zip), version)
   }.flatMap(checked)
-  val gradleRecipe: OwnRecipe = OwnRecipe("services.gradle.org", gradleList, (network, _) => fetched(network, gradleList)(gradle), _ => Vector("*/bin"))
+  val gradleRecipe: OwnRecipe = OwnRecipe(
+    "services.gradle.org",
+    gradleList,
+    (network, _) => fetched(network, gradleList)(gradle),
+    _ => Vector("*/bin")
+  )
 
   // Maven from Maven Central: the newest version without a suffix, its SHA-512 beside it.
   val mavenList = "https://repo1.maven.org/maven2/org/apache/maven/apache-maven/maven-metadata.xml"
@@ -261,7 +286,12 @@ object ToolRecipes:
   def mavenUrl(version: String): String =
     s"https://repo1.maven.org/maven2/org/apache/maven/apache-maven/$version/apache-maven-$version-bin.zip"
   def maven(version: String, sha512: String): Either[String, Download] =
-    checked(Download(mavenUrl(version), Digest.sha512(sha512.trim.split("\\s+").head.toLowerCase), Some(Archives.Kind.Zip), version))
+    checked(Download(
+      mavenUrl(version),
+      Digest.sha512(sha512.trim.split("\\s+").head.toLowerCase),
+      Some(Archives.Kind.Zip),
+      version
+    ))
   val mavenRecipe: OwnRecipe = OwnRecipe(
     "Maven Central",
     mavenList,
@@ -280,18 +310,20 @@ object ToolRecipes:
     ).flatMap(str(_, "releases.json")).filter(_.startsWith("https://"))
   }
   def dotnet(text: String, platform: Platform): Either[String, Download] = read("the .NET releases") {
-    val rid = (platform.system match
-      case AiSetup.System.Mac     => "osx"
-      case AiSetup.System.Windows => "win"
-      case AiSetup.System.Linux   => "linux"
-    ) + (if platform.arm then "-arm64" else "-x64")
+    val rid =
+      (platform.system match
+        case AiSetup.System.Mac     => "osx"
+        case AiSetup.System.Windows => "win"
+        case AiSetup.System.Linux   => "linux"
+      ) + (if platform.arm then "-arm64" else "-x64")
     val all = obj(json(text))
     val sdk = str(all, "latest-sdk")
     list(all.get("releases")).map(obj).flatMap(release =>
       Option(release.get("sdk")).map(obj).filter(one => str(one, "version") == sdk).toVector
     ).headOption.flatMap(one =>
       list(one.get("files")).map(obj).find(file =>
-        str(file, "rid").contains(rid) && str(file, "name").exists(name => name.endsWith(".tar.gz") || name.endsWith(".zip"))
+        str(file, "rid").contains(rid) &&
+          str(file, "name").exists(name => name.endsWith(".tar.gz") || name.endsWith(".zip"))
       ).flatMap(file =>
         for
           url <- str(file, "url")
@@ -316,10 +348,18 @@ object ToolRecipes:
     case AiSetup.System.Windows => if platform.arm then "aarch64-pc-windows-msvc" else "x86_64-pc-windows-msvc"
     case AiSetup.System.Linux   => if platform.arm then "aarch64-unknown-linux-gnu" else "x86_64-unknown-linux-gnu"
   def rustInit(platform: Platform): String =
-    s"https://static.rust-lang.org/rustup/dist/${rustTarget(platform)}/rustup-init${if platform.windows then ".exe" else ""}"
+    s"https://static.rust-lang.org/rustup/dist/${rustTarget(platform)}/rustup-init${
+        if platform.windows then ".exe" else ""
+      }"
   def rust(text: String, platform: Platform): Either[String, Download] =
     val hex = text.trim.split("\\s+").headOption.getOrElse("").toLowerCase
-    checked(Download(rustInit(platform), Digest.sha256(hex), None, "stable", program = if platform.windows then "rustup-init.exe" else "rustup-init"))
+    checked(Download(
+      rustInit(platform),
+      Digest.sha256(hex),
+      None,
+      "stable",
+      program = if platform.windows then "rustup-init.exe" else "rustup-init"
+    ))
   val rustRecipe: OwnRecipe = OwnRecipe(
     "rust-lang.org (rustup)",
     "https://static.rust-lang.org/rustup/dist/",
@@ -346,30 +386,51 @@ object ToolRecipes:
       list(release.get("assets")).map(obj).find(asset => str(asset, "name").exists(name.matches)).flatMap(asset =>
         for
           file <- str(asset, "name")
-          url <- str(asset, "browser_download_url").filter(_.startsWith(s"https://github.com/$repository/releases/download/"))
+          url <- str(
+            asset,
+            "browser_download_url"
+          ).filter(_.startsWith(s"https://github.com/$repository/releases/download/"))
           digest <- str(asset, "digest").filter(_.startsWith("sha256:")).map(_.stripPrefix("sha256:"))
-        yield Download(url, Digest.sha256(digest), Archives.Kind.of(file), str(release, "tag_name").getOrElse("").stripPrefix("v"), num(asset, "size"))
+        yield Download(
+          url,
+          Digest.sha256(digest),
+          Archives.Kind.of(file),
+          str(release, "tag_name").getOrElse("").stripPrefix("v"),
+          num(asset, "size")
+        )
       )
     }.flatMap(checked)
-  private def githubRecipe(maker: String, repository: String, name: Platform => scala.util.matching.Regex, bins: Platform => Vector[String], program: String = "program") =
+  private def githubRecipe(
+    maker: String,
+    repository: String,
+    name: Platform => scala.util.matching.Regex,
+    bins: Platform => Vector[String],
+    program: String = "program"
+  ) =
     OwnRecipe(
       maker,
       githubList(repository),
-      (network, platform) => fetched(network, githubList(repository))(github(_, repository, name(platform)).map(_.copy(program = program))),
+      (network, platform) =>
+        fetched(network, githubList(repository))(github(_, repository, name(platform)).map(_.copy(program = program))),
       bins
     )
   val kotlinRecipe: OwnRecipe =
-    githubRecipe("JetBrains (GitHub releases)", "JetBrains/kotlin", _ => "kotlin-compiler-[\\d.]+\\.zip".r, _ => Vector("kotlinc/bin"))
+    githubRecipe(
+      "JetBrains (GitHub releases)",
+      "JetBrains/kotlin",
+      _ => "kotlin-compiler-[\\d.]+\\.zip".r,
+      _ => Vector("kotlinc/bin")
+    )
   val scalaRecipe: OwnRecipe = githubRecipe(
     "VirtusLab (GitHub releases)",
     "VirtusLab/scala-cli",
     platform =>
       (platform.system, platform.arm) match
-        case (AiSetup.System.Mac, true)      => "scala-cli-aarch64-apple-darwin\\.gz".r
-        case (AiSetup.System.Mac, false)     => "scala-cli-x86_64-apple-darwin\\.gz".r
-        case (AiSetup.System.Windows, _)     => "scala-cli-x86_64-pc-win32\\.zip".r
-        case (AiSetup.System.Linux, true)    => "scala-cli-aarch64-pc-linux\\.gz".r
-        case (AiSetup.System.Linux, false)   => "scala-cli-x86_64-pc-linux\\.gz".r,
+        case (AiSetup.System.Mac, true)    => "scala-cli-aarch64-apple-darwin\\.gz".r
+        case (AiSetup.System.Mac, false)   => "scala-cli-x86_64-apple-darwin\\.gz".r
+        case (AiSetup.System.Windows, _)   => "scala-cli-x86_64-pc-win32\\.zip".r
+        case (AiSetup.System.Linux, true)  => "scala-cli-aarch64-pc-linux\\.gz".r
+        case (AiSetup.System.Linux, false) => "scala-cli-x86_64-pc-linux\\.gz".r,
     _ => Vector("."),
     program = "scala-cli"
   )

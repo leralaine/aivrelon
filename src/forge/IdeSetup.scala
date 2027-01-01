@@ -51,7 +51,9 @@ private[forge] trait IdeSetup:
       def current: Setup = state.setup
       def aiOn: Boolean = state.aiEnabled.get()
       def saved: Option[Set[String]] =
-        Option(Settings.packs(preferences)).filter(_.nonEmpty).map(text => if text == "-" then Set.empty else Packs.ids(text))
+        Option(Settings.packs(preferences)).filter(_.nonEmpty).map(text =>
+          if text == "-" then Set.empty else Packs.ids(text)
+        )
       def use(ids: Set[String]): Unit =
         Settings.setupBefore(preferences) = state.setup.json
         state.setup = Packs.setup(ids, state.setup)
@@ -62,7 +64,9 @@ private[forge] trait IdeSetup:
         savePreferences()
         setStatus(
           if ids.isEmpty then "The editor alone. Packs come from Settings → Packs…"
-          else "Packs: " + Packs.all.filter(pack => ids(pack.id)).map(_.title).mkString(", ") + ". Undo is in Settings → My Setup"
+          else
+            "Packs: " + Packs.all.filter(pack => ids(pack.id)).map(_.title).mkString(", ") +
+              ". Undo is in Settings → My Setup"
         )
       def seen(): Unit = Settings.setupAsked(preferences) = "yes"
       def browse(url: String): Unit = getHostServices.showDocument(url)
@@ -556,7 +560,15 @@ private[forge] trait IdeSetup:
         packs.show()
     )
     val footer =
-      HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), packed, presets, mine, close)
+      HBox(
+        8,
+        label("Changes apply instantly and are saved locally", "muted small"),
+        spacerHBox(),
+        packed,
+        presets,
+        mine,
+        close
+      )
     footer.setAlignment(Pos.CENTER_LEFT)
     footer.getStyleClass.add("window-footer")
     body.setLeft(navigation)

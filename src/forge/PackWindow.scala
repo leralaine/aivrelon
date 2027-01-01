@@ -32,7 +32,12 @@ object PackWindow:
 
   def status(tool: Tool): Status =
     val found = tool.found
-    Status(tool, found, tool.mine, if found then tool.setup.filterNot(_.ready()).map(_.title) else tool.setup.map(_.title))
+    Status(
+      tool,
+      found,
+      tool.mine,
+      if found then tool.setup.filterNot(_.ready()).map(_.title) else tool.setup.map(_.title)
+    )
 
 /** The first start and Settings → Packs…: the four choices, the packs as checkboxes, what each needs on this computer,
   * where missing tools go, and one button that brings and sets them up after showing every address and command.
@@ -66,7 +71,8 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
     val answer = label("", "muted small wrap")
     answer.setAccessibleText("What happens")
     val manager = Manager.of(platform.system, find).fold("the package manager")(_.title)
-    val own = RadioButton(s"aivrelon's own folder (${ToolFolder.root}): no administrator rights, removed with one button")
+    val own =
+      RadioButton(s"aivrelon's own folder (${ToolFolder.root}): no administrator rights, removed with one button")
     val system = RadioButton(s"Through $manager, for the whole computer")
     val where = ToggleGroup()
     Vector(own, system).foreach(_.setToggleGroup(where))
@@ -83,7 +89,7 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
       val shown = Packs.shown(chosen)
       val lines = shown.map { tool =>
         statuses.get(tool.id) match
-          case None => label("…  " + tool.title, "muted small")
+          case None        => label("…  " + tool.title, "muted small")
           case Some(found) =>
             val text = VBox(2)
             val title = label(
@@ -126,8 +132,10 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
 
     def selected: Vector[Tool] =
       Packs.shown(chosen).filter(tool =>
-        statuses.get(tool.id).exists(status => !status.found && wanted.getOrElse(tool.id, ticksFirst(tool)) ||
-          status.found && status.pending.nonEmpty)
+        statuses.get(tool.id).exists(status =>
+          !status.found && wanted.getOrElse(tool.id, ticksFirst(tool)) ||
+            status.found && status.pending.nonEmpty
+        )
       )
     def ticksFirst(tool: Tool): Boolean =
       Packs.all.find(_.oneOf.contains(tool)).forall(_.oneOf.headOption.contains(tool))
@@ -167,7 +175,10 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
         )
       then
         InBackground(ToolFolder.remove(mine.id)) { done =>
-          answer.setText(done.toEither.left.map(Problems.text).flatten.fold(identity, _ => s"${mine.title} is removed."))
+          answer.setText(done.toEither.left.map(Problems.text).flatten.fold(
+            identity,
+            _ => s"${mine.title} is removed."
+          ))
           check()
         }
 
@@ -218,7 +229,7 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
                 ))
                 check()
               }
-        }
+      }
 
     val cards = VBox(8)
     PackChoice.values.foreach { choice =>

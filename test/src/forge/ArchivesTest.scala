@@ -6,7 +6,8 @@ import java.nio.file.{Files, Path}
 import java.util.zip.{GZIPOutputStream, ZipEntry, ZipOutputStream}
 
 class ArchivesTest extends munit.FunSuite:
-  private val folders = FunFixture[Path](_ => Files.createTempDirectory("aivrelon-archives"), PluginRepositories.deleteTree)
+  private val folders =
+    FunFixture[Path](_ => Files.createTempDirectory("aivrelon-archives"), PluginRepositories.deleteTree)
 
   /** One tar entry: `kind` '0' file, '5' folder, '2' link. */
   private def entry(name: String, kind: Char, body: Array[Byte] = Array.empty, link: String = "", mode: Int = 0x1a4)

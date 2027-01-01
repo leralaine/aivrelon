@@ -125,8 +125,7 @@ object ProjectTests:
           )
         )
       case Kind.Pytest =>
-        val python =
-          Some(PythonHome.inside(folder)).filter(Files.isExecutable(_)).map(_.toString).getOrElse(PythonHome.name)
+        val python = PythonHelp.forTests(folder)
         val report = Files.createTempFile("aivrelon-pytest-", ".xml")
         report.toFile.deleteOnExit()
         val data = Option.when(coverage)(Files.createTempDirectory("aivrelon-coverage-"))

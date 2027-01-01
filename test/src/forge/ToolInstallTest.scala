@@ -33,7 +33,8 @@ class ToolInstallTest extends munit.FunSuite:
       Some(OwnRecipe(
         "example.com",
         "https://example.com/list",
-        (_, _) => Right(Download(url, Digest.sha256(digest), Some(Archives.Kind.Zip), "1.2.3", Some(archive.length.toLong))),
+        (_, _) =>
+          Right(Download(url, Digest.sha256(digest), Some(Archives.Kind.Zip), "1.2.3", Some(archive.length.toLong))),
         _ => Vector(bins)
       ))
     )
@@ -83,8 +84,14 @@ class ToolInstallTest extends munit.FunSuite:
     ToolFolder.using(folder) {
       val bytes = archive
       val network = SavedNetwork(Map.empty, Map(url -> bytes))
-      val plan = ToolPlan.make(Vector(tool(Packages.sha256(bytes), "*/missing")), Where.Own, platform, network, _ => None)
-      assert(ToolInstall.run(plan, _ => (), network = network, platform = platform).left.exists(_.contains("*/missing")))
+      val plan =
+        ToolPlan.make(Vector(tool(Packages.sha256(bytes), "*/missing")), Where.Own, platform, network, _ => None)
+      assert(ToolInstall.run(
+        plan,
+        _ => (),
+        network = network,
+        platform = platform
+      ).left.exists(_.contains("*/missing")))
       assertEquals(ToolFolder.installed, Vector.empty)
 
       val forged = Files.createDirectories(folder.resolve("forged"))
@@ -97,7 +104,10 @@ class ToolInstallTest extends munit.FunSuite:
   folders.test("a JDK of aivrelon's folder is JAVA_HOME for programs, unless the person set one") { folder =>
     ToolFolder.using(folder) {
       val jdk = Files.createDirectories(folder.resolve("java/jdk-25/bin"))
-      ToolFolder.writeRecord(folder.resolve("java"), OwnTool("java", "Java", "25", "", "", Vector("jdk-25/bin"), Some("jdk-25")))
+      ToolFolder.writeRecord(
+        folder.resolve("java"),
+        OwnTool("java", "Java", "25", "", "", Vector("jdk-25/bin"), Some("jdk-25"))
+      )
       ToolFolder.refresh()
       val environment = java.util.HashMap[String, String]()
       PlatformTools.putPath(environment, "/bin")
@@ -107,4 +117,16 @@ class ToolInstallTest extends munit.FunSuite:
       PlatformTools.putPath(own, "/bin")
       assertEquals(own.get("JAVA_HOME"), "/mine")
     }
+  }
+
+  folders.test("tests of a project run with its own .venv; without one, with the Python that has pytest") { folder =>
+    val venv = PythonHome.inside(folder)
+    Files.createDirectories(venv.getParent)
+    Files.writeString(venv, "")
+    Archives.executable(venv)
+    assume(Files.isExecutable(venv), "this file system has no executable bit")
+    assertEquals(PythonHelp.forTests(folder, _ => fail("the .venv needs no question")), venv.toString)
+    val bare = Files.createDirectories(folder.resolve("bare"))
+    // The Python of the computer with pytest is always taken; aivrelon's environment only stands in for one without.
+    assertEquals(PythonHelp.forTests(bare, _ => true), PythonHome.name)
   }
