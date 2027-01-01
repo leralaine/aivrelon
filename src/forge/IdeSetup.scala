@@ -84,7 +84,48 @@ private[forge] trait IdeSetup:
       def say(line: String): Unit = appendTerminal(line)
       def presets(): Unit = setup.presets()
       def detailed(): Unit = setup.detailed()
+      def bring(imported: Imported, parts: Set[ImportPart]): String = bringFrom(imported, parts)
   )
+
+  /** Takes what another editor has: its keys, its theme, its text size and habits, its recent projects. */
+  private[forge] def bringFrom(imported: Imported, parts: Set[ImportPart]): String =
+    val done = Vector.newBuilder[String]
+    if parts(ImportPart.Keys) then
+      imported.keymap.foreach { keys =>
+        Settings.keysOwn(preferences) = Keymap.ownText(imported.keys)
+        state.keymap.set(keys.title)
+        // The menus are made again with the keys of one's own, also when the set stays the same.
+        showPlugins(installedPlugins)
+        done +=
+          s"the ${keys.title} keys" + (if imported.keys.isEmpty then "" else s" with ${imported.keys.size} of your own")
+      }
+    if parts(ImportPart.Theme) then
+      imported.theme.foreach {
+        case Left(own) =>
+          state.theme.set(own)
+          done += "the theme " + own
+        case Right(theme) =>
+          customTheme = Some(theme)
+          state.theme.set("Custom")
+          applyAppearance()
+          done += "the theme " + theme.name
+      }
+    if parts(ImportPart.Settings) then
+      imported.fontSize.foreach(size => state.fontSize.set(size.toString))
+      imported.autoComplete.foreach(state.autoComplete.set)
+      imported.autoImports.foreach(state.autoImports.set)
+      if imported.fontSize.nonEmpty || imported.autoComplete.nonEmpty || imported.autoImports.nonEmpty then
+        done += "the settings"
+    if parts(ImportPart.Recent) && imported.recent.nonEmpty then
+      // The most recent last, so that it ends up first.
+      imported.recent.reverseIterator.foreach(recent.touch)
+      done += s"${imported.recent.size} recent projects"
+    savePreferences()
+    val said = done.result()
+    val text =
+      if said.isEmpty then "Nothing was brought." else s"From ${imported.from}: ${said.mkString(", ")}."
+    setStatus(text)
+    text
 
   private[forge] def sideShown(mode: String): Boolean = mode match
     case "vcs"      => state.gitPanel.get()
@@ -223,7 +264,12 @@ private[forge] trait IdeSetup:
               choice(
                 Keymap.values.toVector,
                 Keymap.of(state.keymap.get())
-              )(set => state.keymap.set(set.title))(_.title),
+              ) { set =>
+                // A set chosen here replaces the keys brought from another editor.
+                Settings.keysOwn.remove(preferences)
+                state.keymap.set(set.title)
+                showPlugins(installedPlugins)
+              }(_.title),
             words = "keys hotkeys vscode vs code jetbrains intellij keymap"
           ),
           SetupEntry(

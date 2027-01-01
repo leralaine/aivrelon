@@ -28,6 +28,35 @@ enum Keymap(val title: String):
 object Keymap:
   def of(title: String): Keymap = values.find(_.title == title).getOrElse(Aivrelon)
 
+  /** Keys of one's own, by the title of the command, over the chosen set: brought from another editor (`EditorImport`).
+    * Keys given to a command are taken from any other command that had them.
+    */
+  def withOwn(
+    menus: Vector[(String, Vector[MenuEntry])],
+    own: Map[String, String]
+  ): Vector[(String, Vector[MenuEntry])] =
+    if own.isEmpty then menus
+    else
+      val taken = own.values.toSet
+      def change(entry: MenuEntry): MenuEntry = entry match
+        case item: MenuEntry.Item =>
+          own.get(item.title).fold(if taken(item.keys) then item.copy(keys = "") else item)(keys =>
+            item.copy(keys = keys)
+          )
+        case MenuEntry.Sub(title, entries) => MenuEntry.Sub(title, entries.map(change))
+        case MenuEntry.Line                => entry
+      menus.map((title, entries) => title -> entries.map(change))
+
+  /** Keys of one's own as a setting keeps them: one command a line, its title and its keys apart by a tab. */
+  def ownText(own: Map[String, String]): String =
+    own.toVector.sorted.map((title, keys) => s"$title\t$keys").mkString("\n")
+  def own(text: String): Map[String, String] =
+    text.linesIterator.flatMap(line =>
+      line.split('\t') match
+        case Array(title, keys) if title.nonEmpty && keys.nonEmpty => Some(title -> keys)
+        case _                                                     => None
+    ).toMap
+
   private def both(keys: String) = keys -> keys
 
   /** Without a Mac, Ctrl and Shortcut are one key, so some usual keys would meet. */

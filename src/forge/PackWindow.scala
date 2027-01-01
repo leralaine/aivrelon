@@ -27,6 +27,9 @@ object PackWindow:
     def presets(): Unit
     def detailed(): Unit
 
+    /** Takes the chosen parts of what another editor has; says what was taken. */
+    def bring(imported: Imported, parts: Set[ImportPart]): String
+
   /** What one tool is on this computer, read beside the window. */
   case class Status(tool: Tool, found: Boolean, mine: Option[OwnTool], pending: Vector[String])
 
@@ -40,7 +43,8 @@ object PackWindow:
     )
 
 /** The first start and Settings → Packs…: the four choices, the packs as checkboxes, what each needs on this computer,
-  * where missing tools go, and one button that brings and sets them up after showing every address and command.
+  * where missing tools go, and one button that brings and sets them up after showing every address and command. What VS
+  * Code or a JetBrains IDE on this computer has can be brought along (`ImportPanel`).
   */
 final class PackWindow(ui: Ui, ide: PackWindow.Ide):
   import PackWindow.*
@@ -50,6 +54,7 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
   var network: ToolNetwork = ToolNetwork.web
   var platform: Platform = Platform.here
   var find: String => Option[String] = PlatformTools.program
+  var places: () => EditorImport.Places = () => EditorImport.Places.here
   private var stage: Option[Stage] = None
   private var running = false
 
@@ -288,7 +293,8 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
       content.setPadding(Insets(0, 10, 0, 0))
       pane.setPrefWidth(width)
       pane
-    val left = VBox(12, cards, list)
+    val imports = ImportPanel(places, ide.bring)
+    val left = VBox(12, cards, imports.node, list)
     val middle = HBox(16, scroll(left, 430), scroll(right, 420))
     middle.getChildren.forEach(part => HBox.setHgrow(part, Priority.ALWAYS))
     VBox.setVgrow(middle, Priority.ALWAYS)
@@ -326,3 +332,4 @@ final class PackWindow(ui: Ui, ide: PackWindow.Ide):
     open = true
     window.show()
     check()
+    imports.load()

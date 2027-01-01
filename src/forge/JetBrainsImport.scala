@@ -497,6 +497,20 @@ object JetBrainsThemes:
     }
     (unique(made ++ alone), notes.toVector)
 
+  /** A theme from the colours of another editor (`EditorImport`): those of the window by the keys `background`,
+    * `panel`, `text`, `muted` and `accent`; those of the code by the names of `ThemeDefinition.codeColours`, with
+    * `background` for the editor. What is missing comes from the usual dark or light colours, and what cannot be read
+    * is made readable, as for a JetBrains theme.
+    */
+  def fromColours(
+    name: String,
+    isDark: Boolean,
+    window: Map[String, String],
+    code: Map[String, String],
+    notes: mutable.Set[String]
+  ): ThemeDefinition =
+    build(name, isDark, window, Some(Scheme(name, "", (if isDark then darkCode else lightCode) ++ code)), notes)
+
   private def unique(themes: Vector[ThemeDefinition]): Vector[ThemeDefinition] =
     themes.foldLeft(Vector.empty[ThemeDefinition])((done, theme) =>
       done :+ theme.copy(id =

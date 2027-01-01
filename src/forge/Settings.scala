@@ -61,6 +61,9 @@ object Settings:
   val importsStar: Setting[Int] = Setting("imports.star", StarLimits.usual)
   val importsStarStatic: Setting[Int] = Setting("imports.star.static", StarLimits.usual)
   val keysSet: Setting[String] = Setting("keys.set", "")
+
+  /** Keys of one's own over the set, as `Keymap.ownText` writes them. */
+  val keysOwn: Setting[String] = Setting("keys.own", "")
   val lineHints: Setting[Boolean] = Setting("lineHints", true)
 
   /** The packs chosen last, by id; "-" is the editor alone. */
@@ -126,6 +129,7 @@ object Settings:
     "imports.fold",
     "imports.star",
     "imports.star.static",
+    "keys.own",
     "keys.set",
     "lineHints",
     "packs",

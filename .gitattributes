@@ -8,3 +8,4 @@ PKGBUILD text eol=lf
 examples/plugins/** -text
 catalog.json text eol=lf
 packs.json text eol=lf
+*.vscdb binary

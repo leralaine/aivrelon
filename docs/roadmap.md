@@ -18,13 +18,13 @@ order; an item may start earlier only when what it needs is done.
 | # | What | Needs first | Size |
 | --- | --- | --- | --- |
 | R1 | Architecture cleanup (phase 2 of the [architecture plan](architecture-plan.md)) | — | large, several branches |
-| R2 | Light base and packs, chosen at the first start | R1 (2.2 and 2.3) | large |
+| R2 | Light base and packs, chosen at the first start (done: aivrelon-144, aivrelon-152) | R1 (2.2 and 2.3) | large |
 | R3 | Issue-to-PR pipeline with stages and approvals (done: aivrelon-143, aivrelon-148) | — (better after R1 2.1) | large |
 | R4 | Errors in the editor at once | R1 2.3 | medium |
 | R5 | A real plugin catalog | R2 (the same delivery) | medium |
 | R6 | Checks on real projects | — | small, any time |
 | R7 | Speed: tree-sitter, rope, native image | R1 | large |
-| R8 | Import from IntelliJ and VS Code | R2 (the first-start window) | medium |
+| R8 | Import from IntelliJ and VS Code (done: aivrelon-155) | R2 (the first-start window) | medium |
 
 ### R1. Architecture cleanup
 
@@ -55,6 +55,10 @@ current structure adds races like the one fixed in aivrelon-140.
 - Done when: a language can be added without editing the window, and the Firewall test fails on a wrong import.
 
 ### R2. Light base and packs
+
+Done in [aivrelon-144](../specs/aivrelon-144/spec.md) (the packs, their tools and the first-start window) and
+[aivrelon-152](../specs/aivrelon-152/spec.md) (the base without the Kotlin compiler, ktfmt, google-java-format and
+scala-cli; the packs of aivrelon's code as packages of the kind `pack`). What was asked:
 
 Today the Mac app is 467 MB in one piece: `aivrelon.jar` 162 MB (the Kotlin compiler, JavaFX, google-java-format), the
 bundled `scala-cli` 123 MB, the Java runtime 108 MB, the AOT cache 73 MB. A person who only edits text downloads all of it.
@@ -126,6 +130,9 @@ image (GraalVM). After R1, because each of them replaces a part that R1 separate
 of R2.
 
 ### R8. Import from IntelliJ and VS Code
+
+Done in [aivrelon-155](../specs/aivrelon-155/spec.md): the window of packs brings the keys, the theme, the text size,
+two habits and the recent projects of VS Code (and Insiders, VSCodium, Cursor) or of a JetBrains IDE. What was asked:
 
 At the first start (the window of R2): hotkeys, themes, settings and recent projects. The VS Code and IntelliJ keymaps
 exist (`Keymap.scala`) and JetBrains plugins can already be ported (`JetBrainsImport.scala`); settings, themes and
