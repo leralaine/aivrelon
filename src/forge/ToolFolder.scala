@@ -25,36 +25,38 @@ case class OwnTool(
 object ToolFolder:
   val recordName = "tool.json"
 
-  /** Tests give their own folder. */
-  @volatile private var base: Path = JvmHelp.home.resolve("tools")
-  def root: Path = base
+  /** Tests give their own folder; otherwise it follows the home folder, which the window's tests change. */
+  @volatile private var chosen: Option[Path] = None
+  def root: Path = chosen.getOrElse(JvmHelp.home.resolve("tools"))
   private[forge] def using[A](folder: Path)(work: => A): A =
-    val before = base
-    base = folder
+    val before = chosen
+    chosen = Some(folder)
     refresh()
     try work
     finally
-      base = before
+      chosen = before
       refresh()
 
-  /** What is installed, read once and again after every change. */
-  @volatile private var known: Vector[(Path, OwnTool)] = Vector.empty
-  @volatile private var read = false
+  /** What is installed, read once for a folder and again after every change. */
+  @volatile private var known: (Path, Vector[(Path, OwnTool)]) = (Path.of(""), Vector.empty)
 
   def installed: Vector[OwnTool] = all.map(_._2)
   def find(id: String): Option[OwnTool] = installed.find(_.id == id)
   def folder(id: String): Path = root.resolve(id)
 
   private def all: Vector[(Path, OwnTool)] =
-    if !read then refresh()
-    known
+    val (read, tools) = known
+    if read == root then tools
+    else
+      refresh()
+      known._2
 
   /** Reads the folder again: after an install or a removal, and when a test changes it. */
   def refresh(): Unit =
-    known = Try(Using.resource(Files.list(root))(_.iterator.asScala.toVector)).getOrElse(Vector.empty)
+    val at = root
+    known = at -> Try(Using.resource(Files.list(at))(_.iterator.asScala.toVector)).getOrElse(Vector.empty)
       .filter(Files.isDirectory(_, LinkOption.NOFOLLOW_LINKS)).sortBy(_.getFileName.toString)
       .flatMap(folder => readRecord(folder).map(folder -> _))
-    read = true
 
   /** The `bin` folders of every tool, for the PATH of the programs aivrelon starts. */
   def bins: Vector[String] = all.flatMap((folder, tool) => tool.bins.map(folder.resolve(_).normalize.toString))

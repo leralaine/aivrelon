@@ -11,15 +11,46 @@ What aivrelon does, in detail. Start with the [README](../README.md).
 | SDK Download Center | yes | no | no, use the package manager |
 | Menu at the top of the screen | yes | no | no |
 
-## First start and My setup
+## First start, packs and My setup
 
-The first start shows files and the editor, nothing more, and a small window with three ways to go on:
+The editor (files, highlighting, search) is always there. The first start asks what comes with it, in the window
+**Welcome to aivrelon**:
 
-- **Choose a preset.** Pick a language and what you do: Python for data or for a backend, Kotlin for Android, React, Unity and so on, 31 in all. Several presets add up. You see what comes and what goes before you agree, and the last preset can be undone. Every preset for code keeps the Tests and Debug tabs. When two presets name different build tools, the window says which one is used. In the **Build** panel an open project uses its own tool (`pom.xml` is Maven, `build.gradle` Gradle, `pyproject.toml` Python and so on); a tool you choose there by hand stays for that project until aivrelon is closed.
-- **Set it up in detail.** Languages, look, editor, panels, plugins, AI, accounts, Docker, build and keys, with simple questions, a search and a small picture of your window.
-- **Keep it simple.**
+1. **Editor only**: nothing more, the Notepad profile.
+2. **Editor, Git, terminal and AI**: the assistant, MCP and the issue-to-pull-request pipeline, with Git and a terminal.
+3. **Full**: every pack.
+4. **Custom**: tick what you want.
 
-Everything is there later too: **Settings → My Setup** and **Presets**, or type "setup" in the search. A preset never turns on AI and never installs programs. If something is missing, it says so and shows where to get it. If you used aivrelon before, nothing changes until you ask.
+In every choice the packs are checkboxes: Git, Terminal, AI, Python, Java, Kotlin, Scala, JavaScript and TypeScript,
+C# and .NET, Go, Rust, C and C++, Swift, Android, Docker and Database. Beside them the window says, for every tool the
+checked packs need, whether it is on this computer and what is still to set up (for Python: aivrelon's environment with
+pip, the checks and pytest; for Java and Kotlin their language servers; for .NET the C# language server; TypeScript for
+Node.js).
+
+**Download and set up** brings what is missing and ticked. Where it goes is asked each time:
+
+- **aivrelon's own folder** (`~/.aivrelon/tools`, the default): no administrator rights; every tool there has its own
+  **Remove**. The current version comes from the maker's own list (Adoptium for the JDK, nodejs.org, go.dev,
+  python-build-standalone, services.gradle.org, Maven Central, Microsoft for .NET, rust-lang.org, the GitHub releases of
+  Kotlin, Scala CLI and CMake). Programs that aivrelon starts find these tools, and a JDK there is their `JAVA_HOME`
+  when you set none.
+- **The package manager**: Homebrew, winget, apt, dnf or pacman, in a terminal, because it may ask for your password.
+  When it is done, press **Check again**, and aivrelon sets the tools up.
+
+Before anything is downloaded the window shows every address, the SHA-256 (or SHA-512) its maker publishes and every
+command. A download whose digest differs is deleted and nothing is installed. Git, Swift, Android, Docker and the AI
+programs come only through the system or their makers' installers; a tool neither way can bring names its site. What
+is already on the computer is found and never installed again.
+
+The window opens again from **Settings → Packs…**, **File → Packs…** and My Setup. **Use these packs** changes the
+window as a preset does, and the last change can be undone in My Setup; accounts and the look stay as they are.
+
+The window also leads to the older ways:
+
+- **Presets…** Pick a language and what you do: Python for data or for a backend, Kotlin for Android, React, Unity and so on, 31 in all. Several presets add up. You see what comes and what goes before you agree, and the last preset can be undone. Every preset for code keeps the Tests and Debug tabs. When two presets name different build tools, the window says which one is used. In the **Build** panel an open project uses its own tool (`pom.xml` is Maven, `build.gradle` Gradle, `pyproject.toml` Python and so on); a tool you choose there by hand stays for that project until aivrelon is closed.
+- **Set up in detail…** Languages, look, editor, panels, plugins, AI, accounts, Docker, build and keys, with simple questions, a search and a small picture of your window.
+
+Everything is there later too: **Settings → My Setup** and **Presets**, or type "setup" in the search. A preset never turns on AI and never installs programs. If you used aivrelon before, nothing changes until you ask.
 
 **New Project** also makes small projects in Python, Java, Kotlin, Go, Rust, C++ and Swift. Programs of a project run in its own folder, Python with the packages from its `.venv`.
 

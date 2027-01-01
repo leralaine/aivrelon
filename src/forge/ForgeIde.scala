@@ -286,7 +286,7 @@ final class ForgeIde extends Application,
       InBackground { LocalHistory.usual.tidy(); ProjectIndex.tidy() }(_ => ())
       InBackground(Recording.start())(_ => ())
       watchdog.start()
-      if Settings.setupAsked(preferences) == "no" then setup.welcome()
+      if Settings.setupAsked(preferences) == "no" then packs.show(first = true)
       Option(
         getParameters
       ).flatMap(_.getRaw.asScala.headOption).filter(_.toLowerCase.endsWith(".aivplugin")).map(Path.of(_))

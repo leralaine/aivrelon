@@ -42,8 +42,37 @@ private[forge] trait IdeSetup:
           state.aiEnabled
         )
       def browse(url: String): Unit = getHostServices.showDocument(url)
-      def seen(): Unit = Settings.setupAsked(preferences) = "yes"
   )
+  // Packs: the first start and Settings → Packs…
+
+  private[forge] lazy val packs: PackWindow = PackWindow(
+    ui,
+    new PackWindow.Ide:
+      def current: Setup = state.setup
+      def aiOn: Boolean = state.aiEnabled.get()
+      def saved: Option[Set[String]] =
+        Option(Settings.packs(preferences)).filter(_.nonEmpty).map(text => if text == "-" then Set.empty else Packs.ids(text))
+      def use(ids: Set[String]): Unit =
+        Settings.setupBefore(preferences) = state.setup.json
+        state.setup = Packs.setup(ids, state.setup)
+        state.aiEnabled.set(ids("ai"))
+        // "-" keeps the choice of no pack apart from no choice at all.
+        Settings.packs(preferences) = if ids.isEmpty then "-" else Packs.text(ids)
+        if !sideShown(sideMode) then showSide("project")
+        savePreferences()
+        setStatus(
+          if ids.isEmpty then "The editor alone. Packs come from Settings → Packs…"
+          else "Packs: " + Packs.all.filter(pack => ids(pack.id)).map(_.title).mkString(", ") + ". Undo is in Settings → My Setup"
+        )
+      def seen(): Unit = Settings.setupAsked(preferences) = "yes"
+      def browse(url: String): Unit = getHostServices.showDocument(url)
+      def openTerminal(commands: Vector[String]): Either[String, Unit] =
+        AiSetup.openTerminal(commands.mkString("\n"), "Done. Close this window and press Check again in aivrelon.")
+      def say(line: String): Unit = appendTerminal(line)
+      def presets(): Unit = setup.presets()
+      def detailed(): Unit = setup.detailed()
+  )
+
   private[forge] def sideShown(mode: String): Boolean = mode match
     case "vcs"      => state.gitPanel.get()
     case "database" => state.databaseEnabled.get()
@@ -128,6 +157,12 @@ private[forge] trait IdeSetup:
             "Not sure?",
             "A preset picks languages and tools for a kind of work",
             action("Presets…") { Option(otherWindow).flatten.foreach(_.close()); setup.presets() }
+          ) :+
+          SetupEntry(
+            "Packs",
+            "Editor only, with Git, terminal and AI, or everything; and the tools they need on this computer",
+            action("Packs…") { Option(otherWindow).flatten.foreach(_.close()); packs.show() },
+            words = "packs tools download install python java node jdk"
           )
       ),
       SetupSection(
@@ -513,8 +548,15 @@ private[forge] trait IdeSetup:
         settingsStage.close()
         setup.presets()
     )
+    val packed = button(
+      "Packs…",
+      "link-button",
+      () =>
+        settingsStage.close()
+        packs.show()
+    )
     val footer =
-      HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), presets, mine, close)
+      HBox(8, label("Changes apply instantly and are saved locally", "muted small"), spacerHBox(), packed, presets, mine, close)
     footer.setAlignment(Pos.CENTER_LEFT)
     footer.getStyleClass.add("window-footer")
     body.setLeft(navigation)

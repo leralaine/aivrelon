@@ -62,6 +62,8 @@ object Settings:
   val importsStarStatic: Setting[Int] = Setting("imports.star.static", StarLimits.usual)
   val keysSet: Setting[String] = Setting("keys.set", "")
   val lineHints: Setting[Boolean] = Setting("lineHints", true)
+  /** The packs chosen last, by id; "-" is the editor alone. */
+  val packs: Setting[String] = Setting("packs", "")
   val performance: Setting[String] = Setting("performance", PerformanceMode.Balanced.title)
   val provider: Setting[String] = Setting("provider", "Codex")
   val setup: Setting[String] = Setting("setup", "")
@@ -119,6 +121,7 @@ object Settings:
     "imports.star.static",
     "keys.set",
     "lineHints",
+    "packs",
     "performance",
     "provider",
     "setup",
