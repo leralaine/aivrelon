@@ -73,7 +73,9 @@ final class PipelineWork(
         place.format,
         reading =>
           reading.document.startsWith(place.folder + "/") ||
-            reading.requirements.exists(_.criteria.exists(_.origin == run.branch))
+            reading.requirements.exists(_.criteria.exists(c =>
+              c.origin.nonEmpty && place.folder.endsWith("/" + c.origin)
+            ))
       )
 
   /** The working copy of the task: made once, from the default branch of the remote when there is one. */
@@ -774,7 +776,8 @@ object PipelineWork:
       if stage != Stage.Apply then ""
       else
         val mine = Try(SpecFormats.read(copy, place.format)).getOrElse(Vector.empty).filter(feature =>
-          feature.document.startsWith(place.folder + "/") || feature.criteria.exists(_.origin == run.branch)
+          feature.document.startsWith(place.folder + "/") ||
+            feature.criteria.exists(c => c.origin.nonEmpty && place.folder.endsWith("/" + c.origin))
         )
         val lines = mine.flatMap(feature =>
           feature.criteria.map(c => s"${feature.name}/${c.id} ${c.title}".take(300))

@@ -193,6 +193,12 @@ object SpecFormats:
   /** The feature `name` of the project's format. */
   def feature(root: Path, name: String): Option[Feature] = read(root).find(_.name == name)
 
+  /** The name of a task as one folder: a branch `feature/login` is `feature-login`. */
+  def folderName(task: String): String =
+    task.replaceAll("[^A-Za-z0-9._-]+", "-").replaceAll("^[.-]+", "").take(100) match
+      case ""   => "task"
+      case name => name
+
   /** The layout of a task's requirements in the project's format; Left when the person must choose the format first. */
   def layout(root: Path, task: String): Either[String, Layout] =
     active(root) match
@@ -383,7 +389,11 @@ object SpecFormats:
     // Requirements first.
     def all(r: FoundRequirement) = r.title + "\n" + r.criteria.map(_.text).mkString("\n")
     def keptAll(r: KeptRequirement) = r.title + "\n" + r.criteria.filterNot(_.gone).map(_.text).mkString("\n")
-    val renamedTo = reading.renamed.map((from, to) => normal(from) -> normal(to))
+    // A rename counts only while the record still has the old name and not yet the new one: once taken, a new
+    // requirement under the old name is a new requirement.
+    val renamedTo = reading.renamed.map((from, to) => normal(from) -> normal(to)).filterNot((_, to) =>
+      old.exists(r => !r.gone && normal(r.key) == to)
+    )
     val (reqPairs, reqGone, _) =
       if literal then
         val byNumber = old.map(r => r.number -> r).toMap
@@ -608,7 +618,7 @@ object SpecFormats:
       }
 
     def layout(root: Path, task: String): Layout =
-      val folder = s"specs/$task"
+      val folder = s"specs/${folderName(task)}"
       val file = s"$folder/requirements.md"
       Layout(
         format,

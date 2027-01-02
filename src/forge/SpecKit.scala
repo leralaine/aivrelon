@@ -85,7 +85,8 @@ object SpecKit extends SpecFormats.Adapter:
   /** The folder of a task: `specs/<task>` when the task is numbered already, the numbered folder made for it earlier,
     * or a new one with the next number.
     */
-  def folder(root: Path, task: String): String =
+  def folder(root: Path, branch: String): String =
+    val task = SpecFormats.folderName(branch)
     val existing = SpecFormats.folders(root.resolve("specs")).map(_.getFileName.toString)
     if numbered.matches(task) then s"specs/$task"
     else

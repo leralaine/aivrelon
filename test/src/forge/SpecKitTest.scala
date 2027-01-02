@@ -86,3 +86,12 @@ class SpecKitTest extends munit.FunSuite:
     ).exists(_.contains("nothing could")))
     assert(layout.check(texts.keys.toVector, _ => Some(spec)).exists(_.contains("used twice")))
   }
+
+  test("a branch with a slash is one feature folder, the same at every stage") {
+    val root = project()
+    assertEquals(SpecKit.folder(root, "feature/login"), "specs/002-feature-login")
+    Files.createDirectories(root.resolve("specs/002-feature-login"))
+    assertEquals(SpecKit.folder(root, "feature/login"), "specs/002-feature-login")
+    assertEquals(Kiro.layout(root, "feature/login").folder, ".kiro/specs/feature-login")
+    assertEquals(SpecFormats.SpecsAdapter.layout(root, "feature/login").folder, "specs/feature-login")
+  }

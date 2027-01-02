@@ -62,6 +62,11 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   with a surviving criterion — it now lists every active change. Both fixed with tests; checked with
   `scripts/check.sh SpecAdaptersTest OpenSpecTest SpecKitTest KiroTest PipelineWorkTest PassportTest
   ProposalPassportWindowTest`.
+- Codex, round 2 (commit 5fc06a6): a rename of an OpenSpec delta was taken again on every read, so a new requirement
+  under the old name took the identity — a rename now counts only while the record lacks the new name; a branch with
+  a slash (`feature/login`) made nested, moving feature folders — the task's folder is now one name (`feature-login`,
+  in lower case for an OpenSpec change). Both fixed with tests; checked with `scripts/check.sh OpenSpecTest SpecKitTest
+  SpecAdaptersTest KiroTest PipelineWorkTest PipelineTest`.
 
 ## Not checked or not done
 

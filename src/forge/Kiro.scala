@@ -100,7 +100,7 @@ object Kiro extends SpecFormats.Adapter:
     Reading(name, file, requirements, losses)
 
   def layout(root: Path, task: String): Layout =
-    val folder = s".kiro/specs/$task"
+    val folder = s".kiro/specs/${SpecFormats.folderName(task)}"
     val file = s"$folder/requirements.md"
     Layout(
       format,

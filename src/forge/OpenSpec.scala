@@ -531,7 +531,11 @@ object OpenSpec extends SpecFormats.Adapter:
             written ++ results.flatMap(_._2.toOption.toVector.flatMap(_._2)).map("warning: " + _)
           }.toEither.left.map(Problems.text)
 
-  def layout(root: Path, task: String): Layout =
+  /** The name of the change of a task: OpenSpec names changes in lower case. */
+  def changeName(task: String): String = SpecFormats.folderName(task).toLowerCase
+
+  def layout(root: Path, branch: String): Layout =
+    val task = changeName(branch)
     val folder = s"openspec/changes/$task"
     Layout(
       format,
