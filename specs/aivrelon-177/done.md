@@ -103,6 +103,11 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
 - Codex, round 10 (commit f822bd5): an archive that failed after writing the specs (the archive folder could not be
   made or the change not moved) left them half applied — the folder is made first, and on a failure the specs are
   put back as they were, new ones removed. Fixed with a test; checked with `scripts/check.sh OpenSpecTest`.
+- Codex, round 11 (commit b570697): a spec or delta that could not be read (not UTF-8) was taken as missing, so an
+  archive could write over it or leave it out — archive now refuses it by name, and reading notes it with
+  `Problems.noteOnce`; a criterion of a Kiro bugfix spec was read by its first line only — indented lines go on it as
+  in the requirements. Both fixed with tests; checked with `scripts/check.sh KiroTest OpenSpecTest SpecAdaptersTest
+  SpecKitTest PassportTest`.
 
 ## Not checked or not done
 

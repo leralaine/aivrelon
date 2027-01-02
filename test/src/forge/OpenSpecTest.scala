@@ -465,3 +465,23 @@ class OpenSpecTest extends munit.FunSuite:
     assert(OpenSpec.archive(root, "move", LocalDate.of(2027, 1, 2)).isRight)
     assert(Files.readString(root.resolve("openspec/specs/auth/spec.md")).contains("### Requirement: Log out"))
   }
+
+  test("a spec or a delta that cannot be read is not taken as missing: nothing is archived") {
+    val added = "## ADDED Requirements\n\n### Requirement: Cart\nThe system SHALL keep a cart.\n\n" +
+      "#### Scenario: Kept\n- **WHEN** an item is added\n- **THEN** it is in the cart\n"
+    val root = project("openspec/changes/cart/specs/auth/spec.md" -> added)
+    val spec = root.resolve("openspec/specs/auth/spec.md")
+    val broken = Array[Byte](0xc3.toByte, 0x28, 0x0a)
+    Files.write(spec, broken)
+    val refused = OpenSpec.archive(root, "cart", LocalDate.of(2027, 1, 2))
+    assert(refused.left.exists(_.contains("openspec/specs/auth/spec.md cannot be read")), refused.toString)
+    assertEquals(Files.readAllBytes(spec).toVector, broken.toVector)
+    assert(Files.isDirectory(root.resolve("openspec/changes/cart")))
+    Files.writeString(spec, auth)
+    val delta = root.resolve("openspec/changes/cart/specs/other/spec.md")
+    Files.createDirectories(delta.getParent)
+    Files.write(delta, broken)
+    val again = OpenSpec.archive(root, "cart", LocalDate.of(2027, 1, 2))
+    assert(again.left.exists(_.contains("changes/cart/specs/other/spec.md cannot be read")), again.toString)
+    assertEquals(Files.readString(spec), auth)
+  }

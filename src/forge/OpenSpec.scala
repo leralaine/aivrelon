@@ -524,7 +524,16 @@ object OpenSpec extends SpecFormats.Adapter:
       val skip = SpecFormats.text(
         folder.resolve(".openspec.yaml")
       ).exists(_.linesIterator.exists(_.trim.matches("skip_specs:\\s*true")))
-      if all.isEmpty && !skip then Left(s"The change $change has no delta in specs/")
+      // A spec or a delta that cannot be read is not missing: archiving without it would write over it or leave it out.
+      val unreadable =
+        (capabilities(folder.resolve("specs")).map(_._2) ++
+          all.map((capability, _) => specs(root).resolve(capability).resolve("spec.md"))).flatMap(file =>
+          SpecFormats.contents(file).left.toOption.map(problem =>
+            s"${SpecFormats.relative(root, file)} cannot be read: ${Problems.text(problem)}"
+          )
+        )
+      if unreadable.nonEmpty then Left("Not archived:\n" + unreadable.mkString("\n"))
+      else if all.isEmpty && !skip then Left(s"The change $change has no delta in specs/")
       else
         val results = all.map { (capability, delta) =>
           val file = specs(root).resolve(capability).resolve("spec.md")

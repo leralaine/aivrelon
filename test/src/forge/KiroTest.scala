@@ -110,3 +110,15 @@ class KiroTest extends munit.FunSuite:
       "### Requirement 1: A\n\n#### Acceptance Criteria\n\n1. WHEN saved, THE Editor SHALL keep the cursor\n2. THE Editor SHALL beep\n"
     )
   }
+
+  test("R-5.4: a bugfix criterion that goes on in an indented line is read whole, and an edit there is found") {
+    val bugfix =
+      "# Bugfix Requirements Document\n\n### Expected Behavior (Correct)\n\n2.1 WHEN the file is saved\n" +
+        "    THEN the system SHALL keep its permissions\n"
+    val root = project(".kiro/specs/save/bugfix.md" -> bugfix)
+    val before = SpecFormats.read(root).head.criteria.head
+    assertEquals(before.text, "WHEN the file is saved THEN the system SHALL keep its permissions")
+    Files.writeString(root.resolve(".kiro/specs/save/bugfix.md"), bugfix.replace("keep its", "drop its"))
+    val after = SpecFormats.read(root).head
+    assertEquals(after.edits.map(e => e.kind -> e.id), Vector("changed" -> before.id))
+  }

@@ -98,6 +98,9 @@ object Kiro extends SpecFormats.Adapter:
               if requirements.nonEmpty && (section.startsWith("expected") || section.startsWith("unchanged")) =>
             requirements = requirements.init :+
               requirements.last.copy(criteria = requirements.last.criteria :+ Found(number, words, words, file, line))
+          // A criterion may go on in indented lines, as in the requirements: they are part of what it checks.
+          case _ if section.startsWith("expected") || section.startsWith("unchanged") =>
+            SpecFormats.goesOn(requirements, row, line).foreach(more => requirements = more)
           case _ => ()
     }
     Reading(name, file, requirements, losses)

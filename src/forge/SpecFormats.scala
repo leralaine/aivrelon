@@ -627,8 +627,21 @@ object SpecFormats:
       scala.util.Using.resource(Files.list(folder))(_.iterator.asScala.toVector).filter(Files.isDirectory(_))
         .sortBy(_.getFileName.toString)
 
+  /** The text of a file of requirements. None: there is no such file. Left: it is there but cannot be read (not UTF-8,
+    * no permission), which is not the same as missing when something is to be written over it.
+    */
+  private[forge] def contents(file: Path): Either[Throwable, Option[String]] =
+    if !Files.isRegularFile(file) then Right(None) else Try(Files.readString(file, UTF_8)).toEither.map(Some(_))
+
+  /** The text of a file of requirements, for reading only: one that cannot be read is written down and skipped. */
   private[forge] def text(file: Path): Option[String] =
-    Option.when(Files.isRegularFile(file))(Try(Files.readString(file, UTF_8)).toOption).flatten
+    contents(file).fold(
+      problem =>
+        Problems.noteOnce("Requirements in " + file, problem)
+        None
+      ,
+      identity
+    )
 
   private[forge] def relative(root: Path, file: Path): String = root.relativize(file).toString.replace('\\', '/')
 
