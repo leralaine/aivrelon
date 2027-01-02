@@ -393,7 +393,8 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   commits in the working copy only the files the stages wrote (any other changed file is left out and named). Without
   **Allow tests** apply fails with "Checks were not run" and the work stays a local draft. **Run checks** (shown when
   apply failed with work in its copy, enabled once tests are allowed) checks the working copy as it is and commits the
-  task's files without asking the AI; a failure ends there, and **Redo** asks the AI for a new answer. When the checks passed,
+  task's files without asking the AI; a failure ends there, and so do remarks of a pull request it publishes to: **Redo**
+  asks the AI for a new answer. When the checks passed,
   apply waits with the local commit, also when the AI goes on: **Publish** pushes that commit and opens the pull
   request, and from then on failed checks and review comments of bots come back as remarks and later rounds push. If
   the commit or the task's files changed after you pressed Publish, nothing is pushed and Publish is asked again.

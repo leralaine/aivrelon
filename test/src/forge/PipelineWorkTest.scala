@@ -394,6 +394,20 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(Pipeline.unpublished(ready))
     assertEquals(hub.opened, Vector.empty)
     assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+
+    // With publishing on, the pull request opens; its failed check comes back as a remark that waits for Redo.
+    val remarked = Pipeline.drive(
+      Pipeline.check(failed.copy(allowTests = true, publish = true, reviewMinutes = 0)),
+      work,
+      _ => ()
+    )
+    val back = remarked.step(Stage.Apply)
+    assertEquals(back.status, Status.Failed, remarked.journal.mkString("\n"))
+    assert(back.words.startsWith("Remarks came back from the pull request (1). Nothing was asked"), back.words)
+    assertEquals(back.open.map(_.from), Vector("check test"))
+    assertEquals((hub.opened.size, ai.asked.size, checked), (1, asked, 3))
+    assertEquals(git(server, "rev-parse", "refs/heads/issue-7").trim, commit)
+    assertEquals(Files.readString(copy.resolve("src/app.txt")), "three\n")
   }
 
   test("finishing without publishing keeps the draft on the local branch; archive moves new files aside") {

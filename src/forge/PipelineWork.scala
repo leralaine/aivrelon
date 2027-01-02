@@ -198,7 +198,10 @@ final class PipelineWork(
       var files = start.step(Stage.Apply).files
       // What the stages wrote: only these files go into a commit.
       def task: Vector[String] = (progress.now.steps.flatMap(_.files) ++ files).distinct
-      def published(title: String, asked: Vector[Remark], left: Int): Outcome =
+      /** Pushes and watches the pull request. Remarks that come back start a new round of the AI, but not after Run
+        * checks (`again` false): the person asked for no new answer, so they wait for Redo.
+        */
+      def published(title: String, asked: Vector[Remark], left: Int, again: Boolean = true): Outcome =
         publish(copy, progress, github, asked) match
           case Left(problem)         => Outcome(Some(problem), title, files)
           case Right(None)           => Outcome(None, title, files)
@@ -211,7 +214,16 @@ final class PipelineWork(
                   Pipeline.added(run.copy(seen = run.seen ++ found.map(_._1)), Stage.Apply, found.map(_._2))
                 )
                 progress.say(s"${found.size} remarks came back from the pull request")
-                if left > 1 then round(left - 1)
+                if !again then
+                  Outcome(
+                    Some(
+                      s"Remarks came back from the pull request (${found.size}). Nothing was asked of the AI: Redo " +
+                        "asks it to answer them"
+                    ),
+                    title,
+                    files
+                  )
+                else if left > 1 then round(left - 1)
                 else
                   Outcome(
                     Some(s"Remarks are still coming after $rounds rounds: the person decides"),
@@ -283,7 +295,7 @@ final class PipelineWork(
           else
             commit(copy, progress, task) match
               case Left(problem)                                  => Outcome(Some(problem), title, files)
-              case Right(_) if progress.now.publish               => published(title, asked, left)
+              case Right(_) if progress.now.publish               => published(title, asked, left, again)
               case Right((_, stray)) if origin(git(copy)).isEmpty =>
                 progress.say("committed in the working copy; the project has no remote to push to")
                 Outcome(
