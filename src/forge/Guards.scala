@@ -190,14 +190,18 @@ object Guards:
     val all = text.linesIterator.toVector
     // Parentheses and square brackets only: a block in braces is a body, not the arguments of the assertion.
     def depth(line: String) = line.count("([".contains(_)) - line.count(")]".contains(_))
-    // An assertion that spans lines is taken whole, up to where its brackets close (at most 30 lines).
+    // An assertion that spans lines is taken whole, up to where its brackets close, with the chained calls on the
+    // lines after it (`expect(got)` then `.toBe(4)`); at most 30 lines.
+    def chained(line: String) = line.trim.startsWith(".")
     all.indices.filter(at => asserting.findFirstIn(all(at)).nonEmpty).map { at =>
       val rest = all.drop(at + 1).take(30)
-      val open = rest.scanLeft(depth(all(at)))(_ + depth(_))
-      val more = open.indexWhere(_ <= 0) match
-        case -1    => 0
-        case found => found
-      (all(at) +: rest.take(more)).map(plain).mkString(" ")
+      var open = depth(all(at))
+      val more = rest.takeWhile { line =>
+        val inside = open > 0 || chained(line)
+        if inside then open += depth(line)
+        inside
+      }
+      (all(at) +: more).map(plain).mkString(" ")
     }.toVector
 
   /** Whether `after` looks like `before` with another value: the same beginning, the end changed. */

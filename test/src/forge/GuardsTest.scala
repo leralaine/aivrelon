@@ -133,6 +133,7 @@ class GuardsTest extends munit.FunSuite:
     val files = Vector(names(0), "test/PayTest.scala")
     val lock = Guards.lock(root, files, None, "abc", 5)
     assertEquals(Guards.assertions(multi).last, "assertEquals( Pay.double(2), 4 )")
+    assertEquals(Guards.assertions("expect(got)\n  .toBe(4)\nother()\n"), Vector("expect(got) .toBe(4)"))
     write(root, "test/PayTest.scala", multi.replace("    4\n", "    5\n"))
     assertEquals(Guards.weaker(lock, root, files).map(_.kind), Vector(Weaker.Expected))
     write(root, "test/PayTest.scala", multi.replace("  )\n", "  )\n  assert(Pay.double(0) == 0)\n"))
