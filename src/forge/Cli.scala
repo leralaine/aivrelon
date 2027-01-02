@@ -24,6 +24,8 @@ object Cli:
     |  passport [feature]   criteria of features, what is linked to them and what is proved;
     |                  ends with 3 when the stored result of one failed
     |  report <feature>     the passport of a feature as Markdown
+    |  report agents [--days N] [--by process|model|role]   what each agent cost and brought; ends with 3 when a count
+    |                  that must stay at zero is not (false green, lost hand edit, publishing without permission)
     |  verify <feature> --allow-run [--allow-unproved]   run the tests that name its criteria and write down the result;
     |                  ends with 3 unless every criterion is verified (with --allow-unproved: when one failed)
     |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need
@@ -44,6 +46,8 @@ object Cli:
     val json = args.contains("--json")
     args.filterNot(_ == "--json") match
       case folder +: command +: rest =>
+        // A call of an AI that no caller tagged goes into the ledger of this folder (F11).
+        AgentLedger.where = () => Some(Paths.get(folder).toAbsolutePath)
         Try(answer(Project.scan(Paths.get(folder).toAbsolutePath), command, rest, index)).fold(
           problem => { errors.println(Problems.text(problem)); 1 },
           {
@@ -240,6 +244,11 @@ object Cli:
         val found = features(project).filter(feature => rest.headOption.forall(_ == feature.name))
         require(rest.isEmpty || found.nonEmpty, "No feature " + rest.mkString)
         Some(Found(found.flatMap(feature => feature.items.map(item => passportRow(feature, item))), project.truncated))
+      case ("report", "agents" +: options) =>
+        AgentReport.lines(project.root, options).fold(
+          problem => throw IllegalArgumentException(problem),
+          lines => Some(Found(lines.map((text, fields) => Row(text, fields))))
+        )
       case ("report", Vector(name)) =>
         val feature =
           features(project).find(_.name == name).getOrElse(throw IllegalArgumentException("No feature " + name))

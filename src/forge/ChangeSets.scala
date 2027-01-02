@@ -15,7 +15,9 @@ object ChangeSets:
   /** `before` is the checksum of the file the change was written for, None for a new file; `after` is None to delete.
     */
   case class Change(file: String, before: Option[String], after: Option[String])
-  case class Proposal(id: String, title: String, changes: Vector[Change])
+
+  /** `by`: the agent that wrote it, when one did; applying, rejecting and taking it back go into its ledger (F11). */
+  case class Proposal(id: String, title: String, changes: Vector[Change], by: Option[AgentLedger.Tag] = None)
 
   private val most = 8 * 1024 * 1024
 
@@ -23,7 +25,12 @@ object ChangeSets:
     MessageDigest.getInstance("SHA-256").digest(text).map(byte => f"${byte & 0xff}%02x").mkString
 
   /** Saves a proposal. `wanted` has each file with its new text, None to delete it. */
-  def propose(root: Path, title: String, wanted: Vector[(String, Option[String])]): Either[String, Proposal] = attempt {
+  def propose(
+    root: Path,
+    title: String,
+    wanted: Vector[(String, Option[String])],
+    by: Option[AgentLedger.Tag] = None
+  ): Either[String, Proposal] = attempt {
     require(wanted.nonEmpty, "No changes")
     require(wanted.map(_._1).distinct.size == wanted.size, "A file is named twice")
     apart(root, wanted.map(_._1))
@@ -45,7 +52,7 @@ object ChangeSets:
       "The changes are larger than 8 MiB"
     )
     val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID.toString.take(4)
-    val proposal = Proposal(id, title.trim.take(200), changes)
+    val proposal = Proposal(id, title.trim.take(200), changes, by)
     save(folder(root, "proposals").resolve(id + ".json"), json(proposal))
     FlightRecorder.record(root, "proposed", told(proposal))
     proposal
@@ -67,6 +74,7 @@ object ChangeSets:
   def reject(root: Path, id: String): Either[String, Unit] = find(root, id).map { proposal =>
     Files.delete(folder(root, "proposals").resolve(id + ".json"))
     FlightRecorder.record(root, "rejected", told(proposal))
+    proposal.by.foreach(AgentLedger.outcome(root, _, AgentLedger.Outcome.Rejected))
   }
 
   private def told(proposal: Proposal) = proposal.changes.map(_.file).mkString(", ")
@@ -179,6 +187,7 @@ object ChangeSets:
         Files.delete(folder(root, "proposals").resolve(id + ".json"))
       )
       FlightRecorder.record(root, "applied", told(proposal), Some(id))
+      proposal.by.foreach(AgentLedger.outcome(root, _, AgentLedger.Outcome.Accepted))
     }
   }
 
@@ -225,6 +234,7 @@ object ChangeSets:
       }
       // An entry that stays means the change stays: the files go back to what it says.
       Files.delete(entry)
+      author(stored).foreach(AgentLedger.outcome(root, _, AgentLedger.Outcome.Reverted))
       FlightRecorder.record(
         root,
         "taken back",
@@ -338,10 +348,22 @@ object ChangeSets:
               one.get("title").getAsString,
               one.getAsJsonArray("changes").asScala.toVector.map(_.getAsJsonObject).map(change =>
                 Change(change.get("file").getAsString, text(change, "before"), text(change, "after"))
-              )
+              ),
+              author(one)
             )
           }.toOption
         }
+
+  /** The agent a stored proposal names, when one wrote it. */
+  private def author(of: JsonObject): Option[AgentLedger.Tag] =
+    Option(of.get("by")).filter(_.isJsonObject).map(_.getAsJsonObject).map(one =>
+      AgentLedger.Tag(
+        text(one, "task").getOrElse(""),
+        text(one, "process").getOrElse(""),
+        text(one, "agent").getOrElse(""),
+        text(one, "role").getOrElse("")
+      )
+    ).filter(_.task.nonEmpty)
 
   private def text(of: JsonObject, name: String): Option[String] =
     Option(of.get(name)).filterNot(_.isJsonNull).map(_.getAsString)
@@ -359,6 +381,13 @@ object ChangeSets:
       list.add(one)
     }
     all.add("changes", list)
+    proposal.by.foreach { tag =>
+      val by = JsonObject()
+      Vector("task" -> tag.task, "process" -> tag.process, "agent" -> tag.agent, "role" -> tag.role).foreach(
+        (name, value) => by.addProperty(name, value)
+      )
+      all.add("by", by)
+    }
     all
 
   private def save(file: Path, content: JsonObject): Unit =

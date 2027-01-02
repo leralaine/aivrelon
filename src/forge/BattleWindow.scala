@@ -69,6 +69,10 @@ object BattleWindow:
     var closed = false
     Threads.io(() => Copies.forgetBattles(into))
     var stopped = false
+    // The task of the last Start in the ledger of the agents (F11): each contender is an agent of it.
+    var ledgerTask = ""
+    var settled = false
+    def tag(name: String) = AgentLedger.Tag(ledgerTask, "battle", name, "contender")
     // Both what is being asked and what is being tested, and the copy that is made before anybody is asked.
     def stop(): Unit =
       stopped = true
@@ -97,6 +101,10 @@ object BattleWindow:
         stopped = false
         list.getItems.setAll(chosen.map(one => Running(one.name, "copying the project…", None, None)).asJava)
         FlightRecorder.record(root, "battle", s"started with ${chosen.map(_.name).mkString(", ")}")
+        ledgerTask = "battle-" + java.lang.Long.toString(System.currentTimeMillis(), 36)
+        settled = false
+        AgentLedger.started(root, AgentLedger.Tag(ledgerTask, "battle"))
+        val asked = ledgerTask
         val known = found.files.map(_.name)
         def ask(from: Path): Unit = chosen.foreach { one =>
           val begun = System.nanoTime
@@ -112,6 +120,12 @@ object BattleWindow:
                 case Success(result) =>
                   val broken = result.answer.nonEmpty && result.problem.nonEmpty
                   val failing = result.passed.contains(false)
+                  // The tests of its copy are a check the contender did not write: a failure is caught by them.
+                  result.passed.foreach { passed =>
+                    val who = AgentLedger.Tag(asked, "battle", one.name, "contender")
+                    AgentLedger.checked(root, who, passed, detail = "tests in its copy")
+                    if !passed then AgentLedger.outcome(root, who, AgentLedger.Outcome.Caught)
+                  }
                   if !closed && !stopped && repaired < Battle.repairs && (broken || failing) then
                     result.copy.foreach(copy => Threads.io(() => Copies.delete(copy, into)))
                     update(one.name, _.copy(state = "repairing its answer…", tests = None))
@@ -148,7 +162,8 @@ object BattleWindow:
               case Right(_) => finish(Left("Stopped"))
               case Left(_)  => finish(answer)
             try
-              val request = one.ask(prompt)
+              val request =
+                AgentLedger.watch(root, AgentLedger.Tag(asked, "battle", one.name, "contender"))(one.ask(prompt))
               update(
                 one.name,
                 _.copy(state = if read + repaired == 0 then "asking…" else "asking again…", request = Some(request))
@@ -196,8 +211,19 @@ object BattleWindow:
       Ui.button("Stop")(stop()),
       Ui.space(),
       Ui.button("Propose This One to the Project")(selected.flatMap(_.result) match
-        case Some(result) => Battle.choose(root, result).fold(said.setText, _ => proposals())
-        case None         => said.setText("Choose a finished answer in the list."))
+        case Some(result) =>
+          Battle.choose(root, result, Option.when(ledgerTask.nonEmpty)(tag(result.name))).fold(
+            said.setText,
+            _ =>
+              // The others were not chosen: rejected. The chosen one is accepted when its proposal is applied.
+              if ledgerTask.nonEmpty && !settled then
+                settled = true
+                list.getItems.asScala.flatMap(_.result).map(_.name).filterNot(_ == result.name).distinct.foreach(name =>
+                  AgentLedger.outcome(root, tag(name), AgentLedger.Outcome.Rejected)
+                )
+              proposals()
+          )
+        case None => said.setText("Choose a finished answer in the list."))
     )
     val whole = VBox(10, task, shared, VBox(4, boxes.map(_._2)*), runTests, buttons, list, diff, said)
     def close(): Unit =

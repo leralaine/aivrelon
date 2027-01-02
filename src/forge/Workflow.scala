@@ -192,12 +192,17 @@ object Workflow:
     allowTests: Boolean,
     approve: (Step, Vector[Outcome]) => Option[Boolean],
     job: Option[Jobs.Job] = None,
-    agent: Option[AiProvider] = None
+    agent: Option[AiProvider] = None,
+    task: String = ""
   )(step: Step, before: Vector[Outcome]): (Option[Boolean], String) =
+    // The ledger of the agents (F11): one run of a workflow is one task; an empty name keeps nothing.
+    def tag(role: String, name: String = "") = Option.when(task.nonEmpty)(AgentLedger.Tag(task, "workflow", name, role))
     step.kind match
       case "agent" =>
         agent.fold(Some(false) -> "no assistant is chosen here; run the workflow in the window") { provider =>
-          ask(project(), step, provider, job)
+          val root = project().root
+          val who = tag("agent step", provider.name)
+          ask(project(), step, who.fold(provider)(AgentLedger.meter(provider, root, _)), job, who)
         }
       case "approval" =>
         val said = approve(step, before)
@@ -211,6 +216,7 @@ object Workflow:
         if !allowTests then Some(false) -> "tests run the code of the project and were not allowed"
         else
           val (words, passed) = Battle.tests(project().root, job)
+          for who <- tag("tests"); yes <- passed do AgentLedger.checked(project().root, who, yes, detail = step.name)
           Some(passed.contains(true)) -> words
       case kind =>
         val open = project()
@@ -235,7 +241,13 @@ object Workflow:
   /** An agent step: the task goes to the assistant as in Battle, files it asks for are added twice at most, and its
     * answer becomes a proposal. Nothing of the project changes here.
     */
-  private def ask(open: Project, step: Step, provider: AiProvider, job: Option[Jobs.Job]): (Option[Boolean], String) =
+  private def ask(
+    open: Project,
+    step: Step,
+    provider: AiProvider,
+    job: Option[Jobs.Job],
+    by: Option[AgentLedger.Tag]
+  ): (Option[Boolean], String) =
     val known = open.files.map(_.name)
     def stopped() = job.exists(_.state == Jobs.State.Cancelled)
     def checksum(file: String) =
@@ -275,7 +287,8 @@ object Workflow:
               ChangeSets.propose(
                 open.root,
                 s"${answer.title} (workflow step ${step.name}, ${provider.name})",
-                answer.changes
+                answer.changes,
+                by
               ).fold(
                 problem => Some(false) -> problem,
                 proposal =>
@@ -304,7 +317,12 @@ object Workflow:
     ).map { steps =>
       val stopped = () => job.exists(_.state == Jobs.State.Cancelled)
       try
-        val outcomes = run(steps, perform(() => Project.scan(root), allowTests, approve, job, agent), told, stopped)
+        // Only a workflow with an agent step is a task of the agents' ledger.
+        val task = if !steps.exists(_.kind == "agent") then ""
+        else "workflow-" + java.lang.Long.toString(System.currentTimeMillis(), 36)
+        if task.nonEmpty then AgentLedger.started(root, AgentLedger.Tag(task, "workflow"))
+        val outcomes =
+          run(steps, perform(() => Project.scan(root), allowTests, approve, job, agent, task), told, stopped)
         FlightRecorder.record(
           root,
           "workflow",

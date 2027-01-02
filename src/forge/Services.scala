@@ -65,7 +65,8 @@ enum CliKind(val displayName: String, val executableName: String):
       Seq(executable, "--agent-file", CliRunner.agentFile, "--prompt", "--stdin", "--output-format", "stream-json")
     // Not the plan mode: in it Claude answers with a plan instead of what was asked. It gets no tools and no servers, so it cannot act.
     case CliKind.Claude => Seq(executable, "--print", "--output-format") ++
-        (if live then Seq("stream-json", "--verbose", "--include-partial-messages") else Seq("text")) ++
+        // JSON, not text: only so does Claude report the tokens and the cost of the answer (F11); `answer` takes the text.
+        (if live then Seq("stream-json", "--verbose", "--include-partial-messages") else Seq("json")) ++
         Seq("--permission-mode", "default", "--strict-mcp-config", "--tools", "") ++
         model.toSeq.flatMap(Seq("--model", _))
 
@@ -117,7 +118,8 @@ case class CliResult(
   stdout: String,
   stderr: String,
   timedOut: Boolean,
-  cancelled: Boolean
+  cancelled: Boolean,
+  usage: Usage = Usage.unknown
 ):
   def combinedOutput: String = Seq(stdout.trim, stderr.trim).filter(_.nonEmpty).mkString("\n")
 
@@ -194,7 +196,8 @@ object CliRunner:
         silence = silence,
         watch = watch,
         onLine = Option.when(pieces)((_: String) => ()),
-        keep = line => !pieces || !line.startsWith("{\"type\":\"stream_event\"")
+        keep = line => !pieces || !line.startsWith("{\"type\":\"stream_event\""),
+        measure = Usage.read
       )
       task.result.whenComplete((_, _) => clean())
       task
@@ -213,7 +216,8 @@ object CliRunner:
     read: String => String = identity,
     silence: Option[Duration] = None,
     watch: Option[(String, Boolean) => Unit] = None,
-    keep: String => Boolean = _ => true
+    keep: String => Boolean = _ => true,
+    measure: (String, String) => Usage = (_, _) => Usage.unknown
   ): CliExecution =
     val builder = Processes.builder(command*)
     builder.directory(workingDirectory.toFile)
@@ -284,7 +288,8 @@ object CliRunner:
           read(out),
           err,
           timedOut = !completed,
-          cancelled = cancelled.get()
+          cancelled = cancelled.get(),
+          usage = measure(out, err)
         )
       ,
       executor
