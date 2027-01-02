@@ -312,15 +312,40 @@ object Recipes:
 
   // ---- Approval ----
 
-  /** The recipe texts the person approved, per project. A changed file is asked about again. */
+  /** The recipes the person approved, one by one, per project: a recipe that changed is asked about again, and
+    * approving one (the check the pipeline shows) approves none of the others.
+    */
   final class Approvals(prefs: Preferences):
-    private def key(root: Path, text: String): String = ChangeSets.hash(
-      (root.toAbsolutePath.normalize.toString + "\u0000" + text).getBytes(UTF_8)
+    private def key(root: Path, recipe: Recipe): String = ChangeSets.hash(
+      (root.toAbsolutePath.normalize.toString + "\u0000" + fingerprint(recipe)).getBytes(UTF_8)
     ).take(40)
-    def approved(root: Path, book: Book): Boolean = prefs.getBoolean(key(root, book.text), false)
-    def approve(root: Path, book: Book): Unit =
-      prefs.putBoolean(key(root, book.text), true)
+    def approved(root: Path, recipe: Recipe): Boolean = prefs.getBoolean(key(root, recipe), false)
+
+    /** Every recipe of the file is approved. */
+    def approved(root: Path, book: Book): Boolean = book.recipes.forall(approved(root, _))
+    def approve(root: Path, recipe: Recipe): Unit =
+      prefs.putBoolean(key(root, recipe), true)
       Problems.ignore("An approval that was not written is asked for again at the next run")(prefs.flush())
+    def approve(root: Path, book: Book): Unit = book.recipes.foreach(approve(root, _))
+
+  /** Everything a recipe says, so that any change of it is a new recipe to approve. */
+  private def fingerprint(recipe: Recipe): String =
+    val tests = recipe.tests.fold("")(one =>
+      Vector(one.line.regex, one.suite.fold("")(_.regex), one.passed, one.failed, one.skipped).mkString("\u0001")
+    )
+    Vector(
+      recipe.step.key,
+      recipe.command.mkString("\u0002"),
+      recipe.windows.mkString("\u0002"),
+      recipe.minutes,
+      recipe.full,
+      recipe.network,
+      recipe.writable.mkString("\u0002"),
+      recipe.environment.mkString("\u0002"),
+      recipe.asks.map(_.key).toVector.sorted.mkString("\u0002"),
+      recipe.log.fold("")(_.regex),
+      tests
+    ).mkString("\u0000")
 
   /** What is asked for apart before each run of the recipe: what it declares and what its words show. */
   def asks(recipe: Recipe, onWindows: Boolean = Recipes.onWindows): Set[Ask] =
@@ -442,10 +467,12 @@ object Recipes:
     into: Path = logs,
     locks: Path = logs.resolveSibling("locks"),
     said: String => Unit = _ => (),
-    cancelled: () => Boolean = () => false
+    cancelled: () => Boolean = () => false,
+    held: Option[Scope] = None
   ): Result =
     val words = command(recipe, values)
-    val scope = Recipes.scope(recipe, folder, words)
+    // A task runs in the scope the person accepted for it; a run of its own in the scope of the recipe.
+    val scope = held.fold(Recipes.scope(recipe, folder, words))(_.in(folder).copy(commands = Vector(words)))
     val entry =
       queue.map(_.start(s"${recipe.step.title} · ${folder.getFileName}", "recipe", Some(() => stopper.stop())))
     val started = System.nanoTime()
@@ -574,9 +601,14 @@ object Recipes:
   /** Why the check recipe of a project may not run in the pipeline now: not approved since it changed, or it does
     * something that is asked for apart. None when it may run, or when there is no check recipe.
     */
-  def blocker(root: Path, copy: Path, approvals: Approvals): Option[String] =
-    checkRecipe(root, copy).flatMap((book, recipe) =>
-      if !approvals.approved(root, book) then
+  def blocker(root: Path, copy: Path, approvals: Approvals, held: Option[Scope] = None): Option[String] =
+    checkRecipe(root, copy).flatMap((_, recipe) =>
+      if held.exists(!_.sameRights(scope(recipe, copy, command(recipe, Map.empty)))) then
+        Some(
+          "The check recipe asks for other rights than the scope this task accepted (network, writable folders or " +
+            "variables): turn Allow tests off and on to see the new scope. Nothing was checked"
+        )
+      else if !approvals.approved(root, recipe) then
         Some(
           s"The check recipe of $file is not approved: Tools → Project Recipes… shows it. Nothing was checked, " +
             "the AI was not asked again"
@@ -604,11 +636,12 @@ object Recipes:
     sandbox: Sandbox = RunScope.current,
     queue: Option[TaskQueue] = None,
     cancelled: () => Boolean = () => false,
-    into: Path = logs
+    into: Path = logs,
+    held: Option[Scope] = None
   ): Option[Either[String, Result]] =
     checkRecipe(root, copy).map((_, recipe) =>
-      blocker(root, copy, approvals).toLeft(
-        run(recipe, copy, sandbox = sandbox, queue = queue, cancelled = cancelled, into = into)
+      blocker(root, copy, approvals, held).toLeft(
+        run(recipe, copy, sandbox = sandbox, queue = queue, cancelled = cancelled, into = into, held = held)
       )
     )
 
@@ -627,8 +660,9 @@ object Recipes:
     sandbox: Sandbox = RunScope.current,
     into: Path = logs
   ): Option[Vector[String] => Either[String, Vector[TestResult]]] =
-    read(root).toOption.flatten.filter(approvals.approved(root, _)).flatMap(_.get(Step.Check)).filter(recipe =>
-      recipe.tests.nonEmpty && recipe.words(onWindows).contains("{tests}") && asks(recipe).isEmpty
+    read(root).toOption.flatten.flatMap(_.get(Step.Check)).filter(recipe =>
+      approvals.approved(root, recipe) && recipe.tests.nonEmpty && recipe.words(onWindows).contains("{tests}") &&
+        asks(recipe).isEmpty
     ).map(recipe =>
       (files: Vector[String]) =>
         val names = files.map(file => Path.of(file).getFileName.toString.takeWhile(_ != '.')).distinct

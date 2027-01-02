@@ -30,8 +30,21 @@ object RunScope:
     environment: Vector[String] = usualEnvironment,
     writable: Vector[Path] = Vector.empty
   ):
-    /** The same scope for another folder: the working copy of a task is known only when it is made. */
-    def in(other: Path): Scope = copy(folder = other)
+    /** The same scope for another folder: the working copy of a task is known only when it is made. Writable folders
+      * inside the old folder move with it.
+      */
+    def in(other: Path): Scope = copy(
+      folder = other,
+      writable = writable.map(path => if path.startsWith(folder) then other.resolve(folder.relativize(path)) else path)
+    )
+
+    /** The same scope but for its folder and commands: what the person accepted. */
+    def sameRights(other: Scope): Boolean =
+      network == other.network && environment == other.environment &&
+        writable.map(path => if path.startsWith(folder) then folder.relativize(path).toString else path.toString) ==
+        other.writable.map(path =>
+          if path.startsWith(other.folder) then other.folder.relativize(path).toString else path.toString
+        )
 
   /** The variables a build needs to find its tools. Everything else, tokens and keys among them, stays out. */
   val usualEnvironment: Vector[String] = Vector(
@@ -199,8 +212,17 @@ object RunScope:
   def leftOut(scope: Scope, from: Map[String, String]): Vector[String] =
     from.keys.filterNot(allowed(scope, _)).toVector.sorted
 
+  /** Makes the declared writable folders that are not there yet: inside the sandbox the run could not make them, and a
+    * profile names only folders that exist.
+    */
+  def prepare(scope: Scope, sandbox: Sandbox): Unit = if sandbox.available then
+    scope.writable.foreach(path =>
+      Problems.ignore("A writable folder that cannot be made stays closed to the run")(Files.createDirectories(path))
+    )
+
   /** A builder that starts `command` inside the scope: in its folder, in the sandbox, with the declared variables. */
   def builder(scope: Scope, sandbox: Sandbox, command: Seq[String]): ProcessBuilder =
+    prepare(scope, sandbox)
     val made = Processes.builder(wrap(scope, sandbox, command), scope.folder)
     val kept = environment(scope, made.environment().asScala.toMap)
     made.environment().clear()
@@ -211,6 +233,7 @@ object RunScope:
     * the declared ones, with those the caller set on purpose kept.
     */
   def hold(builder: ProcessBuilder, scope: Scope, sandbox: Sandbox, own: Set[String]): ProcessBuilder =
+    prepare(scope, sandbox)
     builder.command(wrap(scope, sandbox, builder.command().asScala.toVector).asJava)
     val all = builder.environment().asScala.toMap
     val kept = all.filter((name, _) => own(name) || allowed(scope, name))

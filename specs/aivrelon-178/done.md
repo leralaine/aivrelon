@@ -18,8 +18,8 @@ What changed:
 - **`Recipes`** (F3). `.aivrelon/recipes.toml` with `start`, `check`, `check-all`, `format`, `build` and their keys
   (`docs/recipes.md`), read by a small TOML reader that names the line of a mistake. Without the file, commands of
   `AGENTS.md`, `CLAUDE.md`, `README` and `CONTRIBUTING.md` are proposed, one per step, only when their script exists.
-  `Approvals` keeps the approved text per project: a new or changed file runs nothing before the person approves it
-  (AC-2.3.1). A run: through `Processes` in the given folder, inside the recipe's scope, output into a log under
+  `Approvals` keeps approved recipes one by one per project, by everything the recipe says: a new or changed recipe
+  runs nothing before the person approves it, and approving one approves no other (AC-2.3.1). A run: through `Processes` in the given folder, inside the recipe's scope, output into a log under
   `~/.aivrelon/logs`, the exit code decides, the last 40 lines are shown with the log (or the log the recipe names by
   its `log` pattern); it shows in the Tasks panel and can be stopped there, by the window's Stop or by the pipeline's
   Stop; `minutes` ends one that hangs. Full runs (`check-all`, `full = true`) take a file lock per project (a worktree
@@ -28,9 +28,11 @@ What changed:
   them.
 - **Pipeline**: `Run.scope` is kept in the run's JSON. **Allow tests** first shows the scope (the check recipe's, or the
   found tests'), warns and marks the question as a risk without a sandbox, and keeps the scope; no keeps tests off. A
-  run from before shows it at its next Run. Allowing approves the check recipe it shows. Apply runs the check recipe
-  instead of the found tests when the project has one; an unapproved one, or one that installs, reaches outside or
-  publishes, stops apply without asking the AI again. The journal says how the checks are held.
+  run from before shows it at its next Run. Allowing approves the check recipe it shows, and no other. Apply runs the
+  check recipe instead of the found tests when the project has one, in the scope the task accepted (writable folders
+  inside the project move to the working copy); an unapproved one, one that installs, reaches outside or publishes, or
+  one that asks for other rights than the accepted scope stops apply without asking the AI again. The journal says how
+  the checks are held. Declared writable folders that are not there yet are made before a sandboxed run.
 - **Tools → Project Recipes…** (`RecipesWindow`): proposals to confirm and save, the whole file to approve, a Run
   button per recipe (start asks a title), the question before a recipe that is asked for apart, one warning per window
   without a sandbox, the end of the output and **Open the whole log**.
@@ -54,6 +56,9 @@ Checks:
 - `sandbox-exec` with the profile of aivrelon's check recipe around `scripts/check.sh Recipes`: exit 0 (the warm build
   server and the caches work inside it).
 - `scripts/check.sh` (related suites) and `scripts/check.sh --all` under the shared lock: see below.
+
+Codex review of 8cde42c (three remarks, all fixed): approval per recipe instead of the whole file; writable folders
+made before the sandbox starts; the task's accepted scope enforced for recipe checks.
 
 Not checked:
 

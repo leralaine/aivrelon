@@ -56,26 +56,38 @@ class RecipesWindowTest extends UiSuite:
       case area: TextArea => area.getAccessibleText == "Recipes file" && area.getText.contains("--again")
       case _              => false
     }))
-    press(second, "Approve these recipes")
-    assert(button(second, "Run Check").exists(!_.isDisabled))
+    // The check approved elsewhere (Allow tests in the pipeline) may run; the others wait for the file's approval.
+    Files.writeString(
+      root.resolve(Recipes.file),
+      "[check]\ncommand = [\"scripts/check.sh\", \"--again\"]\n\n[build]\ncommand = [\"scripts/check.sh\", \"--build\"]\n"
+    )
+    approvals.approve(root, Recipes.read(root).toOption.flatten.get.get(Recipes.Step.Check).get)
+    val partly = open()
+    assert(button(partly, "Run Check").exists(!_.isDisabled))
+    assert(button(partly, "Run Build").exists(_.isDisabled))
+    press(partly, "Approve these recipes")
+    assert(button(partly, "Run Build").exists(!_.isDisabled))
+    Files.writeString(root.resolve(Recipes.file), "[check]\ncommand = [\"scripts/check.sh\", \"--again\"]\n")
+    val second2 = open()
+    assert(button(second2, "Run Check").exists(!_.isDisabled))
 
-    press(second, "Run Check")
-    waitFor("the run ended")(nodes(second).exists {
+    press(second2, "Run Check")
+    waitFor("the run ended")(nodes(second2).exists {
       case link: Hyperlink => link.isVisible
       case _               => false
     })
     // Without a sandbox it was said before the run, once.
     assertEquals(questions.map(_.headline), Vector("Run without a sandbox?"))
     assert(questions.head.words.contains("Sandbox: none (none in this test)"), questions.head.words)
-    val output = on(nodes(second).collectFirst {
+    val output = on(nodes(second2).collectFirst {
       case area: TextArea if area.getAccessibleText == "Recipe output" => area.getText
     }.get)
     assertEquals(output, "checked one\nchecked two")
     assertEquals(queue.now.map(_.state), Vector(TaskQueue.State.Done))
-    on(nodes(second).collectFirst { case link: Hyperlink => link }.get.fire())
+    on(nodes(second2).collectFirst { case link: Hyperlink => link }.get.fire())
     assertEquals(opened.size, 1)
     assert(Files.readString(opened.head).contains("checked two"))
-    press(second, "Run Check")
+    press(second2, "Run Check")
     waitFor("the second run ended")(queue.now.size == 2 && queue.now.forall(_.state != TaskQueue.State.Running))
     assertEquals(questions.size, 1)
   }

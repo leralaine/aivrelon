@@ -179,6 +179,47 @@ class RecipesTest extends munit.FunSuite:
     assertEquals(Recipes.check(project(), project(), asked, none), None)
   }
 
+  // spec: aivrelon-178/AC-3.1
+  test("approving one recipe approves none of the others, and a change of one leaves the others approved") {
+    val book = Recipes.parse(whole).toOption.get
+    val root = project()
+    val asked = approvals()
+    asked.approve(root, book.get(Step.Check).get)
+    assert(asked.approved(root, book.get(Step.Check).get))
+    assert(!asked.approved(root, book.get(Step.Build).get) && !asked.approved(root, book))
+    asked.approve(root, book)
+    val changed = Recipes.parse(whole.replace("minutes = 45", "minutes = 46")).toOption.get
+    assert(!asked.approved(root, changed.get(Step.CheckAll).get))
+    assert(asked.approved(root, changed.get(Step.Check).get) && asked.approved(root, changed.get(Step.Build).get))
+    assert(!asked.approved(project(), book.get(Step.Check).get))
+  }
+
+  // spec: aivrelon-178/AC-1.1
+  test("a task's check runs in the scope it accepted, and a recipe that asks for more stops until it is shown again") {
+    assume(!PlatformTools.windows, "the recipe is a shell script")
+    val root = project()
+    script(root, "check.sh", "echo \"extra=$AIVRELON_EXTRA\"")
+    Files.createDirectories(root.resolve(".aivrelon"))
+    Files.writeString(root.resolve(Recipes.file), "[check]\ncommand = [\"./check.sh\"]\nwritable = [\"out\"]\n")
+    val asked = approvals()
+    asked.approve(root, Recipes.read(root).toOption.flatten.get)
+    val accepted = Recipes.pipelineScope(root)
+    val copy = Files.createDirectories(root.resolve("copy"))
+    Files.copy(root.resolve("check.sh"), copy.resolve("check.sh"))
+    assertEquals(accepted.in(copy).writable, Vector(copy.resolve("out")))
+    assertEquals(Recipes.blocker(root, copy, asked, Some(accepted)), None)
+    assert(Recipes.check(root, copy, asked, none, into = logs(root), held = Some(accepted)).get.toOption.get.passed)
+    // The recipe now wants the network and a variable: approved in the recipes window, but not by this task.
+    Files.writeString(
+      root.resolve(Recipes.file),
+      "[check]\ncommand = [\"./check.sh\"]\nwritable = [\"out\"]\nnetwork = true\nenvironment = [\"AIVRELON_EXTRA\"]\n"
+    )
+    asked.approve(root, Recipes.read(root).toOption.flatten.get)
+    val stopped = Recipes.check(root, copy, asked, none, into = logs(root), held = Some(accepted)).get
+    assert(stopped.left.toOption.exists(_.contains("other rights than the scope this task accepted")), stopped.toString)
+    assertEquals(Recipes.blocker(root, copy, asked, Some(Recipes.pipelineScope(root))), None)
+  }
+
   // spec: aivrelon-178/AC-5.1
   test("a recipe passes or fails by its exit code; the end of its output is shown and the whole log kept") {
     assume(!PlatformTools.windows, "the recipes are shell scripts")

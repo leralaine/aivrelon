@@ -44,10 +44,13 @@ The steps are `start`, `check`, `check-all`, `format` and `build`. Each takes:
 
 ## Approval
 
-A recipe is a command found in a file, so it never runs before you approved the text of the file. **Tools → Project
-Recipes** shows a new or changed file whole, with **Approve these recipes**. Recipes you saved from the proposals there
-are approved as you saved them. Allowing tests in **Issue to Pull Request** approves the check recipe it shows. In the
-pipeline a check recipe that is not approved stops apply and asks the AI nothing.
+A recipe is a command found in a file, so it never runs before you approved it. Approval goes recipe by recipe: a
+recipe that changed in any key is asked about again, the others stay approved. **Tools → Project Recipes** shows a file
+with a new or changed recipe whole, with **Approve these recipes**. Recipes you saved from the proposals there are
+approved as you saved them. Allowing tests in **Issue to Pull Request** approves the check recipe it shows, and no other.
+In the pipeline a check recipe that is not approved stops apply and asks the AI nothing. A check recipe that asks for
+other rights than the scope a task accepted (network, writable folders, variables) stops that task's checks until tests
+are allowed again and the new scope is shown.
 
 ## The scope of a run
 
@@ -56,7 +59,7 @@ before the first run of a task (**Allow tests** in Issue to Pull Request, the qu
 the task.
 
 - On macOS the run goes through `sandbox-exec` with a profile that lets it write only in its folder, the folders of
-  `writable` and the temporary folders, and, without `network`, reach only this computer.
+  `writable` (made first when they are not there) and the temporary folders, and, without `network`, reach only this computer.
 - On Linux it goes through bubblewrap (`bwrap`) when it is installed and may make namespaces: the system read-only, the
   same folders writable, `--unshare-net` without `network`.
 - On Windows, or without a sandbox, aivrelon says so before the run, and you may go on without one.

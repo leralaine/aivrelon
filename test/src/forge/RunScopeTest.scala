@@ -33,6 +33,12 @@ class RunScopeTest extends munit.FunSuite:
     val inside = RunScope.builder(scope, RunScope.current, Vector("/bin/sh", "-c", "echo ok > mine.txt")).start()
     assertEquals(inside.waitFor(), 0)
     assertEquals(Files.readString(copy.resolve("mine.txt")).trim, "ok")
+    // A declared folder that is not there yet is made first, so the run may write in it.
+    val cache = top.resolve("cache/deep")
+    val declared = Scope(copy, writable = Vector(cache))
+    val caching = RunScope.builder(declared, RunScope.current, Vector("/bin/sh", "-c", s"echo ok > '$cache/x'")).start()
+    assertEquals(caching.waitFor(), 0)
+    assert(Files.exists(cache.resolve("x")))
     // The found tests of the pipeline go through the same sandbox.
     val found = ToolRun(writeBeside, copy, scope = Some(scope -> RunScope.current)).result()
     assert(found.exit != 0 && !Files.exists(top.resolve("beside.txt")), found.all)

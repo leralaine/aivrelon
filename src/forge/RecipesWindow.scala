@@ -146,7 +146,8 @@ object RecipesWindow:
             refresh()
           }
         )
-      book.recipes.foreach(recipe => body.getChildren.add(row(recipe, approved)))
+      // A recipe approved elsewhere (the check, by allowing tests in the pipeline) may run while the others wait.
+      book.recipes.foreach(recipe => body.getChildren.add(row(recipe, approvals.approved(root, recipe))))
 
     def row(recipe: Recipe, approved: Boolean) =
       val title = TextField()

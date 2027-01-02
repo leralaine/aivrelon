@@ -189,8 +189,8 @@ private[forge] trait IdeViews:
         case Right(None)   =>
           setStatus(s"This checkout has no build recipe in ${Recipes.file}")
           showRecipes()
-        case Right(Some((book, _))) if !recipeApprovals.approved(open.root, book) =>
-          setStatus("Approve the recipes of this checkout first")
+        case Right(Some((_, recipe))) if !recipeApprovals.approved(open.root, recipe) =>
+          setStatus("Approve the build recipe of this checkout first")
           showRecipes()
         case Right(Some((_, recipe))) =>
           val found = RunScope.current

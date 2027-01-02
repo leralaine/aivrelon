@@ -23,7 +23,7 @@ class AppRecipesTest extends AppSuite:
     // The recipes are not approved yet: the window of the recipes opens instead of a build.
     val build = command("Build", "Build and Restart aivrelon…")
     on(build())
-    assertEquals(on(ide.state.status.get()), "Approve the recipes of this checkout first")
+    assertEquals(on(ide.state.status.get()), "Approve the build recipe of this checkout first")
     waitFor("the recipes window was shown: " + asked)(asked.contains("aivrelon · Project Recipes"))
     on(ide.recipeApprovals.approve(folder, Recipes.read(folder).toOption.flatten.get))
     // Approved: it asks, and the question is not answered here, so nothing is built.

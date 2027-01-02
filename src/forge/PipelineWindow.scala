@@ -71,9 +71,9 @@ object PipelineWindow:
     override def scope() =
       val held = Recipes.pipelineScope(root)
       val found = sandbox()
-      val recipe = Recipes.read(root).toOption.flatten.filter(_.get(Recipes.Step.Check).nonEmpty)
-      val approval = recipe.filter(book => approvals.exists(one => !one.approved(root, book))).map(_ =>
-        s"Allowing also approves the check recipe of ${Recipes.file}, as it stands now."
+      val recipe = Recipes.read(root).toOption.flatten.flatMap(_.get(Recipes.Step.Check))
+      val approval = recipe.filter(one => approvals.exists(!_.approved(root, one))).map(_ =>
+        s"Allowing also approves the check recipe of ${Recipes.file} as it stands now, and no other recipe."
       )
       Some(ScopeQuestion(
         held,
@@ -84,9 +84,9 @@ object PipelineWindow:
       ))
     override def accepted() =
       for
-        book <- Recipes.read(root).toOption.flatten
+        recipe <- Recipes.read(root).toOption.flatten.flatMap(_.get(Recipes.Step.Check))
         approve <- approvals
-      do approve.approve(root, book)
+      do approve.approve(root, recipe)
 
   /** What the window asks before a step that cannot be taken back: the dialog's headline, its text and the button that
     * says yes.
