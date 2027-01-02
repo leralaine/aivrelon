@@ -385,4 +385,17 @@ class PassportTest extends munit.FunSuite:
     assert(Cli.verdict(feature, allowUnproved = false).rows.head.fields.contains("failed" -> true), "flaky is no proof")
     // Kept and read back.
     assertEquals(Passport.read(Project.scan(root)).head.items.map(_.state), Vector(Flaky, Verified, NoTest))
+    // A test that passed first and fails when its file runs again is flaky too.
+    runs = Vector.empty
+    val turned = Passport.verify(
+      Project.scan(root),
+      "pay",
+      tests = files =>
+        runs :+= files
+        Right(
+          if runs.size == 1 then Vector(test("pays", TestState.Failed), test("refuses", TestState.Passed))
+          else Vector(test("pays", TestState.Failed), test("refuses", TestState.Failed))
+        )
+    ).toOption.get
+    assertEquals(turned.items.map(_.state), Vector(Failed, Flaky, NoTest))
   }

@@ -190,14 +190,18 @@ object Guards:
     val all = text.linesIterator.toVector
     // Parentheses and square brackets only: a block in braces is a body, not the arguments of the assertion.
     def depth(line: String) = line.count("([".contains(_)) - line.count(")]".contains(_))
-    // An assertion that spans lines is taken whole, up to where its brackets close (at most 30 lines).
+    // An assertion that spans lines is taken whole, up to where its brackets close, with the chained calls on the
+    // lines after it (`expect(got)` then `.toBe(4)`); at most 30 lines.
+    def chained(line: String) = line.trim.startsWith(".")
     all.indices.filter(at => asserting.findFirstIn(all(at)).nonEmpty).map { at =>
       val rest = all.drop(at + 1).take(30)
-      val open = rest.scanLeft(depth(all(at)))(_ + depth(_))
-      val more = open.indexWhere(_ <= 0) match
-        case -1    => 0
-        case found => found
-      (all(at) +: rest.take(more)).map(plain).mkString(" ")
+      var open = depth(all(at))
+      val more = rest.takeWhile { line =>
+        val inside = open > 0 || chained(line)
+        if inside then open += depth(line)
+        inside
+      }
+      (all(at) +: more).map(plain).mkString(" ")
     }.toVector
 
   /** Whether `after` looks like `before` with another value: the same beginning, the end changed. */
@@ -252,7 +256,7 @@ object Guards:
     val now = linked(copy, files)
     lock.checks.filter(_.file.nonEmpty).flatMap { locked =>
       val mine = results(copy, locked.file, found).filter(_.state == TestState.Skipped).filter(result =>
-        locked.tests.exists(test => test.base != "skipped" && short(test.name) == short(result.name))
+        locked.tests.exists(test => !skippedBefore(test) && short(test.name) == short(result.name))
       )
       val after = now.get(locked.criterion).flatMap(_.get(locked.file)).fold("")(body(lines(copy, locked.file), _))
       mine.map(result =>
@@ -267,8 +271,13 @@ object Guards:
       )
     }
 
+  /** A test skipped on the base version, or whose skip the person allowed. */
+  private def skippedBefore(test: Test): Boolean = test.base == "skipped" || test.base.endsWith(allowedSkip)
+  private val allowedSkip = "; skip allowed"
+
   /** The lock after the person allowed `found` in `commit`: the parts are locked as they are now, and the records of
-    * their criteria say so.
+    * their criteria say so. A test whose skip was allowed keeps its base result and notes the skip, so that it is not
+    * asked about again.
     */
   def allow(lock: Lock, copy: Path, files: Vector[String], found: Vector[Weakening], commit: String, time: Long)
     : Lock =
@@ -282,11 +291,20 @@ object Guards:
           case Some(marks) =>
             val text = body(lines(copy, locked.file), marks)
             val kept = names(text)
-            Vector(locked.copy(
-              tests = locked.tests.filter(test => stands(text, short(test.name))) ++
-                kept.filterNot(name => locked.tests.exists(test => short(test.name) == name)).map(Test(_, "new")),
-              body = text
-            ))
+            val skips = found.filter(one =>
+              one.kind == Weaker.Skipped && one.criterion == locked.criterion && one.file == locked.file
+            )
+            // A skip names its test, or (as `assume(false)`) none: then every test of the part may be skipped.
+            def skipped(test: Test) =
+              skips.exists(one => stands(one.detail, short(test.name))) ||
+                skips.nonEmpty && !skips.exists(one => locked.tests.exists(t => stands(one.detail, short(t.name))))
+            val tests =
+              (locked.tests.filter(test => stands(text, short(test.name))) ++
+                kept.filterNot(name => locked.tests.exists(test => short(test.name) == name)).map(Test(_, "new")))
+                .map(test =>
+                  if skipped(test) && !skippedBefore(test) then test.copy(base = test.base + allowedSkip) else test
+                )
+            Vector(locked.copy(tests = tests, body = text))
     )
     val records = found.map(one =>
       Allowed(one.criterion, one.file, s"${one.kind.title}: ${one.detail}".take(300), commit, time)
@@ -449,8 +467,9 @@ object Guards:
           "Flaky"
         )
       else
-        // The first run had every test; the second, maybe only the failed ones.
-        val merged = if files.isEmpty then second
+        // The first run had every test; the second, maybe only the failed ones. A retry that broke, or found a
+        // dependency missing, tells the kind of the failure on this version.
+        val merged = if files.isEmpty || kind(second) != Failure.Code then second
         else
           first.copy(results =
             first.results.filterNot(one =>

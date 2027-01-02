@@ -294,8 +294,8 @@ object Passport:
 
   private def key(result: TestResult) = result.file.fold("")(_.normalize.toString) + "#" + result.name
 
-  /** The failed tests that pass when their files run again on the same version, by `key`: they are flaky. A second run
-    * that cannot start finds none.
+  /** The tests whose result turns when the files of the failed ones run again on the same version, by `key`: failed
+    * then passed, or passed then failed. They are flaky. A second run that cannot start finds none.
     */
   private def flakyOf(
     root: Path,
@@ -309,9 +309,11 @@ object Passport:
     )
     if again.isEmpty then Set.empty
     else
-      val passedNow = Try(run(again)).toOption.flatMap(_.toOption).getOrElse(Vector.empty)
-        .filter(_.state == TestState.Passed).map(key).toSet
-      failed.map(key).filter(passedNow).toSet
+      val retry = Try(run(again)).toOption.flatMap(_.toOption).getOrElse(Vector.empty)
+      val passedNow = retry.filter(_.state == TestState.Passed).map(key).toSet
+      val failedNow = retry.filter(_.state == TestState.Failed).map(key).toSet
+      (failed.map(key).filter(passedNow) ++
+        results.filter(_.state == TestState.Passed).map(key).filter(failedNow)).toSet
 
   /** The results of the builds, when each of them ran its tests to an end. A broken one proves nothing. */
   private[forge] def proof(runs: Vector[(Vector[TestResult], ToolRun.Result)]): Either[String, Vector[TestResult]] =

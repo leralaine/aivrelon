@@ -133,6 +133,7 @@ class GuardsTest extends munit.FunSuite:
     val files = Vector(names(0), "test/PayTest.scala")
     val lock = Guards.lock(root, files, None, "abc", 5)
     assertEquals(Guards.assertions(multi).last, "assertEquals( Pay.double(2), 4 )")
+    assertEquals(Guards.assertions("expect(got)\n  .toBe(4)\nother()\n"), Vector("expect(got) .toBe(4)"))
     write(root, "test/PayTest.scala", multi.replace("    4\n", "    5\n"))
     assertEquals(Guards.weaker(lock, root, files).map(_.kind), Vector(Weaker.Expected))
     write(root, "test/PayTest.scala", multi.replace("  )\n", "  )\n  assert(Pay.double(0) == 0)\n"))
@@ -152,6 +153,10 @@ class GuardsTest extends munit.FunSuite:
     assertEquals(Guards.skippedNow(lock, root, names, skipped).map(_.kind), Vector(Weaker.Skipped))
     val before = Guards.lock(root, names, Some(skipped), "abc", 5)
     assertEquals(Guards.skippedNow(before, root, names, skipped), Vector.empty)
+    // Allowed once, the same skip is not asked about again; the record keeps the base result.
+    val allowed = Guards.allow(lock, root, names, Guards.skippedNow(lock, root, names, skipped), "c0ffee", 9)
+    assertEquals(allowed.checks.head.tests, Vector(Guards.Test("PayTest > doubles", "passed; skip allowed")))
+    assertEquals(Guards.skippedNow(allowed, root, names, skipped), Vector.empty)
   }
 
   // spec: aivrelon-180/AC-1.1
@@ -255,6 +260,10 @@ class GuardsTest extends munit.FunSuite:
     assertEquals(asked, Some(Vector("t/PayTest.scala")))
     val real = Guards.judge(root, failed, _ => failed)
     assertEquals((real.failure, real.flaky), (Some(Failure.Code), Vector.empty))
+    // A retry that finds a dependency missing tells the kind, with its log.
+    val missing = Trial("the run broke", Some(false), log = "Could not resolve dependencies for project", broke = true)
+    val infra = Guards.judge(root, failed, _ => missing)
+    assertEquals((infra.failure, infra.trial.log), (Some(Failure.Dependency), missing.log))
     val passed = Trial("1 of 1 passed", Some(true))
     assertEquals(Guards.judge(root, passed, _ => fail("a passing run is not run again")).failure, None)
   }
