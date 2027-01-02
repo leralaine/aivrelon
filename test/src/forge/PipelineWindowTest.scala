@@ -51,8 +51,8 @@ class PipelineWindowTest extends UiSuite:
   test("an issue runs stage by stage: remarks are answered, switches hold, merging asks and archive puts it away") {
     val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
     val hands = Played()
-    var questions = Vector.empty[String]
-    val view = on(PipelineWindow.content(root, hands, words => { questions :+= words; true }))
+    var questions = Vector.empty[PipelineWindow.Question]
+    val view = on(PipelineWindow.content(root, hands, question => { questions :+= question; true }))
     shown(view)
     press(view, "Load issues")
     waitFor("the issues are read")(nodes(view).collectFirst {
@@ -99,7 +99,8 @@ class PipelineWindowTest extends UiSuite:
     assert(!disabled(view, "Merge…"))
     press(view, "Merge…")
     waitFor("merged")(hands.merged == 1)
-    assert(questions.head.contains("Merge pull request #9"), questions.head)
+    assert(questions.head.words.contains("Merge pull request #9"), questions.head.words)
+    assertEquals((questions.head.headline, questions.head.action), ("Merge the pull request?", "Merge"))
     press(view, "Approve")
     waitFor("archive waits before it starts")(gate(view).startsWith("Archive waits for your approval"))
     assert(disabled(view, "Redo"))
@@ -112,6 +113,39 @@ class PipelineWindowTest extends UiSuite:
       hands.done.map(_._1),
       Vector(Stage.Explore, Stage.Propose, Stage.Propose, Stage.Apply, Stage.Apply, Stage.Archive)
     )
+  }
+
+  test("with a checked draft waiting, approving is finishing without publishing and asks first") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Played()
+    val proposed = Pipeline.drive(Pipeline.create(seven, "o/r"), hands.work(() => false), _ => ())
+    val waiting = Pipeline.drive(Pipeline.approve(proposed, Stage.Propose), hands.work(() => false), _ => ())
+    assert(Pipeline.unpublished(waiting))
+    Pipeline.Store(root).save(waiting)
+    var questions = Vector.empty[PipelineWindow.Question]
+    var answer = false
+    val view = on(PipelineWindow.content(root, hands, question => { questions :+= question; answer }))
+    shown(view)
+    waitFor("apply waits for Publish")(gate(view).contains("finish without publishing"))
+    val primary = on(nodes(view).collectFirst {
+      case b: Button if b.getText == "Finish without publishing…" => b.getStyleClass.contains("primary-button")
+    })
+    assertEquals(primary, Some(false), "the label says what approving does, and Publish is the one primary button")
+    press(view, "Finish without publishing…")
+    waitFor("asked")(questions.nonEmpty)
+    assert(questions.head.words.contains("Commit abc1234 is not pushed"), questions.head.words)
+    assert(questions.head.words.contains("local branch issue-7"), questions.head.words)
+    assertEquals(
+      (questions.head.headline, questions.head.action, questions.head.danger),
+      ("Finish without publishing?", "Finish", false),
+      "the dialog names finishing, not merging"
+    )
+    assert(gate(view).contains("finish without publishing"), "a no leaves it waiting")
+    assertEquals(Pipeline.Store(root).runs.head.step(Stage.Apply).status, Pipeline.Status.Waiting)
+    answer = true
+    press(view, "Finish without publishing…")
+    waitFor("archived")(Pipeline.Store(root).archived.nonEmpty)
+    assert(Pipeline.Store(root).archived.head.journal.exists(_.text == "approved without publishing abc1234"))
   }
 
   test("runs saved before are shown again when the window opens") {

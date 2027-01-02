@@ -21,7 +21,8 @@ object Pipeline:
       case Explore => "reads the issue and the project, writes explore.md"
       case Propose => "writes spec.md and tasks.md"
       case Apply   => "writes the code, the tests and done.md and commits them; Publish opens the pull request"
-      case Archive => "puts away the working copy, the journal and the branch"
+      case Archive =>
+        "puts away the working copy and the journal, and the branch when the remote has its last commit"
 
     /** Explore, propose and apply wait after their work; archive waits before it, as nothing in it can be redone. */
     def waitsBefore: Boolean = this == Archive
@@ -187,7 +188,17 @@ object Pipeline:
         stage,
         "approved"
       )
-    else note(change(run, stage)(_.copy(status = Status.Passed)), stage, "approved")
+    else
+      note(
+        change(run, stage)(_.copy(status = Status.Passed)),
+        stage,
+        if unpublished(run) && stage == Stage.Apply then s"approved without publishing ${run.draft.take(7)}"
+        else "approved"
+      )
+
+  /** Apply waits with a checked local commit that nobody asked to push: approving it ends the run without Publish. */
+  def unpublished(run: Run): Boolean =
+    run.draft.nonEmpty && !run.publish && run.waiting.exists(_.stage == Stage.Apply)
 
   /** The person starts publishing: apply pushes the draft it committed and whose checks passed, opens the pull request,
     * and pushes its later rounds too. What is pushed must be that very draft.
