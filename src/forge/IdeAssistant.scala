@@ -62,55 +62,66 @@ private[forge] trait IdeAssistant:
         sendButton.setDisable(true)
         stopAiButton.setDisable(false)
         setStatus("AI Debug Agent is running")
-        val prompt = AiDebugAgent.prompt(
+        val asked = AiDebugAgent.prompt(
           debuggers.snapshot,
           memoryHistory.summary,
           if state.aiTerminalAccess.get() then terminalOutput.getText + "\n" + terminalView.text else "",
           launcher.jvm.text,
           inspectOnly
         )
-        try
-          val execution = taskQueue.track(provider + " · debugger", "ai", requestModel(prompt))
-          activeAi = Some(execution)
-          execution.result.whenComplete((result, error) =>
-            Platform.runLater(() =>
+        // The project's rules go first, as with every request of the assistant (R-0.2); read in the background.
+        val round = chatRound
+        agentReading = true
+        InBackground(project.map(_.root).fold(ProjectRules.none)(ProjectRules.find)) { found =>
+          if chatRound == round then
+            agentReading = false
+            val rules = ProjectRules.section(ContextPack(), found.getOrElse(ProjectRules.none))
+            launch(if rules.isEmpty then asked else rules + "\n\n---\n\n" + asked)
+          else chatMessages.getChildren.remove(pending)
+        }
+        def launch(prompt: String): Unit =
+          try
+            val execution = taskQueue.track(provider + " · debugger", "ai", requestModel(prompt))
+            activeAi = Some(execution)
+            execution.result.whenComplete((result, error) =>
+              Platform.runLater(() =>
+                activeAi = None
+                sendButton.setDisable(false)
+                stopAiButton.setDisable(true)
+                chatMessages.getChildren.remove(pending)
+                if error != null then appendChat("error", Problems.text(error))
+                else if result.cancelled then appendChat("system", "AI Debug Agent cancelled; CLI process stopped")
+                else if result.timedOut then appendChat("error", "AI Debug Agent timed out after 120 seconds")
+                else if result.exitCode != 0 || result.stdout.trim.isEmpty then
+                  appendChat("error", s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
+                else
+                  AiDebugAgent.parse(result.stdout) match
+                    case Left(reason) =>
+                      appendChat("assistant", result.stdout.trim + "\n\nNo debug action applied: " + reason)
+                    case Right(action) if inspectOnly && action != DebugAgentAction.Inspect =>
+                      appendChat(
+                        "assistant",
+                        result.stdout.trim + "\n\nNo debug action applied: JVM analysis is inspection-only"
+                      )
+                    case Right(action) =>
+                      val outcome =
+                        if snapshot != aiSnapshot || !state.aiDebugAccess.get() then
+                          "Permissions changed. Action skipped."
+                        else if action == DebugAgentAction.Inspect ||
+                          access.permit("Debug " + action, "Debugger · " + action)
+                        then debuggers(action)
+                        else "Debugger action skipped."
+                      appendChat("assistant", result.stdout.trim + "\n\n" + outcome)
+                      setStatus(outcome)
+              )
+            )
+          catch
+            case error: Exception =>
               activeAi = None
               sendButton.setDisable(false)
               stopAiButton.setDisable(true)
               chatMessages.getChildren.remove(pending)
-              if error != null then appendChat("error", Problems.text(error))
-              else if result.cancelled then appendChat("system", "AI Debug Agent cancelled; CLI process stopped")
-              else if result.timedOut then appendChat("error", "AI Debug Agent timed out after 120 seconds")
-              else if result.exitCode != 0 || result.stdout.trim.isEmpty then
-                appendChat("error", s"CLI exit ${result.exitCode}\n${result.combinedOutput}")
-              else
-                AiDebugAgent.parse(result.stdout) match
-                  case Left(reason) =>
-                    appendChat("assistant", result.stdout.trim + "\n\nNo debug action applied: " + reason)
-                  case Right(action) if inspectOnly && action != DebugAgentAction.Inspect =>
-                    appendChat(
-                      "assistant",
-                      result.stdout.trim + "\n\nNo debug action applied: JVM analysis is inspection-only"
-                    )
-                  case Right(action) =>
-                    val outcome =
-                      if snapshot != aiSnapshot || !state.aiDebugAccess.get() then
-                        "Permissions changed. Action skipped."
-                      else if action == DebugAgentAction.Inspect ||
-                        access.permit("Debug " + action, "Debugger · " + action)
-                      then debuggers(action)
-                      else "Debugger action skipped."
-                    appendChat("assistant", result.stdout.trim + "\n\n" + outcome)
-                    setStatus(outcome)
-            )
-          )
-        catch
-          case error: Exception =>
-            activeAi = None
-            sendButton.setDisable(false)
-            stopAiButton.setDisable(true)
-            chatMessages.getChildren.remove(pending)
-            appendChat("error", "Unable to start AI Debug Agent: " + Problems.text(error))
+              appendChat("error", "Unable to start AI Debug Agent: " + Problems.text(error))
 
   private[forge] lazy val localStore = preferences.node("localModels")
   private[forge] lazy val localModels = mutable.ArrayBuffer.from(LocalAI.load(localStore))
@@ -416,6 +427,32 @@ private[forge] trait IdeAssistant:
 
   private[forge] def buildAiPrompt(userPrompt: String): String = AiContext.buildPrompt(userPrompt, aiContextParts)
 
+  /** The same parts as `aiContextParts`, each with its name and the version of the text sent (F6). */
+  private[forge] def aiGiven: Vector[AgentChat.Given] =
+    import SentContext.Part
+    val file = Option(currentFile)
+    val name = file.fold("the active file")(_.name)
+    val unsaved = file.exists(f => project.exists(_.dirty(f)))
+    val code =
+      if !state.aiCodeAccess.get() then Vector.empty
+      else
+        selectedCode match
+          case Some(selection) =>
+            Vector(AgentChat.Given(Part.File, "selection of " + name, selection, "", "SELECTED CODE OF " + name))
+          case None =>
+            val text = editorText
+            Vector(AgentChat.Given(
+              Part.File,
+              name + (if unsaved then " (unsaved)" else ""),
+              text,
+              ContextPack.version(text),
+              "ACTIVE FILE CODE (" + name + ")"
+            ))
+    val parts = aiContextParts
+    code ++ parts.database.map(AgentChat.Given(Part.Other, "database", _, "", "DATABASE SNAPSHOT (read-only)")) ++
+      parts.terminal.map(AgentChat.Given(Part.Run, "terminal output", _, "", "RECENT TERMINAL OUTPUT (read-only)")) ++
+      parts.debug.map(AgentChat.Given(Part.Other, "debugger", _, "", "DEBUG SESSION SNAPSHOT (read-only)"))
+
   /** The dialog of the assistant, sent with every message (see `ChatHistory`) and kept in the project between starts.
     */
   private[forge] lazy val chatHistory = ChatHistory(changed =
@@ -440,7 +477,9 @@ private[forge] trait IdeAssistant:
           case ChatTurn.Role.Agent  =>
             // A request to read is shown by what aivrelon read, as while it ran.
             if Proposals.parse(turn.text, Vector.empty, false).forall(_.isInstanceOf[Proposal.Edit]) then
-              appendChat("assistant", turn.text, "")
+              val bubble = appendChat("assistant", turn.text, "")
+              turn.context.foreach(ContextView.toggle(_, bubble))
+              showMarks(turn.text, bubble)
           case ChatTurn.Role.Aivrelon =>
             appendChat("system", turn.text.linesIterator.nextOption().getOrElse("").stripSuffix(":"))
       }
@@ -498,7 +537,11 @@ private[forge] trait IdeAssistant:
         else project.toVector.flatMap(p => Proposals.tasks(p.root) ++ access.customTasks)
         val canEdit = mode != AccessMode.Plan && state.aiCodeAccess.get() && codeArea.isEditable
         val instructions = AgentChat.instructions(mode, tasks, canEdit)
-        val context = AiContext.sections(aiContextParts).mkString("\n\n---\n\n")
+        val allowed = aiGiven
+        // Read once per message, in the background: they go with every request of this message (R-0.2).
+        var rules = ProjectRules.none
+        // What the last request carried, kept with the answer it brings.
+        var lastContext = SentContext.empty
         selectedCode = None
         if typed then aiInput.clear()
         def current = chatRound == round
@@ -509,6 +552,10 @@ private[forge] trait IdeAssistant:
         def note(text: String): Unit =
           appendChat("system", text)
           chatHistory.add(ChatTurn.Role.Aivrelon, text)
+        // An action the person allowed: it stays in every later request of this dialog (`ChatHistory.decisions`).
+        def decided(text: String): Unit =
+          appendChat("system", text)
+          chatHistory.add(ChatTurn.Role.Aivrelon, ChatTurn.approved + text)
 
         def ask(step: Int): Unit =
           val pending = appendChat("pending", provider + (if step == 0 then " is responding…" else " is reading…"))
@@ -516,10 +563,12 @@ private[forge] trait IdeAssistant:
           setStatus(provider + " · request running")
           appendLog("AI", provider + " · prompt started")
           try
+            val (text, context) = AgentChat.request(instructions, chatHistory, allowed, rules, provider + asked)
+            lastContext = context
             val execution = taskQueue.track(
               provider + " · " + userPrompt.linesIterator.nextOption().getOrElse("").take(60),
               "ai",
-              requestModel(AgentChat.prompt(instructions, chatHistory, context))
+              requestModel(text)
             )
             activeAi = Some(execution)
             execution.result.whenComplete((result, throwable) =>
@@ -552,42 +601,50 @@ private[forge] trait IdeAssistant:
 
         def answered(answer: String, step: Int): Unit =
           val proposal = Proposals.parse(answer, tasks, canEdit, others = mode != AccessMode.Plan)
-          chatHistory.add(ChatTurn.Role.Agent, answer)
+          val seen = lastContext
+          chatHistory.add(ChatTurn(ChatTurn.Role.Agent, answer, context = Some(seen)))
+          // The answer with what its request carried beside it, and the facts and assumptions it marked.
+          def shown(text: String): Unit =
+            val bubble = appendChat("assistant", text, asked)
+            ContextView.toggle(seen, bubble)
+            showMarks(text, bubble)
           if snapshot != aiSnapshot then
-            appendChat("assistant", answer, asked)
+            shown(answer)
             if proposal.nonEmpty then note("Permissions changed. No action taken.")
           else
             proposal match
-              case None => appendChat("assistant", answer, asked)
+              case None                                                                      => shown(answer)
               case Some(look @ (_: Proposal.Read | _: Proposal.Folder | _: Proposal.Search)) =>
                 if step >= AgentChat.steps then
                   note(s"Stopped after ${AgentChat.steps} readings. Ask again to go on.")
                 else lookFor(look, step)
               case Some(Proposal.Run(task)) =>
-                appendChat("assistant", "Requested command\n" + task.display, asked)
+                shown("Requested command\n" + task.display)
                 if project.exists(p => (Proposals.tasks(p.root) ++ access.customTasks).contains(task)) &&
                   access.permit(task.identity, task.display + "\n\nArguments\n" + task.identity.stripPrefix("Run "))
                 then
                   runs.runAi(project.get.root, task)
-                  note("Started " + task.display + ". Its status and output are in Services.")
+                  decided("Started " + task.display + ". Its status and output are in Services.")
                 else note("Command denied: " + task.display)
               case Some(Proposal.Other(argv)) =>
-                appendChat("assistant", "Requested command\n" + argv.mkString(" "), asked)
+                shown("Requested command\n" + argv.mkString(" "))
                 otherCommand(argv)
-              case Some(Proposal.Edit(before, after)) =>
-                val start = originalText.indexOf(before)
+              case Some(Proposal.Edit(before, written)) =>
+                // The AI saw the file without its secrets: a mark in the edit stands for the value on that line.
+                val place = SecretFilter.locate(originalText, before, written)
                 if !state.aiCodeAccess.get() || originalFile != currentFile || currentFile.code != originalText ||
-                  start < 0 || originalText.lastIndexOf(before) != start
+                  place.isEmpty
                 then note("Edit skipped. The file changed or the text to replace is not found once.")
                 else
-                  val detail = "Edit " + currentFile.name + "\n\nBefore\n" + before + "\n\nAfter\n" + after
+                  val (start, end, after) = place.get
+                  val detail = "Edit " + currentFile.name + "\n\nBefore\n" + before + "\n\nAfter\n" + written
                   val fingerprint =
                     java.security.MessageDigest.getInstance("SHA-256").digest(detail.getBytes("UTF-8"))
                   val key = "Edit " + currentFile.name + " · " + java.util.HexFormat.of().formatHex(fingerprint)
-                  appendChat("assistant", detail, asked)
+                  shown(detail)
                   if access.permit(key, detail) then
-                    codeArea.replaceText(start, start + before.length, after)
-                    note("Edited " + currentFile.name + " in memory. Review before saving.")
+                    codeArea.replaceText(start, end, after)
+                    decided("Edited " + currentFile.name + " in memory. Review before saving.")
                   else note("Edit denied.")
 
         // A command the project does not offer: always shown for a decision, in Full automation too.
@@ -609,24 +666,32 @@ private[forge] trait IdeAssistant:
                 )
               then
                 runs.runAi(dir, task)
-                note("Started " + task.display + ". Its status and output are in Services.")
+                decided("Started " + task.display + ". Its status and output are in Services.")
               else note("Command denied: " + task.display)
 
         // A request to look: inside the project it needs no permission while code access is on; outside it, always.
         def lookFor(look: Proposal, step: Int): Unit =
           val root = project.map(_.root)
-          val planned: Either[String, (String, Boolean, () => String)] = look match
+          val planned: Either[String, (String, Boolean, () => ChatTurn)] = look match
             case Proposal.Read(path) =>
               AgentChat.locate(root, path).map(place =>
-                ("Read " + place.path, place.inside, () => AgentChat.read(place, root))
+                ("Read " + place.path, place.inside, () => AgentChat.reading(place, root))
               )
             case Proposal.Folder(path) =>
               AgentChat.locate(root, path).map(place =>
-                ("List " + place.path, place.inside, () => AgentChat.list(place, root))
+                (
+                  "List " + place.path,
+                  place.inside,
+                  () => ChatTurn(ChatTurn.Role.Aivrelon, AgentChat.list(place, root))
+                )
               )
             case Proposal.Search(text) =>
               root.toRight("No project is open to search in.").map(dir =>
-                ("Search the project for \"" + text + "\"", true, () => AgentChat.search(dir, text))
+                (
+                  "Search the project for \"" + text + "\"",
+                  true,
+                  () => ChatTurn(ChatTurn.Role.Aivrelon, AgentChat.search(dir, text))
+                )
               )
             case _ => Left("Not a request to look.")
           planned match
@@ -650,13 +715,46 @@ private[forge] trait IdeAssistant:
                     agentReading = false
                     outcome match
                       case scala.util.Failure(problem) => note(what + ": " + InBackground.message(problem))
-                      case scala.util.Success(text)    =>
-                        appendChat("system", text.linesIterator.nextOption().getOrElse(what).stripSuffix(":"))
-                        chatHistory.add(ChatTurn.Role.Aivrelon, text)
+                      case scala.util.Success(turn)    =>
+                        appendChat("system", turn.text.linesIterator.nextOption().getOrElse(what).stripSuffix(":"))
+                        // Outside the project only with the person's permission: that reading is a decision too.
+                        if !inside || !state.aiCodeAccess.get() then
+                          chatHistory.add(ChatTurn.Role.Aivrelon, ChatTurn.approved + what)
+                        chatHistory.add(turn)
                     ask(step + 1)
                 }
 
-        ask(0)
+        agentReading = true
+        busy(true)
+        val folder = project.map(_.root)
+        InBackground(folder.fold(ProjectRules.none)(ProjectRules.find)) { found =>
+          if current then
+            agentReading = false
+            found match
+              case scala.util.Success(read)    => rules = read
+              case scala.util.Failure(problem) =>
+                note("The project's rules could not be read: " + InBackground.message(problem))
+            ask(0)
+        }
+
+  /** The facts and assumptions an answer marked, checked against the project in the background, under the answer. */
+  private[forge] def showMarks(answer: String, bubble: VBox): Unit =
+    if answer.linesIterator.exists(line =>
+        line.toLowerCase.matches("""\s*(?:[-*]\s+|\d+[.)]\s+)?(?:\*\*|__)?(facts?|assumptions?).*""")
+      )
+    then
+      val root = project.map(_.root)
+      InBackground(PlanMarks.read(answer, root)) {
+        case scala.util.Success(found) if found.nonEmpty =>
+          bubble.getChildren.add(ContextView.marks(
+            found,
+            (file, line) =>
+              root.foreach(dir =>
+                if !bridge.openAt(dir.resolve(file).normalize, Some(line)) then setStatus("Not in the project: " + file)
+              )
+          ))
+        case _ => ()
+      }
 
   private[forge] def cancelAi(): Unit =
     chatRound += 1

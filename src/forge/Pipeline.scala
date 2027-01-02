@@ -50,7 +50,10 @@ object Pipeline:
   ):
     def open: Boolean = answer.isBlank || !fixed
 
-  /** `cleared`: a person approved archive before it started. */
+  /** `cleared`: a person approved archive before it started. `context`: what the last question of the stage to the AI
+    * carried (F6), for the Context view. `failed`: the output of the last check of apply that did not pass, until one
+    * passes; kept through Redo and a restart, so that the next question goes on from it (R-6.4).
+    */
   case class Step(
     stage: Stage,
     trusted: Boolean,
@@ -59,7 +62,9 @@ object Pipeline:
     files: Vector[String] = Vector.empty,
     remarks: Vector[Remark] = Vector.empty,
     attempts: Int = 0,
-    cleared: Boolean = false
+    cleared: Boolean = false,
+    context: Option[SentContext] = None,
+    failed: String = ""
   ):
     def open: Vector[Remark] = remarks.filter(_.open)
 
@@ -163,6 +168,12 @@ object Pipeline:
         )
       )
     )
+
+  /** The last check of a stage that did not pass, or "" once one passed. */
+  def checked(run: Run, stage: Stage, failed: String): Run = change(run, stage)(_.copy(failed = failed.take(4000)))
+
+  /** What the last question of a stage to the AI carried. */
+  def saw(run: Run, stage: Stage, context: SentContext): Run = change(run, stage)(_.copy(context = Some(context)))
 
   /** The files a stage wrote so far, kept before the stage ends: after a stop or a crash they are still the task's. */
   def wrote(run: Run, stage: Stage, files: Vector[String]): Run = change(run, stage)(_.copy(files = files))
@@ -475,6 +486,8 @@ object Pipeline:
           )
           s.addProperty("attempts", step.attempts)
           s.addProperty("cleared", step.cleared)
+          step.context.foreach(context => s.add("context", SentContext.json(context)))
+          if step.failed.nonEmpty then s.addProperty("failed", step.failed)
           s
         }
       )
@@ -540,7 +553,11 @@ object Pipeline:
             )
           ),
           num(s, "attempts").toInt,
-          yes(s, "cleared")
+          yes(s, "cleared"),
+          Option(s.get("context")).filter(_.isJsonObject).flatMap(c =>
+            Try(SentContext.read(c.getAsJsonObject)).toOption
+          ),
+          str(s, "failed")
         )
       }
       require(steps.map(_.stage) == Stage.values.toVector, "The stages of the run are not the known ones")

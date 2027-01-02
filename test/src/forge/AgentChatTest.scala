@@ -189,3 +189,69 @@ final class AgentChatTest extends FunSuite:
     assert(history.forProject(Some(Path.of("/b")), root => stored.getOrElse(root, Vector.empty)))
     assertEquals(history.turns, Vector.empty)
   }
+
+  test("aivrelon-176: the request carries the rules, the decisions, the files read and the parts, and lists the same") {
+    project { root =>
+      Files.writeString(root.resolve("AGENTS.md"), "Use Threads only.\n")
+      Files.writeString(root.resolve("notes.txt"), "token = \"abcd1234efgh\"\nblue\n")
+      val history = ChatHistory(limit = 2_000, perTurn = 1_000)
+      history.add(ChatTurn.Role.Aivrelon, ChatTurn.approved + "Started git status.")
+      // Many messages: the approved action falls out of the transcript but stays in its own part.
+      (1 to 40).foreach(at => history.add(ChatTurn.Role.Person, s"question $at " + "q" * 50))
+      val place = AgentChat.locate(Some(root), "notes.txt").toOption.get
+      history.add(AgentChat.reading(place, Some(root)))
+      val (text, context) = AgentChat.request(
+        "INSTRUCTIONS",
+        history,
+        Vector(AgentChat.Given(
+          SentContext.Part.File,
+          "Main.scala",
+          "object Main",
+          "v1",
+          "ACTIVE FILE CODE (Main.scala)"
+        )),
+        ProjectRules.find(root),
+        "Claude"
+      )
+      assert(text.contains("PROJECT RULES") && text.contains("--- AGENTS.md\nUse Threads only."), text)
+      assert(text.contains("ACTIONS THE PERSON APPROVED") && text.contains("Approved: Started git status."), text)
+      assert(text.contains("earlier messages are left out"), text)
+      assert(text.contains("ACTIVE FILE CODE (Main.scala):\nobject Main"), text)
+      assert(!text.contains("abcd1234efgh") && text.contains("[secret removed]"), text)
+      val lines = ContextView.lines(context)
+      assert(lines.exists(_.startsWith("  AGENTS.md @" + ContextPack.version("Use Threads only.\n"))), lines)
+      assert(lines.contains("  Actions the person approved · 29 characters"), lines)
+      val notes = context.items.find(_.name == "notes.txt").get
+      assertEquals(notes.version, ContextPack.version(Files.readAllBytes(root.resolve("notes.txt"))))
+      assertEquals(notes.removed, Vector("a quoted password or key, line 2"))
+      val dialog = context.of(SentContext.Part.Dialog).head
+      assertEquals(dialog.fit, SentContext.Fit.Shortened)
+      assert(dialog.why.contains("earlier messages left out"), dialog.why)
+      assertEquals(context.items.find(_.name == "Main.scala").map(_.version), Some("v1"))
+      assertEquals(context.model, "Claude")
+    }
+  }
+
+  test("aivrelon-176: approved actions outlive the messages kept; the dialog file keeps the context of an answer") {
+    val history = ChatHistory()
+    history.add(ChatTurn.Role.Aivrelon, ChatTurn.approved + "Edited a.txt in memory.")
+    (1 to ChatHistory.most + 10).foreach(at => history.add(ChatTurn.Role.Person, s"message $at"))
+    assertEquals(history.turns.size, ChatHistory.most + 1)
+    assertEquals(history.decisions, Vector(ChatTurn.approved + "Edited a.txt in memory."))
+    project { root =>
+      val context = SentContext(Vector(SentContext.Item(SentContext.Part.Rules, "AGENTS.md", "abc", 3, 3)), "Claude", 7)
+      val turns = history.turns :+
+        ChatTurn(ChatTurn.Role.Aivrelon, "Read a.txt (1 lines):\nx", "a.txt", "v9") :+
+        ChatTurn(ChatTurn.Role.Agent, "It says x.", context = Some(context))
+      ChatStore.save(root, turns)
+      val back = ChatStore.load(root)
+      assertEquals(back.head.text, ChatTurn.approved + "Edited a.txt in memory.")
+      assertEquals(back.last.context, Some(context))
+      assertEquals(back(back.size - 2).file, "a.txt")
+      assertEquals(back(back.size - 2).version, "v9")
+    }
+  }
+
+  test("aivrelon-176: the instructions ask for facts with their place apart from assumptions") {
+    assert(AgentChat.instructions(AccessMode.Plan, Vector.empty, false).contains("Assumption:"))
+  }

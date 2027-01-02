@@ -31,9 +31,9 @@ class PipelineWorkTest extends munit.FunSuite:
     root -> server
 
   /** Answers as `answer` says from the question, and keeps the questions. */
-  private final class Played(answer: String => String) extends AiProvider:
+  private final class Played(answer: String => String, named: String = "Played") extends AiProvider:
     var asked = Vector.empty[String]
-    def name = "Played"
+    def name = named
     def capabilities = AiProvider.Capabilities(false, Vector.empty)
     def ask(text: String): AiRequest =
       asked :+= text
@@ -510,4 +510,115 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(checked.size, 1)
     assert(checked.head.contains("src/app.txt") && checked.head.contains("specs/issue-7/done.md"), checked.toString)
     assertEquals(again.draft, git(copy, "rev-parse", "HEAD").trim)
+  }
+
+  /** More files in the project's first commit. */
+  private def committed(root: Path, files: (String, String)*): Unit =
+    files.foreach { (name, text) =>
+      Files.createDirectories(root.resolve(name).getParent)
+      Files.writeString(root.resolve(name), text)
+    }
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "more")
+
+  test("aivrelon-176: the question carries the rules, the criteria and marks what was left out; the stage keeps it") {
+    val (root, _) = project(remote = false)
+    val big = "b" * 250_000
+    committed(
+      root,
+      "AGENTS.md" -> "Keep every change small.\n",
+      "CLAUDE.md" -> "@AGENTS.md\n",
+      "specs/issue-7/requirements.md" -> "## R-1 Count\n\n- AC-1.1 app.txt says three\n",
+      "big.txt" -> big,
+      "src/config.env" -> "API_KEY=abcd1234wxyz\n",
+      // The file already says the marker in its own words: keeping that text is no unresolved secret.
+      "specs/issue-7/explore.md" -> "The filter writes [secret removed].\n"
+    )
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { asked =>
+      if asked.contains("Explore.") && !asked.contains("--- big.txt") then
+        """{"read": ["big.txt", "src/config.env"]}"""
+      else if asked.contains("Explore.") then
+        changes(
+          "specs/issue-7/explore.md" -> (
+            "The filter writes [secret removed].\n- Fact: the count is in src/app.txt:1\n" +
+              "- Fact: the window shows it (src/app.txt:40)\n- Assumption: one file\n"
+          )
+        )()
+      else changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => None, tasks, check = passing)
+    val run = Pipeline.drive(Pipeline.create(issue, ""), work, _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose), run.journal.mkString("\n"))
+    val second = ai.asked(1)
+    assert(second.contains("PROJECT RULES") && second.contains("Keep every change small."), second.take(3000))
+    assert(second.contains("AC-1.1 app.txt says three"), second.take(3000))
+    assert(second.contains("--- big.txt\n[left out: no room was left"), second.takeRight(500))
+    assert(!second.contains(big), "the big file is left out, not sent")
+    assert(second.contains("API_KEY=[secret removed]") && !second.contains("abcd1234wxyz"), second.takeRight(500))
+    assert(second.contains("Fact:") && second.contains("Assumption:"), "the plan is asked for facts and assumptions")
+    val explore = run.step(Stage.Explore)
+    val lines = ContextView.lines(explore.context.get)
+    assert(lines.exists(_.startsWith("  AGENTS.md @")), lines)
+    assert(lines.exists(_.startsWith("  CLAUDE.md @")), lines)
+    assert(lines.exists(_.startsWith("  specs/issue-7/requirements.md @")), lines)
+    assert(lines.exists(line => line.startsWith("  big.txt @") && line.contains("LEFT OUT")), lines)
+    assert(lines.exists(line => line.startsWith("  src/config.env @") && line.contains("REMOVED 1 secret")), lines)
+    assert(lines.exists(_.startsWith("  issue #7")), lines)
+    assertEquals(explore.context.get.model, "Played")
+    assert(
+      explore.words.contains("1 facts with their place in the project, 1 unproved (src/app.txt:40), 1 assumptions"),
+      explore.words
+    )
+    // The list survives in the run's file.
+    val store = Pipeline.Store(root)
+    store.save(run)
+    assertEquals(Pipeline.Store(root).runs.head.step(Stage.Explore).context, explore.context)
+    assert(run.step(Stage.Propose).context.exists(_.items.exists(_.name == "AGENTS.md")))
+  }
+
+  test("aivrelon-176: after a restart another model gets the decisions and goes on from the first failed check") {
+    val (root, _) = project(remote = false)
+    committed(root, "AGENTS.md" -> "Never weaken a test.\n")
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    var tries = 0
+    val first = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "three\n", "specs/issue-7/tasks.md" -> "x\n")(1 -> "Said three")
+      else
+        tries += 1
+        changes("src/app.txt" -> s"two $tries\n", "specs/issue-7/done.md" -> "x\n")(1 -> "a", 2 -> "b", 3 -> "c")
+    }
+    val failing: Path => (String, Option[Boolean]) =
+      _ => "compiled\nCountTest > says three FAILED: expected three\n1 of 1 failed" -> Some(false)
+    val store = Pipeline.Store(root)
+    var run = Pipeline.create(issue, "").copy(allowTests = true)
+    run = Pipeline.drive(run, PipelineWork(root, () => Some(first), () => None, tasks, check = failing), store.save)
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose))
+    run = Pipeline.remark(run, Stage.Propose, Vector("Say three, not two"))
+    run = Pipeline.drive(run, PipelineWork(root, () => Some(first), () => None, tasks, check = failing), store.save)
+    run = Pipeline.approve(run, Stage.Propose)
+    store.save(run)
+    run = Pipeline.drive(run, PipelineWork(root, () => Some(first), () => None, tasks, check = failing), store.save)
+    assertEquals(run.step(Stage.Apply).status, Status.Failed, run.journal.mkString("\n"))
+    // A restart: the run comes from its file; another model answers.
+    val back = Pipeline.Store(root).runs.find(_.id == run.id).get
+    val other = Played(_ => changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")(), "Other")
+    val after = Pipeline.drive(
+      Pipeline.redo(back, Stage.Apply),
+      PipelineWork(root, () => Some(other), () => None, tasks, check = passing),
+      store.save
+    )
+    val asked = other.asked.head
+    assert(asked.contains("WHERE THE TASK STANDS"), asked.take(4000))
+    assert(asked.contains("- Propose approved by the person"), asked.take(4000))
+    assert(asked.contains("remark 1 of the person: Say three, not two — settled: Said three"), asked.take(4000))
+    assert(asked.contains("The first check that did not pass: CountTest > says three FAILED: expected three"), asked)
+    assert(asked.contains("Go on from this check"), asked.take(4000))
+    assert(asked.contains("Never weaken a test."), asked.take(4000))
+    val context = after.step(Stage.Apply).context.get
+    assertEquals(context.model, "Other")
+    assert(context.of(SentContext.Part.Decisions).exists(_.name == "where the task stands"), context.toString)
+    assert(context.of(SentContext.Part.Rules).exists(_.name == "AGENTS.md"), context.toString)
   }

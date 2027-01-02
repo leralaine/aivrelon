@@ -294,6 +294,9 @@
 .chat-bubble.pending { -fx-opacity: 0.75; }
 .chat-role { -fx-font-size: 0.85em; -fx-font-weight: bold; -fx-text-fill: -forge-muted; }
 .chat-text { -fx-line-spacing: 2px; }
+.context-view { -fx-padding: 6px 0 0 0; -fx-spacing: 2px; }
+.context-warning { -fx-text-fill: -forge-warning; }
+.context-note { -fx-text-fill: -forge-muted; -fx-font-style: italic; }
 .composer { -fx-padding: 6px; }
 .composer .text-area { -fx-background-color: transparent; -fx-border-color: transparent; -fx-pref-height: 58px; }
 .composer .primary-button { -fx-background-radius: 15px; -fx-border-radius: 15px; -fx-padding: 4px 8px; }
