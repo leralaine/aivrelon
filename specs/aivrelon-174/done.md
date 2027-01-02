@@ -34,6 +34,11 @@ What changed:
   (`Screen.refresh`) lists tasks made elsewhere, reads the task on screen again when another view moved it, and
   makes the tabs read the working copy again; choosing a tab again reads it again. Messages of issue runs reach the
   AI through aivrelon-173 (65370c9), merged here.
+- The third Codex review of PR 45 (small remarks, fixed without another review round):
+  - the Issue to Pull Request window of a linked working copy uses the tasks of its main checkout, as AI mode does,
+    so `/task` and AI mode show one list;
+  - a remark refused because another view moved the task, or ran it, stays in the message field;
+  - a diff that arrives late for another task or file is dropped.
 - `resources/styles.css`: the switch and the screen's background from the theme's tokens.
 - `docs/guide.md`: an AI mode section.
 
@@ -61,6 +66,9 @@ Checks that ran:
 - After the second Codex review, with aivrelon-173 merged: `scripts/check.sh AiScreenTest PipelineTest
   PipelineWorkTest PipelineWindowTest AppAiModeTest AppLocalTaskTest` under the shared lock passed (4, 18, 9, 7, 2
   and 1 tests; AiScreenTest: Go on with a task another view moved on, and a task made elsewhere listed on return).
+- After the third Codex review: `scripts/check.sh AiScreenTest AppLocalTaskTest PipelineWindowTest AppAiModeTest`
+  under the shared lock passed (5, 1, 7 and 2 tests; AiScreenTest: a refused remark stays). The shared home of the
+  Issue to Pull Request window in a linked working copy and the late diff are not covered by a test.
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:
