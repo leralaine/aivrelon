@@ -20,8 +20,16 @@ class PipelineWindowTest extends UiSuite:
         val open = progress.now.step(stage).open
         done :+= stage -> open.size
         progress.keep(run => Pipeline.answered(run, stage, open.map(_.id -> ("done", true)).toMap))
-        if stage == Stage.Apply then progress.keep(_.copy(pull = 9, pullUrl = "https://github.com/o/r/pull/9"))
-        Outcome(None, stage.title + " done", Vector(s"specs/issue-7/${stage.title.toLowerCase}.md"))
+        // Apply first commits locally and waits for Publish; after Publish it opens the pull request.
+        val publishing = stage == Stage.Apply && progress.now.publish
+        if publishing then progress.keep(_.copy(pull = 9, pullUrl = "https://github.com/o/r/pull/9", draft = ""))
+        else if stage == Stage.Apply then progress.keep(_.copy(draft = "abc1234"))
+        Outcome(
+          None,
+          stage.title + " done",
+          Vector(s"specs/issue-7/${stage.title.toLowerCase}.md"),
+          waits = stage == Stage.Apply && !publishing
+        )
     def refresh(run: Run) = Right(run)
     def merge(run: Run) =
       merged += 1
@@ -81,7 +89,13 @@ class PipelineWindowTest extends UiSuite:
       case box: CheckBox if box.getAccessibleText.startsWith("Archive:") => box
     }.get.fire())
     press(view, "Approve")
-    waitFor("apply waits")(gate(view).startsWith("Apply waits for you"))
+    waitFor("apply waits for Publish")(gate(view).contains("Publish pushes it"))
+    assert(disabled(view, "Merge…"), "nothing is pushed yet")
+    assert(on(nodes(view).collectFirst { case b: Button if b.getText == "Publish" => b.isVisible }.contains(true)))
+    press(view, "Publish")
+    waitFor("apply waits with the pull request")(
+      gate(view).startsWith("Apply waits for you") && !gate(view).contains("Publish")
+    )
     assert(!disabled(view, "Merge…"))
     press(view, "Merge…")
     waitFor("merged")(hands.merged == 1)
@@ -94,7 +108,10 @@ class PipelineWindowTest extends UiSuite:
     waitFor("archived")(Pipeline.Store(root).archived.nonEmpty)
     assertEquals(Pipeline.Store(root).runs, Vector.empty)
     assert(Pipeline.Store(root).archived.head.archived)
-    assertEquals(hands.done.map(_._1), Vector(Stage.Explore, Stage.Propose, Stage.Propose, Stage.Apply, Stage.Archive))
+    assertEquals(
+      hands.done.map(_._1),
+      Vector(Stage.Explore, Stage.Propose, Stage.Propose, Stage.Apply, Stage.Apply, Stage.Archive)
+    )
   }
 
   test("runs saved before are shown again when the window opens") {

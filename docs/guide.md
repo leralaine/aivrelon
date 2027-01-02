@@ -386,11 +386,16 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   window, and its answer waits in Proposals until you accept it.
 - **Tools → Issue to Pull Request** — a GitHub issue becomes a pull request in stages, one after another: explore
   writes `specs/<branch>/explore.md`, propose `spec.md` and `tasks.md`, apply the code, its tests and `done.md`, then
-  commits, pushes and opens the pull request; failed checks and review comments of bots come back as remarks. Archive
-  removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes on**; by
-  default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the AI must
-  answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a sign-in to
-  GitHub (the Pull Requests tab) and an assistant; the code of apply is pushed, so start only from an issue you trust.
+  commits in the working copy only the files the stages wrote (any other changed file is left out and named). Without
+  **Allow tests** apply fails with "Checks were not run" and the work stays a local draft. When the checks passed,
+  apply waits with the local commit, also when the AI goes on: **Publish** pushes that commit and opens the pull
+  request, and from then on failed checks and review comments of bots come back as remarks and later rounds push. If
+  the commit or the task's files changed after you pressed Publish, nothing is pushed and Publish is asked again.
+  Archive removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes
+  on**; by default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the
+  AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
+  sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
+  apply, so start only from an issue you trust.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

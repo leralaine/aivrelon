@@ -68,6 +68,51 @@ class PipelineTest extends munit.FunSuite:
     assert(Pipeline.drive(Pipeline.redo(failed, Stage.Archive), work, _ => ()).archived)
   }
 
+  test("Publish is only for an apply that waits with a checked draft; a stage that says it waits, waits") {
+    val work = Done()
+    val waiting = Pipeline.drive(
+      Pipeline.approve(Pipeline.drive(Pipeline.create(issue, "o/r"), work, _ => ()), Stage.Propose),
+      work,
+      _ => ()
+    )
+    assertEquals(waiting.waiting.map(_.stage), Some(Stage.Apply))
+    intercept[IllegalArgumentException](Pipeline.publish(waiting))
+    intercept[IllegalArgumentException](Pipeline.publish(Pipeline.create(issue, "o/r").copy(draft = "abc1234")))
+    val ready = waiting.copy(draft = "abc1234")
+    intercept[IllegalArgumentException](Pipeline.publish(Pipeline.added(ready, Stage.Apply, Vector(Remark(0, "no")))))
+    val published = Pipeline.publish(ready)
+    assert(published.publish)
+    assertEquals(published.step(Stage.Apply).status, Status.Pending)
+    assert(published.journal.last.text.contains("approved publishing abc1234"))
+    val back = Pipeline.Store.read(Pipeline.Store.json(published).toString)
+    assertEquals((back.publish, back.draft), (true, "abc1234"))
+    val old = Pipeline.Store.json(Pipeline.create(issue, "o/r"))
+    old.remove("publish")
+    old.remove("draft")
+    assertEquals(Pipeline.Store.read(old.toString).publish, false)
+    old.addProperty("pull", 3)
+    assertEquals(Pipeline.Store.read(old.toString).publish, true)
+
+    // A publish that failed (the network, say) keeps publishing allowed; remarks or Redo ask for new work, so the old
+    // draft is not pushed in its place.
+    val failed =
+      Pipeline.finished(published.copy(draft = "abc1234"), Stage.Apply, Some("push failed"), "", Vector.empty)
+    assertEquals(failed.step(Stage.Apply).status, Status.Failed)
+    val remarked = Pipeline.remark(failed, Stage.Apply, Vector("Say four, not three"))
+    assertEquals((remarked.publish, remarked.draft), (true, ""))
+    assertEquals(Pipeline.redo(failed, Stage.Apply).draft, "")
+
+    val trusted = Pipeline.trust(waiting, Stage.Apply, true)
+    assertEquals(
+      Pipeline.finished(trusted, Stage.Apply, None, "w", Vector.empty).step(Stage.Apply).status,
+      Status.Passed
+    )
+    assertEquals(
+      Pipeline.finished(trusted, Stage.Apply, None, "w", Vector.empty, waits = true).step(Stage.Apply).status,
+      Status.Waiting
+    )
+  }
+
   test("Remarks: the AI must answer and fix each one before the stage may ask again") {
     val waiting = Pipeline.drive(Pipeline.create(issue, "o/r"), Done(), _ => ())
     intercept[IllegalArgumentException](Pipeline.remark(waiting, Stage.Propose, Vector(" ", "")))

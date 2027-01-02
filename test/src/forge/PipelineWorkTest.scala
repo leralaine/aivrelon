@@ -78,6 +78,9 @@ class PipelineWorkTest extends munit.FunSuite:
     def forkRef(pull: Int) = None
     override def merge(repo: String, pull: PullRequest) = { merged = true; "merge" }
 
+  /** Tests of the copy that pass, as a stand-in for the real run of its tests. */
+  private val passing: Path => (String, Option[Boolean]) = _ => "1 of 1 passed" -> Some(true)
+
   private def bot(id: String, text: String) = ReviewThread(
     id,
     Some("src/app.txt"),
@@ -106,9 +109,9 @@ class PipelineWorkTest extends munit.FunSuite:
         changes("src/app.txt" -> "three\n")(1 -> "The check passes now", 2 -> "It says three")
       else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "Two for now\n")()
     }
-    val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => ())
+    val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => (), check = passing)
     val store = Pipeline.Store(root)
-    var run = Pipeline.create(issue, "o/r").copy(reviewMinutes = 0)
+    var run = Pipeline.create(issue, "o/r").copy(reviewMinutes = 0, allowTests = true)
     run = Pipeline.drive(run, work, store.save)
     assertEquals(run.waiting.map(_.stage), Some(Stage.Propose), run.journal.mkString("\n"))
     assert(ai.asked(1).contains("Explore may write only into specs/issue-7/, not src/app.txt"), ai.asked(1))
@@ -124,7 +127,17 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(Files.readString(copy.resolve("specs/issue-7/spec.md")), "Count to three\n")
 
     run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
+    // The checks passed: a local commit that waits for Publish, nothing pushed.
     assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    assert(run.step(Stage.Apply).words.contains("nothing is pushed"), run.step(Stage.Apply).words)
+    assertEquals(run.draft, git(copy, "rev-parse", "HEAD").trim)
+    assertEquals(hub.opened, Vector.empty)
+    assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+    assertEquals(store.runs.head.draft, run.draft)
+
+    run = Pipeline.drive(Pipeline.publish(run), work, store.save)
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    assert(run.publish && run.draft.isEmpty)
     assertEquals((run.pull, run.pullUrl), (9, "https://github.com/o/r/pull/9"))
     assertEquals(hub.opened.map(o => (o._1, o._3, o._4)), Vector(("Count to three", "issue-7", "main")))
     assert(hub.opened.head._2.startsWith("Closes #7\n\nCount to three"), hub.opened.head._2)
@@ -193,6 +206,7 @@ class PipelineWorkTest extends munit.FunSuite:
     // No GitHub at all: the AI's file under a dot is refused, then the commit stays in the copy and so does the branch.
     val local = unsigned.copy(
       repo = "",
+      allowTests = true,
       steps = unsigned.steps.map(step =>
         if step.stage == Stage.Apply then step.copy(status = Status.Pending) else step
       )
@@ -209,7 +223,7 @@ class PipelineWorkTest extends munit.FunSuite:
     }
     val done = Pipeline.drive(
       Pipeline.redo(run, Stage.Apply),
-      PipelineWork(root, () => Some(fixed), () => None, tasks),
+      PipelineWork(root, () => Some(fixed), () => None, tasks, check = passing),
       _ => ()
     )
     assert(done.archived, done.journal.mkString("\n"))
@@ -229,12 +243,146 @@ class PipelineWorkTest extends munit.FunSuite:
       // The same text again: nothing to commit, the check fails at the same commit.
       else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "x\n")(1 -> "Fixed, I think")
     }
-    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(reviewMinutes = 0))((run, stage) =>
-      Pipeline.trust(run, stage, true)
+    // Publishing is allowed for the branch before the run.
+    val trusted = Stage.values.foldLeft(
+      Pipeline.create(issue, "o/r").copy(reviewMinutes = 0, allowTests = true, publish = true)
+    )((run, stage) => Pipeline.trust(run, stage, true))
+    val run = Pipeline.drive(
+      trusted,
+      PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => (), check = passing),
+      _ => ()
     )
-    val run =
-      Pipeline.drive(trusted, PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => ()), _ => ())
     assertEquals(run.step(Stage.Apply).status, Status.Failed, run.journal.mkString("\n"))
     assertEquals(run.step(Stage.Apply).words, "Still failing at the same commit, the answer changed nothing: test")
     assert(!run.archived)
+  }
+
+  test("tests not allowed: a local draft without the stray file, nothing is pushed") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val hub = Hub(server)
+    val copy = tasks.resolve(root.getFileName.toString + "-issue-7")
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else
+        // Something else writes into the working copy while apply works.
+        Files.writeString(copy.resolve("stray.log"), "left by a tool\n")
+        changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    // Even with publishing allowed, work whose tests did not run is not pushed.
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(publish = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val run = Pipeline.drive(trusted, PipelineWork(root, () => Some(ai), () => Some(hub), tasks), _ => ())
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, run.journal.mkString("\n"))
+    assert(apply.words.startsWith("Checks were not run"), apply.words)
+    assert(apply.words.contains("left out of the commit, the task did not write them: stray.log"), apply.words)
+    assert(run.journal.exists(_.text.contains("left out of the commit")))
+    assertEquals(run.draft, "")
+    assertEquals(hub.opened, Vector.empty)
+    assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+    assertEquals(
+      git(copy, "show", "--name-only", "--format=", "HEAD").linesIterator.filter(_.nonEmpty).toVector.sorted,
+      Vector(
+        "specs/issue-7/done.md",
+        "specs/issue-7/explore.md",
+        "specs/issue-7/spec.md",
+        "specs/issue-7/tasks.md",
+        "src/app.txt"
+      )
+    )
+    assertEquals(git(copy, "status", "--porcelain").trim, "?? stray.log")
+    intercept[IllegalArgumentException](Pipeline.publish(run))
+  }
+
+  test("checks passed: a local commit that waits for Publish; a change after the approval is not pushed") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val hub = Hub(server)
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    // The tests leave a file of their own behind.
+    val check: Path => (String, Option[Boolean]) = copy =>
+      Files.writeString(copy.resolve("test-output.txt"), "ok\n")
+      "1 of 1 passed" -> Some(true)
+    val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => (), check = check)
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(allowTests = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val run = Pipeline.drive(trusted, work, _ => ())
+    val copy = run.copy.get
+    // A green round publishes nothing, even when the AI goes on.
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    assert(!run.archived)
+    assertEquals(run.draft, git(copy, "rev-parse", "HEAD").trim)
+    assertEquals(git(copy, "log", "-1", "--format=%s").trim, "issue-7: Count to three")
+    assert(run.step(Stage.Apply).words.contains("test-output.txt"), run.step(Stage.Apply).words)
+    assertEquals(git(copy, "status", "--porcelain").trim, "?? test-output.txt")
+    assertEquals(hub.opened, Vector.empty)
+    assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+
+    // The person pressed Publish, then a file of the task changed: nothing is pushed and Publish is asked again.
+    val approved = Pipeline.publish(run)
+    Files.writeString(copy.resolve("src/app.txt"), "four\n")
+    val after = Pipeline.drive(approved, work, _ => ())
+    val apply = after.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, after.journal.mkString("\n"))
+    assert(apply.words.startsWith("Files changed after your approval: src/app.txt"), apply.words)
+    assert(!after.publish && after.draft.isEmpty)
+    assertEquals(hub.opened, Vector.empty)
+    assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+  }
+
+  test("a tracked file changed outside the task stops the checks; the files written are kept before the checks") {
+    val (root, server) = project(remote = true)
+    Files.writeString(root.resolve("build.cfg"), "level = 1\n")
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "config")
+    git(root, "push", "origin", "main")
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val copy = tasks.resolve(root.getFileName.toString + "-issue-7")
+    var touch = true
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else
+        // A tool changes the build's settings while apply works; the tests would pass only with it.
+        if touch then Files.writeString(copy.resolve("build.cfg"), "level = 2\n")
+        changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    var latest = Option.empty[Pipeline.Run]
+    var checked = Vector.empty[Vector[String]]
+    val check: Path => (String, Option[Boolean]) = _ =>
+      checked :+= latest.fold(Vector.empty[String])(_.step(Stage.Apply).files)
+      "1 of 1 passed" -> Some(true)
+    val work = PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), check = check)
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(allowTests = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val run = Pipeline.drive(trusted, work, saved => latest = Some(saved))
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, run.journal.mkString("\n"))
+    assert(apply.words.startsWith("Files outside the task changed: build.cfg"), apply.words)
+    assertEquals(checked, Vector.empty, "the checks did not run")
+    assertEquals(run.draft, "")
+    assertEquals(git(copy, "log", "-1", "--format=%s").trim, "config", "nothing was committed")
+
+    // Undone, the next try checks and commits; the written files were saved before the checks ran.
+    git(copy, "checkout", "--", "build.cfg")
+    touch = false
+    // The list the failed try kept is cleared, so that only what this try keeps before its checks is seen.
+    val cleared = Pipeline.wrote(Pipeline.redo(run, Stage.Apply), Stage.Apply, Vector.empty)
+    val again = Pipeline.drive(cleared, work, saved => latest = Some(saved))
+    assertEquals(again.step(Stage.Apply).status, Status.Waiting, again.journal.mkString("\n"))
+    assertEquals(checked.size, 1)
+    assert(checked.head.contains("src/app.txt") && checked.head.contains("specs/issue-7/done.md"), checked.toString)
+    assertEquals(again.draft, git(copy, "rev-parse", "HEAD").trim)
   }
