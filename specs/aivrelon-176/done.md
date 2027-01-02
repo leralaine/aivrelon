@@ -43,7 +43,13 @@ Checks:
 - `scripts/check.sh AppContextViewTest AppAgentChatTest AppAgentChatRestoreTest` — passed (one earlier run of the three
   together failed in `AppAgentChatRestoreTest.beforeAll`, "the project is opened", while other sessions ran their full
   suites; it passed alone and together on the next runs).
-- `scripts/check.sh --all` — see the PR.
+- `scripts/check.sh --all` under the shared lock: exit 0, 180 suites, on 6774aff (the last review fix but one). On
+  45caa97 (one regex more) four suites failed in the start-up of the window or in saved settings
+  (`AppContextViewTest`, `AppTabsTest`, `PluginTest`, `LaunchTest`) while other sessions ran tests at the same time;
+  `scripts/check.sh AppContextViewTest AppTabsTest PluginTest LaunchTest` under the lock then passed.
+- Linux CI of GitHub: green on every push.
+- Codex review: six rounds, every remark fixed and answered. The last commit was not reviewed: Codex reported that
+  its usage limit for code reviews was reached.
 
 Not checked or left for later:
 
