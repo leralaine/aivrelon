@@ -12,9 +12,10 @@ import scala.util.{Failure, Success, Try}
 
 import Pipeline.{Run, Stage, Status}
 
-/** Tools → Issue to Pull Request: a feature made from a GitHub issue, drawn as its stages one after another. Each stage
-  * has its switch; a stage that waits has Approve, Redo and Remarks, and apply with a checked local commit has Publish.
-  * Merging is a button of its own and asks first.
+/** Tools → Issue to Pull Request: a feature made from a GitHub issue, or a local task from a message of the person,
+  * drawn as its stages one after another. Each stage has its switch; a stage that waits has Approve, Redo and Remarks,
+  * and apply with a checked local commit has Publish. Questions of the AI wait for the person's answers, and the dialog
+  * of the run is shown. Merging is a button of its own and asks first.
   */
 object PipelineWindow:
   /** GitHub, the AI and the working copies for the window; a test gives stand-ins. */
@@ -54,7 +55,7 @@ object PipelineWindow:
   case class Question(headline: String, words: String, action: String, danger: Boolean)
 
   /** `open` opens the working copy as a project, `browse` the pull request, `confirm` asks before merging or finishing
-    * without publishing.
+    * without publishing. `start` is a message to start a local task with as soon as the window has read its runs.
     */
   def content(
     root: Path,
@@ -62,8 +63,28 @@ object PipelineWindow:
     confirm: Question => Boolean,
     open: Path => Unit = _ => (),
     browse: String => Unit = _ => (),
-    every: javafx.util.Duration = javafx.util.Duration.seconds(60)
-  ): VBox = View(root, hands, confirm, open, browse, every).whole
+    every: javafx.util.Duration = javafx.util.Duration.seconds(60),
+    start: Option[String] = None
+  ): VBox = View(root, hands, confirm, open, browse, every, start).whole
+
+  private final class TaskStarter(val task: String => Unit)
+  private val starter = "aivrelon.pipeline.start"
+
+  /** Starts a local task in a window `content` made; false when the node is not such a window. */
+  def startTask(view: javafx.scene.Node, message: String): Boolean =
+    view.getProperties.get(starter) match
+      case found: TaskStarter =>
+        found.task(message)
+        true
+      case _ => false
+
+  /** A message of a run's dialog as the window shows it. */
+  def line(turn: ChatTurn): String =
+    val who = turn.role match
+      case ChatTurn.Role.Person   => "You"
+      case ChatTurn.Role.Agent    => "AI"
+      case ChatTurn.Role.Aivrelon => "aivrelon"
+    s"$who: ${turn.text}"
 
   private final class View(
     root: Path,
@@ -71,7 +92,8 @@ object PipelineWindow:
     confirm: Question => Boolean,
     open: Path => Unit,
     browse: String => Unit,
-    every: javafx.util.Duration
+    every: javafx.util.Duration,
+    start: Option[String]
   ):
     val store = Pipeline.Store(root)
     var shown = Option.empty[Run]
@@ -101,6 +123,75 @@ object PipelineWindow:
     issues.valueProperty.addListener((_, _, chosen) =>
       Option(chosen).foreach(one => branch.setText(Pipeline.branchFor(one)))
     )
+
+    // A local task from a message: no issue and no GitHub.
+    val message = TextField()
+    message.setPromptText("Or describe a task: Add search to the settings")
+    message.setAccessibleText("Task")
+    HBox.setHgrow(message, Priority.ALWAYS)
+    def startTask(text: String): Unit =
+      Try(Pipeline.local(text)) match
+        case Failure(problem) => say(Pipeline.said(problem))
+        case Success(run)     =>
+          message.clear()
+          following = true
+          keep(run)
+          drive(run)
+    message.setOnAction(_ => startTask(message.getText))
+    val startLocal = Ui.button("Start task", "primary-button")(startTask(message.getText))
+    startLocal.setTooltip(Tooltip("Makes a local task of the message: it needs no issue and no GitHub"))
+
+    // Questions of the AI: each waits for an answer, one of its options or the person's own words.
+    val questionsBox = VBox(8)
+    questionsBox.setAccessibleText("Questions")
+    var askedNow = ("", Vector.empty[Int])
+    def questions(run: Run): Unit =
+      val open = run.questions
+      val key = run.id -> open.map(_.id)
+      // Made anew only when the questions change, so that an answer being typed stays.
+      if key != askedNow then
+        askedNow = key
+        questionsBox.getChildren.setAll(open.map { one =>
+          val answer = TextField()
+          answer.setPromptText("Your answer")
+          answer.setAccessibleText(s"Answer to question ${one.id}")
+          HBox.setHgrow(answer, Priority.ALWAYS)
+          def give(text: String): Unit =
+            if shown.exists(Pipeline.underWay) then say("Wait until the stage ends")
+            else act(Pipeline.decide(_, one.id, text))
+          answer.setOnAction(_ => give(answer.getText))
+          val choices = one.options.map(option => Ui.button(option)(give(option)): Node)
+          VBox(
+            4,
+            Ui.label(s"Question ${one.id}: ${one.question}", "window-title wrap"),
+            Ui.row((choices ++ Vector(answer, Ui.button("Answer", "primary-button")(give(answer.getText))))*)
+          ): Node
+        }.asJava)
+      questionsBox.setVisible(open.nonEmpty)
+      questionsBox.setManaged(open.nonEmpty)
+
+    // The dialog of the run, and a message to add to it.
+    val dialog = TextArea()
+    dialog.setEditable(false)
+    dialog.setWrapText(true)
+    dialog.setPrefRowCount(6)
+    dialog.setAccessibleText("Dialog")
+    val saying = TextField()
+    saying.setPromptText("A message for the task: the next question to the AI carries it")
+    saying.setAccessibleText("Message")
+    HBox.setHgrow(saying, Priority.ALWAYS)
+    def tell(): Unit =
+      shown.foreach { run =>
+        if Pipeline.underWay(run) then say("Wait until the stage ends: its work would not keep the message")
+        else
+          Try(Pipeline.message(run, saying.getText)) match
+            case Failure(problem) => say(Pipeline.said(problem))
+            case Success(next)    =>
+              saying.clear()
+              keep(next)
+      }
+    saying.setOnAction(_ => tell())
+    val tellButton = Ui.button("Send")(tell())
 
     // The runs of the project.
     val runs = ComboBox[Run]()
@@ -368,6 +459,10 @@ object PipelineWindow:
       val waiting = now.waiting.filter(_ => !busy)
       val failed = now.current.filter(step => step.status == Status.Failed && !busy)
       val decide = waiting.orElse(failed)
+      questions(now)
+      dialog.setText(now.chat.map(line).mkString("\n\n"))
+      dialog.positionCaret(dialog.getLength)
+      tellButton.setDisable(busy)
       gate.setVisible(decide.nonEmpty)
       gate.setManaged(decide.nonEmpty)
       val ready = waiting.exists(_.stage == Stage.Apply) && now.draft.nonEmpty
@@ -391,9 +486,17 @@ object PipelineWindow:
       approve.setTooltip(
         if finishing then Tooltip("Ends apply without pushing; the commit stays on the local branch") else null
       )
+      val questioning = decide.exists(step => now.questions.exists(_.stage == step.stage))
       decide.foreach { step =>
         asking.setText(
           if step.status == Status.Failed then s"${step.stage.title} failed: ${step.words}"
+          else if questioning then
+            s"${step.stage.title} waits for your answers: the AI asked ${now.questions.size} " +
+              (if now.questions.size == 1 then "question" else "questions") + ", below"
+          else if ready && now.local then
+            "Apply waits for you: the checks passed and the work is committed locally, nothing is pushed. Publish " +
+              "pushes the branch (a local task opens no pull request); or finish without publishing, have it done " +
+              "again, or write remarks"
           else if step.stage.waitsBefore then s"${step.stage.title} waits for your approval before it starts"
           else if ready then
             "Apply waits for you: the checks passed and the work is committed locally, nothing is pushed. Publish " +
@@ -401,7 +504,7 @@ object PipelineWindow:
               "remarks"
           else s"${step.stage.title} waits for you: approve it, have it done again, or write remarks"
         )
-        approve.setDisable(step.status != Status.Waiting)
+        approve.setDisable(step.status != Status.Waiting || questioning)
         redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed)
         remarks.setDisable(step.stage.waitsBefore)
       }
@@ -435,7 +538,7 @@ object PipelineWindow:
         case Failure(problem) => say(InBackground.message(problem))
       }
     }
-    val start = Ui.button("Start", "primary-button") {
+    val begin = Ui.button("Start", "primary-button") {
       Option(issues.getValue) match
         case None        => say("Load the issues and choose one first")
         case Some(issue) =>
@@ -478,7 +581,10 @@ object PipelineWindow:
       case Success(found) =>
         runs.getItems.setAll(found.asJava)
         found.headOption.foreach(show)
-      case Failure(problem) => say(InBackground.message(problem))
+        start.foreach(startTask)
+      case Failure(problem) =>
+        say(InBackground.message(problem))
+        start.foreach(startTask)
     }
 
     val scroll = javafx.scene.control.ScrollPane(stages)
@@ -486,11 +592,15 @@ object PipelineWindow:
     scroll.setPrefHeight(130)
     val whole: VBox = VBox(
       10,
-      Ui.row(Ui.label("Issue:", "muted"), issues, load, Ui.label("Branch:", "muted"), branch, start),
+      Ui.row(Ui.label("Issue:", "muted"), issues, load, Ui.label("Branch:", "muted"), branch, begin),
+      Ui.row(Ui.label("Task:", "muted"), message, startLocal),
       Ui.row(Ui.label("Pipeline:", "muted"), runs),
       scroll,
       gate,
+      questionsBox,
       detail,
+      dialog,
+      Ui.row(saying, tellButton),
       Ui.row(go, halt, copy, pull, merge, Ui.space(), allow, Ui.label("Bots' review, minutes:", "muted"), minutes),
       journal,
       Ui.label(
@@ -498,7 +608,9 @@ object PipelineWindow:
           "commits them in the working copy, archive puts the working copy away and keeps a branch whose commit " +
           "the remote does not have. Without Allow tests " +
           "the work stays a local draft. Publish pushes a checked commit and opens the pull request, so the checks " +
-          "of the repository run its code: start only from an issue whose text you trust.",
+          "of the repository run its code: start only from an issue whose text you trust. A task from a message " +
+          "needs no issue or GitHub: its AI may ask you questions, which wait for your answers, it writes one " +
+          "requirements.md, and Publish only pushes its branch.",
         "muted wrap"
       ),
       note
@@ -506,6 +618,7 @@ object PipelineWindow:
     refresh()
     gate.setVisible(false)
     gate.setManaged(false)
+    whole.getProperties.put(starter, TaskStarter(startTask))
     Ui.whenClosed(whole) {
       closed = true
       saver.shutdown()

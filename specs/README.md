@@ -174,5 +174,6 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-170](aivrelon-170/spec.md) | Verify passes only when every criterion is proved | Merged |
 | [aivrelon-171](aivrelon-171/spec.md) | Archive moves stray files aside; finish without publishing asks first | Merged |
 | [aivrelon-172](aivrelon-172/spec.md) | Run checks on the draft without asking the AI | Merged |
+| [aivrelon-173](aivrelon-173/spec.md) | Local AI task from a plain message | Merged |
 | [aivrelon-175](aivrelon-175/spec.md) | Specifications for AI-first features: processes and an agent swarm | Merged |
 | [aivrelon-185](aivrelon-185/spec.md) | Full test runs in parallel: preferences of each run in memory | Merged |

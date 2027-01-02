@@ -473,6 +473,16 @@ private[forge] trait IdeAssistant:
       aiInput.clear()
       modelCommand(userPrompt.stripPrefix("/model").trim)
       return
+    // A local task: the pipeline takes the message, with its own dialog, decisions and requirements.
+    if typed && (userPrompt == "/task" || userPrompt.startsWith("/task ")) then
+      val task = userPrompt.stripPrefix("/task").trim
+      if task.isEmpty then setStatus("Write the task after /task, for example: /task Add search to the settings")
+      else if project.isEmpty then setStatus("Open a project folder first")
+      else
+        aiInput.clear()
+        appendChat("system", "Started a local task in Tools → Issue to Pull Request: " + task.linesIterator.next())
+        showPipeline(Some(task))
+      return
     if aiBusy then
       setStatus("Wait for a response or press Stop")
       return
