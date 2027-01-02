@@ -532,6 +532,12 @@ private[forge] trait IdeViews:
       refreshTabs()
     )
     state.consoleAtStart.addListener((_, _, now) => bottomTabs.setVisible(now))
+    // Kept at once, not only when the window closes: a look chosen and then lost to a crash is chosen twice.
+    state.railNames.addListener((_, _, now) =>
+      Settings.railNames(preferences) = now.booleanValue
+      preferences.flush()
+      refreshNavigation()
+    )
     // The setup's tool counts only where the project does not tell its own.
     state.tool.addListener((_, _, _) => showProjectTool())
     watchChosenTool()

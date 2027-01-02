@@ -55,6 +55,9 @@ object Settings:
   val iconDepth: Setting[Int] = Setting("icon.depth", 0)
   val iconKept: Setting[Boolean] = Setting("icon.kept", false)
   val iconTheme: Setting[Boolean] = Setting("icon.theme", true)
+
+  /** The left rail shows the names of its buttons next to their icons (aivrelon-169). */
+  val railNames: Setting[Boolean] = Setting("rail.names", false)
   val iconVivid: Setting[Int] = Setting("icon.vivid", 100)
   val importsAuto: Setting[Boolean] = Setting("imports.auto", true)
   val importsFold: Setting[Boolean] = Setting("imports.fold", true)

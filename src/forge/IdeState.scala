@@ -27,6 +27,9 @@ final class IdeState:
   val iconVivid = javafx.beans.property.SimpleIntegerProperty(100)
   val iconDepth = javafx.beans.property.SimpleIntegerProperty(0)
   val iconMatchesTheme = SimpleBooleanProperty(true)
+
+  /** The left rail shows the names of its buttons next to their icons. */
+  val railNames = SimpleBooleanProperty(false)
   val autoComplete = new SimpleBooleanProperty(true)
 
   /** Run looks for leaks and lazy loading first. */
@@ -134,6 +137,7 @@ final class IdeState:
     iconVivid.set(Settings.iconVivid(preferences).max(0).min(100))
     iconDepth.set(Settings.iconDepth(preferences).max(0).min(100))
     iconMatchesTheme.set(Settings.iconTheme(preferences))
+    railNames.set(Settings.railNames(preferences))
     autoComplete.set(Settings.completeAuto(preferences))
     analyzeBeforeRun.set(Settings.analyzeRun(preferences))
     keymap.set(Keymap.of(Settings.keysSet(preferences)).title)
@@ -183,6 +187,7 @@ final class IdeState:
     Settings.iconVivid(preferences) = iconVivid.get()
     Settings.iconDepth(preferences) = iconDepth.get()
     Settings.iconTheme(preferences) = iconMatchesTheme.get()
+    Settings.railNames(preferences) = railNames.get()
     Settings.completeAuto(preferences) = autoComplete.get()
     Settings.analyzeRun(preferences) = analyzeBeforeRun.get()
     Settings.keysSet(preferences) = keymap.get()

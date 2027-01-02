@@ -170,3 +170,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-166](aivrelon-166/spec.md) | Agent chat: dialog history, permission requests, reading in plan mode | Merged |
 | [aivrelon-167](aivrelon-167/spec.md) | Pipeline: keep checks apart from publishing | Merged |
 | [aivrelon-168](aivrelon-168/spec.md) | Passport: verdict per test, not per file | Merged |
+| [aivrelon-169](aivrelon-169/spec.md) | Left panel: show tool names | Merged |

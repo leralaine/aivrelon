@@ -227,6 +227,12 @@ private[forge] trait IdeSetup:
           SetupEntry("Theme", "Light, dark or colourful", () => themeChoice(), words = "dark light colour color"),
           SetupEntry("Accent", "The colour of buttons and marks", () => accentChoice(), words = "colour color"),
           SetupEntry("Size of the text", "In menus and panels", () => sizeChoice(), words = "font interface"),
+          SetupEntry(
+            SettingsPages.railNames,
+            "The names next to the icons, for tools you do not know yet",
+            check(state.railNames),
+            words = "rail sidebar labels names icons"
+          ),
           SetupEntry("Darkness", "", () => level(state.darkness, "Light", "Dark", "Darkness"), rare = true),
           SetupEntry(
             "Theme strength",

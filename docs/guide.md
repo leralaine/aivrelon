@@ -227,6 +227,10 @@ translucent ones. Notepad always uses flat panels, and Contrast ignores both sli
 The glass is drawn with translucency, highlights and shadows. JavaFX cannot blur
 the content behind a panel.
 
+**Show tool names on the left panel** makes the rail wider and writes the name of every tool next to its icon,
+plugin buttons included. It is off at first and kept as soon as it changes. Whatever it says, the tooltip of a tool
+gives its full name and what it does.
+
 ## Plugins
 
 Settings → Plugins installs plugins: buttons, AI requests, snippets, themes and panels. How to make one, with or without code, is in [docs/plugins](plugins/README.md).

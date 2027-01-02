@@ -180,6 +180,14 @@
 .rail-scroll, .rail-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; -fx-border-color: transparent; }
 /* The gaps of the rail are set by the code to fit its height (IdeSides.fitRail): a -fx-spacing here took them back. */
 .nav-rail { -fx-min-width: 60px; -fx-pref-width: 60px; -fx-padding: 11px 0; }
+/* With names on (Settings → Appearance), the rail is wider and every button shows its name after its icon. */
+.nav-rail.named { -fx-min-width: 176px; -fx-pref-width: 176px; }
+.nav-rail.named .nav-button {
+    -fx-min-width: 160px; -fx-pref-width: 160px; -fx-max-width: 160px; -fx-padding: 0 8px;
+    -fx-graphic-text-gap: 9px; -fx-text-overrun: ellipsis;
+}
+/* The name of the selected tool stands on the accent, like its icon. */
+.nav-rail.named .nav-button.selected { -fx-text-fill: -forge-on-accent; }
 .glass-panel { -fx-background-color: -forge-panel; -fx-border-color: -forge-highlight -forge-border transparent -forge-border; -fx-effect: dropshadow(gaussian, -forge-shadow, 20, 0, 0, 5); }
 .side-content { -fx-background-radius: 14px 0 0 0; -fx-border-radius: 14px 0 0 0; }
 .pane-header { -fx-min-height: 46px; -fx-pref-height: 46px; -fx-padding: 0 8px 0 14px; -fx-border-color: transparent transparent -forge-border transparent; }
@@ -363,6 +371,9 @@
     -fx-background-color: -forge-raised; -fx-background-radius: 11px; -fx-border-color: -forge-border; -fx-border-radius: 11px;
 }
 .prism .nav-button { -fx-min-width: 34px; -fx-pref-width: 34px; -fx-min-height: 34px; -fx-pref-height: 34px; }
+.prism .nav-rail.named { -fx-min-width: 168px; -fx-pref-width: 168px; }
+.prism .nav-rail.named .nav-button { -fx-min-width: 156px; -fx-pref-width: 156px; -fx-max-width: 156px; }
+.prism .nav-rail.named .nav-button.selected { -fx-text-fill: -forge-accent-text; }
 .prism .nav-button.selected { -fx-background-color: -forge-selection; -fx-border-color: -forge-border; }
 .prism .nav-button.selected .line-icon { -fx-stroke: -forge-accent-text; }
 .prism .nav-button.selected .plugin-mark { -fx-text-fill: -forge-accent-text; }
