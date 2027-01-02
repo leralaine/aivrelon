@@ -132,7 +132,13 @@ class PipelineWorkTest extends munit.FunSuite:
       "## R-1 Count\n- AC-1.1 app.txt says three\n"
     )
 
+    // A message of the person while propose waits: the next question to the AI carries it, as on a local task.
+    assert(!ai.asked.head.contains("The conversation about the run"), "no dialog before a message")
+    run = Pipeline.message(run, "Keep the count in digits")
     run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
+    val applied = ai.asked.find(_.contains("Apply. Make the change")).get
+    assert(applied.contains("The conversation about the run in aivrelon"), applied)
+    assert(applied.contains("Keep the count in digits"), applied)
     // The checks passed: a local commit that waits for Publish, nothing pushed.
     assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
     assert(run.step(Stage.Apply).words.contains("nothing is pushed"), run.step(Stage.Apply).words)
@@ -256,7 +262,14 @@ class PipelineWorkTest extends munit.FunSuite:
         val requirements =
           if proposals == 1 then "Count to three\n"
           else "# Count\n\n## R-1 Say three\n\n- AC-1.1 app.txt says three\n\n## Decisions\n\n- Words\n"
-        changes("specs/task-count/requirements.md" -> requirements, "specs/task-count/tasks.md" -> "- write three\n")()
+        // On the redo it first deletes the requirements: that goes back to it, and the document stays.
+        if proposals == 3 then
+          """{"title": "Drop", "changes": [{"file": "specs/task-count/requirements.md", "content": null}], "answers": []}"""
+        else
+          changes(
+            "specs/task-count/requirements.md" -> requirements,
+            "specs/task-count/tasks.md" -> "- write three\n"
+          )()
       else changes("src/app.txt" -> "three\n", "specs/task-count/done.md" -> "AC-1.1: app.txt\n")()
     }
     val work = PipelineWork(root, () => Some(ai), () => None, tasks, pause = _ => (), check = passing)
@@ -285,6 +298,14 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(!Files.exists(copy.resolve("specs/task-count/spec.md")), "one requirements document, no spec.md")
     val features = Specs.read(copy)
     assertEquals(features.map(f => (f.name, f.requirements.map(_.id))), Vector(("task-count", Vector("R-1"))))
+
+    run = Pipeline.drive(Pipeline.redo(run, Stage.Propose), work, store.save)
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose), run.journal.mkString("\n"))
+    assert(
+      ai.asked.last.contains("specs/task-count/requirements.md must stay: write its whole new text instead of null"),
+      ai.asked.last
+    )
+    assertEquals(Specs.read(copy).map(_.name), Vector("task-count"))
 
     run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
     assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))

@@ -27,6 +27,12 @@ What changed:
 - The assistant takes `/task <message>`: it opens (or brings up) the window of the project and starts the task there.
 - `docs/guide.md` describes local tasks.
 
+- After the Codex review: an answer of the AI that deletes a file its stage must write (null content for
+  `requirements.md` on a redo of propose) goes back to it with the reason instead of deleting the document.
+- After the second Codex review: a run from a GitHub issue also carries the dialog in its prompts once the person
+  has sent a message, so a message sent with Send while a stage waits reaches the next question to the AI, as on a
+  local task; the issue itself stays data.
+
 Checks that ran:
 
 - `scripts/check.sh PipelineTest PipelineWorkTest PipelineWindowTest AppLocalTaskTest`: passed (new tests: "a local
@@ -35,6 +41,11 @@ Checks that ran:
   document…" on a real Git repository with a remote, "a task from a message: its question waits…", "a task handed to
   an open window…", and `AppLocalTaskTest` for `/task`).
 - `scripts/check.sh --all`: passed, 178 suites run, 15 skipped, 298 s, with no other full run on the machine.
+- After the first Codex fix, a locked `scripts/check.sh --all` failed only in Java Preferences tests (`ProjectTest`,
+  `AppCatalogTest`, `AppRailNamesTest`), which break when other sessions' test processes write preferences at the same
+  time; none touches this change. CI on Linux passed on 9db1dc9.
+- After the second Codex fix: `scripts/check.sh PipelineWorkTest PipelineTest PipelineWindowTest AppLocalTaskTest`,
+  under the shared lock, passed (9, 16, 6 and 1 tests).
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:
