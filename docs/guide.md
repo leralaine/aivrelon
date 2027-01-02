@@ -388,6 +388,15 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   steps from the row of kinds and drag one onto another: the second waits for the first; the menu of a step removes it
   or a link. An `agent` step, `fix: agent "make the tests pass" after test`, gives its task to the assistant of the
   window, and its answer waits in Proposals until you accept it.
+- **Tools → Proposed Changes** — a proposal is split into groups by meaning, each with its files and hunks: named by
+  the assistant, otherwise by kind (code by folder, tests, documents, specifications, build). Mark a group **Accept**,
+  **Reject** or leave it undecided, then **Apply Decisions**: the groups not decided wait. What an accepted group needs
+  of another one ("uses Synonyms") is shown before, and accepting without it asks first. **Remark on Line…** keeps a
+  remark on the chosen line; **Prepare Again** sends the group, its remarks and the files as they are now to the
+  assistant. A file you edited while the assistant prepared the proposal keeps your edit: hunks apart from it move
+  over it, the group that touches it is marked and must be prepared again or rejected. After an accept **Run Checks**
+  chooses the tests by the accepted files only, and **Commit Accepted…** commits exactly the accepted hunks, without
+  other staged files or hand edits of the same files.
 - **Tools → Issue to Pull Request** — a GitHub issue becomes a pull request in stages, one after another: explore
   writes `specs/<branch>/explore.md`, propose `spec.md` and `tasks.md`, apply the code, its tests and `done.md`, then
   commits in the working copy only the files the stages wrote (any other changed file is left out and named). Without
@@ -443,7 +452,8 @@ runs them again and merges.
 
 `aivrelon --mcp <folder>` gives an agent the project over the Model Context Protocol (standard input and output; nothing
 listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
-rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
+rejects in the window (Tools, Proposed Changes), group by group when the agent names `groups`; `base` of a change is the
+text it was written against, so that a hand edit made since then stays. `--allow run` lets it run the tests of the project, which runs the code
 of the project. `--allow pulls` lets it read pull requests and their checks with your sign-in to GitHub; `--allow post`
 lets it comment and run a check again. It does not merge.
 

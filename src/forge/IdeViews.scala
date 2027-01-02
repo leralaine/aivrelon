@@ -19,8 +19,15 @@ private[forge] trait IdeViews:
   private[forge] def showProposals(): Unit = project match
     case None       => setStatus("Open a project first")
     case Some(open) =>
-      val unsaved = () => project.fold(Set.empty[String])(_.modified.map(_.name).toSet)
-      ui.window("Proposed Changes", ProposalWindow.content(open.root, unsaved, () => reloadProject()), 760, 620).show()
+      val hooks = ChangeGroupsView.Hooks(
+        unsaved = () => project.fold(Set.empty[String])(_.modified.map(_.name).toSet),
+        changed = () => reloadProject(),
+        confirm = words => ui.confirm("Accept without what it needs?", words, "Accept"),
+        ask = (question, initial) => ui.prompt(question, "", "OK", initial),
+        provider = () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten,
+        files = () => project.fold(Vector.empty[String])(_.files.map(_.name))
+      )
+      ui.window("Proposed Changes", ProposalWindow.content(open.root, hooks), 820, 720).show()
 
   /** Tools → Flight Recorder: what happened, and separate copies of the project. */
   private[forge] def showFlight(): Unit = project match
