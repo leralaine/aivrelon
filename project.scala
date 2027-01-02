@@ -20,6 +20,9 @@
 //> using javaOpt "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"
 //> using dep com.google.googlejavaformat:google-java-format:2.0.0
 //> using test.dep org.scalameta::munit::1.3.7
+// Tests keep Java preferences in the memory of their JVM (forge.MemoryPreferencesFactory): on macOS the store of the
+// system is one file per user, and full runs in several worktrees at once lost each other's writes (aivrelon-185).
+//> using test.javaOpt "-Djava.util.prefs.PreferencesFactory=forge.MemoryPreferencesFactory"
 //> using dep com.google.code.gson:gson:2.15.0
 // The parser of Kotlin. Its formatter needs an older one and is fetched by tools/FetchKtfmt.scala, see Ktfmt.
 //> using dep org.jetbrains.kotlin:kotlin-compiler-embeddable:2.5.0
