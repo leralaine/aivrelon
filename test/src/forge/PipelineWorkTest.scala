@@ -739,6 +739,36 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(apply.words.contains("Flaky: PayTest > counts passed and failed on the same version"), apply.words)
     assertEquals(run.draft, "", "a flaky pass is not a checked draft")
     assertEquals((applyAsked(ai), run.guards.flaky), (1, Vector("PayTest > counts")))
+
+    // Run checks: one pass of the known flaky test is not enough when a run after it fails.
+    calls = 0
+    val unsteady: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      calls += 1
+      results(if calls == 2 then TestState.Failed else TestState.Passed)(copy, files)
+    val work = PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), tests = unsteady)
+    val again = Pipeline.drive(Pipeline.check(run), work, _ => ())
+    assertEquals(again.step(Stage.Apply).status, Status.Failed, again.journal.mkString("\n"))
+    assert(again.step(Stage.Apply).words.contains("failed in a run again: flaky"), again.step(Stage.Apply).words)
+    assertEquals((again.draft, calls), ("", 2))
+    // Three passes in a row: it counts again, and the checked draft waits for Publish.
+    val steady = Pipeline.drive(
+      Pipeline.check(again),
+      PipelineWork(
+        root,
+        () => Some(ai),
+        () => Some(Hub(server)),
+        tasks,
+        pause = _ => (),
+        tests = results(TestState.Passed)
+      ),
+      _ => ()
+    )
+    assertEquals(steady.step(Stage.Apply).status, Status.Waiting, steady.journal.mkString("\n"))
+    assert(
+      steady.step(Stage.Apply).words.contains("flaky before, passed three runs in a row"),
+      steady.step(Stage.Apply).words
+    )
+    assertEquals((steady.guards.flaky, steady.draft.nonEmpty), (Vector.empty, true))
   }
 
   // spec: aivrelon-180/AC-4.1
@@ -759,6 +789,26 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(apply.words.contains("Limit reached: 1 rounds"), apply.words)
     assert(apply.words.contains("What was tried:\nround 1: an error of the code"), apply.words)
     assert(one.guards.spent.tokens > 0 && one.guards.spent.millis >= 0, one.guards.spent.toString)
+
+    // An answer that takes the task over its budget is not used.
+    val (root3, server3, tasks3) = paying()
+    val long = staged(_ => changes("src/app.txt" -> ("x" * 16_000), "specs/issue-7/done.md" -> "x\n")())
+    val over = Pipeline.drive(
+      trustedRun(Pipeline.limit(_, Guards.Limits(3, 60, 3))),
+      PipelineWork(
+        root3,
+        () => Some(long),
+        () => Some(Hub(server3)),
+        tasks3,
+        pause = _ => (),
+        tests = results(TestState.Passed)
+      ),
+      _ => ()
+    )
+    val stopped3 = over.steps.find(_.status == Status.Failed).get
+    assertEquals(stopped3.stage, Stage.Apply, over.journal.mkString("\n"))
+    assert(stopped3.words.startsWith("Limit reached: 3k tokens"), stopped3.words)
+    assert(!Files.readString(over.copy.get.resolve("src/app.txt")).startsWith("xxx"), "the answer was not written")
 
     // Tokens spent already: the stage stops before it asks.
     val (root2, server2, tasks2) = paying()

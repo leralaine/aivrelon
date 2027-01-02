@@ -166,9 +166,12 @@ final class PipelineWork(
             val text = PipelineWork.prompt(run, stage, copy, seen, all, read < reads, why)
             val heard = hear(assistant.ask(text))
             progress.keep(spend(_, Guards.tokens(text, heard.getOrElse(""))))
+            // An answer that takes the task over its budget is not used.
+            val over = limited(progress, started)
             heard match
-              case Left(problem) => Left(assistant.name + " did not answer: " + problem)
-              case Right(said)   =>
+              case _ if over.nonEmpty => Left(Guards.stop(over.get, progress.now.guards.tried))
+              case Left(problem)      => Left(assistant.name + " did not answer: " + problem)
+              case Right(said)        =>
                 Battle.reply(said, all) match
                   case Battle.Reply.Read(more) if read < reads =>
                     round((seen ++ more).distinct, read + 1, repaired, None)
@@ -437,10 +440,37 @@ final class PipelineWork(
         verdict: Guards.Verdict,
         allowed: Vector[Guards.Weakening]
       ): Outcome =
-        // A test that was flaky before proves nothing now either.
-        val steady = progress.now.guards.flaky.filter(name => verdict.trial.results.exists(_.name == name))
-        val words = verdict.trial.words +
-          (if steady.isEmpty then "" else s"; flaky before, not counted as proof: ${named(steady)}")
+        // A test that was flaky on this task proves nothing by one pass: it must pass two more runs on this version.
+        val known = progress.now.guards.flaky.filter(name =>
+          verdict.trial.results.exists(one => one.name == name && one.state == TestState.Passed)
+        )
+        val unsteady = if known.isEmpty then Vector.empty else steadied(copy, progress, verdict, known)
+        if unsteady.nonEmpty then
+          progress.keep(run => run.copy(guards = run.guards.tries("flaky again: " + named(unsteady))))
+          Outcome(
+            Some(
+              s"The checks passed, but ${named(unsteady)} failed in a run again: flaky, so the pass proves nothing " +
+                "and nothing is committed. Make it steady, then Run checks"
+            ),
+            title,
+            files
+          )
+        else
+          if known.nonEmpty then
+            progress.keep(run => run.copy(guards = run.guards.copy(flaky = run.guards.flaky.filterNot(known.contains))))
+          val words = verdict.trial.words +
+            (if known.isEmpty then "" else s"; ${named(known)}, flaky before, passed three runs in a row")
+          accepted(title, asked, left, again, verdict, allowed, words)
+
+      def accepted(
+        title: String,
+        asked: Vector[Remark],
+        left: Int,
+        again: Boolean,
+        verdict: Guards.Verdict,
+        allowed: Vector[Guards.Weakening],
+        words: String
+      ): Outcome =
         val opinion = second(copy, progress, started, verdict, allowed.nonEmpty, task)
         val review = opinion.fold("")("; " + _._1)
         commit(copy, progress, task) match
@@ -549,6 +579,18 @@ final class PipelineWork(
           )
         else published("the approved draft", Vector.empty, limits.rounds)
       else round(limits.rounds)
+
+  /** Runs the files of tests that were flaky on this task twice more; gives those that did not pass every time. */
+  private def steadied(copy: Path, progress: Progress, verdict: Guards.Verdict, known: Vector[String])
+    : Vector[String] =
+    val files = verdict.trial.results.filter(one => known.contains(one.name)).flatMap(_.file).map(file =>
+      (if file.isAbsolute then copy.relativize(file) else file).toString.replace('\\', '/')
+    ).distinct
+    progress.say(s"tests that were flaky passed: runs them twice more: ${named(known)}")
+    def failing(trial: Guards.Trial) =
+      known.filterNot(name => trial.results.exists(one => one.name == name && one.state == TestState.Passed))
+    val first = failing(trial(copy, Option.when(files.nonEmpty)(files)))
+    if first.nonEmpty then first else failing(trial(copy, Option.when(files.nonEmpty)(files)))
 
   /** The lock of the criteria before the first answer of apply (F1): every criterion, the test parts that name it, and
     * their results on the base version when tests are allowed.

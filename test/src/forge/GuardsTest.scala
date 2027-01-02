@@ -127,6 +127,23 @@ class GuardsTest extends munit.FunSuite:
   }
 
   // spec: aivrelon-180/AC-2.1
+  test("an assertion over several lines is compared whole; a test body in braces is not one assertion") {
+    val multi = "// spec: pay/AC-1.1\ntest(\"should double\") {\n  assertEquals(\n    Pay.double(2),\n    4\n  )\n}\n"
+    val root = folder(names(0) -> requirements, "test/PayTest.scala" -> multi)
+    val files = Vector(names(0), "test/PayTest.scala")
+    val lock = Guards.lock(root, files, None, "abc", 5)
+    assertEquals(Guards.assertions(multi).last, "assertEquals( Pay.double(2), 4 )")
+    write(root, "test/PayTest.scala", multi.replace("    4\n", "    5\n"))
+    assertEquals(Guards.weaker(lock, root, files).map(_.kind), Vector(Weaker.Expected))
+    write(root, "test/PayTest.scala", multi.replace("  )\n", "  )\n  assert(Pay.double(0) == 0)\n"))
+    assertEquals(
+      Guards.weaker(lock, root, files),
+      Vector.empty,
+      "an added assertion in a test named should… is no loss"
+    )
+  }
+
+  // spec: aivrelon-180/AC-2.1
   test("a locked test that ran skipped is a weaker check, one skipped on the base version is not") {
     val root = project
     val base = Vector(result(root, "PayTest > doubles", TestState.Passed, 3))

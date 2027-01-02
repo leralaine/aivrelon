@@ -187,7 +187,18 @@ object Guards:
 
   /** The lines of a text that assert something, without their spacing. */
   def assertions(text: String): Vector[String] =
-    text.linesIterator.map(plain).filter(line => asserting.findFirstIn(line).nonEmpty).toVector
+    val all = text.linesIterator.toVector
+    // Parentheses and square brackets only: a block in braces is a body, not the arguments of the assertion.
+    def depth(line: String) = line.count("([".contains(_)) - line.count(")]".contains(_))
+    // An assertion that spans lines is taken whole, up to where its brackets close (at most 30 lines).
+    all.indices.filter(at => asserting.findFirstIn(all(at)).nonEmpty).map { at =>
+      val rest = all.drop(at + 1).take(30)
+      val open = rest.scanLeft(depth(all(at)))(_ + depth(_))
+      val more = open.indexWhere(_ <= 0) match
+        case -1    => 0
+        case found => found
+      (all(at) +: rest.take(more)).map(plain).mkString(" ")
+    }.toVector
 
   /** Whether `after` looks like `before` with another value: the same beginning, the end changed. */
   private def similar(before: String, after: String): Boolean =
