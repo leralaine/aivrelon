@@ -108,34 +108,48 @@ private[forge] trait IdeViews:
         720
       ).show()
 
-  /** Tools → Issue to Pull Request: a GitHub issue made into a pull request in stages, with approvals. One window for a
-    * project, so that two windows never decide on one run.
+  /** Tools → Issue to Pull Request: a GitHub issue, or a local task from a message (`task`, as `/task` of the assistant
+    * gives it), made into a change in stages, with approvals. One window for a project, so that two windows never
+    * decide on one run; a task for a project whose window is open starts there.
     */
-  private var pipelineWindows = Map.empty[Path, Stage]
-  private[forge] def showPipeline(): Unit = project match
-    case None                                                             => setStatus("Open a project folder first")
-    case Some(open) if pipelineWindows.get(open.root).exists(_.isShowing) => pipelineWindows(open.root).toFront()
-    case Some(open)                                                       =>
-      val window = ui.window(
-        "Issue to Pull Request",
-        PipelineWindow.content(
-          open.root,
-          PipelineWindow.hands(
-            open.root,
-            () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
-          ),
-          question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
-          copy => openProject(copy),
-          url => getHostServices.showDocument(url)
-        ),
-        900,
-        760
-      )
-      // Stages may take long: the editor stays usable beside the window.
-      window.initModality(javafx.stage.Modality.NONE)
-      pipelineWindows += open.root -> window
-      window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= open.root)
-      window.show()
+  private var pipelineWindows = Map.empty[Path, (Stage, javafx.scene.Node)]
+  private[forge] def showPipeline(task: Option[String] = None): Unit = project match
+    case None => setStatus("Open a project folder first")
+    // A linked working copy shows the tasks of its main checkout, as AI mode does: one list of tasks for both. Finding
+    // it reads the disk, so it is done beside the window.
+    case Some(open) =>
+      InBackground(AiScreen.home(open.root)) {
+        case scala.util.Success(home) if project.exists(_.root == open.root) => pipelineAt(home, task)
+        case scala.util.Failure(problem)                                     => setStatus(InBackground.message(problem))
+        case _                                                               => ()
+      }
+
+  private def pipelineAt(home: Path, task: Option[String]): Unit =
+    pipelineWindows.get(home).filter(_._1.isShowing) match
+      case Some((window, view)) =>
+        window.toFront()
+        task.foreach(PipelineWindow.startTask(view, _))
+      case None => newPipelineWindow(home, task)
+
+  private def newPipelineWindow(home: Path, task: Option[String]): Unit =
+    val view = PipelineWindow.content(
+      home,
+      PipelineWindow.hands(
+        home,
+        () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
+      ),
+      question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
+      copy => openProject(copy),
+      url => getHostServices.showDocument(url),
+      start = task,
+      levels = Pipeline.Levels.of(preferences, home)
+    )
+    val window = ui.window("Issue to Pull Request", view, 900, 760)
+    // Stages may take long: the editor stays usable beside the window.
+    window.initModality(javafx.stage.Modality.NONE)
+    pipelineWindows += home -> (window, view)
+    window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= home)
+    window.show()
 
   private[forge] var startPage = Option.empty[javafx.scene.Node]
 

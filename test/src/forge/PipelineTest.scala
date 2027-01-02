@@ -285,3 +285,357 @@ class PipelineTest extends munit.FunSuite:
     )
     assertEquals(run.waiting.map(_.stage), Some(Stage.Apply))
   }
+
+  test("a local task is made from a message: its title, request, branch and first message of its dialog") {
+    val run = Pipeline.local("Add search to the settings\nOnly the names of the settings.", now = 1_000_000_000L)
+    assert(run.local)
+    assertEquals(run.title, "Add search to the settings")
+    assertEquals(run.issue.body, "Add search to the settings\nOnly the names of the settings.")
+    assertEquals(run.repo, "")
+    assertEquals(
+      run.branch,
+      "task-add-search-to-the-settings-" + java.lang.Long.toString(1_000_000_000L, 36).takeRight(4)
+    )
+    assertEquals(run.folder, "specs/" + run.branch)
+    assertEquals(run.short, run.branch)
+    assertEquals(run.chat, Vector(ChatTurn(ChatTurn.Role.Person, run.issue.body)))
+    assertEquals(run.steps.map(_.trusted), Vector(true, false, false, true))
+    // A title without Latin words still gives a branch; a wrong branch name and an empty message are refused.
+    assert(Pipeline.local("Добавь поиск", now = 5L).branch.matches("task-[0-9a-z]{1,4}"))
+    intercept[IllegalArgumentException](Pipeline.local("  \n "))
+    intercept[IllegalArgumentException](Pipeline.local("x", branch = "a..b"))
+    assertEquals(Pipeline.local("x", branch = "task-x").branch, "task-x")
+  }
+
+  /** Questions about behaviour, with their options. */
+  private def behaviour(questions: Vector[(String, Vector[String])]) =
+    questions.map((text, options) => Pipeline.Asked(text, "behaviour", options))
+
+  /** Explore asks the person; the other stages just work. */
+  private final class Asking(questions: Vector[(String, Vector[String])]) extends Pipeline.Work:
+    def perform(stage: Stage, progress: Progress): Outcome =
+      if stage == Stage.Explore then progress.keep(Pipeline.ask(_, Stage.Explore, behaviour(questions)))
+      Outcome(None, stage.title + " done")
+
+  test("a question of the AI makes even a trusted stage wait; the last answer passes it and the run goes on") {
+    val asked = Vector(
+      "What is shown on a match?" -> Vector("Only the matches", "The whole section", "Only the matches"),
+      "What is shown on a match?" -> Vector.empty,
+      "Search the disabled plugins too?" -> Vector.empty
+    )
+    var run = Pipeline.drive(Pipeline.local("Add search to the settings"), Asking(asked), _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Explore), run.journal.mkString("\n"))
+    assertEquals(
+      run.questions.map(q => (q.id, q.question, q.options)),
+      Vector(
+        (1, "What is shown on a match?", Vector("Only the matches", "The whole section")),
+        (2, "Search the disabled plugins too?", Vector.empty)
+      )
+    )
+    assert(run.chat.exists(_.text ==
+      "Question 1 (behaviour): What is shown on a match?\nOptions: Only the matches (default) · The whole section"))
+    val refused = intercept[IllegalArgumentException](Pipeline.approve(run, Stage.Explore))
+    assert(refused.getMessage.contains("question is still open"), refused.getMessage)
+    intercept[IllegalArgumentException](Pipeline.decide(run, 1, "  "))
+    intercept[IllegalArgumentException](Pipeline.decide(run, 9, "yes"))
+    // The same open question is not asked twice.
+    assertEquals(
+      Pipeline.ask(run, Stage.Explore, behaviour(Vector("Search the disabled plugins too?" -> Vector.empty))),
+      run
+    )
+
+    run = Pipeline.decide(run, 1, "Only the matches", now = 42L)
+    assertEquals(run.step(Stage.Explore).status, Status.Waiting)
+    run = Pipeline.decide(run, 2, "No")
+    assertEquals(run.step(Stage.Explore).status, Status.Passed, run.journal.mkString("\n"))
+    assertEquals(run.decisions.find(_.id == 1).map(d => (d.answer, d.time)), Some(("Only the matches", 42L)))
+    assert(run.chat.exists(_.text == "Answer to question 2 (Search the disabled plugins too?): No"), run.chat)
+    run = Pipeline.drive(run, Asking(Vector.empty), _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose))
+    assert(run.chat.exists(turn => turn.role == ChatTurn.Role.Agent && turn.text == "Propose: Propose done"), run.chat)
+
+    // An answer may change later; the journal keeps the old one.
+    run = Pipeline.decide(run, 2, "Yes")
+    assert(run.journal.exists(_.text == "decision 2 changed, it was: No"), run.journal.mkString("\n"))
+    // Propose went by the old answer: it is done again.
+    assertEquals(run.step(Stage.Propose).status, Status.Pending)
+    run = Pipeline.drive(run, Asking(Vector.empty), _ => ())
+    assertEquals(run.step(Stage.Propose).status, Status.Waiting)
+
+    // Remarks, messages and approvals go into the dialog too.
+    run = Pipeline.message(run, "Keep it fast")
+    run = Pipeline.remark(run, Stage.Propose, Vector("Say what an empty search shows"))
+    assertEquals(
+      run.chat.takeRight(2).map(_.text),
+      Vector("Keep it fast", "Remark on propose: Say what an empty search shows")
+    )
+    intercept[IllegalArgumentException](Pipeline.message(run, " "))
+  }
+
+  test("an untrusted stage with a question still waits after the answer, and Redo drops its open questions") {
+    val untrusted = Pipeline.trust(Pipeline.local("Add search"), Stage.Explore, false)
+    var run = Pipeline.drive(
+      untrusted,
+      Asking(Vector("Which screen?" -> Vector.empty, "Which words?" -> Vector.empty)),
+      _ => ()
+    )
+    run = Pipeline.decide(run, 1, "Settings")
+    assertEquals(run.step(Stage.Explore).status, Status.Waiting)
+    run = Pipeline.redo(run, Stage.Explore)
+    assertEquals(run.decisions.map(d => (d.id, d.answer)), Vector((1, "Settings")))
+    assert(run.chat.exists(_.text == "Do explore again."), run.chat)
+    run = Pipeline.drive(run, Asking(Vector.empty), _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Explore))
+    run = Pipeline.approve(run, Stage.Explore)
+    assertEquals(run.step(Stage.Explore).status, Status.Passed)
+    assert(run.chat.last.text == "Approved explore.", run.chat)
+  }
+
+  test("a local task with its decisions and dialog is saved under the project and read back; old files still read") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    var run = Pipeline.drive(
+      Pipeline.local("Add search to the settings"),
+      Asking(Vector("Synonyms?" -> Vector("Yes", "No"))),
+      Pipeline.Store(root).save
+    )
+    run = Pipeline.decide(run, 1, "Yes")
+    Pipeline.Store(root).save(run)
+    // Another store, as after a restart of aivrelon.
+    assertEquals(Pipeline.Store(root).runs, Vector(run))
+    assert(Files.isRegularFile(root.resolve(s".aivrelon/pipelines/${run.id}.json")))
+    val flight = FlightRecorder.events(root).filter(_.kind == "pipeline").map(_.text)
+    assert(flight.contains(s"${run.branch} explore: waiting"), flight)
+    // A file written before local tasks: no local, decisions or chat.
+    val old = Pipeline.Store.json(Pipeline.create(issue, "o/r"))
+    Vector("local", "decisions", "chat").foreach(old.remove)
+    val back = Pipeline.Store.read(old.toString)
+    assert(!back.local && back.decisions.isEmpty && back.chat.isEmpty)
+  }
+
+  test("a run moved on in another view is told from one whose own save has not landed yet") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    val store = Pipeline.Store(root)
+    val run = Pipeline.local("Add search")
+    store.save(run)
+    assert(!store.moved(run))
+    // This view went on, its save not written yet: the file is behind, not past it.
+    assert(!store.moved(Pipeline.message(run, "more")))
+    // Another view went on and saved: a decision on the old one would put an older state back.
+    store.save(Pipeline.message(run, "elsewhere"))
+    assert(store.moved(run))
+    assertEquals(store.find(run.id).map(_.chat.last.text), Some("elsewhere"))
+    assertEquals(store.find("nothing"), None)
+  }
+
+  test("a change made while a stage works is taken by every view of the project, and by no other project") {
+    val (one, two) = (Files.createTempDirectory("aivrelon-pipeline"), Files.createTempDirectory("aivrelon-pipeline"))
+    val run = Pipeline.local("Add search")
+    Pipeline.wish(one, run, "allow tests", _.copy(allowTests = true))
+    Pipeline.wish(one, run, "branch", _.copy(branch = "task-search"))
+    assert(Pipeline.wished(one)(run).allowTests)
+    assertEquals(Pipeline.wished(one.resolve("."))(run).branch, "task-search")
+    assertEquals(Pipeline.wished(two)(run), run)
+    Pipeline.wish(one, run, "allow tests", _.copy(allowTests = false))
+    assert(!Pipeline.wished(one)(run).allowTests, "the newer change of a name replaces the older")
+  }
+
+  test("a level changed back and forth is not replayed: step by step still waits before explore") {
+    val root = Files.createTempDirectory("aivrelon-pipeline")
+    val start = Pipeline.local("Add search", level = Pipeline.Control.StepByStep)
+    Pipeline.wish(root, start, "level", Pipeline.control(_, Pipeline.Control.Approved))
+    Pipeline.wish(root, start, "level", Pipeline.control(_, Pipeline.Control.StepByStep))
+    val work = Leveled()
+    val run = Pipeline.drive(start, work, _ => (), steer = Pipeline.wished(root))
+    assertEquals(work.done, Vector.empty)
+    assertEquals(run.waitsToStart.map(_.stage), Some(Stage.Explore))
+    assertEquals(Pipeline.wished(root)(run).waitsToStart.map(_.stage), Some(Stage.Explore))
+  }
+
+  /** Explore asks a question that matters and one that does not; every stage writes a file; apply waits for Publish, as
+    * a checked draft does.
+    */
+  private final class Leveled extends Pipeline.Work:
+    @volatile var done = Vector.empty[Stage]
+    def perform(stage: Stage, progress: Progress): Outcome =
+      done :+= stage
+      if stage == Stage.Explore && progress.now.decisions.isEmpty then
+        progress.keep(Pipeline.ask(
+          _,
+          stage,
+          Vector(
+            Pipeline.Asked(
+              "Search the disabled plugins too?",
+              "behaviour",
+              Vector("No", "Yes"),
+              Vector("only what is on", "every plugin"),
+              "No"
+            ),
+            Pipeline.Asked("Call the button Find?", "naming", Vector("Find", "Search"))
+          )
+        ))
+      Outcome(
+        None,
+        stage.title + " done",
+        Vector(s"specs/x/${stage.title.toLowerCase}.md"),
+        waits = stage == Stage.Apply
+      )
+
+  test("Fast skips the approval of requirements and records its assumptions, which the person may change") {
+    val work = Leveled()
+    val run = Pipeline.drive(Pipeline.local("Add search", level = Pipeline.Control.Fast), work, _ => ())
+    assertEquals(run.control, Pipeline.Control.Fast)
+    assertEquals(work.done, Vector(Stage.Explore, Stage.Propose, Stage.Apply))
+    assertEquals(run.step(Stage.Propose).status, Status.Passed)
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Apply))
+    assertEquals(run.questions, Vector.empty)
+    assertEquals(run.assumptions.map(one => (one.id, one.kind, one.answer)), Vector((1, "behaviour", "No")))
+    assert(
+      run.chat.exists(_.text == "Assumed for question 1 (behaviour): Search the disabled plugins too?\nAssumed: No"),
+      run.chat
+    )
+    assert(run.journal.exists(_.text == "1 assumptions"), run.journal.mkString("\n"))
+    assert(run.journal.exists(_.text.startsWith("question not asked, it is not about behaviour")))
+    // A checked draft made by the old assumption: changing it makes propose and apply go again, and drops the draft.
+    val changed = Pipeline.decide(run.copy(draft = "abc1234"), 1, "Yes")
+    assertEquals(changed.decisions.map(one => (one.answer, one.assumed)), Vector(("Yes", false)))
+    assert(changed.journal.exists(_.text == "assumption 1 changed, it was: No"))
+    assertEquals(changed.draft, "")
+    assertEquals(changed.current.map(_.stage), Some(Stage.Propose))
+    assertEquals(changed.step(Stage.Apply).status, Status.Pending)
+    assert(changed.journal.exists(_.text == "decision 1 changed: propose and apply to be done again"))
+    val redone = Pipeline.drive(changed, work, _ => ())
+    assertEquals(work.done, Vector(Stage.Explore, Stage.Propose, Stage.Apply, Stage.Propose, Stage.Apply))
+    assertEquals(redone.waiting.map(_.stage), Some(Stage.Apply))
+  }
+
+  test("Approved waits for the answer to a question and for the acceptance of the requirements") {
+    val work = Leveled()
+    var run = Pipeline.drive(Pipeline.local("Add search"), work, _ => ())
+    assertEquals(run.control, Pipeline.Control.Approved)
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Explore))
+    assertEquals(run.question.map(_.id), Some(1))
+    run = Pipeline.drive(Pipeline.decide(run, 1, "Yes"), work, _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose))
+    assertEquals(run.waitsToStart, None)
+    assertEquals(work.done, Vector(Stage.Explore, Stage.Propose))
+  }
+
+  test("Step by step waits before each write and after it; archive waits to start too") {
+    val work = Leveled()
+    var run = Pipeline.drive(Pipeline.local("Add search", level = Pipeline.Control.StepByStep), work, _ => ())
+    assertEquals(work.done, Vector.empty)
+    assertEquals(run.waitsToStart.map(_.stage), Some(Stage.Explore))
+    assertEquals(run.step(Stage.Explore).words, "waits for your approval to start")
+    intercept[IllegalArgumentException](Pipeline.redo(run, Stage.Explore))
+    intercept[IllegalArgumentException](Pipeline.remark(run, Stage.Explore, Vector("Look at the plugins")))
+    for stage <- Vector(Stage.Explore, Stage.Propose, Stage.Apply) do
+      run = Pipeline.approve(run, stage)
+      assertEquals(run.chat.last.text, s"Start ${stage.title.toLowerCase}.")
+      run = Pipeline.drive(run, work, _ => ())
+      assertEquals(work.done.last, stage)
+      if stage == Stage.Explore then run = Pipeline.decide(run, 1, "No")
+      assertEquals(run.waiting.map(_.stage), Some(stage), run.journal.mkString("\n"))
+      assertEquals(run.waitsToStart, None)
+      run = Pipeline.drive(Pipeline.approve(run, stage), work, _ => ())
+    assertEquals(run.waitsToStart.map(_.stage), Some(Stage.Archive))
+    assertEquals(work.done, Vector(Stage.Explore, Stage.Propose, Stage.Apply))
+    // Asking for a stage again is the approval to start it: it works at once and waits after.
+    val twice = Leveled()
+    var again = Pipeline.local("Add search", level = Pipeline.Control.StepByStep)
+    again = Pipeline.drive(Pipeline.approve(Pipeline.drive(again, twice, _ => ()), Stage.Explore), twice, _ => ())
+    again = Pipeline.drive(Pipeline.redo(Pipeline.decide(again, 1, "No"), Stage.Explore), twice, _ => ())
+    assertEquals(twice.done, Vector(Stage.Explore, Stage.Explore))
+    assertEquals(again.waiting.map(_.stage), Some(Stage.Explore))
+    assertEquals(again.waitsToStart, None)
+  }
+
+  test("one open question at a time, of the kinds that change the result, each with a default") {
+    val run = Pipeline.ask(
+      Pipeline.local("Add search"),
+      Stage.Explore,
+      Vector(
+        Pipeline.Asked(
+          "Which screen?",
+          "behaviour",
+          Vector("Settings", "Everywhere"),
+          Vector("one screen"),
+          "Everywhere"
+        ),
+        Pipeline.Asked("Keep the old shortcut?", "Compatibility", Vector("Yes", "No"), default = "Maybe"),
+        Pipeline.Asked("Read the plugins' files?", "data access"),
+        Pipeline.Asked("Which colour?", "looks"),
+        Pipeline.Asked("Cache the index?", "cost")
+      )
+    )
+    assertEquals(
+      run.questions.map(one => (one.id, one.kind, one.default)),
+      Vector((1, "behaviour", "Everywhere"), (2, "compatibility", "Yes"), (3, "data access", ""))
+    )
+    assertEquals(run.questions.head.effect("Settings"), "one screen")
+    assertEquals(run.questions.head.effect("Everywhere"), "")
+    assert(run.journal.exists(_.text.endsWith(": Which colour?")), run.journal.mkString("\n"))
+    assertEquals(run.question.map(_.id), Some(1))
+    val refused = intercept[IllegalArgumentException](Pipeline.decide(run, 2, "Yes"))
+    assert(refused.getMessage.startsWith("Answer question 1 first"), refused.getMessage)
+    val next = Pipeline.decide(run, 1, "Settings")
+    assertEquals(next.question.map(_.id), Some(2))
+    // A decision may change while the other questions wait.
+    assertEquals(Pipeline.decide(next, 1, "Everywhere").decisions.head.answer, "Everywhere")
+    val fast = Pipeline.ask(
+      Pipeline.local("Add search", level = Pipeline.Control.Fast),
+      Stage.Explore,
+      Vector(Pipeline.Asked("Read the plugins' files?", "data access"))
+    )
+    assertEquals(fast.assumptions.map(_.answer), Vector("No default given: the AI decides"))
+  }
+
+  test("the level of a project, the level of a run, a change of level and old files") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    val store = Pipeline.Store(root)
+    // The level of a project is a setting, one per folder.
+    val prefs = MemoryPreferences()
+    val other = Files.createTempDirectory("aivrelon-pipeline")
+    assertEquals(Pipeline.Levels.of(prefs, root).level, Pipeline.Control.Approved)
+    Pipeline.Levels.of(prefs, root).keep(Pipeline.Control.StepByStep)
+    assertEquals(Pipeline.Levels.of(prefs, root).level, Pipeline.Control.StepByStep)
+    assertEquals(Settings.level(root)(prefs), "StepByStep")
+    assertEquals(Pipeline.Levels.of(prefs, other).level, Pipeline.Control.Approved)
+    val held = Pipeline.Levels.held()
+    held.keep(Pipeline.Control.Fast)
+    assertEquals(held.level, Pipeline.Control.Fast)
+    val run = Pipeline.ask(
+      Pipeline.local("Add search", level = Pipeline.Control.Fast),
+      Stage.Explore,
+      Vector(Pipeline.Asked("Index?", "cost", Vector("A", "B"), Vector("a", "b"), "B"))
+    )
+    store.save(run)
+    assertEquals(Pipeline.Store(root).runs, Vector(run))
+    val old = Pipeline.Store.json(run)
+    old.remove("control")
+    assertEquals(Pipeline.Store.read(old.toString).control, Pipeline.Control.Approved)
+    assertEquals(
+      Pipeline.create(issue, "o/r", level = Pipeline.Control.Fast).steps.map(_.trusted),
+      Vector.fill(4)(true)
+    )
+
+    // Step by step to Approved: the stage that waited to start may start, the trust follows the level.
+    var changed = Pipeline.drive(Pipeline.local("x", level = Pipeline.Control.StepByStep), Leveled(), _ => ())
+    changed = Pipeline.control(changed, Pipeline.Control.Approved)
+    assertEquals(changed.step(Stage.Explore).status, Status.Pending)
+    assertEquals(changed.steps.map(_.trusted), Vector(true, false, false, true))
+    assertEquals(changed.journal.last.text, "level of control: approved")
+    assertEquals(Pipeline.control(changed, Pipeline.Control.Approved), changed)
+    // A stage that already worked keeps its wait after the work when the level becomes step by step.
+    val leveled = Leveled()
+    val worked =
+      Pipeline.drive(Pipeline.decide(Pipeline.drive(Pipeline.local("y"), leveled, _ => ()), 1, "No"), leveled, _ => ())
+    val stricter = Pipeline.control(worked, Pipeline.Control.StepByStep)
+    assertEquals(stricter.waiting.map(_.stage), Some(Stage.Propose))
+    assertEquals(stricter.waitsToStart, None)
+    assertEquals(Pipeline.approve(stricter, Stage.Propose).step(Stage.Propose).status, Status.Passed)
+    assertEquals(
+      Pipeline.plan(Pipeline.Control.StepByStep).map(_._2).distinct,
+      Vector("waits for you before it starts and after its work")
+    )
+    assertEquals(Pipeline.plan(Pipeline.Control.Approved).map(_._1), Stage.values.toVector)
+  }

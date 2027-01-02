@@ -37,6 +37,7 @@ final class ForgeIde extends Application,
       IdeCompletion,
       IdeAssistant,
       IdeAssistantSetup,
+      IdeAiMode,
       IdeBottomPanel,
       IdeMenus,
       IdeFiles,
@@ -263,6 +264,7 @@ final class ForgeIde extends Application,
     fromArgs.orElse(last.map(_.project)) match
       case Some(dir) =>
         restoring = last
+        if fromArgs.nonEmpty then jumpOnOpening(dir, startArgs)
         openProject(dir)
       case None =>
         available.headOption.foreach(openFile)
@@ -329,6 +331,7 @@ final class ForgeIde extends Application,
     themeWatcher.shutdownNow()
     diagnosticsWatcher.shutdownNow()
     cancelAi()
+    closeAiMode()
     appearance.close()
     activeBuild.foreach(_.cancel())
     activeBuild = None

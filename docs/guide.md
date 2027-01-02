@@ -87,6 +87,46 @@ preview APIs for the integrated macOS title bar.
 
 On a Mac every command is also in the menu at the top of the screen: File, Edit, View, Navigate, Code, Refactor, Build, Run, Tools, Git, Window and Help. **Help → Keyboard Shortcuts** lists the keys.
 
+## AI mode
+
+**IDE | AI** in the top bar, or **View → AI Mode** (⌘⇧A, Ctrl+Shift+A elsewhere), switches between the usual layout
+and a screen where the work is only with the AI, over the same project. AI mode takes the place of the left panel,
+the editor and the assistant; they are only set aside, so switching back finds the open files and the cursor where
+they were, and the AI screen keeps its task, the chosen change and its tab.
+
+- **Top**: the task's title, its process (the built-in one: explore → propose → apply → archive) and its stages, each
+  with a colour and a word: Done, Running, Needs your decision, Failed, Not started.
+- **Left**: the project's tasks, active and finished, and **New task**, which starts a local task from a message (see
+  Tools → Issue to Pull Request below) at a level of control, shown with its stages before the start.
+- **Centre**: the dialog of the task, its open questions with their options and an answer field, what waits for you
+  (**Accept requirements**, **Approve**, **Redo**, **Publish**, **Run checks**, **Finish without publishing…**), a message
+  field with **Send** (kept in the dialog for the next question to the AI) and **Ask the AI to fix** (a remark on the
+  stage that waits or failed), the last step of the journal, **Go on** and **Stop**.
+- **Right**: **Requirements** (`specs/<branch>/requirements.md` of the working copy and the decisions), **Changes** (the
+  files that differ from where the task began; the ones the task did not write are marked as left out of its commit;
+  a file shows its diff, and **Open in IDE** goes to IDE mode at the first changed line, opening the working copy as
+  the project when another one is open), **Checks** (Allow tests, apply's last check and the Feature Passport state of
+  each criterion), **Preview** (aivrelon has no preview of the running app yet: it says so, and **Open working copy**
+  opens the copy where Run starts it).
+
+**Level of control.** Each task has one, chosen apart from the form of its requirements, which is the same at every
+level:
+
+- **Fast**: explore, propose and apply go on by themselves. A question is not asked: the AI's default becomes an
+  assumption, shown in the dialog, the questions and the requirements, and you can change it.
+- **Approved** (the default): propose waits until you accept the requirements and the plan, and apply waits after its
+  work.
+- **Step by step**: every stage waits for you before it starts (**Start explore**, …) and again after its work. Apply
+  makes one round and tries nothing again by itself.
+
+A new task takes the project's level (a setting of the project). New task, and the Issue to Pull Request window
+for its new runs, may choose another one and keep it as the project's level. **Level** at the top changes the level of
+the task on screen. Publishing is always a step of its own, and merging stays yours.
+
+The tasks are the pipeline's, kept in `.aivrelon/pipelines`; in a working copy (a linked Git worktree) the AI screen
+shows the tasks of its main checkout. A decision on a task that the other view (the Issue to Pull Request window or
+the AI screen) moved on meanwhile is refused, and the task is shown as it is now.
+
 ## Projects
 
 Click the project name to open a folder, return to aivrelon-demo or choose one of
@@ -407,6 +447,17 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
   sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
   apply, so start only from an issue you trust.
+  **A local task** needs neither an issue nor GitHub: write what you want in the **Task** field ("Add search to the
+  settings") and press **Start task**, or type `/task <message>` in the assistant. The task gets the branch
+  `task-<words>-<letters>`, and its stages run as above, with one difference each: explore and propose may ask you
+  questions, only where the answer changes the result (behaviour, compatibility, data access or cost). Each question
+  shows its options, what each would change and the default. You answer one at a time; the others wait in a list
+  under it. The stage waits (also when the AI goes on) until you answer, and answering the last question of explore
+  lets the run go on. Propose writes one requirements document,
+  `specs/<branch>/requirements.md`, in the form of Specs (`## R-1` with `- AC-1.1` criteria) and its decisions, not
+  `spec.md`. The task keeps its dialog (your message, the AI's words, questions, answers, remarks, approvals and your
+  **Send** messages), and each question to the AI carries it with the decisions. Publish only pushes its branch; no
+  pull request is opened. Everything is kept in the project's `.aivrelon/pipelines` and comes back after a restart.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

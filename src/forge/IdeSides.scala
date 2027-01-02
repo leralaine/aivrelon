@@ -62,6 +62,7 @@ private[forge] trait IdeSides:
     commandResults.getStyleClass.add("command-results")
     val actions = HBox(
       5,
+      modeSwitch,
       performance,
       runs.target,
       tool("Run selected target", "run", () => runs.run(launcher.current())),
