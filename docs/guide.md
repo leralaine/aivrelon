@@ -407,6 +407,24 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
   sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
   apply, so start only from an issue you trust.
+
+  **Locked criteria.** Before its first answer apply locks every criterion of `specs/*/requirements.md` with the parts
+  of test files that name it (`spec: <feature>/AC-N.M`) and, with Allow tests, their result on the base version; a
+  test that comes later is locked as new. An answer that removes such a test, skips or ignores it, removes an
+  assertion or changes an expected value is not checked or committed: apply waits with **Needs your decision** and
+  shows the diff of each test beside its criterion. **Allow weaker checks** (it asks first) checks and commits the work
+  and records your approval with the commit; Redo or remarks ask the AI again. The details list test files apart from
+  code files.
+
+  **Limits.** A task has limits of rounds, minutes of work and thousands of tokens (estimated, four characters each);
+  the level of control gives them and the row **Limits** changes them for the task. Reaching one stops the task with
+  what was tried. A failed check runs again once on the same version: a test that passes once and fails once is
+  flaky, proves nothing and stops the rounds (the passport shows it as Flaky). A missing dependency stops at once
+  without asking the AI, so the code is never rewritten for it; the same failure in two rounds in a row stops the
+  rounds too; both name the kind (an error of the code, a missing dependency, a broken build, a flaky test).
+  **Second opinion** names another assistant that reviews a risky change (one that touches a file naming a criterion,
+  keeps an allowed weaker check, or spans more than ten files). Only a finding with a criterion, a file and a way to
+  reproduce it is shown, and it waits for you; its silence or agreement is never taken as proof.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

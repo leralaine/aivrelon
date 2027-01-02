@@ -122,7 +122,9 @@ private[forge] trait IdeViews:
           open.root,
           PipelineWindow.hands(
             open.root,
-            () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
+            () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten,
+            reviewer = name => Option.when(state.aiEnabled.get())(providerAction(name)).flatten,
+            named = () => choices.asScala.toVector
           ),
           question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
           copy => openProject(copy),
