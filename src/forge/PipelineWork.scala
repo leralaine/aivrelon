@@ -119,8 +119,10 @@ final class PipelineWork(
         def problem(answer: Battle.Answer, said: Map[Int, (String, Boolean)]): Option[String] =
           val outside = answer.changes.map(_._1).filterNot(allowed)
           val dotted = answer.changes.map(_._1).filter(_.split('/').exists(_.startsWith(".")))
+          // A file the stage must write may be rewritten, never deleted: null content for it is no answer.
+          val deleted = wanted.filter(file => answer.changes.exists(change => change._1 == file && change._2.isEmpty))
           val missing = wanted.filterNot(file =>
-            answer.changes.exists(_._1 == file) || Files.isRegularFile(copy.resolve(file))
+            deleted.contains(file) || answer.changes.exists(_._1 == file) || Files.isRegularFile(copy.resolve(file))
           )
           val unanswered =
             open.filterNot(one => said.get(one.id).exists((words, fixed) => words.trim.nonEmpty && fixed))
@@ -136,6 +138,8 @@ final class PipelineWork(
             Some(s"${stage.title} may write only into ${run.folder}/, not ${outside.take(5).mkString(", ")}")
           else if dotted.nonEmpty then
             Some("Files whose names begin with a dot cannot be changed: " + dotted.take(5).mkString(", "))
+          else if deleted.nonEmpty then
+            Some(s"${deleted.mkString(", ")} must stay: write its whole new text instead of null, do not delete it")
           else if missing.nonEmpty then Some("Write " + missing.mkString(", "))
           else if unanswered.nonEmpty then
             Some("Answer every remark and fix it, in \"answers\": " + unanswered.map(_.id).mkString(", "))

@@ -27,6 +27,9 @@ What changed:
 - The assistant takes `/task <message>`: it opens (or brings up) the window of the project and starts the task there.
 - `docs/guide.md` describes local tasks.
 
+- After the Codex review: an answer of the AI that deletes a file its stage must write (null content for
+  `requirements.md` on a redo of propose) goes back to it with the reason instead of deleting the document.
+
 Checks that ran:
 
 - `scripts/check.sh PipelineTest PipelineWorkTest PipelineWindowTest AppLocalTaskTest`: passed (new tests: "a local
