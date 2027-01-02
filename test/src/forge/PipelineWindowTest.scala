@@ -177,6 +177,51 @@ class PipelineWindowTest extends UiSuite:
     assert(Pipeline.Store(root).runs.head.journal.exists(_.text.contains("run the checks without a new answer")))
   }
 
+  // spec: aivrelon-180/AC-2.1
+  // spec: aivrelon-180/AC-3.1
+  test("a weaker check shows its diff beside the criterion, test files apart from code, and Allow weaker checks asks") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Played()
+    val proposed = Pipeline.drive(Pipeline.create(seven, "o/r"), hands.work(() => false), _ => ())
+    val applied = Pipeline.drive(Pipeline.approve(proposed, Stage.Propose), hands.work(() => false), _ => ())
+    val weak = Guards.Weakening(
+      "pay/AC-1.1",
+      "It counts to three",
+      "test/PayTest.scala",
+      Guards.Weaker.Assertion,
+      "assertEquals(got, 3)",
+      "     val got = App.count()\n-    assertEquals(got, 3)"
+    )
+    val deciding = Pipeline.wrote(
+      applied.copy(draft = "", guards = applied.guards.copy(decision = Vector(weak))),
+      Stage.Apply,
+      Vector("src/App.scala", "test/PayTest.scala")
+    )
+    Pipeline.Store(root).save(deciding)
+    var questions = Vector.empty[PipelineWindow.Question]
+    val view = on(PipelineWindow.content(root, hands, question => { questions :+= question; true }))
+    shown(view)
+    waitFor("apply needs a decision")(nodes(view).exists {
+      case label: Label => label.getText.startsWith("Apply needs your decision") && label.getParent.isVisible
+      case _            => false
+    })
+    val detail = on(nodes(view).collectFirst {
+      case area: TextArea if area.getAccessibleText == "What the stage did" => area.getText
+    }.get)
+    assert(detail.contains("Code: src/App.scala\nTests: test/PayTest.scala"), detail)
+    assert(
+      detail.contains("pay/AC-1.1: It counts to three\n  test/PayTest.scala: assertion removed: assertEquals(got, 3)"),
+      detail
+    )
+    assert(detail.contains("-    assertEquals(got, 3)"), detail)
+    assert(disabled(view, "Approve"), "approving is not the way past a weaker check")
+    press(view, "Allow weaker checks")
+    waitFor("apply goes on")(hands.done.count(_._1 == Stage.Apply) == 2)
+    assertEquals((questions.head.headline, questions.head.danger), ("Allow the weaker checks?", true))
+    assert(questions.head.words.contains("assertion removed"), questions.head.words)
+    assert(Pipeline.Store(root).runs.head.journal.exists(_.text.startsWith("a person allowed weaker checks")))
+  }
+
   test("runs saved before are shown again when the window opens") {
     val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
     val store = Pipeline.Store(root)

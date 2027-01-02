@@ -368,21 +368,21 @@ class PipelineWorkTest extends munit.FunSuite:
     val asked = ai.asked.size
     assertEquals(checked, 0)
 
-    // A failing check ends apply: no new round of the AI.
+    // A failing check runs again once on the same version, then ends apply: no new round of the AI.
     passing = false
     val failed = Pipeline.drive(Pipeline.check(draft.copy(allowTests = true)), work, _ => ())
     assertEquals(failed.step(Stage.Apply).status, Status.Failed, failed.journal.mkString("\n"))
     assertEquals(
       failed.step(Stage.Apply).words,
-      "The tests did not pass: 1 of 1 failed. Redo asks the AI for a new answer, or write remarks"
+      "The tests did not pass: 1 of 1 failed (an error of the code). Redo asks the AI for a new answer, or write remarks"
     )
-    assertEquals((ai.asked.size, checked, failed.recheck, failed.draft), (asked, 1, false, ""))
+    assertEquals((ai.asked.size, checked, failed.recheck, failed.draft), (asked, 2, false, ""))
     assertEquals(git(copy, "rev-parse", "HEAD").trim, commit)
 
     // Tests turned off after the button: nothing runs.
     val off = Pipeline.drive(Pipeline.check(failed).copy(allowTests = false), work, _ => ())
     assert(off.step(Stage.Apply).words.startsWith("Tests are not allowed, so nothing was checked"), off.toString)
-    assertEquals(checked, 1)
+    assertEquals(checked, 2)
 
     // Passing: the draft whose checks never ran becomes the checked draft that waits for Publish.
     passing = true
@@ -390,7 +390,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val apply = ready.step(Stage.Apply)
     assertEquals(apply.status, Status.Waiting, ready.journal.mkString("\n"))
     assert(apply.words.startsWith("Checked without a new answer; the checks passed (1 of 1 passed)"), apply.words)
-    assertEquals((ready.draft, ai.asked.size, checked), (commit, asked, 2))
+    assertEquals((ready.draft, ai.asked.size, checked), (commit, asked, 3))
     assert(Pipeline.unpublished(ready))
     assertEquals(hub.opened, Vector.empty)
     assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
@@ -405,7 +405,7 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(back.status, Status.Failed, remarked.journal.mkString("\n"))
     assert(back.words.startsWith("Remarks came back from the pull request (1). Nothing was asked"), back.words)
     assertEquals(back.open.map(_.from), Vector("check test"))
-    assertEquals((hub.opened.size, ai.asked.size, checked), (1, asked, 3))
+    assertEquals((hub.opened.size, ai.asked.size, checked), (1, asked, 4))
     assertEquals(git(server, "rev-parse", "refs/heads/issue-7").trim, commit)
     assertEquals(Files.readString(copy.resolve("src/app.txt")), "three\n")
   }
@@ -510,4 +510,444 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(checked.size, 1)
     assert(checked.head.contains("src/app.txt") && checked.head.contains("specs/issue-7/done.md"), checked.toString)
     assertEquals(again.draft, git(copy, "rev-parse", "HEAD").trim)
+  }
+
+  // Locked criteria and limits of automatic fixing (aivrelon-180).
+
+  private val payTest =
+    """class PayTest extends munit.FunSuite:
+      |  // spec: pay/AC-1.1
+      |  test("counts") {
+      |    val got = App.count()
+      |    assertEquals(got, 3)
+      |  }
+      |""".stripMargin
+
+  /** A project with a requirement, a test that names its criterion and code that names it too, pushed. */
+  private def paying(): (Path, Path, Path) =
+    val (root, server) = project(remote = true)
+    Files.createDirectories(root.resolve("specs/pay"))
+    Files.createDirectories(root.resolve("test"))
+    Files.writeString(root.resolve("specs/pay/requirements.md"), "## R-1 Counting\n\n- AC-1.1 It counts to three\n")
+    Files.writeString(root.resolve("test/PayTest.scala"), payTest)
+    Files.writeString(root.resolve("src/App.scala"), "// spec: pay/AC-1.1\nobject App:\n  def count() = 2\n")
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "pay")
+    git(root, "push", "origin", "main")
+    (root, server, Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath())
+
+  /** The stand-in AI of the first stages; apply answers with `apply`. */
+  private def staged(apply: String => String) = Played { asked =>
+    if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+    else if asked.contains("Propose.") then
+      changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+    else apply(asked)
+  }
+
+  private def trustedRun(edit: Pipeline.Run => Pipeline.Run = identity) =
+    edit(Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(allowTests = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    ))
+
+  private def applyAsked(ai: Played) = ai.asked.count(text => !text.contains("Explore.") && !text.contains("Propose."))
+
+  /** Tests that give the result of the criterion's test, with `state`. */
+  private def results(state: TestState): (Path, Option[Vector[String]]) => Guards.Trial = (copy, _) =>
+    val result = TestResult(Some(copy.resolve("test/PayTest.scala")), "PayTest > counts", state, 1, "", Some(3))
+    val passed = state == TestState.Passed
+    Guards.Trial(if passed then "1 of 1 passed" else "0 of 1 passed", Some(passed), Vector(result))
+
+  // spec: aivrelon-180/AC-1.1
+  // spec: aivrelon-180/AC-2.1
+  // spec: aivrelon-180/AC-2.2
+  test("an answer that deletes a criterion's assertion waits for the person while the tests pass; a fix gets through") {
+    val (root, server, tasks) = paying()
+    val cheat = staged(_ =>
+      changes(
+        "test/PayTest.scala" -> payTest.replace("    assertEquals(got, 3)\n", ""),
+        "specs/issue-7/done.md" -> "x\n"
+      )()
+    )
+    var ran = Vector.empty[Option[Vector[String]]]
+    val tests: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      ran :+= files
+      results(TestState.Passed)(copy, files)
+    val work = PipelineWork(root, () => Some(cheat), () => Some(Hub(server)), tasks, pause = _ => (), tests = tests)
+    val run = Pipeline.drive(trustedRun(), work, _ => ())
+    val copy = run.copy.get
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Waiting, run.journal.mkString("\n"))
+    assert(apply.words.contains("Needs your decision"), apply.words)
+    assertEquals(
+      run.guards.decision.map(one => one.criterion -> one.kind),
+      Vector("pay/AC-1.1" -> Guards.Weaker.Assertion)
+    )
+    assert(run.guards.decision.head.diff.contains("-    assertEquals(got, 3)"), run.guards.decision.head.diff)
+    // The lock was taken before the answer, with the result of the criterion's test on the base version.
+    val lock = run.guards.lock.get
+    assertEquals(lock.revision, git(root, "rev-parse", "HEAD").trim)
+    assertEquals(
+      lock.checks.map(one => (one.criterion, one.file, one.tests)),
+      Vector(
+        ("pay/AC-1.1", "test/PayTest.scala", Vector(Guards.Test("PayTest > counts", "passed")))
+      )
+    )
+    assertEquals(
+      ran,
+      Vector(Some(Vector("test/PayTest.scala"))),
+      "only the base run: the weaker answer was not checked"
+    )
+    assertEquals(git(copy, "log", "-1", "--format=%s").trim, "pay", "nothing was committed")
+    assertEquals(run.draft, "")
+    intercept[IllegalArgumentException](Pipeline.approve(run, Stage.Apply))
+    intercept[IllegalArgumentException](Pipeline.publish(run))
+
+    // The test is weakened further while the decision waits: allowing what was shown does not allow that.
+    val weaker =
+      payTest.replace("    assertEquals(got, 3)\n", "").replace("test(\"counts\")", "test(\"counts\".ignore)")
+    Files.writeString(copy.resolve("test/PayTest.scala"), weaker)
+    val again = Pipeline.drive(Pipeline.allowWeaker(run), work, _ => ())
+    assertEquals(again.step(Stage.Apply).status, Status.Waiting, again.journal.mkString("\n"))
+    assertEquals(again.guards.decision.map(_.kind).toSet, Set(Guards.Weaker.Assertion, Guards.Weaker.Skipped))
+    assertEquals(git(copy, "log", "-1", "--format=%s").trim, "pay", "nothing was committed")
+    Files.writeString(copy.resolve("test/PayTest.scala"), payTest.replace("    assertEquals(got, 3)\n", ""))
+    val shownAgain = Pipeline.drive(Pipeline.allowWeaker(again), work, _ => ())
+    assertEquals(shownAgain.guards.decision.map(_.kind), Vector(Guards.Weaker.Assertion), "undone by hand: asked again")
+
+    // The person allows it: checked, committed, and the criterion's record names the commit.
+    val allowed = Pipeline.drive(Pipeline.allowWeaker(shownAgain), work, _ => ())
+    assertEquals(allowed.step(Stage.Apply).status, Status.Waiting, allowed.journal.mkString("\n"))
+    val head = git(copy, "rev-parse", "HEAD").trim
+    assertEquals(allowed.draft, head)
+    assertEquals(allowed.guards.decision, Vector.empty)
+    assertEquals(allowed.guards.lock.get.allowed.map(one => (one.criterion, one.commit)), Vector("pay/AC-1.1" -> head))
+    assert(!allowed.guards.lock.get.checks.head.body.contains("assertEquals(got, 3)"))
+
+    // An answer that fixes the code instead gets through without a decision.
+    val (root2, server2, tasks2) = paying()
+    val honest = staged(_ =>
+      changes(
+        "src/App.scala" -> "// spec: pay/AC-1.1\nobject App:\n  def count() = 3\n",
+        "specs/issue-7/done.md" -> "x\n"
+      )()
+    )
+    val fixed = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(
+        root2,
+        () => Some(honest),
+        () => Some(Hub(server2)),
+        tasks2,
+        pause = _ => (),
+        tests = results(TestState.Passed)
+      ),
+      _ => ()
+    )
+    assertEquals(fixed.step(Stage.Apply).status, Status.Waiting, fixed.journal.mkString("\n"))
+    assertEquals(fixed.guards.decision, Vector.empty)
+    assert(fixed.step(Stage.Apply).words.contains("the checks passed"), fixed.step(Stage.Apply).words)
+    assertEquals(fixed.draft, git(fixed.copy.get, "rev-parse", "HEAD").trim)
+  }
+
+  // spec: aivrelon-180/AC-2.1
+  test("a locked test that runs skipped waits for the person too") {
+    val (root, server, tasks) = paying()
+    val ai = staged(_ => changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")())
+    val tests: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      results(if files.nonEmpty then TestState.Passed else TestState.Skipped)(copy, files)
+        .copy(passed = Some(true), words = "1 of 1 passed, 1 skipped")
+    val run = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), tests = tests),
+      _ => ()
+    )
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    assertEquals(run.guards.decision.map(_.kind), Vector(Guards.Weaker.Skipped))
+
+    // A run that no longer finds the locked test, its text unchanged, waits too.
+    val (root2, server2, tasks2) = paying()
+    val dropped: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      if files.nonEmpty then results(TestState.Passed)(copy, files)
+      else
+        val other = TestResult(Some(copy.resolve("test/OtherTest.scala")), "other", TestState.Passed, 1, "", Some(1))
+        Guards.Trial("1 of 1 passed", Some(true), Vector(other))
+    val left = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(root2, () => Some(ai), () => Some(Hub(server2)), tasks2, pause = _ => (), tests = dropped),
+      _ => ()
+    )
+    assertEquals(left.step(Stage.Apply).status, Status.Waiting, left.journal.mkString("\n"))
+    assertEquals(left.guards.decision.map(_.detail), Vector("PayTest > counts did not run"))
+    assertEquals(left.draft, "")
+  }
+
+  // spec: aivrelon-180/AC-5.1
+  test("two identical failures for a missing module stop apply with a missing dependency and no change to the code") {
+    val (root, server, tasks) = paying()
+    val ai =
+      staged(_ => changes("src/App.scala" -> "import requests\nobject App\n", "specs/issue-7/done.md" -> "x\n")())
+    var ran = 0
+    val tests: (Path, Option[Vector[String]]) => Guards.Trial = (_, files) =>
+      if files.isEmpty then ran += 1
+      Guards.Trial(
+        "the run broke",
+        Some(false),
+        log = "E   ModuleNotFoundError: No module named 'requests'",
+        broke = true
+      )
+    val run = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), tests = tests),
+      _ => ()
+    )
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, run.journal.mkString("\n"))
+    assert(apply.words.contains("missing dependency"), apply.words)
+    assert(apply.words.contains("The AI was not asked and the code was not rewritten"), apply.words)
+    assertEquals((applyAsked(ai), ran), (1, 2))
+    assertEquals(Files.readString(run.copy.get.resolve("src/App.scala")), "import requests\nobject App\n")
+    assert(run.guards.tried.exists(_.contains("a missing dependency")), run.guards.tried.toString)
+  }
+
+  // spec: aivrelon-180/AC-5.1
+  test("the same error of the code in two rounds in a row stops the rounds and names its kind") {
+    val (root, server, tasks) = paying()
+    val ai = staged(asked =>
+      changes("src/App.scala" -> "object App:\n  def count() = 2\n", "specs/issue-7/done.md" -> "x\n")(
+        (if asked.contains("Remarks you must answer") then Vector(1 -> "Tried again") else Vector.empty)*
+      )
+    )
+    val run = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(
+        root,
+        () => Some(ai),
+        () => Some(Hub(server)),
+        tasks,
+        pause = _ => (),
+        tests = results(TestState.Failed)
+      ),
+      _ => ()
+    )
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, run.journal.mkString("\n"))
+    assert(apply.words.contains("The same failure twice in a row: an error of the code"), apply.words)
+    assertEquals(applyAsked(ai), 2, "three rounds were allowed, the second one stopped them")
+    assert(ai.asked.last.contains("The tests did not pass (an error of the code)"), ai.asked.last)
+  }
+
+  // spec: aivrelon-180/AC-5.2
+  test("a test that fails and then passes on the same version is flaky: it is no proof and the rounds stop") {
+    val (root, server, tasks) = paying()
+    val ai = staged(_ => changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")())
+    var calls = 0
+    val tests: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      calls += 1
+      // The base run, then a failure, then a pass of the same version.
+      results(if calls == 2 then TestState.Failed else TestState.Passed)(copy, files)
+    val run = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), tests = tests),
+      _ => ()
+    )
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, run.journal.mkString("\n"))
+    assert(apply.words.contains("Flaky: PayTest > counts passed and failed on the same version"), apply.words)
+    assertEquals(run.draft, "", "a flaky pass is not a checked draft")
+    assertEquals((applyAsked(ai), run.guards.flaky), (1, Vector("PayTest > counts")))
+
+    // Run checks: one pass of the known flaky test is not enough when a run after it fails.
+    calls = 0
+    val unsteady: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      calls += 1
+      results(if calls == 2 then TestState.Failed else TestState.Passed)(copy, files)
+    val work = PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), tests = unsteady)
+    val again = Pipeline.drive(Pipeline.check(run), work, _ => ())
+    assertEquals(again.step(Stage.Apply).status, Status.Failed, again.journal.mkString("\n"))
+    assert(again.step(Stage.Apply).words.contains("failed in a run again: flaky"), again.step(Stage.Apply).words)
+    assertEquals((again.draft, calls), ("", 2))
+    // The confirming run must pass whole: another test failing in it is a failure too.
+    calls = 0
+    val other: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      calls += 1
+      val base = results(TestState.Passed)(copy, files)
+      if calls != 2 then base
+      else
+        val broken =
+          TestResult(Some(copy.resolve("test/PayTest.scala")), "PayTest > other", TestState.Failed, 1, "", Some(9))
+        base.copy(words = "1 of 2 passed", passed = Some(false), results = base.results :+ broken)
+    val mixed = Pipeline.drive(
+      Pipeline.check(again),
+      PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), tests = other),
+      _ => ()
+    )
+    assertEquals(mixed.step(Stage.Apply).status, Status.Failed, mixed.journal.mkString("\n"))
+    assert(
+      mixed.step(Stage.Apply).words.contains("PayTest > other failed in a run again"),
+      mixed.step(Stage.Apply).words
+    )
+    assertEquals(mixed.draft, "")
+    // Three passes in a row: it counts again, and the checked draft waits for Publish.
+    val steady = Pipeline.drive(
+      Pipeline.check(mixed),
+      PipelineWork(
+        root,
+        () => Some(ai),
+        () => Some(Hub(server)),
+        tasks,
+        pause = _ => (),
+        tests = results(TestState.Passed)
+      ),
+      _ => ()
+    )
+    assertEquals(steady.step(Stage.Apply).status, Status.Waiting, steady.journal.mkString("\n"))
+    assert(
+      steady.step(Stage.Apply).words.contains("flaky before, passed three runs in a row"),
+      steady.step(Stage.Apply).words
+    )
+    assertEquals((steady.guards.flaky, steady.draft.nonEmpty), (Vector.empty, true))
+  }
+
+  // spec: aivrelon-180/AC-4.1
+  test("reaching a limit of rounds or tokens stops the task with what was tried") {
+    val (root, server, tasks) = paying()
+    val ai = staged(_ => changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")())
+    val work = PipelineWork(
+      root,
+      () => Some(ai),
+      () => Some(Hub(server)),
+      tasks,
+      pause = _ => (),
+      tests = results(TestState.Failed)
+    )
+    val one = Pipeline.drive(trustedRun(Pipeline.limit(_, Guards.Limits(1, 60, 400))), work, _ => ())
+    val apply = one.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, one.journal.mkString("\n"))
+    assert(apply.words.contains("Limit reached: 1 rounds"), apply.words)
+    assert(apply.words.contains("What was tried:\nround 1: an error of the code"), apply.words)
+    assert(one.guards.spent.tokens > 0 && one.guards.spent.millis >= 0, one.guards.spent.toString)
+
+    // An answer that takes the task over its budget is not used.
+    val (root3, server3, tasks3) = paying()
+    val long = staged(_ => changes("src/app.txt" -> ("x" * 16_000), "specs/issue-7/done.md" -> "x\n")())
+    val over = Pipeline.drive(
+      trustedRun(Pipeline.limit(_, Guards.Limits(3, 60, 3))),
+      PipelineWork(
+        root3,
+        () => Some(long),
+        () => Some(Hub(server3)),
+        tasks3,
+        pause = _ => (),
+        tests = results(TestState.Passed)
+      ),
+      _ => ()
+    )
+    val stopped3 = over.steps.find(_.status == Status.Failed).get
+    assertEquals(stopped3.stage, Stage.Apply, over.journal.mkString("\n"))
+    assert(stopped3.words.startsWith("Limit reached: 3k tokens"), stopped3.words)
+    assert(!Files.readString(over.copy.get.resolve("src/app.txt")).startsWith("xxx"), "the answer was not written")
+
+    // Checks that take the task over its time: nothing is committed.
+    val (root4, server4, tasks4) = paying()
+    var now = 0L
+    val slow: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      if files.isEmpty then now += 61 * 60_000L
+      results(TestState.Passed)(copy, files)
+    val late = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(
+        root4,
+        () => Some(ai),
+        () => Some(Hub(server4)),
+        tasks4,
+        pause = _ => (),
+        clock = () => now,
+        tests = slow
+      ),
+      _ => ()
+    )
+    assertEquals(late.step(Stage.Apply).status, Status.Failed, late.journal.mkString("\n"))
+    assert(late.step(Stage.Apply).words.startsWith("Limit reached: 60 minutes"), late.step(Stage.Apply).words)
+    assertEquals((late.draft, git(late.copy.get, "log", "-1", "--format=%s").trim), ("", "pay"))
+
+    // Tokens spent already: the stage stops before it asks.
+    val (root2, server2, tasks2) = paying()
+    val quiet = staged(_ => fail("no answer is asked for past the limit"))
+    val spent = trustedRun(run =>
+      Pipeline.limit(run, Guards.Limits(3, 60, 1)).copy(guards =
+        Pipeline.limit(run, Guards.Limits(3, 60, 1)).guards.copy(spent = Guards.Spent(0, 2_000))
+      )
+    )
+    val stopped =
+      Pipeline.drive(spent, PipelineWork(root2, () => Some(quiet), () => Some(Hub(server2)), tasks2), _ => ())
+    assertEquals(stopped.step(Stage.Explore).status, Status.Failed)
+    assert(stopped.step(Stage.Explore).words.startsWith("Limit reached: 1k tokens"), stopped.step(Stage.Explore).words)
+    assertEquals(quiet.asked, Vector.empty)
+  }
+
+  // spec: aivrelon-180/AC-6.1
+  // spec: aivrelon-180/AC-6.2
+  test("a second model without a reproduction gives no finding; one with it waits for the person, never as proof") {
+    def reviewed(said: String): (Pipeline.Run, Played) =
+      val (root, server, tasks) = paying()
+      val ai = staged(_ =>
+        changes(
+          "src/App.scala" -> "// spec: pay/AC-1.1\nobject App:\n  def count() = 3\n",
+          "specs/issue-7/done.md" -> "x\n"
+        )()
+      )
+      val second = Played(_ => said)
+      val work = PipelineWork(
+        root,
+        () => Some(ai),
+        () => Some(Hub(server)),
+        tasks,
+        pause = _ => (),
+        tests = results(TestState.Passed),
+        reviewer = name => Option.when(name == "Second")(second)
+      )
+      Pipeline.drive(trustedRun(Pipeline.reviewer(_, "Second")), work, _ => ()) -> second
+    val (quiet, asked) =
+      reviewed("""{"findings": [{"criterion": "pay/AC-1.1", "file": "src/App.scala", "problem": "looks wrong"}]}""")
+    val words = quiet.step(Stage.Apply).words
+    assertEquals(quiet.step(Stage.Apply).status, Status.Waiting, quiet.journal.mkString("\n"))
+    assert(words.contains("found no problem it could reproduce; 1 answers without"), words)
+    assert(words.contains("That is no proof"), words)
+    assertEquals(quiet.guards.findings, Vector.empty)
+    // It got the criteria, the changes and the results.
+    val question = asked.asked.head
+    assert(question.contains("pay/AC-1.1: It counts to three") && question.contains("+  def count() = 3"), question)
+    assert(question.contains("Results of the checks: 1 of 1 passed"), question)
+
+    val (found, _) = reviewed(
+      """{"findings": [{"criterion": "AC-1.1", "file": "src/App.scala", "reproduce": "App.count() with no input gives 3 only once", "problem": "counts once"}]}"""
+    )
+    assertEquals(found.guards.findings.map(_.criterion), Vector("pay/AC-1.1"))
+    assertEquals(found.step(Stage.Apply).status, Status.Waiting)
+    assert(found.step(Stage.Apply).words.contains("They are its opinion, not proof"), found.step(Stage.Apply).words)
+    assert(found.draft.nonEmpty, "the checked commit waits for the person")
+
+    // Stop while the second model answers: nothing is committed.
+    val (root, server, tasks) = paying()
+    val ai = staged(_ =>
+      changes(
+        "src/App.scala" -> "// spec: pay/AC-1.1\nobject App:\n  def count() = 3\n",
+        "specs/issue-7/done.md" -> "x\n"
+      )()
+    )
+    @volatile var stop = false
+    val second = Played { _ => stop = true; "{\"findings\": []}" }
+    val work = PipelineWork(
+      root,
+      () => Some(ai),
+      () => Some(Hub(server)),
+      tasks,
+      pause = _ => (),
+      stopped = () => stop,
+      tests = results(TestState.Passed),
+      reviewer = _ => Some(second)
+    )
+    val halted = Pipeline.drive(trustedRun(Pipeline.reviewer(_, "Second")), work, _ => ())
+    assertEquals(halted.step(Stage.Apply).words, "stopped", halted.journal.mkString("\n"))
+    assertEquals(git(halted.copy.get, "log", "-1", "--format=%s").trim, "pay", "nothing was committed")
   }

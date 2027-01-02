@@ -69,6 +69,7 @@ object Pipeline:
     * `seen` are the review comments already taken as remarks. `publish`: the person allowed the push and the pull
     * request for this branch. `draft`: the local commit of apply whose checks passed and that waits for Publish.
     * `recheck`: the person asked apply to run the checks on the working copy as it is, without a new answer of the AI.
+    * `guards`: the locked criteria, a weaker check waiting for the person, the limits and what was spent (F1, F8).
     */
   case class Run(
     id: String,
@@ -88,7 +89,8 @@ object Pipeline:
     created: Long = 0,
     publish: Boolean = false,
     draft: String = "",
-    recheck: Boolean = false
+    recheck: Boolean = false,
+    guards: Guards.Record = Guards.Record()
   ):
     def step(stage: Stage): Step = steps.find(_.stage == stage).get
 
@@ -109,15 +111,30 @@ object Pipeline:
   /** A branch name of Git made of the issue: `issue-12`. */
   def branchFor(issue: Issue): String = "issue-" + issue.number
 
-  def create(issue: Issue, repo: String, branch: String = "", base: String = "", now: Long = System.currentTimeMillis())
-    : Run =
+  /** A run of an issue. `level` is the level of control (F4), which gives the limits of the task. */
+  def create(
+    issue: Issue,
+    repo: String,
+    branch: String = "",
+    base: String = "",
+    now: Long = System.currentTimeMillis(),
+    level: String = "Approved"
+  ): Run =
     val name = if branch.isBlank then branchFor(issue) else branch.trim
     require(
       name.matches("[A-Za-z0-9][A-Za-z0-9._/-]{0,99}") && !name.contains("..") && !name.endsWith(".lock"),
       "Not a name for a branch: " + name
     )
     note(
-      Run(s"${issue.number}-${java.lang.Long.toString(now, 36)}", issue, repo, name, base, created = now),
+      Run(
+        s"${issue.number}-${java.lang.Long.toString(now, 36)}",
+        issue,
+        repo,
+        name,
+        base,
+        created = now,
+        guards = Guards.Record(limits = Guards.Limits.of(level))
+      ),
       Stage.Explore,
       "created for " + issue.url,
       now
@@ -184,6 +201,7 @@ object Pipeline:
   def approve(run: Run, stage: Stage): Run =
     val step = asked(run, stage, Set(Status.Waiting), "approved")
     require(step.open.isEmpty, "A remark is still open")
+    require(stage != Stage.Apply || run.guards.decision.isEmpty, undecided)
     if stage.waitsBefore then
       note(
         change(run, stage)(_.copy(status = Status.Pending, cleared = true)),
@@ -209,6 +227,7 @@ object Pipeline:
     val step = asked(run, Stage.Apply, Set(Status.Waiting), "published")
     require(run.draft.nonEmpty, "There is no checked draft to publish: allow tests and run apply again")
     require(step.open.isEmpty, "A remark is still open")
+    require(run.guards.decision.isEmpty, undecided)
     note(
       change(run.copy(publish = true), Stage.Apply)(_.copy(status = Status.Pending)),
       Stage.Apply,
@@ -240,7 +259,7 @@ object Pipeline:
       "done again"
     )
     // New work for apply makes the approved draft old: it must be checked and approved again.
-    val fresh = if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run
+    val fresh = if stage == Stage.Apply then undecide(run.copy(draft = "", recheck = false)) else run
     note(
       change(fresh, stage)(step =>
         step.copy(
@@ -264,7 +283,7 @@ object Pipeline:
     // Remarks ask for new work: the draft that waited for Publish is not what will be published any more.
     val more =
       added(
-        if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run,
+        if stage == Stage.Apply then undecide(run.copy(draft = "", recheck = false)) else run,
         stage,
         written.map(text => Remark(0, text))
       )
@@ -273,6 +292,35 @@ object Pipeline:
       stage,
       s"${written.size} remarks of a person"
     )
+
+  private val undecided =
+    "A weaker check waits for your decision: Allow weaker checks, Redo, or write remarks"
+
+  /** New work of apply: the weaker checks that waited and the second model's findings are not about it any more. */
+  private def undecide(run: Run): Run =
+    run.copy(guards = run.guards.copy(decision = Vector.empty, allowed = false, findings = Vector.empty))
+
+  /** The person allows the weaker checks that apply found (F1): apply runs the checks, commits, and the lock records
+    * the approval with the commit.
+    */
+  def allowWeaker(run: Run): Run =
+    val step = asked(run, Stage.Apply, Set(Status.Waiting), "allowed weaker checks")
+    require(run.guards.decision.nonEmpty, "No weaker check waits for a decision")
+    require(step.open.isEmpty, "A remark is still open")
+    note(
+      change(run.copy(guards = run.guards.copy(allowed = true)), Stage.Apply)(_.copy(status = Status.Pending)),
+      Stage.Apply,
+      "a person allowed weaker checks: " +
+        run.guards.decision.map(one => s"${one.criterion} (${one.kind.title})").distinct.mkString(", ")
+    )
+
+  /** The limits of the task, changed by the person (F8). */
+  def limit(run: Run, limits: Guards.Limits): Run =
+    require(limits.rounds > 0 && limits.minutes > 0 && limits.tokens > 0, "A limit must be above zero")
+    run.copy(guards = run.guards.copy(limits = limits))
+
+  /** The second model that reviews a risky change; empty for none. */
+  def reviewer(run: Run, name: String): Run = run.copy(guards = run.guards.copy(reviewer = name.trim))
 
   /** Remarks a bot left on the pull request. Apply works again for them, unless the run is archived or archive is under
     * way. Comments already taken are not taken twice.
@@ -498,6 +546,7 @@ object Pipeline:
       o.addProperty("publish", run.publish)
       o.addProperty("draft", run.draft)
       o.addProperty("recheck", run.recheck)
+      o.add("guards", Guards.json(run.guards))
       o
 
     def read(text: String): Run =
@@ -563,5 +612,6 @@ object Pipeline:
         // A run saved before Publish existed and that has a pull request was published already.
         yes(o, "publish") || !o.has("publish") && num(o, "pull") > 0,
         str(o, "draft"),
-        yes(o, "recheck")
+        yes(o, "recheck"),
+        Guards.read(Option(o.getAsJsonObject("guards")))
       )

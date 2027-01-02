@@ -359,3 +359,43 @@ class PassportTest extends munit.FunSuite:
     assert(!Passport.names(python, Vector(1), result("test_pa")))
     assert(!Passport.names(python, Vector(1), result("pay")))
   }
+
+  // spec: aivrelon-180/AC-5.2
+  test("a test that fails and then passes on the same version is Flaky and proves nothing") {
+    import Passport.State.*
+    val root = project()
+    def test(name: String, state: TestState) =
+      TestResult(Some(root.resolve("src/test/java/PayTest.java")), "PayTest > " + name, state, 1, "", None)
+    var runs = Vector.empty[Vector[String]]
+    val feature = Passport.verify(
+      Project.scan(root),
+      "pay",
+      tests = files =>
+        runs :+= files
+        // The second run, of the file whose test failed, passes it.
+        Right(Vector(
+          test("pays", if runs.size == 1 then TestState.Failed else TestState.Passed),
+          test("refuses", TestState.Passed)
+        ))
+    ).toOption.get
+    assertEquals(runs, Vector(Vector("src/test/java/PayTest.java"), Vector("src/test/java/PayTest.java")))
+    assertEquals(feature.items.map(_.state), Vector(Flaky, Verified, NoTest))
+    assert(feature.items.head.why.startsWith("1 passed and failed on the same version"), feature.items.head.why)
+    assertEquals(feature.items.head.run.get.flaky, Vector("PayTest > pays"))
+    assert(Cli.verdict(feature, allowUnproved = false).rows.head.fields.contains("failed" -> true), "flaky is no proof")
+    // Kept and read back.
+    assertEquals(Passport.read(Project.scan(root)).head.items.map(_.state), Vector(Flaky, Verified, NoTest))
+    // A test that passed first and fails when its file runs again is flaky too.
+    runs = Vector.empty
+    val turned = Passport.verify(
+      Project.scan(root),
+      "pay",
+      tests = files =>
+        runs :+= files
+        Right(
+          if runs.size == 1 then Vector(test("pays", TestState.Failed), test("refuses", TestState.Passed))
+          else Vector(test("pays", TestState.Failed), test("refuses", TestState.Failed))
+        )
+    ).toOption.get
+    assertEquals(turned.items.map(_.state), Vector(Failed, Flaky, NoTest))
+  }
