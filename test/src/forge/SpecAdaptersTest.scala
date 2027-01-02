@@ -340,3 +340,21 @@ class SpecAdaptersTest extends munit.FunSuite:
     assert(Files.exists(root.resolve(".aivrelon/specs/specs/pay/identity.json")))
     assert(!Files.exists(root.resolve(".aivrelon/specs/specs/other")))
   }
+
+  test("F5: a requirement put before another outside does not take its identity, even when that one changed a little") {
+    val root = project(samples(3))
+    val before = feature(root, "pay").criteria.map(c => c.text -> c.id).toMap
+    edit(
+      root,
+      ".kiro/specs/pay/requirements.md",
+      "### Requirement 1: Payment",
+      "### Requirement 1: Receipts\n\n#### Acceptance Criteria\n\n1. WHEN an order is paid, THE Shop SHALL mail a receipt\n\n### Requirement 2: Payment"
+    )
+    edit(root, ".kiro/specs/pay/requirements.md", "SHALL take the money once", "SHALL take the money only once")
+    val after = feature(root, "pay")
+    assertEquals(
+      after.criteria.find(_.text.contains("take the money only once")).map(_.id),
+      before.get("WHEN the order is paid, THE Shop SHALL take the money once")
+    )
+    assertEquals(after.criteria.find(_.text.contains("mail a receipt")).map(_.id), Some("AC-2.1"))
+  }

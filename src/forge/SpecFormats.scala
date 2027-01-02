@@ -396,18 +396,31 @@ object SpecFormats:
           )
         )
       else
-        pair[KeptRequirement, FoundRequirement](
+        val (named, left, fresh) = pair[KeptRequirement, FoundRequirement](
           old,
           reading.requirements,
           Vector[(KeptRequirement, FoundRequirement) => Boolean](
             (a, b) => renamedTo.get(normal(a.key)).contains(normal(b.key)),
             (a, b) => stable && normal(a.key) == normal(b.key) && !renamedTo.contains(normal(a.key)),
             (a, b) => keptAll(a) == all(b)
-          ) ++ Option.when(!stable)((a: KeptRequirement, b: FoundRequirement) => normal(a.key) == normal(b.key)),
+          ),
           (a, b) => likeness(keptAll(a), all(b)),
           0.3,
           last = false
         )
+        // Where keys are positions, they count only after the texts and the likeness found nothing better: a
+        // requirement put before another must not take its identity.
+        if stable then (named, left, fresh)
+        else
+          val (byPlace, gone, rest) = pair[KeptRequirement, FoundRequirement](
+            left.filterNot(_.gone),
+            fresh,
+            Vector((a, b) => normal(a.key) == normal(b.key)),
+            (_, _) => 0,
+            2,
+            last = false
+          )
+          (named ++ byPlace, gone ++ left.filter(_.gone), rest)
     var highest = old.map(_.number).maxOption.getOrElse(0)
     val numbered: Vector[(Int, Option[KeptRequirement], FoundRequirement)] = reading.requirements.map { r =>
       reqPairs.find(_._2 == r) match

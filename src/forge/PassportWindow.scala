@@ -73,6 +73,10 @@ object PassportWindow:
           setText(if empty || one == null then null else one.title)
     )
     formats.setButtonCell(formats.getCellFactory.call(null))
+    // The active changes of OpenSpec, to archive one: any of them, also one that only removes or renames requirements.
+    val changes = ComboBox[String]()
+    val archiveButton = Ui.button("Archive Change…")(())
+    val archive = Ui.row(changes, archiveButton)
     val use = Ui.button("Use This Format")(())
     def selected = Option(list.getSelectionModel.getSelectedItem)
     // The root of the project as the last reading found it: read on the window's thread without scanning again.
@@ -81,9 +85,18 @@ object PassportWindow:
       val index = list.getSelectionModel.getSelectedIndex
       InBackground {
         val project = scan()
-        (formatLine(project.root), Passport.read(project), project.root)
+        val open =
+          if SpecFormats.active(project.root) == Right(SpecFormats.Format.OpenSpec) then OpenSpec.active(project.root)
+          else Vector.empty
+        (formatLine(project.root), Passport.read(project), project.root, open)
       } { done =>
         done.foreach(found => root = Some(found._3))
+        val open = done.map(_._4).getOrElse(Vector.empty)
+        val was = Option(changes.getSelectionModel.getSelectedItem)
+        changes.getItems.setAll(open.asJava)
+        was.filter(open.contains).orElse(open.headOption).foreach(changes.getSelectionModel.select)
+        archive.setVisible(open.nonEmpty)
+        archive.setManaged(open.nonEmpty)
         val (line, choices) = done.map(_._1).getOrElse("" -> Vector.empty)
         format.setText(line)
         formats.getItems.setAll(choices.asJava)
@@ -103,6 +116,9 @@ object PassportWindow:
           )
       }
     list.getSelectionModel.selectedItemProperty.addListener((_, _, now) =>
+      Option(now).map(_.item.criterion.origin).filter(changes.getItems.contains).foreach(
+        changes.getSelectionModel.select
+      )
       Option(now).foreach { row =>
         val item = row.item
         def places(links: Vector[Passport.Link]) =
@@ -151,11 +167,20 @@ object PassportWindow:
         say("The passport of " + row.feature.name + " is copied")
       }),
       // An OpenSpec change is archived as OpenSpec does: its deltas go into the specs, the folder into the archive.
-      Ui.button("Archive Change…")(selected.foreach { row =>
-        val change = row.item.criterion.origin
-        if row.feature.source.format != SpecFormats.Format.OpenSpec || change.isEmpty then
-          said.setText("Select a criterion of an active OpenSpec change to archive it.")
-        else if confirm(
+      Ui.button("Take Edits as Seen")(selected.foreach { row =>
+        val source = row.feature.source
+        if source.edits.isEmpty then said.setText("Nothing of " + row.feature.name + " was edited outside aivrelon.")
+        else
+          InBackground(SpecFormats.acknowledge(scan().root, source.format, source.name)) { _ =>
+            said.setText("The edits of " + row.feature.name + " are taken as seen; run its tests again to prove them.")
+            refresh()
+          }
+      }),
+      Ui.button("Refresh")(refresh())
+    )
+    archiveButton.setOnAction(_ =>
+      Option(changes.getSelectionModel.getSelectedItem).foreach { change =>
+        if confirm(
             "Archive " + change + "?",
             s"The deltas of $change go into openspec/specs and the change moves to openspec/changes/archive. " +
               "Nothing is archived when one delta cannot be applied."
@@ -168,17 +193,7 @@ object PassportWindow:
             ))
             refresh()
           }
-      }),
-      Ui.button("Take Edits as Seen")(selected.foreach { row =>
-        val source = row.feature.source
-        if source.edits.isEmpty then said.setText("Nothing of " + row.feature.name + " was edited outside aivrelon.")
-        else
-          InBackground(SpecFormats.acknowledge(scan().root, source.format, source.name)) { _ =>
-            said.setText("The edits of " + row.feature.name + " are taken as seen; run its tests again to prove them.")
-            refresh()
-          }
-      }),
-      Ui.button("Refresh")(refresh())
+      }
     )
     use.setOnAction(_ =>
       Option(formats.getSelectionModel.getSelectedItem).foreach(chosen =>
@@ -192,4 +207,4 @@ object PassportWindow:
       )
     )
     refresh()
-    VBox(10, Ui.row(format, formats, use), list, detail, said, buttons)
+    VBox(10, Ui.row(format, formats, use), list, detail, said, buttons, archive)

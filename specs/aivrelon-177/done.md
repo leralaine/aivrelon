@@ -55,6 +55,14 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   on this branch right after, and `AppCatalogTest` passed on `origin/main` and `origin/aivrelon-173`; another
   session's tests were running at the same time, and they share the Java preferences where plugin consents are kept.
 
+## Review
+
+- Codex, round 1 (commit 787e48e): requirements of Kiro and Spec Kit were paired by position before likeness, so one
+  put before another could take its identity — positions now count last; the Workbench could archive only a change
+  with a surviving criterion — it now lists every active change. Both fixed with tests; checked with
+  `scripts/check.sh SpecAdaptersTest OpenSpecTest SpecKitTest KiroTest PipelineWorkTest PassportTest
+  ProposalPassportWindowTest`.
+
 ## Not checked or not done
 
 - Not seen on screen: the Workbench was opened only by `ProposalPassportWindowTest` on `AppSuite`.

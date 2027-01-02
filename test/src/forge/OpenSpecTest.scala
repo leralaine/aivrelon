@@ -313,3 +313,14 @@ class OpenSpecTest extends munit.FunSuite:
     assert(Files.readString(root.resolve("openspec/specs/auth/spec.md")).contains("- **THEN** say so"))
     assertEquals(feature(root, "auth").criteria.find(_.title == "Wrong password").map(_.id), Some(wrong.id))
   }
+
+  test("a change that only removes and renames is archived, and the Workbench can pick it") {
+    val delta =
+      "## REMOVED Requirements\n\n### Requirement: Sign in\n**Reason**: gone\n\n## RENAMED Requirements\n- FROM: `### Requirement: Sign out`\n- TO: `### Requirement: Log out`\n"
+    val root = project("openspec/changes/trim/specs/auth/spec.md" -> delta)
+    assertEquals(OpenSpec.active(root), Vector("trim"))
+    assert(OpenSpec.archive(root, "trim", LocalDate.of(2027, 1, 2)).isRight)
+    val spec = Files.readString(root.resolve("openspec/specs/auth/spec.md"))
+    assert(!spec.contains("Requirement: Sign in") && spec.contains("Requirement: Log out"), spec)
+    assertEquals(OpenSpec.active(root), Vector.empty)
+  }
