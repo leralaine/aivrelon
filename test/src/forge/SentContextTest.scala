@@ -73,7 +73,22 @@ class SentContextTest extends munit.FunSuite:
     val fewer = clean.replace("cache:\n  password: \"[secret removed]\"\n", "")
     val back = SecretFilter.restore(original, fewer)
     assert(back.contains("[secret removed]") && !back.contains("second5678"), back)
-    assertEquals(SecretFilter.marks("a [secret removed] b [secret removed]"), 2)
+    // A literal mark taken out elsewhere does not cover a line whose secret was not put back.
+    val literal = "# the filter writes [secret removed]\npassword: \"first1234\"\n"
+    val moved = "  password: \"[secret removed]\"\n"
+    assert(SecretFilter.unresolved(literal, SecretFilter.restore(literal, moved)))
+    assert(!SecretFilter.unresolved(literal, literal))
+  }
+
+  test("an edit written from the cleaned file finds its place and keeps the value behind the mark") {
+    val text = "object App:\n  val password = \"hunter2345\"\n  val user = \"ann\"\n"
+    val before = "val password = \"[secret removed]\"\n  val user = \"ann\""
+    val after = "val password = \"[secret removed]\"\n  val user = \"bob\""
+    val (start, end, restored) = SecretFilter.locate(text, before, after).get
+    assertEquals(text.substring(0, start) + restored + text.substring(end), text.replace("ann", "bob"))
+    assertEquals(SecretFilter.locate(text, "val user", "val name").map(_._3), Some("val name"))
+    assertEquals(SecretFilter.locate(text, "val user", "[secret removed]"), None, "a mark that stands for nothing")
+    assertEquals(SecretFilter.locate(text + "  val user = \"ann\"\n", "val user", "x"), None, "found twice")
   }
 
   test("a list goes to JSON and back; an unknown part is dropped, not the list") {

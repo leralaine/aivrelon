@@ -281,9 +281,32 @@ object SecretFilter:
           case _ => line
     }.mkString("\n")
 
-  /** How many marks a text holds: more after `restore` than its file had means a secret was not put back. */
-  def marks(text: String): Int =
-    Iterator.iterate(text.indexOf(mark))(at => text.indexOf(mark, at + mark.length)).takeWhile(_ >= 0).size
+  /** Whether `text` still holds a mark that is not the file's own: a line with the mark that `original` does not have
+    * as it is. Checked line by line, so a literal mark taken out elsewhere cannot cover a secret that was not put back.
+    */
+  def unresolved(original: String, text: String): Boolean =
+    val own = original.split("\n", -1).filter(_.contains(mark)).toSet
+    text.split("\n", -1).exists(line => line.contains(mark) && !own(line))
+
+  /** Where an edit of the assistant applies in `text` when its `before` was written from what the AI saw, marks
+    * included: each mark stands for the value on that line, found by the text around it. The place must be found once.
+    * Gives the start, the end and `after` with the same values put back in their order; None when the place is not
+    * found once, or `after` has marks that do not stand for the values of `before`.
+    */
+  def locate(text: String, before: String, after: String): Option[(Int, Int, String)] =
+    if before.isEmpty then None
+    else
+      val parts = before.split(java.util.regex.Pattern.quote(mark), -1).toVector
+      val pattern = parts.map(java.util.regex.Pattern.quote).mkString("([^\n]+?)").r
+      pattern.findAllMatchIn(text).toVector match
+        case Vector(one) =>
+          val values = (1 to one.groupCount).map(one.group).toVector
+          val marked = after.split(java.util.regex.Pattern.quote(mark), -1).toVector
+          if marked.size == 1 then Some((one.start, one.end, after))
+          else if marked.size - 1 == values.size then
+            Some((one.start, one.end, marked.zipAll(values, "", "").map(_ + _).mkString))
+          else None
+        case _ => None
 
 /** Facts and assumptions of a plan: the AI writes `Fact: … (path:line)` for what it found in the project and
   * `Assumption: …` for what it assumed. A fact is proved when its file is in the project and has that line.

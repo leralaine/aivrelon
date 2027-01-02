@@ -131,11 +131,11 @@ final class PipelineWork(
         def problem(answer: Battle.Answer, said: Map[Int, (String, Boolean)]): Option[String] =
           val outside = answer.changes.map(_._1).filterNot(allowed)
           val dotted = answer.changes.map(_._1).filter(_.split('/').exists(_.startsWith(".")))
-          // A mark the file did not have before is a secret that was not put back; one the file had is its own text.
+          // A line with the mark that the file did not have as it is: a secret that was not put back.
           val hidden = answer.changes.collect {
             case (file, Some(text))
-                if text.contains(SecretFilter.mark) && SecretFilter.marks(text) >
-                  SecretFilter.marks(Try(Files.readString(copy.resolve(file), UTF_8)).getOrElse("")) =>
+                if text.contains(SecretFilter.mark) &&
+                  SecretFilter.unresolved(Try(Files.readString(copy.resolve(file), UTF_8)).getOrElse(""), text) =>
               file
           }
           val missing = wanted.filterNot(file =>

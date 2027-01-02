@@ -629,19 +629,21 @@ private[forge] trait IdeAssistant:
               case Some(Proposal.Other(argv)) =>
                 shown("Requested command\n" + argv.mkString(" "))
                 otherCommand(argv)
-              case Some(Proposal.Edit(before, after)) =>
-                val start = originalText.indexOf(before)
+              case Some(Proposal.Edit(before, written)) =>
+                // The AI saw the file without its secrets: a mark in the edit stands for the value on that line.
+                val place = SecretFilter.locate(originalText, before, written)
                 if !state.aiCodeAccess.get() || originalFile != currentFile || currentFile.code != originalText ||
-                  start < 0 || originalText.lastIndexOf(before) != start
+                  place.isEmpty
                 then note("Edit skipped. The file changed or the text to replace is not found once.")
                 else
-                  val detail = "Edit " + currentFile.name + "\n\nBefore\n" + before + "\n\nAfter\n" + after
+                  val (start, end, after) = place.get
+                  val detail = "Edit " + currentFile.name + "\n\nBefore\n" + before + "\n\nAfter\n" + written
                   val fingerprint =
                     java.security.MessageDigest.getInstance("SHA-256").digest(detail.getBytes("UTF-8"))
                   val key = "Edit " + currentFile.name + " · " + java.util.HexFormat.of().formatHex(fingerprint)
                   shown(detail)
                   if access.permit(key, detail) then
-                    codeArea.replaceText(start, start + before.length, after)
+                    codeArea.replaceText(start, end, after)
                     decided("Edited " + currentFile.name + " in memory. Review before saving.")
                   else note("Edit denied.")
 
