@@ -473,8 +473,11 @@ final class PipelineWork(
       ): Outcome =
         val opinion = second(copy, progress, started, verdict, allowed.nonEmpty, task)
         val review = opinion.fold("")("; " + _._1)
-        // Stop while the second model answered: nothing is committed or pushed.
+        // Stop while the second model answered, or a budget spent by the checks or the review: nothing is committed
+        // or pushed.
         if stopped() then Outcome(Some("stopped"), title, files)
+        else if limited(progress, started).nonEmpty then
+          Outcome(Some(Guards.stop(limited(progress, started).get, progress.now.guards.tried)), title, files)
         else
           commit(copy, progress, task) match
             case Left(problem)       => Outcome(Some(problem), title, files)

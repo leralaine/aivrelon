@@ -831,6 +831,29 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(stopped3.words.startsWith("Limit reached: 3k tokens"), stopped3.words)
     assert(!Files.readString(over.copy.get.resolve("src/app.txt")).startsWith("xxx"), "the answer was not written")
 
+    // Checks that take the task over its time: nothing is committed.
+    val (root4, server4, tasks4) = paying()
+    var now = 0L
+    val slow: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      if files.isEmpty then now += 61 * 60_000L
+      results(TestState.Passed)(copy, files)
+    val late = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(
+        root4,
+        () => Some(ai),
+        () => Some(Hub(server4)),
+        tasks4,
+        pause = _ => (),
+        clock = () => now,
+        tests = slow
+      ),
+      _ => ()
+    )
+    assertEquals(late.step(Stage.Apply).status, Status.Failed, late.journal.mkString("\n"))
+    assert(late.step(Stage.Apply).words.startsWith("Limit reached: 60 minutes"), late.step(Stage.Apply).words)
+    assertEquals((late.draft, git(late.copy.get, "log", "-1", "--format=%s").trim), ("", "pay"))
+
     // Tokens spent already: the stage stops before it asks.
     val (root2, server2, tasks2) = paying()
     val quiet = staged(_ => fail("no answer is asked for past the limit"))
