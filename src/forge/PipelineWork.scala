@@ -473,39 +473,42 @@ final class PipelineWork(
       ): Outcome =
         val opinion = second(copy, progress, started, verdict, allowed.nonEmpty, task)
         val review = opinion.fold("")("; " + _._1)
-        commit(copy, progress, task) match
-          case Left(problem)       => Outcome(Some(problem), title, files)
-          case Right((sha, stray)) =>
-            if allowed.nonEmpty then granted(allowed, sha)
-            val found = opinion.toVector.flatMap(_._2)
-            progress.keep(run => run.copy(guards = run.guards.copy(findings = found)))
-            if found.nonEmpty then
-              progress.keep(_.copy(draft = sha))
-              Outcome(
-                None,
-                s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), nothing " +
-                  s"is pushed$review" + leftOut(stray),
-                files,
-                waits = true
-              )
-            else if progress.now.publish then published(title, asked, left, again)
-            else if origin(git(copy)).isEmpty then
-              progress.say("committed in the working copy; the project has no remote to push to")
-              Outcome(
-                None,
-                title + "; committed in the working copy, there is no remote" + review + leftOut(stray),
-                files
-              )
-            else
-              progress.keep(_.copy(draft = sha))
-              progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
-              Outcome(
-                None,
-                s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
-                  "nothing is pushed: Publish pushes it and opens the pull request" + review + leftOut(stray),
-                files,
-                waits = true
-              )
+        // Stop while the second model answered: nothing is committed or pushed.
+        if stopped() then Outcome(Some("stopped"), title, files)
+        else
+          commit(copy, progress, task) match
+            case Left(problem)       => Outcome(Some(problem), title, files)
+            case Right((sha, stray)) =>
+              if allowed.nonEmpty then granted(allowed, sha)
+              val found = opinion.toVector.flatMap(_._2)
+              progress.keep(run => run.copy(guards = run.guards.copy(findings = found)))
+              if found.nonEmpty then
+                progress.keep(_.copy(draft = sha))
+                Outcome(
+                  None,
+                  s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), nothing " +
+                    s"is pushed$review" + leftOut(stray),
+                  files,
+                  waits = true
+                )
+              else if progress.now.publish then published(title, asked, left, again)
+              else if origin(git(copy)).isEmpty then
+                progress.say("committed in the working copy; the project has no remote to push to")
+                Outcome(
+                  None,
+                  title + "; committed in the working copy, there is no remote" + review + leftOut(stray),
+                  files
+                )
+              else
+                progress.keep(_.copy(draft = sha))
+                progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
+                Outcome(
+                  None,
+                  s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
+                    "nothing is pushed: Publish pushes it and opens the pull request" + review + leftOut(stray),
+                  files,
+                  waits = true
+                )
 
       /** The weaker checks the person allowed are locked as they are now, and the record names the commit. */
       def granted(allowed: Vector[Guards.Weakening], sha: String): Unit =
@@ -587,8 +590,16 @@ final class PipelineWork(
       (if file.isAbsolute then copy.relativize(file) else file).toString.replace('\\', '/')
     ).distinct
     progress.say(s"tests that were flaky passed: runs them twice more: ${named(known)}")
+    // The run itself must pass: another test that fails, or a run that breaks, is a failure on this version too.
     def failing(trial: Guards.Trial) =
-      known.filterNot(name => trial.results.exists(one => one.name == name && one.state == TestState.Passed))
+      val missing = known.filterNot(name =>
+        trial.results.exists(one => one.name == name && one.state == TestState.Passed)
+      )
+      val others = trial.failing.map(_.name).filterNot(missing.contains)
+      val broken = Option.when(!trial.passed.contains(true) && missing.isEmpty && others.isEmpty)(
+        s"the run (${trial.words})"
+      )
+      (missing ++ others ++ broken).distinct
     val first = failing(trial(copy, Option.when(files.nonEmpty)(files)))
     if first.nonEmpty then first else failing(trial(copy, Option.when(files.nonEmpty)(files)))
 

@@ -750,9 +750,30 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(again.step(Stage.Apply).status, Status.Failed, again.journal.mkString("\n"))
     assert(again.step(Stage.Apply).words.contains("failed in a run again: flaky"), again.step(Stage.Apply).words)
     assertEquals((again.draft, calls), ("", 2))
+    // The confirming run must pass whole: another test failing in it is a failure too.
+    calls = 0
+    val other: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      calls += 1
+      val base = results(TestState.Passed)(copy, files)
+      if calls != 2 then base
+      else
+        val broken =
+          TestResult(Some(copy.resolve("test/PayTest.scala")), "PayTest > other", TestState.Failed, 1, "", Some(9))
+        base.copy(words = "1 of 2 passed", passed = Some(false), results = base.results :+ broken)
+    val mixed = Pipeline.drive(
+      Pipeline.check(again),
+      PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), tests = other),
+      _ => ()
+    )
+    assertEquals(mixed.step(Stage.Apply).status, Status.Failed, mixed.journal.mkString("\n"))
+    assert(
+      mixed.step(Stage.Apply).words.contains("PayTest > other failed in a run again"),
+      mixed.step(Stage.Apply).words
+    )
+    assertEquals(mixed.draft, "")
     // Three passes in a row: it counts again, and the checked draft waits for Publish.
     val steady = Pipeline.drive(
-      Pipeline.check(again),
+      Pipeline.check(mixed),
       PipelineWork(
         root,
         () => Some(ai),
@@ -866,4 +887,28 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(found.step(Stage.Apply).status, Status.Waiting)
     assert(found.step(Stage.Apply).words.contains("They are its opinion, not proof"), found.step(Stage.Apply).words)
     assert(found.draft.nonEmpty, "the checked commit waits for the person")
+
+    // Stop while the second model answers: nothing is committed.
+    val (root, server, tasks) = paying()
+    val ai = staged(_ =>
+      changes(
+        "src/App.scala" -> "// spec: pay/AC-1.1\nobject App:\n  def count() = 3\n",
+        "specs/issue-7/done.md" -> "x\n"
+      )()
+    )
+    @volatile var stop = false
+    val second = Played { _ => stop = true; "{\"findings\": []}" }
+    val work = PipelineWork(
+      root,
+      () => Some(ai),
+      () => Some(Hub(server)),
+      tasks,
+      pause = _ => (),
+      stopped = () => stop,
+      tests = results(TestState.Passed),
+      reviewer = _ => Some(second)
+    )
+    val halted = Pipeline.drive(trustedRun(Pipeline.reviewer(_, "Second")), work, _ => ())
+    assertEquals(halted.step(Stage.Apply).words, "stopped", halted.journal.mkString("\n"))
+    assertEquals(git(halted.copy.get, "log", "-1", "--format=%s").trim, "pay", "nothing was committed")
   }
