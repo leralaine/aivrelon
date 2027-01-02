@@ -198,6 +198,7 @@ final class PipelineWork(
       var files = start.step(Stage.Apply).files
       // What the stages wrote: only these files go into a commit.
       def task: Vector[String] = (progress.now.steps.flatMap(_.files) ++ files).distinct
+
       /** Pushes and watches the pull request. Remarks that come back start a new round of the AI, but not after Run
         * checks (`again` false): the person asked for no new answer, so they wait for Redo.
         */

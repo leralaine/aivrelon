@@ -27,7 +27,7 @@ What changed:
 
 Checks:
 
-- `scripts/check.sh PipelineWorkTest PipelineTest PipelineWindowTest`: exit 0 (8, 12 and 4 tests).
+- `scripts/check.sh PipelineWorkTest PipelineTest PipelineWindowTest`: exit 0 (8, 12 and 4 tests) before and after the Codex fix.
   - New `PipelineWorkTest` "Run checks checks the draft whose checks never ran without asking the AI; a failure ends
     there":
     - the words name Run checks, and the button is refused without tests;
@@ -41,7 +41,7 @@ Checks:
     clearing it.
   - New `PipelineWindowTest` "Run checks shows for an apply that failed…": the button is shown and disabled, enabled
     after Allow tests, and pressing it runs apply again.
-- `scripts/check.sh --all`: exit 0, 177 suites, 15 skipped, 295 s, with no other test run on the machine.
+- `scripts/check.sh --all`: exit 0, 177 suites, 15 skipped, 299 s after the Codex fix and the merge of 171 (295 s before), with no other test run on the machine.
 - `scripts/format.sh --test`: all files formatted.
 
 Not checked:
