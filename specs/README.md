@@ -174,3 +174,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-170](aivrelon-170/spec.md) | Verify passes only when every criterion is proved | Merged |
 | [aivrelon-171](aivrelon-171/spec.md) | Archive moves stray files aside; finish without publishing asks first | Merged |
 | [aivrelon-172](aivrelon-172/spec.md) | Run checks on the draft without asking the AI | Merged |
+| [aivrelon-179](aivrelon-179/spec.md) | Changes by meaning: accept a group, reject another | Ready for review |

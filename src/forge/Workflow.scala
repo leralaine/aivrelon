@@ -238,21 +238,21 @@ object Workflow:
   private def ask(open: Project, step: Step, provider: AiProvider, job: Option[Jobs.Job]): (Option[Boolean], String) =
     val known = open.files.map(_.name)
     def stopped() = job.exists(_.state == Jobs.State.Cancelled)
-    def checksum(file: String) =
-      Try(Files.readAllBytes(open.root.resolve(file))).toOption.map(ChangeSets.hash)
     // What the answer is written against: each file as it went into a question, the others as they were at the start.
     val asked = System.currentTimeMillis()
     var shown = Map.empty[String, Option[String]]
-    def movedSince(file: String) = shown.get(file) match
-      case Some(was) => checksum(file) != was
-      case None      =>
-        Try(Files.getLastModifiedTime(open.root.resolve(file)).toMillis > asked).getOrElse(false)
+    def text(file: String) = Try(Files.readString(open.root.resolve(file), java.nio.charset.StandardCharsets.UTF_8))
+      .toOption
+    // A file the assistant did not read has no text to tell a hand edit by: one saved meanwhile stops the answer.
+    def movedSince(file: String) = !shown.contains(file) &&
+      Try(Files.getLastModifiedTime(open.root.resolve(file)).toMillis > asked).getOrElse(false)
     def round(seen: Vector[String], read: Int, repaired: Int, why: Option[String]): (Option[Boolean], String) =
       if stopped() then Some(false) -> "stopped"
       else
-        seen.filterNot(shown.contains).foreach(file => shown += file -> checksum(file))
-        val request =
-          provider.ask(Battle.prompt(open.root, step.task, seen, known, more = read < Battle.reads, repair = why))
+        seen.filterNot(shown.contains).foreach(file => shown += file -> text(file))
+        val request = provider.ask(
+          Battle.prompt(open.root, step.task, seen, known, more = read < Battle.reads, repair = why, grouped = true)
+        )
         // Stop and a closed window end the question too, not only the steps after it.
         job.foreach(_.onCancel(() => request.cancel()))
         val result = request.result.get(15, java.util.concurrent.TimeUnit.MINUTES)
@@ -272,15 +272,33 @@ object Workflow:
                 ("changed while the assistant was answering, so run the step again: " +
                   answer.changes.map(_._1).filter(movedSince).mkString(", "))
             case Battle.Reply.Changes(answer) =>
-              ChangeSets.propose(
+              // A file edited by hand while the assistant answered keeps the edit: the part that touches it is prepared
+              // again at once, against the file as it is now (roadmap F7).
+              ChangeGroups.propose(
                 open.root,
                 s"${answer.title} (workflow step ${step.name}, ${provider.name})",
-                answer.changes
+                answer.changes,
+                answer.groups,
+                shown.filter((file, _) => answer.changes.exists(_._1 == file))
               ).fold(
                 problem => Some(false) -> problem,
-                proposal =>
+                split =>
+                  val redone = split.groups.filter(_.conflict.nonEmpty).foldLeft(Right(split): Either[
+                    String,
+                    ChangeGroups.Split
+                  ]) {
+                    (done, group) =>
+                      done.flatMap(now => ChangeGroups.prepareAgain(open.root, now.id, group.id, provider, job))
+                  }
+                  val files = split.parts.map(_.file).mkString(", ")
                   Some(true) ->
-                    s"proposed \"${answer.title}\": ${proposal.changes.map(_.file).mkString(", ")}; accept it in Proposals"
+                    (s"proposed \"${answer.title}\": $files in ${split.groups.size} groups" +
+                      (if split.groups.exists(_.conflict.nonEmpty) then
+                         redone.fold(
+                           problem => "; a part touched your edit and could not be prepared again: " + problem,
+                           _ => "; a part touched your edit, so it was prepared again"
+                         )
+                       else "") + "; accept it in Proposals")
               )
     round(Vector.empty, 0, 0, None)
 

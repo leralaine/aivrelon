@@ -335,6 +335,12 @@
 .diff-view .diff-del { -fx-background-color: rgba(255, 98, 104, 0.20); }
 .diff-view .diff-hunk { -fx-background-color: rgba(125, 150, 255, 0.16); }
 .diff-view .diff-mark { -fx-background-color: rgba(240, 160, 48, 0.22); }
+.group-lines .list-cell { -fx-padding: 0 6px; -fx-font-family: "Menlo"; }
+.group-lines .list-cell.line-add { -fx-background-color: rgba(70, 200, 130, 0.20); }
+.group-lines .list-cell.line-del { -fx-background-color: rgba(255, 98, 104, 0.20); }
+.group-lines .list-cell.line-file { -fx-font-weight: bold; }
+.group-lines .list-cell.line-stale { -fx-opacity: 0.6; }
+.group-lines .list-cell:selected { -fx-background-color: -forge-selection; }
 
 /* Profiles: Notepad trades decoration for speed */
 .performance-notepad .glass-panel { -fx-effect: none; }

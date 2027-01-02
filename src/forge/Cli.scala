@@ -84,18 +84,34 @@ object Cli:
       if found.partial then errors.println("Not all files of the project were read, so the answer may be incomplete.")
     found.notes.foreach(errors.println)
 
-  /** Changes as JSON: `{"title": "...", "changes": [{"file": "a/B.java", "content": "..."}]}`, `content` null deletes.
+  /** Changes as JSON: `{"title": "...", "changes": [{"file": "a/B.java", "content": "...", "base": "..."}], "groups":
+    * [...]}`, `content` null deletes. `base` is the text the change was written against, when it was read earlier: a
+    * hand edit made since then stays, and the group that touches it is to be prepared again. `groups` split the changes
+    * by meaning, as `ChangeGroups.named` reads them.
     */
   private[forge] def propose(root: Path, request: com.google.gson.JsonObject): Vector[Row] =
     import scala.jdk.CollectionConverters.*
-    val wanted = request.getAsJsonArray("changes").asScala.toVector.map(_.getAsJsonObject).map { one =>
+    val changes = request.getAsJsonArray("changes").asScala.toVector.map(_.getAsJsonObject)
+    val wanted = changes.map { one =>
       require(one.has("content"), "Each change needs \"content\": the new text, or null to delete")
       one.get("file").getAsString -> Option(one.get("content")).filterNot(_.isJsonNull).map(_.getAsString)
     }
+    val seen = changes.filter(_.has("base")).map(one =>
+      one.get("file").getAsString -> Option(one.get("base")).filterNot(_.isJsonNull).map(_.getAsString)
+    ).toMap
     val title = Option(request.get("title")).map(_.getAsString).getOrElse("Proposed changes")
-    ChangeSets.propose(root, title, wanted).fold(
+    ChangeGroups.propose(root, title, wanted, ChangeGroups.named(request), seen).fold(
       problem => throw IllegalArgumentException(problem),
-      made => Vector(Row(s"Proposal ${made.id} waits in the window: Tools, Proposed Changes", Vector("id" -> made.id)))
+      made =>
+        Row(
+          s"Proposal ${made.id} waits in the window: Tools, Proposed Changes (${made.groups.size} groups)",
+          Vector("id" -> made.id)
+        ) +: made.groups.map(group =>
+          Row(
+            s"  ${group.id}  ${group.title}" + group.conflict.fold("")(why => s"  (to prepare again: $why)"),
+            Vector("group" -> group.id, "title" -> group.title)
+          )
+        )
     )
 
   /** Runs tests; with `changed` only those the changes of the repository need. */
