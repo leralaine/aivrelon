@@ -13,7 +13,8 @@ final class ToolRun(
   folder: Path,
   input: Option[String] = None,
   minutes: Int = 10,
-  environment: Map[String, String] = Map.empty
+  environment: Map[String, String] = Map.empty,
+  scope: Option[(RunScope.Scope, RunScope.Sandbox)] = None
 ):
   private val builder = Processes.builder((PlatformTools.program(PlatformTools.inside(folder, command.head)).getOrElse(
     throw IllegalArgumentException(command.head + " was not found")
@@ -21,6 +22,10 @@ final class ToolRun(
   PlatformTools.putPath(builder.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
   (Map("NO_COLOR" -> "1", "FORCE_COLOR" -> "0") ++ environment).foreach((name, value) =>
     builder.environment().put(name, value)
+  )
+  // A run of a task stays inside its scope (aivrelon-178): in the sandbox, with the declared variables.
+  scope.foreach((held, sandbox) =>
+    RunScope.hold(builder, held, sandbox, environment.keySet ++ Set("NO_COLOR", "FORCE_COLOR"))
   )
   private val process = builder.start()
   @volatile private var ended = false

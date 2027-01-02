@@ -8,6 +8,7 @@ import javafx.stage.{Modality, Stage}
 import java.nio.file.Path
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
+import scala.util.chaining.*
 
 /** Lines and authors, search in files, history, split view, bookmarks, and how the window follows its settings. A part
   * of the main window.
@@ -124,7 +125,9 @@ private[forge] trait IdeViews:
         open.root,
         PipelineWindow.hands(
           open.root,
-          () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
+          () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten,
+          approvals = Some(recipeApprovals),
+          queue = Some(taskQueue)
         ),
         question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
         copy => openProject(copy),
@@ -137,6 +140,107 @@ private[forge] trait IdeViews:
       pipelineWindows += open.root -> (window, view)
       window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= open.root)
       window.show()
+
+  /** The recipe files the person approved (aivrelon-178): a command in a file runs only after that. */
+  private[forge] lazy val recipeApprovals = Recipes.Approvals(preferences.node("recipes"))
+
+  /** Tools → Project Recipes: the project's own commands for start, check, check everything, format and build. */
+  private[forge] def showRecipes(): Unit = project match
+    case None       => setStatus("Open a project folder first")
+    case Some(open) =>
+      val window = ui.window(
+        "Project Recipes",
+        RecipesWindow.content(
+          open.root,
+          recipeApprovals,
+          question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
+          showLog,
+          Some(taskQueue)
+        ),
+        820,
+        620
+      )
+      window.initModality(javafx.stage.Modality.NONE)
+      window.show()
+
+  /** The whole log of a recipe run, in a window of its own: the last two megabytes of it. */
+  private[forge] def showLog(log: Path): Unit =
+    val text = TextArea()
+    text.setEditable(false)
+    text.getStyleClass.add("code-output")
+    text.setAccessibleText("Log")
+    InBackground(Recipes.tail(log, Int.MaxValue).takeRight(2 * 1024 * 1024))(done =>
+      text.setText(done.getOrElse("The log cannot be read: " + log))
+    )
+    val box = VBox(8, Ui.label(log.toString, "muted wrap"), text)
+    VBox.setVgrow(text, Priority.ALWAYS)
+    box.setPadding(Insets(12))
+    ui.window("Log", box, 900, 640).tap(_.initModality(Modality.NONE)).show()
+
+  /** The check recipe for Run Its Tests of the Passport; without a sandbox it asks first, as Project Recipes does. */
+  private def passportRecipe(root: Path): Option[Vector[String] => Either[String, Vector[TestResult]]] =
+    Recipes.passportTests(root, recipeApprovals).map { run =>
+      val found = RunScope.current
+      if found.available || ui.confirm(
+          "Run without a sandbox?",
+          RunScope.describe(Recipes.pipelineScope(root), found).mkString("\n") +
+            "\n\nThe check recipe can write outside the project and reach the network. You may go on without a sandbox.",
+          "Run without a sandbox",
+          danger = true
+        )
+      then run
+      else (_: Vector[String]) => Left("Not run: there is no sandbox here and you chose not to run without one")
+    }
+
+  /** Build → Build and Restart aivrelon (aivrelon-178): the build recipe of this checkout, then the new build. This
+    * window stays until the new one has shown its own, and stays for good when the build or the start fails.
+    */
+  private[forge] def buildAndRestart(): Unit = project match
+    case None                                           => setStatus("Open a project folder first")
+    case Some(open) if !SelfBuild.isAivrelon(open.root) =>
+      setStatus("Build and Restart is there only for a checkout of aivrelon")
+    case Some(open) =>
+      Recipes.read(open.root).map(_.flatMap(book => book.get(Recipes.Step.Build).map(book -> _))) match
+        case Left(problem) => setStatus("The recipes cannot be read: " + problem)
+        case Right(None)   =>
+          setStatus(s"This checkout has no build recipe in ${Recipes.file}")
+          showRecipes()
+        case Right(Some((_, recipe))) if !recipeApprovals.approved(open.root, recipe) =>
+          setStatus("Approve the build recipe of this checkout first")
+          showRecipes()
+        case Right(Some((_, recipe))) =>
+          val found = RunScope.current
+          val sandboxWords =
+            if found.available then ""
+            else
+              s"\n\nThere is no sandbox here (${found match { case RunScope.Sandbox.Missing(why) => why; case _ => "" }}):" +
+                " the build runs with your rights."
+          if ui.confirm(
+              "Build and restart aivrelon?",
+              SelfBuild.question(open.root, recipe) + sandboxWords,
+              "Build and restart",
+              danger = true
+            ) && saveOpened()
+          then
+            setStatus("Building aivrelon: the Tasks panel shows it and can stop it")
+            InBackground(SelfBuild.run(
+              open.root,
+              recipe,
+              found,
+              Some(taskQueue),
+              said = words => Threads.ui(setStatus("Build and restart " + words))
+            )) {
+              case scala.util.Success(Right(started)) =>
+                appendLog("BUILD", "The new build runs: " + started)
+                // The new window is shown; this one ends, after asking about unsaved changes as a close does.
+                if confirmChanges(project.toVector.flatMap(_.modified)) then javafx.application.Platform.exit()
+                else setStatus("The new build runs; this window stays because you kept its changes")
+              case scala.util.Success(Left(problem)) =>
+                appendLog("BUILD", problem)
+                showConsole("Output")
+                setStatus("The build or the start failed, so this aivrelon stays: " + problem.linesIterator.next())
+              case scala.util.Failure(problem) => setStatus(InBackground.message(problem))
+            }
 
   private[forge] var startPage = Option.empty[javafx.scene.Node]
 
@@ -168,7 +272,13 @@ private[forge] trait IdeViews:
           setStatus("The file is not open to the editor: " + file)
       ui.window(
         "Feature Passport",
-        PassportWindow.content(() => Project.scan(open.root), show, setStatus, () => saveOpened()),
+        PassportWindow.content(
+          () => Project.scan(open.root),
+          show,
+          setStatus,
+          () => saveOpened(),
+          () => passportRecipe(open.root)
+        ),
         860,
         640
       ).show()

@@ -84,6 +84,7 @@ object Pipeline:
     * `recheck`: the person asked apply to run the checks on the working copy as it is, without a new answer of the AI.
     * `local`: made from a message of the person, not from an issue (see `local`); `decisions` are its questions and
     * answers, `chat` the dialog about the run.
+    * `scope`: what the checks of the task may do, as the person saw it before the first run (aivrelon-178).
     */
   case class Run(
     id: String,
@@ -106,7 +107,8 @@ object Pipeline:
     recheck: Boolean = false,
     local: Boolean = false,
     decisions: Vector[Decision] = Vector.empty,
-    chat: Vector[ChatTurn] = Vector.empty
+    chat: Vector[ChatTurn] = Vector.empty,
+    scope: Option[RunScope.Scope] = None
   ):
     def step(stage: Stage): Step = steps.find(_.stage == stage).get
     def questions: Vector[Decision] = decisions.filter(_.open)
@@ -537,7 +539,7 @@ object Pipeline:
     def save(run: Run): Unit = synchronized {
       val own = root.resolve(".aivrelon")
       if !Files.exists(own.resolve(".gitignore"), LinkOption.NOFOLLOW_LINKS) then
-        OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
+        OwnFiles.write(root, ".aivrelon/.gitignore", OwnFiles.ignored)
       val name = run.id + ".json"
       val where = if run.archived then ".aivrelon/pipelines/archive/" else ".aivrelon/pipelines/"
       OwnFiles.write(root, where + name, Store.json(run).toString).left.foreach(problem =>
@@ -674,6 +676,7 @@ object Pipeline:
           t
         }
       )
+      run.scope.foreach(scope => o.add("scope", RunScope.json(scope)))
       o
 
     def read(text: String): Run =
@@ -754,5 +757,6 @@ object Pipeline:
             )
           ).toOption
         ),
-        objects(o, "chat").flatMap(t => Try(ChatTurn(ChatTurn.Role.valueOf(str(t, "role")), str(t, "text"))).toOption)
+        objects(o, "chat").flatMap(t => Try(ChatTurn(ChatTurn.Role.valueOf(str(t, "role")), str(t, "text"))).toOption),
+        Option(o.get("scope")).filter(_.isJsonObject).map(found => RunScope.read(found.getAsJsonObject))
       )

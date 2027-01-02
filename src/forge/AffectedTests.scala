@@ -85,7 +85,8 @@ object AffectedTests:
   def run(
     root: Path,
     files: Option[Vector[String]],
-    job: Option[Jobs.Job] = None
+    job: Option[Jobs.Job] = None,
+    scope: Option[(RunScope.Scope, RunScope.Sandbox)] = None
   ): Either[String, Vector[(Vector[TestResult], ToolRun.Result)]] =
     val chosen = files.fold(ProjectTests.find(root, None).toRight("No Maven, Gradle or pytest tests found here")
       .map((kind, folder) => Vector((kind, folder, Vector.empty[Path]))))(names =>
@@ -95,7 +96,13 @@ object AffectedTests:
       case (done, (kind, folder, paths)) =>
         done.flatMap(runs =>
           ProjectTests.plan(root, kind, folder, paths.headOption, more = paths.drop(1)).map { plan =>
-            val program = ToolRun(plan.command, plan.folder, minutes = 30, environment = plan.environment)
+            val program = ToolRun(
+              plan.command,
+              plan.folder,
+              minutes = 30,
+              environment = plan.environment,
+              scope = scope
+            )
             job.foreach(_.onCancel(() => program.stop()))
             val result = program.result()
             FlightRecorder.record(root, "tests", s"$kind in ${root.relativize(folder)}: exit ${result.exit}")

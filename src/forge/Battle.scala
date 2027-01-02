@@ -129,8 +129,12 @@ object Battle:
     (fresh.size - head - tail, old.size - head - tail)
 
   /** Runs the tests of a copy. Passed means that tests ran and none failed. */
-  def tests(copy: Path, job: Option[Jobs.Job] = None): (String, Option[Boolean]) =
-    AffectedTests.run(copy, None, job).fold(
+  def tests(
+    copy: Path,
+    job: Option[Jobs.Job] = None,
+    scope: Option[(RunScope.Scope, RunScope.Sandbox)] = None
+  ): (String, Option[Boolean]) =
+    AffectedTests.run(copy, None, job, scope).fold(
       problem => problem -> None,
       runs =>
         if job.exists(_.state == Jobs.State.Cancelled) then "tests stopped" -> None

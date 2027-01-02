@@ -151,6 +151,8 @@ final class ForgeIde extends Application,
     appearance.apply()
     if Training.running then stage.setOpacity(0)
     stage.show()
+    // A build started by Build and Restart says that its window is shown; the one that started it may end now.
+    if !Training.running then SelfBuild.announce()
     if Training.running then
       // Long enough for the file of the project to be coloured and analysed.
       val enough = javafx.animation.PauseTransition(javafx.util.Duration.seconds(5))
