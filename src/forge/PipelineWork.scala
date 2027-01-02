@@ -15,7 +15,7 @@ import Pipeline.{Outcome, Progress, Remark, Run, Stage}
   * start with a dot.
   *
   * `host` is GitHub as the person signed in to it, None without a sign-in. `pause` waits between looks at the checks;
-  * `stopped` ends the work between its steps and cancels a question to the AI.
+  * `stopped` ends the work between its steps and cancels a question to the AI. `check` runs the tests of the copy.
   */
 final class PipelineWork(
   root: Path,
@@ -24,7 +24,8 @@ final class PipelineWork(
   tasks: Path = PipelineWork.usual,
   pause: Long => Unit = millis => Thread.sleep(millis),
   stopped: () => Boolean = () => false,
-  clock: () => Long = () => System.currentTimeMillis()
+  clock: () => Long = () => System.currentTimeMillis(),
+  check: Path => (String, Option[Boolean]) = copy => Battle.tests(copy)
 ) extends Pipeline.Work:
   import PipelineWork.*
 
@@ -183,8 +184,10 @@ final class PipelineWork(
       answer.title -> files
     }
 
-  /** Code and tests, a commit, a push and the pull request; then checks and the bots' review come back as remarks, at
-    * most `rounds` times in all.
+  /** Code and tests, then a local commit of the task's files. Only after a person allowed publishing (Publish, or
+    * `publish` of the run) the branch is pushed and the pull request opened; then checks and the bots' review come back
+    * as remarks, at most `rounds` times in all. Tests that were not allowed are no success: the work stays a local
+    * draft.
     */
   private def apply(copy: Path, progress: Progress): Outcome =
     val start = progress.now
@@ -192,7 +195,29 @@ final class PipelineWork(
     if start.repo.nonEmpty && github.isEmpty then
       Outcome(Some("Sign in to GitHub first (the Pull Requests tab), so that apply can open the pull request"), "")
     else
-      var files = Vector.empty[String]
+      var files = start.step(Stage.Apply).files
+      // What the stages wrote: only these files go into a commit.
+      def task: Vector[String] = (progress.now.steps.flatMap(_.files) ++ files).distinct
+      def published(title: String, asked: Vector[Remark], left: Int): Outcome =
+        publish(copy, progress, github, asked) match
+          case Left(problem)         => Outcome(Some(problem), title, files)
+          case Right(None)           => Outcome(None, title, files)
+          case Right(Some(pushedAt)) =>
+            watch(progress, github.get, pushedAt) match
+              case Left(problem)                 => Outcome(Some(problem), title, files)
+              case Right(found) if found.isEmpty => Outcome(None, title + "; the pull request is ready", files)
+              case Right(found)                  =>
+                progress.keep(run =>
+                  Pipeline.added(run.copy(seen = run.seen ++ found.map(_._1)), Stage.Apply, found.map(_._2))
+                )
+                progress.say(s"${found.size} remarks came back from the pull request")
+                if left > 1 then round(left - 1)
+                else
+                  Outcome(
+                    Some(s"Remarks are still coming after $rounds rounds: the person decides"),
+                    title,
+                    files
+                  )
       def round(left: Int): Outcome =
         val run = progress.now
         val asked = run.step(Stage.Apply).open
@@ -201,65 +226,104 @@ final class PipelineWork(
           case Left(problem)           => Outcome(Some(problem), "", files)
           case Right((title, changed)) =>
             files = (files ++ changed).distinct
-            val tested =
-              if !run.allowTests then None
-              else
-                progress.say("runs the tests")
-                val (words, passed) = Battle.tests(copy)
-                Option.when(!passed.contains(true))(words)
-            tested match
-              case Some(words) if left > 1 =>
-                progress.keep(Pipeline.added(
-                  _,
-                  Stage.Apply,
-                  Vector(Remark(
-                    0,
-                    "The tests did not pass: " + words,
-                    "tests"
+            progress.keep(_.copy(draft = ""))
+            if !run.allowTests then
+              commit(copy, progress, task).fold(
+                problem => Outcome(Some(problem), title, files),
+                (sha, stray) =>
+                  Outcome(
+                    Some(
+                      s"Checks were not run: tests are not allowed, so the work is only a local draft (commit " +
+                        s"${sha.take(7)} in the working copy) and nothing was pushed. Allow tests and redo apply " +
+                        "to check it" + leftOut(stray)
+                    ),
+                    title,
+                    files
+                  )
+              )
+            else
+              progress.say("runs the tests")
+              val (words, passed) = check(copy)
+              if !passed.contains(true) then
+                if left > 1 then
+                  progress.keep(Pipeline.added(
+                    _,
+                    Stage.Apply,
+                    Vector(Remark(0, "The tests did not pass: " + words, "tests"))
                   ))
-                ))
-                round(left - 1)
-              case Some(words) => Outcome(Some("The tests did not pass: " + words), title, files)
-              case None        =>
-                publish(copy, progress, github, title, asked) match
-                  case Left(problem)         => Outcome(Some(problem), title, files)
-                  case Right(None)           => Outcome(None, title, files)
-                  case Right(Some(pushedAt)) =>
-                    watch(progress, github.get, pushedAt) match
-                      case Left(problem)                 => Outcome(Some(problem), title, files)
-                      case Right(found) if found.isEmpty => Outcome(None, title + "; the pull request is ready", files)
-                      case Right(found)                  =>
-                        progress.keep(run =>
-                          Pipeline.added(run.copy(seen = run.seen ++ found.map(_._1)), Stage.Apply, found.map(_._2))
-                        )
-                        progress.say(s"${found.size} remarks came back from the pull request")
-                        if left > 1 then round(left - 1)
-                        else
-                          Outcome(
-                            Some(s"Remarks are still coming after $rounds rounds: the person decides"),
-                            title,
-                            files
-                          )
-      round(rounds)
+                  round(left - 1)
+                else Outcome(Some("The tests did not pass: " + words), title, files)
+              else
+                commit(copy, progress, task) match
+                  case Left(problem)                                  => Outcome(Some(problem), title, files)
+                  case Right(_) if progress.now.publish               => published(title, asked, left)
+                  case Right((_, stray)) if origin(git(copy)).isEmpty =>
+                    progress.say("committed in the working copy; the project has no remote to push to")
+                    Outcome(None, title + "; committed in the working copy, there is no remote" + leftOut(stray), files)
+                  case Right((sha, stray)) =>
+                    progress.keep(_.copy(draft = sha))
+                    progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
+                    Outcome(
+                      None,
+                      s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
+                        "nothing is pushed: Publish pushes it and opens the pull request" + leftOut(stray),
+                      files,
+                      waits = true
+                    )
+      // Publish: the draft the person approved goes out, unless something changed since.
+      if start.publish && start.draft.nonEmpty then
+        val vcs = git(copy)
+        val head = vcs.invoke("rev-parse", "HEAD").trim
+        val touched = dirty(vcs).filter(task.contains)
+        if head != start.draft || touched.nonEmpty then
+          progress.keep(_.copy(publish = false, draft = ""))
+          val moved =
+            Option.when(head != start.draft)(s"the branch moved from ${start.draft.take(7)} to ${head.take(7)}")
+          Outcome(
+            Some(
+              "Files changed after your approval: " + (moved.toVector ++ touched.take(10)).mkString(", ") +
+                ". Nothing was pushed: redo apply or write remarks, so that it is checked again, then publish"
+            ),
+            "",
+            files
+          )
+        else published("the approved draft", Vector.empty, rounds)
+      else round(rounds)
 
-  /** Commits and pushes the copy and opens the pull request once; the answers to the bots go into their threads. Gives
-    * the time of the push, or None when there is nowhere to push.
+  /** Files that differ from the last commit: changed, deleted, or new and not ignored. */
+  private def dirty(vcs: VersionControl): Vector[String] =
+    vcs.invoke("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames").split('\u0000').toVector
+      .filter(_.length > 3).map(_.drop(3)).distinct
+
+  /** Commits the task's files that changed and nothing else. Gives the commit and the changed files left out. */
+  private def commit(copy: Path, progress: Progress, task: Vector[String])
+    : Either[String, (String, Vector[String])] = Try {
+    val run = progress.now
+    val vcs = git(copy)
+    val (ours, stray) = dirty(vcs).partition(task.toSet)
+    if ours.nonEmpty then
+      // Only what is added here is committed, whatever was staged before.
+      vcs.invoke("reset", "-q")
+      vcs.invoke((Vector("add", "--all", "--") ++ ours)*)
+      vcs.commit(
+        if run.pull == 0 then s"${run.branch}: ${Foreign.plain(run.issue.title).take(100)}"
+        else s"${run.branch}: Answer the remarks"
+      )
+    if stray.nonEmpty then progress.say("left out of the commit, the task did not write them: " + named(stray))
+    vcs.invoke("rev-parse", "HEAD").trim -> stray
+  }.toEither.left.map(Pipeline.said)
+
+  /** Pushes the copy and opens the pull request once; the answers to the bots go into their threads. Gives the time of
+    * the push, or None when there is nowhere to push.
     */
   private def publish(
     copy: Path,
     progress: Progress,
     github: Option[CodeHost],
-    title: String,
     answered: Vector[Remark]
   ): Either[String, Option[Long]] = Try {
     val run = progress.now
     val vcs = git(copy)
-    vcs.stageAll()
-    if vcs.invoke("status", "--porcelain").trim.nonEmpty then
-      vcs.commit(
-        if run.pull == 0 then s"${run.branch}: ${Foreign.plain(run.issue.title).take(100)}"
-        else s"${run.branch}: Answer the remarks"
-      )
     origin(vcs) match
       case None =>
         progress.say("committed in the working copy; the project has no remote to push to")
@@ -267,6 +331,7 @@ final class PipelineWork(
       case Some(remote) =>
         vcs.push(remote, run.branch)
         val pushedAt = clock()
+        progress.keep(_.copy(draft = ""))
         progress.say("pushed " + run.branch)
         github.foreach { api =>
           if run.pull == 0 then
@@ -400,6 +465,14 @@ object PipelineWork:
   val every: Long = 30_000
   val checksLimit: Long = 60 * 60_000L
   private val mostContext = 200_000
+
+  /** Some files by name, and how many more there are. */
+  def named(files: Vector[String]): String =
+    files.take(10).mkString(", ") + (if files.size > 10 then s" and ${files.size - 10} more" else "")
+
+  /** The words about files that changed in the copy but were left out of the commit. */
+  def leftOut(stray: Vector[String]): String =
+    if stray.isEmpty then "" else "; left out of the commit, the task did not write them: " + named(stray)
 
   /** owner/name of the project on GitHub, empty when its remote is elsewhere or there is none. */
   def repo(root: Path): String = Try {

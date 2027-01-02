@@ -20,7 +20,7 @@ object Pipeline:
     def about: String = this match
       case Explore => "reads the issue and the project, writes explore.md"
       case Propose => "writes spec.md and tasks.md"
-      case Apply   => "writes the code, the tests and done.md, opens the pull request"
+      case Apply   => "writes the code, the tests and done.md and commits them; Publish opens the pull request"
       case Archive => "puts away the working copy, the journal and the branch"
 
     /** Explore, propose and apply wait after their work; archive waits before it, as nothing in it can be redone. */
@@ -65,7 +65,8 @@ object Pipeline:
   case class Entry(time: Long, stage: String, text: String)
 
   /** `repo` is owner/name on GitHub, empty when the project has none; `base` is the branch the pull request goes into.
-    * `seen` are the review comments already taken as remarks.
+    * `seen` are the review comments already taken as remarks. `publish`: the person allowed the push and the pull
+    * request for this branch. `draft`: the local commit of apply whose checks passed and that waits for Publish.
     */
   case class Run(
     id: String,
@@ -82,7 +83,9 @@ object Pipeline:
     allowTests: Boolean = false,
     reviewMinutes: Int = 10,
     archived: Boolean = false,
-    created: Long = 0
+    created: Long = 0,
+    publish: Boolean = false,
+    draft: String = ""
   ):
     def step(stage: Stage): Step = steps.find(_.stage == stage).get
 
@@ -123,16 +126,23 @@ object Pipeline:
   def trust(run: Run, stage: Stage, trusted: Boolean): Run = change(run, stage)(_.copy(trusted = trusted))
 
   /** What a stage did. `problem` makes it fail; otherwise a remark still open makes it fail too, because the AI may not
-    * ask for approval while one is. A trusted stage passes, an untrusted one waits.
+    * ask for approval while one is. A trusted stage passes, an untrusted one waits; `waits` makes a trusted one wait.
     */
-  def finished(run: Run, stage: Stage, problem: Option[String], words: String, files: Vector[String]): Run =
+  def finished(
+    run: Run,
+    stage: Stage,
+    problem: Option[String],
+    words: String,
+    files: Vector[String],
+    waits: Boolean = false
+  ): Run =
     val open = run.step(stage).open
     val (status, said) = problem match
       case Some(why)             => Status.Failed -> why
       case None if open.nonEmpty =>
         Status.Failed -> ("not answered and fixed: " + open.map(one => "remark " + one.id).mkString(", "))
-      case None if stage.waitsBefore || run.step(stage).trusted => Status.Passed -> words
-      case None                                                 => Status.Waiting -> words
+      case None if !waits && (stage.waitsBefore || run.step(stage).trusted) => Status.Passed -> words
+      case None                                                             => Status.Waiting -> words
     val done = change(run, stage)(_.copy(status = status, words = said, files = files))
     note(
       done.copy(archived = done.archived || stage == Stage.Archive && status == Status.Passed),
@@ -175,6 +185,19 @@ object Pipeline:
         "approved"
       )
     else note(change(run, stage)(_.copy(status = Status.Passed)), stage, "approved")
+
+  /** The person starts publishing: apply pushes the draft it committed and whose checks passed, opens the pull request,
+    * and pushes its later rounds too. What is pushed must be that very draft.
+    */
+  def publish(run: Run): Run =
+    val step = asked(run, Stage.Apply, Set(Status.Waiting), "published")
+    require(run.draft.nonEmpty, "There is no checked draft to publish: allow tests and run apply again")
+    require(step.open.isEmpty, "A remark is still open")
+    note(
+      change(run.copy(publish = true), Stage.Apply)(_.copy(status = Status.Pending)),
+      Stage.Apply,
+      s"a person approved publishing ${run.draft.take(7)}"
+    )
 
   /** The stage starts again from its beginning; its remarks are dropped. */
   def redo(run: Run, stage: Stage): Run =
@@ -255,7 +278,13 @@ object Pipeline:
   trait Work:
     def perform(stage: Stage, progress: Progress): Outcome
 
-  case class Outcome(problem: Option[String], words: String, files: Vector[String] = Vector.empty)
+  /** `waits`: the stage waits for the person even when it is trusted. */
+  case class Outcome(
+    problem: Option[String],
+    words: String,
+    files: Vector[String] = Vector.empty,
+    waits: Boolean = false
+  )
 
   /** Runs stages one after another until one waits or fails, all passed or `stopped` says so. Every change is given to
     * `save` at once, so a window sees it and nothing is lost when the program ends. `steer` puts in what the person
@@ -303,7 +332,7 @@ object Pipeline:
               problem => Outcome(Some(said(problem)), ""),
               identity
             )
-            put(finished(run, stage, outcome.problem, outcome.words, outcome.files))
+            put(finished(run, stage, outcome.problem, outcome.words, outcome.files, outcome.waits))
         case _ => going = false
     run
 
@@ -427,6 +456,8 @@ object Pipeline:
       o.addProperty("reviewMinutes", run.reviewMinutes)
       o.addProperty("archived", run.archived)
       o.addProperty("created", run.created)
+      o.addProperty("publish", run.publish)
+      o.addProperty("draft", run.draft)
       o
 
     def read(text: String): Run =
@@ -488,5 +519,8 @@ object Pipeline:
         yes(o, "allowTests"),
         num(o, "reviewMinutes").toInt,
         yes(o, "archived"),
-        num(o, "created")
+        num(o, "created"),
+        // A run saved before Publish existed and that has a pull request was published already.
+        yes(o, "publish") || !o.has("publish") && num(o, "pull") > 0,
+        str(o, "draft")
       )
