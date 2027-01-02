@@ -382,6 +382,14 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   `~/.aivrelon/copies` until Delete Copies.
 - **Tools → Agents and Battle** — one task for several assistants. Each answer is tried in a copy; its tests run only if
   you allow it; the chosen one becomes a proposal.
+- **Tools → Arena** — questions of design for several assistants, one per stance (strict, flow, minimal or your own).
+  Each answers on its own from a read-only copy and never sees the others. Every statement about the code names a file,
+  a line and its text; the arena compares it with the file, a judge rules on the rest, marks false premises with file
+  and line, and writes a verdict per question: what, why, and from whom, its own picks marked. Edit or remove points,
+  reject with a reason (the arena runs again with it), or approve: each independent part becomes
+  `specs/<name>/requirements.md` with the record in `arena.md`. Records stay in `.aivrelon/arena` without secrets. Also
+  `--cli <folder> arena <brief.md>`, then `arena approve|reject|edit|show <id>`; a brief is Markdown with `# title`,
+  `## Questions`, `## Files` and `## Stances`.
 - **Tools → Live Backend Map** — press **Listen** and start your program with OpenTelemetry sending to
   `http://127.0.0.1:4318` (protobuf or JSON over HTTP).
 - **Tools → Workflows** — steps of checks in `workflows/check.workflow`, also `--cli <folder> workflow <file>`. Add

@@ -12,7 +12,6 @@ import java.nio.file.{Files, Path, Paths}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.{CompletableFuture, TimeUnit}
-import java.util.prefs.Preferences
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
@@ -49,9 +48,7 @@ final class ForgeIde extends Application,
       IdeSettings:
   private[forge] val state = IdeState()
   // A test keeps its own settings, so that it never touches those of the person.
-  private[forge] val preferences = sys.props.get(
-    "aivrelon.prefs"
-  ).fold(Preferences.userNodeForPackage(classOf[ForgeIde]))(Preferences.userRoot().node(_))
+  private[forge] val preferences = Settings.root
   private[forge] val openedFiles = mutable.LinkedHashSet.empty[SourceFile]
   private[forge] lazy val session = SessionMemory(preferences.node("session"))
   private[forge] lazy val places = Places(preferences.node("places"))

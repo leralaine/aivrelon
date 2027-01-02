@@ -35,6 +35,14 @@ object Setting:
   * is made of a name (a language, a program, an action) are the functions at the end.
   */
 object Settings:
+  /** Where the window keeps its settings; a test names its own node in `aivrelon.prefs`, so that it never touches those
+    * of the person. `--cli` reads the same place.
+    */
+  def root: Preferences =
+    sys.props.get(
+      "aivrelon.prefs"
+    ).fold(Preferences.userNodeForPackage(classOf[ForgeIde]))(Preferences.userRoot().node(_))
+
   val accent: Setting[String] = Setting("accent", "Violet")
   val ai: Setting[Boolean] = Setting("ai", true)
   val aiCode: Setting[Boolean] = Setting("ai.code", true)
