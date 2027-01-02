@@ -160,12 +160,21 @@ private[forge] trait IdeViews:
     startPage = None
 
   /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
+  /** Opens a file of the project the Passport names at its line. A document in a hidden folder (Kiro's `.kiro/specs`)
+    * is not in the project's index, so it is added to it here.
+    */
+  private[forge] def showNamed(file: String, line: Int): Unit = project.foreach { open =>
+    val path = open.root.resolve(file)
+    open.at(path) match
+      case Left(problem) => setStatus(problem + " " + file)
+      case Right(_)      =>
+        if !bridge.openAt(path, Some(line)) then setStatus("The file is not open to the editor: " + file)
+  }
+
   private[forge] def showPassport(): Unit = project match
     case None       => setStatus("Open a project first")
     case Some(open) =>
-      def show(file: String, line: Int): Unit =
-        if !bridge.openAt(open.root.resolve(file), Some(line)) then
-          setStatus("The file is not open to the editor: " + file)
+      def show(file: String, line: Int): Unit = showNamed(file, line)
       ui.window(
         "Feature Passport",
         PassportWindow.content(

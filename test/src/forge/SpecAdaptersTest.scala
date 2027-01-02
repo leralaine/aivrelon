@@ -381,3 +381,25 @@ class SpecAdaptersTest extends munit.FunSuite:
     val ran = features.map(f => f.source.format -> f.items.exists(_.run.nonEmpty)).toMap
     assertEquals(ran, Map(Format.OpenSpec -> true, Format.Specs -> false))
   }
+
+  test("F5: a record of identities that cannot be read is kept, named, and neither a run nor a change is made") {
+    val kiro = samples.find(_.format == Format.Kiro).get
+    val root = project(kiro)
+    val id = idOf(root, kiro.feature, kiro.changed)
+    val record = Files.list(root.resolve(".aivrelon/specs")).toList.asScala.head
+      .resolve(kiro.feature).resolve("identity.json")
+    val conflict = "<<<<<<< HEAD\n" + Files.readString(record) + "=======\n{}\n>>>>>>> other\n"
+    Files.writeString(record, conflict)
+    val broken = feature(root, kiro.feature)
+    assert(broken.broken.exists(_.contains("cannot be read")), broken.broken.toString)
+    assert(PassportWindow.outside(broken).contains("cannot be read"))
+    assert(SpecFormats.change(root, kiro.feature, id, "WHEN paid THEN the system SHALL do it").isLeft)
+    assertEquals(Files.readString(record), conflict)
+    val test = root.resolve("src/test/scala/PayTest.scala")
+    Files.createDirectories(test.getParent)
+    Files.writeString(test, s"class PayTest {\n  // spec: ${kiro.feature}/$id\n  def once() = 1\n}\n")
+    val passed = TestResult(Some(test), "PayTest > once", TestState.Passed, 1, "", None)
+    val run = Passport.verify(Project.scan(root), kiro.feature, tests = _ => Right(Vector(passed)))
+    assert(run.left.exists(_.contains("cannot be read")), run.toString)
+    assertEquals(Files.readString(record), conflict)
+  }

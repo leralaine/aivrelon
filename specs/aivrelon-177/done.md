@@ -90,6 +90,12 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   (65370c9) and merged here; with two formats and no choice, Run Its Tests checked the first feature of that name
   — the Workbench now passes the format of the selected row. Fixed with a test; checked with `scripts/check.sh
   SpecAdaptersTest PassportTest ProposalPassportWindowTest PipelineWorkTest PipelineTest ChangeSetsTest`.
+- Codex, round 8 (commit ed8b753): a record of identities that could not be read (a merge conflict) was taken as
+  none and written over — it is now kept as it is, named in the Workbench and the notes, and a run or a change is
+  refused until it is mended; a criterion of Kiro could not open its document, for `.kiro` is not in the project's
+  index — the Passport adds the file to the index before it opens it. Both fixed with tests; checked with
+  `scripts/check.sh SpecAdaptersTest OpenSpecTest KiroTest SpecKitTest PassportTest PipelineWorkTest
+  ProposalPassportWindowTest`.
 
 ## Not checked or not done
 

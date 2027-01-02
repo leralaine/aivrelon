@@ -103,7 +103,11 @@ object SpecFormats:
     losses: Vector[Loss],
     problems: Vector[Diagnostic],
     edits: Vector[Edit],
-    records: String
+    records: String,
+    /** The record of identities is there but cannot be read (a merge conflict, a broken field): nothing is written to
+      * it, and neither a run nor a change is made, until it is mended, for the numbers shown may not be its own.
+      */
+    broken: Option[String] = None
   ):
     def criteria: Vector[Criterion] = requirements.flatMap(_.criteria)
 
@@ -242,6 +246,7 @@ object SpecFormats:
       for
         // The record keeps the text before the change, so that only this change is taken as seen.
         feature <- read(root, format, persist = _.name == name).find(_.name == name).toRight("No feature " + name)
+        _ <- feature.broken.toLeft(())
         criterion <- feature.criteria.find(_.id == id).toRight(s"No criterion $id in $name")
         reading <- one.read(root).find(_.name == name).toRight("No feature " + name)
         native <- reading.requirements.flatMap(_.criteria).find(c =>
@@ -261,7 +266,7 @@ object SpecFormats:
     val picked = scala.collection.mutable.Set.empty[String]
     read(root, format, persist = reading => wanted(reading) && picked.add(reading.name)).filter(f =>
       picked(f.name)
-    ).map(feature =>
+    ).filter(_.broken.isEmpty).map(feature =>
       relative(root.toRealPath(), identityFile(root.toRealPath(), format, feature.name))
     ).filter(name => Files.isRegularFile(root.resolve(name)))
 
@@ -294,29 +299,32 @@ object SpecFormats:
           )
     }
 
-  private def load(file: Path): Option[Vector[KeptRequirement]] =
-    Option.when(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))(Try {
-      JsonParser.parseString(Files.readString(file)).getAsJsonObject.getAsJsonArray("requirements").asScala.toVector
-        .map(_.getAsJsonObject).map { r =>
-          def word(o: JsonObject, name: String) = Option(o.get(name)).filterNot(_.isJsonNull).fold("")(_.getAsString)
-          KeptRequirement(
-            r.get("number").getAsInt,
-            word(r, "key"),
-            word(r, "title"),
-            Option(r.get("gone")).exists(_.getAsBoolean),
-            r.getAsJsonArray("criteria").asScala.toVector.map(_.getAsJsonObject).map(c =>
-              Kept(
-                c.get("number").getAsInt,
-                word(c, "key"),
-                word(c, "title"),
-                word(c, "text"),
-                Option(c.get("seen")).filterNot(_.isJsonNull).map(_.getAsString),
-                Option(c.get("gone")).exists(_.getAsBoolean)
+  /** None: no record yet. Left: a record that cannot be read, which is kept as it is. */
+  private def load(file: Path): Either[Throwable, Option[Vector[KeptRequirement]]] =
+    if !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) then Right(None)
+    else
+      Try {
+        JsonParser.parseString(Files.readString(file)).getAsJsonObject.getAsJsonArray("requirements").asScala.toVector
+          .map(_.getAsJsonObject).map { r =>
+            def word(o: JsonObject, name: String) = Option(o.get(name)).filterNot(_.isJsonNull).fold("")(_.getAsString)
+            KeptRequirement(
+              r.get("number").getAsInt,
+              word(r, "key"),
+              word(r, "title"),
+              Option(r.get("gone")).exists(_.getAsBoolean),
+              r.getAsJsonArray("criteria").asScala.toVector.map(_.getAsJsonObject).map(c =>
+                Kept(
+                  c.get("number").getAsInt,
+                  word(c, "key"),
+                  word(c, "title"),
+                  word(c, "text"),
+                  Option(c.get("seen")).filterNot(_.isJsonNull).map(_.getAsString),
+                  Option(c.get("gone")).exists(_.getAsBoolean)
+                )
               )
             )
-          )
-        }
-    }.toOption).flatten
+          }
+      }.toEither.map(Some(_))
 
   private def store(root: Path, file: Path, kept: Vector[KeptRequirement]): Unit =
     val all = JsonArray()
@@ -399,7 +407,13 @@ object SpecFormats:
     */
   private def identify(root: Path, adapter: Adapter, reading: Reading, persist: Boolean): Feature = synchronized {
     val file = identityFile(root, adapter.format, reading.name)
-    val before = load(file)
+    val loaded = load(file)
+    val broken = loaded.left.toOption.map { problem =>
+      Problems.noteOnce("The record of requirements " + file, problem)
+      s"${relative(root, file)} cannot be read (${Problems.text(problem)}): mend it, a merge conflict perhaps; " +
+        "until then nothing is written to it and the numbers shown may not be its own"
+    }
+    val before = loaded.toOption.flatten
     val first = before.isEmpty
     val old = before.getOrElse(Vector.empty)
     val stable = adapter.stableKeys
@@ -521,7 +535,8 @@ object SpecFormats:
       record :+= r.copy(gone = true, criteria = r.criteria.map(_.copy(gone = true)))
     }
     val sorted = record.sortBy(_.number)
-    if before.forall(_ != sorted) && (before.nonEmpty || !literal || persist) then store(root, file, sorted)
+    if broken.isEmpty && before.forall(_ != sorted) && (before.nonEmpty || !literal || persist) then
+      store(root, file, sorted)
     Feature(
       adapter.format,
       reading.name,
@@ -532,7 +547,8 @@ object SpecFormats:
       ),
       reading.problems,
       edits.distinct.sortBy(e => (order(e.id), e.kind)),
-      adapter.records(reading.name)
+      adapter.records(reading.name),
+      broken
     )
   }
 
@@ -585,7 +601,7 @@ object SpecFormats:
   def acknowledge(root: Path, format: Format, name: String, ids: Option[Set[String]] = None): Feature = synchronized {
     val file = identityFile(root, format, name)
     val wanted = (id: String) => ids.forall(_(id))
-    load(file).foreach { kept =>
+    load(file).toOption.flatten.foreach { kept =>
       val now = kept.map(r =>
         r.copy(criteria =
           r.criteria.map(c =>

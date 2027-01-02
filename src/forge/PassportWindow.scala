@@ -32,7 +32,7 @@ object PassportWindow:
       s"  ${edit.kind} ${edit.id} ${edit.title}\n" + edit.diff.linesIterator.map("    " + _).mkString("\n")
     )
     val lost = feature.losses.map(loss => "  " + loss.said)
-    (Option.when(edits.nonEmpty)(
+    (feature.broken.map("The record of identities " + _) ++ Option.when(edits.nonEmpty)(
       "Edited outside aivrelon since it last saw the document (only the checks of these criteria are out of date):\n" +
         edits.mkString("\n")
     ) ++ Option.when(lost.nonEmpty)("Not carried over by " + feature.format.title + ":\n" + lost.mkString("\n")))

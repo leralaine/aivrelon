@@ -236,7 +236,8 @@ object Passport:
       features.find(f => f.name == name && format.forall(_ == f.source.format))
     pick(read(project)).toRight("No feature " + name).flatMap { feature =>
       val files = feature.items.flatMap(_.tests.map(_.file)).distinct
-      if files.isEmpty then Left("No test names a criterion of " + name)
+      if feature.source.broken.nonEmpty then Left(feature.source.broken.get)
+      else if files.isEmpty then Left("No test names a criterion of " + name)
       // A link could stand for the folder, or one above it, and the runs would be written outside the project.
       else if !Try {
           val folder = feature.records(project.root)
