@@ -168,7 +168,13 @@ private[forge] trait IdeViews:
           setStatus("The file is not open to the editor: " + file)
       ui.window(
         "Feature Passport",
-        PassportWindow.content(() => Project.scan(open.root), show, setStatus, () => saveOpened()),
+        PassportWindow.content(
+          () => Project.scan(open.root),
+          show,
+          setStatus,
+          () => saveOpened(),
+          (headline, words) => ui.confirm(headline, words, "Archive")
+        ),
         860,
         640
       ).show()

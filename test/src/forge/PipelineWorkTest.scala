@@ -104,7 +104,10 @@ class PipelineWorkTest extends munit.FunSuite:
         if tries == 1 then changes("src/app.txt" -> "two\n")()
         else changes("specs/issue-7/explore.md" -> "app.txt holds the count\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "Count to three\n", "specs/issue-7/tasks.md" -> "- write three\n")()
+        changes(
+          "specs/issue-7/requirements.md" -> "## R-1 Count\n- AC-1.1 app.txt says three\n",
+          "specs/issue-7/tasks.md" -> "- write three\n"
+        )()
       else if asked.contains("Remarks you must answer") then
         changes("src/app.txt" -> "three\n")(1 -> "The check passes now", 2 -> "It says three")
       else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "Two for now\n")()
@@ -124,7 +127,10 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(twice.copy.isEmpty)
     assert(copy.startsWith(tasks))
     assertEquals(git(copy, "symbolic-ref", "--short", "HEAD").trim, "issue-7")
-    assertEquals(Files.readString(copy.resolve("specs/issue-7/spec.md")), "Count to three\n")
+    assertEquals(
+      Files.readString(copy.resolve("specs/issue-7/requirements.md")),
+      "## R-1 Count\n- AC-1.1 app.txt says three\n"
+    )
 
     run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
     // The checks passed: a local commit that waits for Publish, nothing pushed.
@@ -140,7 +146,7 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(run.publish && run.draft.isEmpty)
     assertEquals((run.pull, run.pullUrl), (9, "https://github.com/o/r/pull/9"))
     assertEquals(hub.opened.map(o => (o._1, o._3, o._4)), Vector(("Count to three", "issue-7", "main")))
-    assert(hub.opened.head._2.startsWith("Closes #7\n\nCount to three"), hub.opened.head._2)
+    assert(hub.opened.head._2.startsWith("Closes #7\n\n## R-1 Count"), hub.opened.head._2)
     val remarks = run.step(Stage.Apply).remarks
     assertEquals(
       remarks.map(r => (r.id, r.from, r.fixed)),
@@ -194,7 +200,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+        changes("specs/issue-7/requirements.md" -> "## R-1 X\n- AC-1.1 x\n", "specs/issue-7/tasks.md" -> "x\n")()
       else changes("src/app.txt" -> "three\n", ".github/workflows/x.yml" -> "on: push\n")()
     }
     val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r"))((run, stage) => Pipeline.trust(run, stage, true))
@@ -282,7 +288,10 @@ class PipelineWorkTest extends munit.FunSuite:
 
     run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
     assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
-    assert(ai.asked.last.contains("requirements.md and specs/task-count/tasks.md describe"), ai.asked.last)
+    assert(
+      ai.asked.last.contains("specs/task-count/requirements.md and the tasks in specs/task-count/ describe"),
+      ai.asked.last
+    )
     assertEquals(run.draft, git(copy, "rev-parse", "HEAD").trim)
     assertEquals(git(server, "branch", "--list", "task-count").trim, "")
     assertEquals(git(copy, "log", "-1", "--format=%s").trim, "task-count: Count to three")
@@ -312,7 +321,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+        changes("specs/issue-7/requirements.md" -> "## R-1 X\n- AC-1.1 x\n", "specs/issue-7/tasks.md" -> "x\n")()
       // The same text again: nothing to commit, the check fails at the same commit.
       else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "x\n")(1 -> "Fixed, I think")
     }
@@ -338,7 +347,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+        changes("specs/issue-7/requirements.md" -> "## R-1 X\n- AC-1.1 x\n", "specs/issue-7/tasks.md" -> "x\n")()
       else
         // Something else writes into the working copy while apply works.
         Files.writeString(copy.resolve("stray.log"), "left by a tool\n")
@@ -362,7 +371,7 @@ class PipelineWorkTest extends munit.FunSuite:
       Vector(
         "specs/issue-7/done.md",
         "specs/issue-7/explore.md",
-        "specs/issue-7/spec.md",
+        "specs/issue-7/requirements.md",
         "specs/issue-7/tasks.md",
         "src/app.txt"
       )
@@ -378,7 +387,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+        changes("specs/issue-7/requirements.md" -> "## R-1 X\n- AC-1.1 x\n", "specs/issue-7/tasks.md" -> "x\n")()
       else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
     }
     // The tests leave a file of their own behind.
@@ -420,7 +429,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+        changes("specs/issue-7/requirements.md" -> "## R-1 X\n- AC-1.1 x\n", "specs/issue-7/tasks.md" -> "x\n")()
       else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
     }
     var passing = true
@@ -487,7 +496,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+        changes("specs/issue-7/requirements.md" -> "## R-1 X\n- AC-1.1 x\n", "specs/issue-7/tasks.md" -> "x\n")()
       else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
     }
     // The tests leave a file and a folder of their own behind.
@@ -547,7 +556,7 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
       else if asked.contains("Propose.") then
-        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+        changes("specs/issue-7/requirements.md" -> "## R-1 X\n- AC-1.1 x\n", "specs/issue-7/tasks.md" -> "x\n")()
       else
         // A tool changes the build's settings while apply works; the tests would pass only with it.
         if touch then Files.writeString(copy.resolve("build.cfg"), "level = 2\n")
@@ -580,4 +589,99 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(checked.size, 1)
     assert(checked.head.contains("src/app.txt") && checked.head.contains("specs/issue-7/done.md"), checked.toString)
     assertEquals(again.draft, git(copy, "rev-parse", "HEAD").trim)
+  }
+
+  /** The project with more files in its first commit's successor. */
+  private def withFiles(root: Path, files: (String, String)*): Path =
+    files.foreach { (name, text) =>
+      val file = root.resolve(name)
+      Files.createDirectories(file.getParent)
+      Files.writeString(file, text)
+    }
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "requirements")
+    root
+
+  test(
+    "F5 AC-5.1.1: in an OpenSpec project propose writes a change, the one document of the task, with its identities"
+  ) {
+    val (bare, _) = project(remote = false)
+    val root = withFiles(
+      bare,
+      "openspec/specs/count/spec.md" ->
+        "# count Specification\n\n## Purpose\n\nCounting in app.txt, from one up, as the person asks for it.\n\n## Requirements\n\n### Requirement: Count\nThe app SHALL say one.\n\n#### Scenario: One\n- **WHEN** it starts\n- **THEN** it says one\n"
+    )
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    var proposals = 0
+    val modified =
+      "## MODIFIED Requirements\n\n### Requirement: Count\nThe app SHALL say three.\n\n#### Scenario: One\n- **WHEN** it starts\n- **THEN** it says three\n"
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("openspec/changes/issue-7/explore.md" -> "app.txt holds it\n")()
+      else if asked.contains("Propose.") then
+        proposals += 1
+        // The first delta drops the scenario of the spec: OpenSpec could not archive it, so it goes back.
+        val delta = if proposals == 1 then modified.replace("#### Scenario: One", "#### Scenario: Three") else modified
+        changes(
+          "openspec/changes/issue-7/proposal.md" ->
+            "## Why\n\nThe issue asks for three.\n\n## What Changes\n\n- Count to three\n",
+          "openspec/changes/issue-7/tasks.md" -> "## 1. Count\n\n- [ ] 1.1 Say three\n",
+          "openspec/changes/issue-7/specs/count/spec.md" -> delta
+        )()
+      else changes("src/app.txt" -> "three\n", "openspec/changes/issue-7/done.md" -> "done\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => None, tasks, pause = _ => (), check = passing)
+    var run = Pipeline.create(issue, "").copy(allowTests = true)
+    run = Pipeline.drive(Pipeline.trust(run, Stage.Propose, true), work, _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    val propose = ai.asked.filter(_.contains("Propose.")).head
+    assert(propose.contains("in the project's format, OpenSpec"), propose)
+    val repaired = ai.asked.filter(_.contains("Propose.")).last
+    assert(repaired.contains("leaves out the scenario \"One\""), repaired)
+    val copy = run.copy.get
+    assert(!Files.exists(copy.resolve("specs")), "no second requirements document")
+    // The apply question names the criteria by the identity the Passport knows.
+    assert(ai.asked.last.contains("count/AC-1.1 One"), ai.asked.last)
+    val committed = git(copy, "show", "--name-only", "--format=", "HEAD").linesIterator.toVector
+    assert(committed.contains(".aivrelon/specs/openspec/count/identity.json"), committed.toString)
+    assert(committed.contains("openspec/changes/issue-7/specs/count/spec.md"), committed.toString)
+    val feature = Passport.read(Project.scan(copy)).find(_.name == "count").get
+    assertEquals(
+      feature.items.map(i => i.criterion.id -> i.criterion.text),
+      Vector(
+        "AC-1.1" -> "- **WHEN** it starts\n- **THEN** it says three"
+      )
+    )
+    assertEquals(feature.file, copy.resolve("openspec/changes/issue-7/specs/count/spec.md"))
+  }
+
+  test("F5 R-5.1: in a Kiro project propose writes the spec under .kiro/specs, and nothing else hidden") {
+    val (bare, _) = project(remote = false)
+    val root = withFiles(bare, ".kiro/steering/tech.md" -> "Say numbers in words.\n", ".kiro/specs/.keep" -> "")
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val requirements =
+      "# Requirements Document\n\n## Requirements\n\n### Requirement 1: Count\n\n#### Acceptance Criteria\n\n1. WHEN it starts, THE App SHALL say three\n"
+    var proposals = 0
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes(".kiro/specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        proposals += 1
+        if proposals == 1 then changes(".kiro/steering/tech.md" -> "Digits.\n")()
+        else
+          changes(
+            ".kiro/specs/issue-7/requirements.md" -> requirements,
+            ".kiro/specs/issue-7/design.md" -> "# Design\n",
+            ".kiro/specs/issue-7/tasks.md" -> "- [ ] 1. Say three\n  - _Requirements: 1.1_\n"
+          )()
+      else changes("src/app.txt" -> "three\n", ".kiro/specs/issue-7/done.md" -> "done\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => None, tasks, pause = _ => (), check = passing)
+    var run = Pipeline.create(issue, "").copy(allowTests = true)
+    run = Pipeline.drive(Pipeline.trust(run, Stage.Propose, true), work, _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    assert(ai.asked.head.contains("--- .kiro/steering/tech.md\nSay numbers in words."), "the steering goes to the AI")
+    val repaired = ai.asked.filter(_.contains("Propose.")).last
+    assert(repaired.contains("may write only into .kiro/specs/issue-7/"), repaired)
+    val copy = run.copy.get
+    assertEquals(Files.readString(copy.resolve(".kiro/steering/tech.md")), "Say numbers in words.\n")
+    assertEquals(SpecFormats.read(copy).map(f => f.name -> f.criteria.map(_.id)), Vector("issue-7" -> Vector("AC-1.1")))
   }

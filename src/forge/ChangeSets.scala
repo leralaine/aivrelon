@@ -247,12 +247,21 @@ object ChangeSets:
 
   private def ending(line: String) = if line.endsWith("\r\n") then "\r\n" else if line.endsWith("\n") then "\n" else ""
 
+  /** Whether a name is hidden from changes: a part of it starts with a dot. The requirements of Kiro are the one
+    * exception, `.kiro/specs/<feature>/...`, as they are the project's requirements document (aivrelon-177); the rest
+    * of `.kiro` (its steering rules) stays hidden.
+    */
+  def hidden(name: String): Boolean =
+    val parts = name.split("/", -1).toVector
+    val kiro = parts.size > 3 && parts(0) == ".kiro" && parts(1) == "specs"
+    parts.zipWithIndex.exists((part, at) => part.startsWith(".") && !(kiro && at == 0))
+
   /** A file of the project by its name in it. Nothing outside, nothing hidden and no link. */
   private def inside(root: Path, name: String): Path =
     val parts = name.split("/", -1).toVector
     require(
       name.nonEmpty && !name.contains('\\') && !name.contains(':') &&
-        parts.forall(part => part.nonEmpty && !part.startsWith(".")),
+        parts.forall(part => part.nonEmpty && part != "." && part != "..") && !hidden(name),
       "Not a file of the project: " + name
     )
     val path = parts.foldLeft(root.toRealPath())(_.resolve(_))

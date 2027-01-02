@@ -1,0 +1,90 @@
+package forge
+
+import java.nio.file.{Files, Path}
+
+/** The Kiro adapter (F5, R-5.4), without Kiro. */
+class KiroTest extends munit.FunSuite:
+  private def project(files: (String, String)*): Path =
+    val root = Files.createTempDirectory("aivrelon-kiro").toRealPath()
+    files.foreach { (name, text) =>
+      val file = root.resolve(name)
+      Files.createDirectories(file.getParent)
+      Files.writeString(file, text)
+    }
+    root
+
+  test("R-5.4: requirements in EARS are read; a criterion that is not EARS is told") {
+    val root = project(".kiro/specs/cli/requirements.md" ->
+      """# Requirements Document
+        |
+        |## Requirements
+        |
+        |### Requirement 1
+        |
+        |**User Story:** As a user, I want a command line, so that I can script it.
+        |
+        |#### Acceptance Criteria
+        |
+        |1. WHEN the command runs, THE Tool SHALL print the version
+        |2. The tool prints help
+        |
+        |### Requirement 2: Exit codes
+        |
+        |#### Acceptance Criteria
+        |
+        |1. IF a file is missing, THEN THE Tool SHALL end with 2
+        |""".stripMargin)
+    val found = SpecFormats.read(root).head
+    assertEquals(
+      found.requirements.map(_.title),
+      Vector(
+        "As a user, I want a command line, so that I can script it.",
+        "Exit codes"
+      )
+    )
+    assertEquals(
+      found.criteria.map(c => c.id -> c.key),
+      Vector("AC-1.1" -> "1.1", "AC-1.2" -> "1.2", "AC-2.1" -> "2.1")
+    )
+    assertEquals(found.problems.map(p => p.line -> p.message), Vector(12 -> "1.2 is not in EARS: it has no SHALL"))
+  }
+
+  test("R-5.4: a bugfix spec: the expected and unchanged behaviour are criteria, the defect is named") {
+    val root = project(".kiro/specs/crash/bugfix.md" ->
+      """# Bugfix Requirements Document
+        |
+        |## Bug Analysis
+        |
+        |### Current Behavior (Defect)
+        |
+        |1.1 WHEN the list is empty THEN the system crashes
+        |
+        |### Expected Behavior (Correct)
+        |
+        |2.1 WHEN the list is empty THEN the system SHALL show nothing
+        |
+        |### Unchanged Behavior (Regression Prevention)
+        |
+        |3.1 WHEN the list has items THEN the system SHALL CONTINUE TO show them
+        |""".stripMargin)
+    val found = SpecFormats.read(root).head
+    assertEquals(found.document, ".kiro/specs/crash/bugfix.md")
+    assertEquals(found.criteria.map(_.key), Vector("2.1", "3.1"))
+    assertEquals(found.losses.map(_.what), Vector("1.1 describes the defect, not a check"))
+  }
+
+  test("R-5.1: the propose layout writes the three files of a Kiro spec and checks the criteria") {
+    val layout = Kiro.layout(project(".kiro/specs/.keep" -> ""), "issue-7")
+    assertEquals(
+      layout.files,
+      Vector(
+        ".kiro/specs/issue-7/requirements.md",
+        ".kiro/specs/issue-7/design.md",
+        ".kiro/specs/issue-7/tasks.md"
+      )
+    )
+    val good = "### Requirement 1: A\n\n#### Acceptance Criteria\n\n1. WHEN x, THE Tool SHALL y\n"
+    assertEquals(layout.check(Vector.empty, _ => Some(good)), None)
+    assert(layout.check(Vector.empty, _ => Some("### Requirement 1: A\n")).exists(_.contains("Acceptance Criteria")))
+    assert(layout.check(Vector.empty, _ => Some(good.replace("SHALL", "does"))).exists(_.contains("EARS")))
+  }

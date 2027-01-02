@@ -19,7 +19,7 @@ object Pipeline:
     def title: String = toString
     def about: String = this match
       case Explore => "reads the issue and the project, writes explore.md"
-      case Propose => "writes spec.md and tasks.md"
+      case Propose => "writes the requirements in the format of the project, and the tasks"
       case Apply   => "writes the code, the tests and done.md and commits them; Publish opens the pull request"
       case Archive =>
         "puts away the working copy and the journal, and the branch when the remote has its last commit"

@@ -604,13 +604,14 @@ object PipelineWindow:
       Ui.row(go, halt, copy, pull, merge, Ui.space(), allow, Ui.label("Bots' review, minutes:", "muted"), minutes),
       journal,
       Ui.label(
-        "Stages: explore writes explore.md, propose spec.md and tasks.md, apply the code, tests and done.md and " +
+        "Stages: explore writes explore.md, propose the requirements in the project's format (aivrelon Specs, " +
+          "OpenSpec, Spec Kit or Kiro) and the tasks, apply the code, tests and done.md and " +
           "commits them in the working copy, archive puts the working copy away and keeps a branch whose commit " +
           "the remote does not have. Without Allow tests " +
           "the work stays a local draft. Publish pushes a checked commit and opens the pull request, so the checks " +
           "of the repository run its code: start only from an issue whose text you trust. A task from a message " +
-          "needs no issue or GitHub: its AI may ask you questions, which wait for your answers, it writes one " +
-          "requirements.md, and Publish only pushes its branch.",
+          "needs no issue or GitHub: its AI may ask you questions, which wait for your answers, it keeps one " +
+          "requirements document, and Publish only pushes its branch.",
         "muted wrap"
       ),
       note

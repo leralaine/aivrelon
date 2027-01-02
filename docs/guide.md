@@ -411,9 +411,9 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   settings") and press **Start task**, or type `/task <message>` in the assistant. The task gets the branch
   `task-<words>-<letters>`, and its stages run as above, with one difference each: explore and propose may ask you up
   to three questions at a time, with options; the stage waits (also when the AI goes on) until you answer, and
-  answering the last question of explore lets the run go on. Propose writes one requirements document,
-  `specs/<branch>/requirements.md`, in the form of Specs (`## R-1` with `- AC-1.1` criteria) and its decisions, not
-  `spec.md`. The task keeps its dialog (your message, the AI's words, questions, answers, remarks, approvals and your
+  answering the last question of explore lets the run go on. Propose writes one requirements document in the
+  format of the project (see Formats of requirements), with its decisions; in aivrelon's own format it is
+  `specs/<branch>/requirements.md` (`## R-1` with `- AC-1.1` criteria), not `spec.md`. The task keeps its dialog (your message, the AI's words, questions, answers, remarks, approvals and your
   **Send** messages), and each question to the AI carries it with the decisions. Publish only pushes its branch; no
   pull request is opened. Everything is kept in the project's `.aivrelon/pipelines` and comes back after a restart.
 - **View → Start Page** — open, create or clone a project.
@@ -462,7 +462,8 @@ agent can still be talked into something, so allow `pulls` only where you would 
 
 ## Feature Passport
 
-Name a criterion of `specs/<feature>/requirements.md` in a line of code or of a test: `spec: <feature>/AC-1.2`. Tools,
+Name a criterion of the project's requirements (see Formats of requirements) in a line of code or of a test:
+`spec: <feature>/AC-1.2`. Tools,
 Feature Passport shows each criterion with its code, its tests and what the last run proved, and runs those tests. A
 proof stays while only other parts of a linked file change; a change in the part a mark names (the declaration under it
 and its body) makes it out of date and names the line. The decisions about the linked files (proposals made, applied,
@@ -480,6 +481,38 @@ errors names them: "1 of 3 verified; not proved: AC-1.2 Skipped, AC-1.3 No test"
 when a criterion failed. `passport` and `report` show what is stored and run nothing: `passport` ends with 3 only when a
 stored result failed, `report` always with 0. All three end with 1 on an error (a missing `--allow-run`, an unknown option, a
 build that did not finish) and with 2 on a command they do not know.
+
+## Formats of requirements
+
+A task has one document where its requirements are edited, in the format the project already uses. aivrelon reads four,
+without their programs:
+
+| Format | Where | A criterion is |
+| --- | --- | --- |
+| aivrelon Specs | `specs/<feature>/requirements.md` | `- AC-1.2 ...` under `## R-1 ...` |
+| OpenSpec (files of 2.5.0) | `openspec/specs/<capability>/spec.md`; a change in `openspec/changes/<change>/` | a `#### Scenario:` of a `### Requirement:` |
+| GitHub Spec Kit (templates of 1.5.1) | `specs/<NNN-feature>/spec.md`, `plan.md`, `tasks.md`; rules in `.specify/memory/constitution.md` | an acceptance scenario of a user story, an `FR-001`, an `SC-001` |
+| Kiro (its documents of 2026-12) | `.kiro/specs/<feature>/requirements.md` (or `bugfix.md`), `design.md`, `tasks.md`; rules in `.kiro/steering/` | a numbered EARS criterion under `#### Acceptance Criteria` |
+
+- **The format is offered.** The Feature Passport (Spec Workbench) says which format the project uses; with two or
+  more, it asks you to choose one (**Use This Format**), and the choice is kept in `.aivrelon/specs/format`.
+- **The pipeline writes there.** Propose writes the requirements of the task into that format: a change with its
+  proposal, tasks and deltas in OpenSpec, a numbered feature folder in Spec Kit, a spec folder in Kiro. The AI gets the
+  rules the format keeps (the constitution, the steering, `openspec/config.yaml`). Apply is told the criteria by their
+  identity, so its tests name them with `spec: <feature>/AC-N.M`.
+- **Identities are stable.** Every criterion is `AC-N.M` in the Passport, whatever the format calls it. OpenSpec names,
+  Kiro numbers and Spec Kit positions may change; the identity stays, and a number is never given twice. The record is
+  `.aivrelon/specs/<format>/<feature>/identity.json`, kept in Git. It holds only identities and the texts aivrelon
+  last saw, never a second version to edit.
+- **Outside edits are found.** A criterion edited in another tool shows "edited outside" in the Passport and its diff
+  in the details; only the checks of that criterion go out of date. **Take Edits as Seen** stops showing them.
+- **Nothing is dropped silently.** What a format holds but is no criterion is named under "Not carried over": a
+  requirement without a scenario or criterion, an open question `[NEEDS CLARIFICATION: ...]`, an edge case, the defect of
+  a Kiro bugfix, text outside the sections of an OpenSpec delta, a change that could not be applied.
+- **OpenSpec changes** are shown as they would leave each capability; a criterion of a change points into its delta.
+  Changing a scenario of the main spec in aivrelon writes a `MODIFIED` requirement into the task's change. **Archive
+  Change…** in the Passport (on a criterion of the change) asks first, then applies the deltas in OpenSpec's order (renamed, removed, modified, added), all or none, and moves the change to
+  `openspec/changes/archive/<date>-<change>`.
 
 ## Scala
 

@@ -1,0 +1,62 @@
+# aivrelon-177: done
+
+F5 of the AI-first roadmap (`specs/aivrelon-175/roadmap.md`): one source of requirements, with adapters. The branch
+contains aivrelon-173 (the local task, PR 43), merged in because propose builds on it: merge PR 43 first.
+
+## What changed
+
+- `SpecFormats`: one model of features, requirements and criteria, read through an adapter per format, with
+  - **stable identities** `AC-N.M`: matched with the record `.aivrelon/specs/<format>/<feature>/identity.json` by the
+    same text, then the same name (where the format keeps names), then the likeness of the words, then the position;
+    renames of OpenSpec (`RENAMED`) carry the identity; a number is never given twice. `.aivrelon/.gitignore` gets
+    `!specs/` so the record is in Git. For `Specs` the identity is in the document and a record is made only when it
+    matters (a Passport run, a change through aivrelon), so reading a project leaves no files behind;
+  - **outside edits** (`added`, `changed`, `removed`, each with its diff) against the text aivrelon last saw;
+    `acknowledge` takes them as seen, `change` writes a criterion through the adapter and takes only that one as seen;
+  - **losses**: what a format holds but is no criterion is named, never dropped;
+  - **the format of the project**: detected from the disk, offered, chosen by the person when there are several
+    (`.aivrelon/specs/format`).
+- Adapters, none of which runs an outside program:
+  - `Specs` (built in);
+  - `OpenSpec`: reads `openspec/specs` (capabilities may be paths) and the deltas of active changes, shows a capability as
+    the changes leave it (a criterion of a change points into its delta), writes a change (`proposal.md`, `tasks.md`,
+    deltas), changes a scenario of the main spec as a `MODIFIED` requirement of the task's change, and archives a change
+    as OpenSpec does: RENAMED → REMOVED → MODIFIED → ADDED, exact trimmed names, the same errors and warnings, all or
+    none, the skeleton of a new spec, `archive/<date>-<change>`;
+  - `SpecKit`: user stories with their acceptance scenarios, `FR-###`, `SC-###`; `[NEEDS CLARIFICATION]` and edge cases
+    named; numbered feature folders; the constitution as rules;
+  - `Kiro`: `### Requirement N[: Title]`, user story, EARS criteria (a criterion without SHALL is told); `bugfix.md`
+    (expected and unchanged behaviour are criteria, the defect is named); the steering as rules.
+- `Passport` reads its features through `SpecFormats`; its runs of an outside format are kept in the feature's record
+  folder; a mark may name a capability path (`spec: identity/user-auth/AC-1.1`).
+- Pipeline (`PipelineWork`): explore, propose and apply use the layout of the project's format. Propose writes the
+  requirements there (issue runs too: `requirements.md` instead of `spec.md` for `Specs`), the adapter checks them and
+  the AI repairs what is wrong (for OpenSpec: whether the deltas could be archived), the records of a format whose
+  identities are not in the document go into the task's commit, the rules of the format go to the AI, and apply is told
+  the criteria by their identity. `ChangeSets.hidden` lets `.kiro/specs/<feature>/` be written, nothing else hidden.
+- Spec Workbench (Feature Passport): the format line with **Use This Format**, "edited outside" on a criterion and the
+  diff and losses in its details, **Take Edits as Seen**, **Archive Change…** (asks first).
+- `docs/guide.md`: "Formats of requirements".
+
+Versions followed (read on 2027-01-02): OpenSpec tag v2.5.0 (`schemas/spec-driven`, `src/core/specs-apply.ts`,
+`archive.ts`, `parsers/requirement-blocks.ts`, `validation/`); GitHub Spec Kit tag v1.5.1 (`templates/spec-template.md`,
+`plan-template.md`, `tasks-template.md`, `commands/clarify.md`, `scripts/bash/create-new-feature.sh`); Kiro, which is not
+open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kiro in public repositories.
+
+## Checks
+
+- `scripts/check.sh SpecAdaptersTest OpenSpecTest SpecKitTest KiroTest PassportTest PipelineWorkTest PipelineTest
+  PipelineWindowTest ProposalPassportWindowTest`: passed.
+- `SpecAdaptersTest` runs the same scenario on all four formats: a change in aivrelon and an edit outside keep the
+  identity, only the checks of that criterion are out of date, the text stands in one document, a criterion put before
+  it gets a new identity.
+- `scripts/check.sh --all`: see the end of this file.
+
+## Not checked or not done
+
+- Not seen on screen: the Workbench was opened only by `ProposalPassportWindowTest` on `AppSuite`.
+- No real AI and no real OpenSpec, Spec Kit or Kiro program was run; the formats come from their sources and documents.
+- Kiro's `.config.kiro` and OpenSpec's `.openspec.yaml` are not written (both start with a dot, and neither tool needs
+  them for reading); `skip_specs: true` of `.openspec.yaml` is honoured by archive.
+- BMad has no adapter (R-5.4: only if someone asks).
+- The AI screen of aivrelon-174 (not on this branch) should show its Requirements through `SpecFormats` when both are in.
