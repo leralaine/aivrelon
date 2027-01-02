@@ -167,6 +167,15 @@ class ArenaTest extends munit.FunSuite:
     val edited = Arena.edit(record, "P1", "Save at once and flush", Some(Vector("A test flushes"))).toOption.get
     val point = edited.verdict.points.head
     assert(point.edited && point.text == "Save at once and flush" && point.criteria == Vector("A test flushes"))
+    val secret = Arena.edit(record, "P1", "Save with token=abc123secretvalue").toOption.get
+    assert(!secret.verdict.points.head.text.contains("abc123secretvalue"), secret.verdict.points.head.text)
+    val unsafe = record.copy(verdict =
+      record.verdict.copy(points = record.verdict.points.map(one => one.copy(why = "password: hunter2hunter2")))
+    )
+    val other = project()
+    Arena.approve(other, unsafe).toOption.get
+    assert(!Files.readString(other.resolve("specs/saving-at-once/requirements.md")).contains("hunter2hunter2"))
+    assert(!Files.readString(other.resolve("specs/saving-at-once/arena.md")).contains("hunter2hunter2"))
     val removed = Arena.edit(edited, "P3", "").toOption.get
     assertEquals(removed.verdict.parts.map(_.points), Vector(Vector("P1")))
     assert(Arena.edit(record, "P9", "x").isLeft)

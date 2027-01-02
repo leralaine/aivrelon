@@ -479,7 +479,8 @@ object Arena:
       )
       Right(record.copy(verdict = verdict))
     else
-      Right(record.copy(verdict =
+      // What the person writes is kept under the same rule as the answers: no secrets.
+      Right(cleaned(record.copy(verdict =
         record.verdict.copy(points =
           record.verdict.points.map(one =>
             if one.id != point then one
@@ -491,7 +492,7 @@ object Arena:
               )
           )
         )
-      ))
+      )))
 
   /** The brief for the next round: the reason goes into it, so that the contestants and the judge read it. */
   def rejected(brief: Brief, reason: String): Either[String, Brief] =
@@ -564,7 +565,8 @@ object Arena:
   ): Either[String, Record] =
     if record.state != State.Waiting then Left("This verdict was already decided")
     else
-      tasks(root, record, now).flatMap { made =>
+      // The tasks are made from the record as it is kept, so that no secret reaches a file that may be committed.
+      tasks(root, cleaned(record), now).flatMap { made =>
         val done = record.copy(state = State.Approved, tasks = made)
         save(root, done).map { _ =>
           FlightRecorder.record(root, "arena", s"approved ${record.id}: ${made.size} tasks")
