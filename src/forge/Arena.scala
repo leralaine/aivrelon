@@ -593,12 +593,16 @@ object Arena:
       answers = record.answers.map(answer =>
         answer.copy(
           replies = answer.replies.map(reply => reply.copy(proposal = c(reply.proposal), why = c(reply.why))),
-          claims = answer.claims.map(claim => claim.copy(quote = c(claim.quote), says = c(claim.says))),
+          claims =
+            answer.claims.map(claim => claim.copy(file = c(claim.file), quote = c(claim.quote), says = c(claim.says))),
           problem = c(answer.problem)
         )
       ),
       claims = record.claims.map(one =>
-        one.copy(claim = one.claim.copy(quote = c(one.claim.quote), says = c(one.claim.says)), why = c(one.why))
+        one.copy(
+          claim = one.claim.copy(file = c(one.claim.file), quote = c(one.claim.quote), says = c(one.claim.says)),
+          why = c(one.why)
+        )
       ),
       verdict = record.verdict.copy(
         points = record.verdict.points.map(point =>

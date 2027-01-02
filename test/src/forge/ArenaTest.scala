@@ -191,6 +191,12 @@ class ArenaTest extends munit.FunSuite:
     val kept = Files.readString(root.resolve(s".aivrelon/arena/${record.id}.json"))
     assert(kept.contains("Keep load as it is") && !kept.contains("abc123secretvalue"), kept)
     assert(!record.answers.exists(_.replies.exists(_.why.contains("abc123secretvalue"))))
+    val home = sys.props("user.home")
+    val named = record.copy(
+      answers = record.answers.map(one => one.copy(claims = one.claims.map(_.copy(file = home + "/notes.txt")))),
+      claims = record.claims.map(one => one.copy(claim = one.claim.copy(file = home + "/notes.txt")))
+    )
+    assert(!Arena.markdown(Arena.cleaned(named)).contains(home), "no name of the person in a path")
     assertEquals(Arena.load(root, record.id), Right(record))
     assertEquals(Arena.list(root), Vector(record.id))
     val journal = FlightRecorder.events(root).map(_.text)

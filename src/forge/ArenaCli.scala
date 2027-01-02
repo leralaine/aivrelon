@@ -12,6 +12,13 @@ object ArenaCli:
     |  arena list | show <id> | approve <id> | edit <id> <point> <text> | reject <id> <reason> [--with ...] [--judge ...]
     |""".stripMargin
 
+  /** The assistants of the window: the installed programs first, so that the usual judge is one, then the local models
+    * of AI Setup.
+    */
+  def providers(): Vector[AiProvider] =
+    val all = AiProvider.all(LocalAI.load(Settings.root.node("localModels")))
+    all.filterNot(_.isInstanceOf[AiProvider.Local]) ++ all.filter(_.isInstanceOf[AiProvider.Local])
+
   private def rows(lines: String): Vector[Cli.Row] =
     lines.linesIterator.toVector.map(line => Cli.Row(line, Vector("line" -> line)))
 
@@ -34,7 +41,10 @@ object ArenaCli:
         case Vector()                  => wanted -> judge
         case other                     => throw IllegalArgumentException("Unknown option " + other.head)
     val (wanted, judge) = read(options, Vector.empty, None)
-    require(providers.nonEmpty, "No assistant is set up on this computer: install Claude, Codex or Kimi")
+    require(
+      providers.nonEmpty,
+      "No assistant is set up on this computer: install Claude, Codex or Kimi, or add a local model"
+    )
     def find(name: String) =
       providers.find(_.name == name).getOrElse(
         throw IllegalArgumentException(s"No assistant $name; there are: " + providers.map(_.name).mkString(", "))

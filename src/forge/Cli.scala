@@ -40,7 +40,7 @@ object Cli:
     out: PrintStream = System.out,
     errors: PrintStream = System.err,
     index: SymbolIndex = SymbolIndex(Int.MaxValue),
-    providers: () => Vector[AiProvider] = () => AiProvider.all(Vector.empty)
+    providers: () => Vector[AiProvider] = () => ArenaCli.providers()
   ): Int =
     val json = args.contains("--json")
     args.filterNot(_ == "--json") match
