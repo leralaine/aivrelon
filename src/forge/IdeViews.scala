@@ -124,7 +124,7 @@ private[forge] trait IdeViews:
             open.root,
             () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
           ),
-          words => ui.confirm("Merge the pull request?", words, "Merge", danger = true),
+          question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
           copy => openProject(copy),
           url => getHostServices.showDocument(url)
         ),

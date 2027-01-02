@@ -17,6 +17,9 @@ What changed:
     asks first: "Commit abc1234 is not pushed and no pull request is opened. Archive removes the working copy; the
     commit stays on the local branch issue-7 of this project, and you can push it later with Git."
   - The journal says "approved without publishing abc1234".
+  - The dialog has its own headline and button, "Finish without publishing?" and "Finish": the window's `confirm`
+    takes a `PipelineWindow.Question` (headline, text, button, danger), so the IDE no longer shows the merge dialog's
+    "Merge the pull request?" and "Merge" for it (Codex review of PR 41).
 - `Stage.Archive.about`, the note under the window and `docs/guide.md` no longer say that archive always removes the
   branch.
 - Decided in the arena of 2027-01-02 (questions 2 and 3, the judge's verdict, approved): move aside, not delete.
@@ -30,10 +33,11 @@ Checks:
     text; the words name them, the branch and the commit; the local branch points at the draft and the server has no
     branch.
   - New `PipelineWindowTest` "with a checked draft waiting, approving is finishing without publishing and asks first":
-    the label, no primary style, the question names the commit and the branch, a no leaves apply waiting, a yes
-    archives with the journal line.
+    the label, no primary style, the question names the commit and the branch and has the headline "Finish without
+    publishing?" and the button "Finish", a no leaves apply waiting, a yes archives with the journal line. The merge
+    test checks "Merge the pull request?" and "Merge".
   - `PipelineWorkTest` "without a sign-in…" checks the new words of a kept branch.
-- `scripts/check.sh --all`: exit 0, 177 suites, 15 skipped, 294 s, with no other test run on the machine.
+- `scripts/check.sh --all`: exit 0, 177 suites, 15 skipped, 300 s after the Codex fix (294 s before), with no other test run on the machine.
 - `scripts/format.sh --test`: all files formatted.
 
 Not checked:

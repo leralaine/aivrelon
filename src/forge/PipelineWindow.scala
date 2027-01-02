@@ -48,11 +48,18 @@ object PipelineWindow:
     def refresh(run: Run) = PipelineWork(root, provider, host, tasks).refresh(run)
     def merge(run: Run) = PipelineWork(root, provider, host, tasks).merge(run)
 
-  /** `open` opens the working copy as a project, `browse` the pull request, `confirm` asks before a merge. */
+  /** What the window asks before a step that cannot be taken back: the dialog's headline, its text and the button that
+    * says yes.
+    */
+  case class Question(headline: String, words: String, action: String, danger: Boolean)
+
+  /** `open` opens the working copy as a project, `browse` the pull request, `confirm` asks before merging or finishing
+    * without publishing.
+    */
   def content(
     root: Path,
     hands: Hands,
-    confirm: String => Boolean,
+    confirm: Question => Boolean,
     open: Path => Unit = _ => (),
     browse: String => Unit = _ => (),
     every: javafx.util.Duration = javafx.util.Duration.seconds(60)
@@ -61,7 +68,7 @@ object PipelineWindow:
   private final class View(
     root: Path,
     hands: Hands,
-    confirm: String => Boolean,
+    confirm: Question => Boolean,
     open: Path => Unit,
     browse: String => Unit,
     every: javafx.util.Duration
@@ -129,9 +136,14 @@ object PipelineWindow:
     val approve = Ui.button("Approve", "primary-button") {
       shown.foreach { run =>
         if !Pipeline.unpublished(run) || confirm(
-            s"Commit ${run.draft.take(7)} is not pushed and no pull request is opened. Archive removes the working " +
-              s"copy; the commit stays on the local branch ${run.branch} of this project, and you can push it later " +
-              "with Git."
+            Question(
+              "Finish without publishing?",
+              s"Commit ${run.draft.take(7)} is not pushed and no pull request is opened. Archive removes the working " +
+                s"copy; the commit stays on the local branch ${run.branch} of this project, and you can push it later " +
+                "with Git.",
+              "Finish",
+              danger = false
+            )
           )
         then act(Pipeline.approve(_, chosenWaiting))
       }
@@ -189,11 +201,16 @@ object PipelineWindow:
     val merge = Ui.button("Merge…") {
       shown.filter(run => run.pull > 0).foreach { run =>
         if confirm(
-            s"Merge pull request #${run.pull} (${run.title}) into ${
-                if run.base.isEmpty then "its base" else run.base
-              }?\n\n" +
-              "Merging is your decision: the pipeline never merges by itself. If the project publishes every change " +
-              "of its main branch, this publishes it."
+            Question(
+              "Merge the pull request?",
+              s"Merge pull request #${run.pull} (${run.title}) into ${
+                  if run.base.isEmpty then "its base" else run.base
+                }?\n\n" +
+                "Merging is your decision: the pipeline never merges by itself. If the project publishes every change " +
+                "of its main branch, this publishes it.",
+              "Merge",
+              danger = true
+            )
           )
         then
           say("Merging…")
