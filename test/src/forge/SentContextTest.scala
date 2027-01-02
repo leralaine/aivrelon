@@ -57,6 +57,9 @@ class SentContextTest extends munit.FunSuite:
         assert(!clean.contains(secret), s"$secret in:\n$clean")
     )
     assert(clean.contains("https://ann:[secret removed]@example.com"), clean)
+    assert(clean.contains("GITHUB_TOKEN=[secret removed]\n"), clean)
+    val spaced = SecretFilter.clean("password: \"correct horse battery\"\nhint = \"${PASSWORD}\"")
+    assertEquals(spaced._1, "password: \"[secret removed]\"\nhint = \"${PASSWORD}\"")
     assert(clean.endsWith("after"), clean)
     assertEquals(
       removed.map(_.replaceAll(".*, line ", "")).toSet,
