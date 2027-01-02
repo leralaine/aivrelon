@@ -370,7 +370,11 @@ object PipelineWindow:
         else runs.getItems.replaceAll(one => if one.id == next.id then steer(next) else one)
 
     def drive(run: Run): Unit =
-      if !closed && !Pipeline.underWay(run) && !run.archived then
+      // Running a run another view moved on meanwhile would save an older state: it is shown as it is.
+      if !closed && !Pipeline.underWay(run) && store.moved(run) then
+        store.find(run.id).foreach(show)
+        say("The run changed in another window (the AI screen): here it is as it is now. Run again if it should")
+      else if !closed && !Pipeline.underWay(run) && !run.archived then
         val flag = AtomicBoolean(false)
         stops += run.id -> flag
         say("Working…")
