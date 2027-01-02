@@ -287,9 +287,11 @@ object Arena:
     */
   def check(copy: Path, claim: Claim, known: Set[String]): Checked =
     def wrong(why: String) = Checked(claim, Finding.False, why)
-    if !known(claim.file) then wrong(s"${claim.file} is not a file of the project")
+    if inside(copy, claim.file, known).isEmpty then wrong(s"${claim.file} is not a file of the project")
     else
-      Try(Files.readString(copy.resolve(claim.file), UTF_8).linesIterator.toVector).toOption match
+      inside(copy, claim.file, known).flatMap(path =>
+        Try(Files.readString(path, UTF_8).linesIterator.toVector).toOption
+      ) match
         case None                                                     => wrong(s"${claim.file} cannot be read")
         case Some(lines) if claim.line < 1 || claim.line > lines.size =>
           wrong(s"${claim.file} has ${lines.size} lines, so there is no line ${claim.line}")
@@ -307,8 +309,16 @@ object Arena:
                 else s"Line ${claim.line} says: ${spaced(lines(claim.line - 1)).take(200)}"
               )
 
-  private def around(copy: Path, claim: Claim): String =
-    Try(Files.readString(copy.resolve(claim.file), UTF_8).linesIterator.toVector).toOption.filter(_ => claim.line > 0)
+  /** A file of the copy, only by a name of the project: an absolute name or one with `..` reads nothing. */
+  private def inside(copy: Path, name: String, known: Set[String]): Option[Path] =
+    Option.when(known(name))(copy.resolve(name).normalize).filter(path =>
+      path.startsWith(copy.normalize) && !Files.isSymbolicLink(path)
+    )
+
+  /** The lines around the one a claim names, read only from a file of the project, never from a name it made up. */
+  private def around(copy: Path, claim: Claim, known: Set[String]): String =
+    inside(copy, claim.file, known).filter(_ => claim.line > 0)
+      .flatMap(path => Try(Files.readString(path, UTF_8).linesIterator.toVector).toOption)
       .fold("") { lines =>
         (claim.line - 3 until claim.line + 2).filter(at => at >= 0 && at < lines.size)
           .map(at => s"    ${at + 1}| ${lines(at)}").mkString("\n")
@@ -319,6 +329,7 @@ object Arena:
     answers: Vector[Answer],
     checked: Vector[Checked],
     copy: Path,
+    known: Set[String],
     repair: Option[String] = None
   ): String =
     val told = answers.filter(_.problem.isEmpty).map { answer =>
@@ -330,12 +341,12 @@ object Arena:
         case Finding.Holds     => "the quote is in the file"
         case Finding.False     => "FALSE: " + one.why
         case Finding.Unchecked => "not compared: " + one.why
-      s"- ${one.claim.id} at ${one.claim.where}: ${one.claim.says} (quote: \"${one.claim.quote}\"; $result)\n${around(copy, one.claim)}"
+      s"- ${one.claim.id} at ${one.claim.where}: ${one.claim.says} (quote: \"${one.claim.quote}\"; $result)\n${around(copy, one.claim, known)}"
     }
     val again = repair.fold("")(why => s"\n\nYour last verdict could not be used: $why\nWrite the whole verdict again.")
     s"""You are the judge of an arena: contestants with different stances answered the questions below, each on its own.
        |1. Check every factual claim against the code shown with it. A claim marked FALSE stays false. Rule on every other claim: does it hold?
-       |2. For each question write what is proposed and why, taking the best of the answers. Name the contestants each point comes from ("from"), and the claims it rests on ("premises"). Never rest a point on a claim that does not hold.
+       |2. For each question write what is proposed and why, taking the best of the answers. Name the contestants each point comes from ("from"), and the claims it rests on ("premises"). Rest a point only on claims that hold: a point on a false, unchecked or unknown claim is not used.
        |3. Where the answers leave a choice open, choose yourself and mark that point "pick": true.
        |4. Give each point the criteria that would show it done.
        |5. Group the points into parts that can be built independently of one another.
@@ -412,16 +423,21 @@ object Arena:
     */
   def decide(brief: Brief, judge: String, answers: Vector[Answer], claims: Vector[Checked], said: Judged): Verdict =
     val named = answers.filter(_.problem.isEmpty).map(_.contestant).toSet
-    val falsely = claims.filter(_.finding == Finding.False).map(one => one.claim.id -> one.claim.where).toMap
+    val found = claims.map(one => one.claim.id -> one).toMap
+    // A premise must be a claim that holds: a false one, one nobody could check, or a name of no claim is no ground.
+    def flaw(premise: String): Option[String] = found.get(premise) match
+      case None                                          => Some(s"$premise, which is no claim of the answers")
+      case Some(one) if one.finding == Finding.False     => Some(s"the false premise $premise at ${one.claim.where}")
+      case Some(one) if one.finding == Finding.Unchecked =>
+        Some(s"$premise at ${one.claim.where}, which nobody could check")
+      case Some(_) => None
     val (used, dropped) = said.points.map { point =>
       val from = point.from.filter(named).distinct
       point.copy(from = if from.isEmpty then Vector("judge") else from, premises = point.premises.distinct)
-    }.partition(_.premises.forall(premise => !falsely.contains(premise)))
-    val why = dropped.map { point =>
-      val wrong = point.premises.filter(falsely.contains)
-      s"${point.id} (${flat(point.text).take(120)}) rests on the false premise " +
-        wrong.map(id => s"$id at ${falsely(id)}").mkString(", ")
-    }
+    }.partition(_.premises.forall(flaw(_).isEmpty))
+    val why = dropped.map(point =>
+      s"${point.id} (${flat(point.text).take(120)}) rests on " + point.premises.flatMap(flaw).mkString(", ")
+    )
     val ids = used.map(_.id).toSet
     val byNumber = said.points.map(_.id)
     val parts = said.parts.map((title, numbers) =>
@@ -957,7 +973,7 @@ object Arena:
               else
                 val checked = answers.flatMap(_.claims).map(check(base, _, known.toSet))
                 told("judge", "judging…")
-                judgement(run, brief, answers, checked, base, judge).map { (claims, said) =>
+                judgement(run, brief, answers, checked, base, known.toSet, judge).map { (claims, said) =>
                   val time = now()
                   val id = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
                     .format(java.time.LocalDateTime.ofInstant(
@@ -1013,10 +1029,14 @@ object Arena:
     answers: Vector[Answer],
     checked: Vector[Checked],
     copy: Path,
+    known: Set[String],
     judge: (String, String => AiRequest)
   ): Either[String, (Vector[Checked], Judged)] =
     def round(repair: Option[String], repaired: Int): Either[String, (Vector[Checked], Judged)] =
-      run.ask(judge._2, judgePrompt(brief, answers, checked, copy, repair)).left.map("The judge did not answer: " +
+      run.ask(
+        judge._2,
+        judgePrompt(brief, answers, checked, copy, known, repair)
+      ).left.map("The judge did not answer: " +
         _).flatMap { answer =>
         judged(answer, brief.questions.size) match
           case Right(said)                                => Right(rule(checked, said.rulings) -> said)

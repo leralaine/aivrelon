@@ -217,6 +217,38 @@ class ArenaTest extends munit.FunSuite:
     )
   }
 
+  test("AC-2.1 aivrelon-181 a point stands only on claims that hold, and no claim reads outside the project") {
+    val root = project()
+    val outside = Files.createTempFile("aivrelon-arena-outside", ".txt")
+    Files.writeString(outside, "one\nTOP-SECRET-LINE\nthree\n")
+    val known = Set("src/Store.scala")
+    val claims = Vector(
+      Arena.Claim("strict", 1, "src/Store.scala", 2, "write(text)", "save writes"),
+      Arena.Claim("strict", 2, "src/Store.scala", 1, "", "a store is an object"),
+      Arena.Claim("strict", 3, outside.toString, 2, "TOP-SECRET-LINE", "a file outside"),
+      Arena.Claim("strict", 4, "src/../../" + outside.getFileName, 2, "TOP-SECRET-LINE", "a way out")
+    )
+    val checked = claims.map(Arena.check(root, _, known))
+    assertEquals(checked.map(_.finding.toString), Vector("Holds", "Unchecked", "False", "False"))
+    val answers = Vector(Arena.Answer("strict", "Stand-in", Vector(Arena.Reply(1, "Save", "Why")), claims))
+    val asked = Arena.judgePrompt(brief, answers, checked, root, known)
+    assert(!asked.contains("TOP-SECRET-LINE\n") && !asked.contains("| TOP-SECRET-LINE"), asked)
+    def point(n: Int, premises: String*) =
+      Arena.Point(s"P$n", 1, s"Point $n", "", Vector("strict"), false, premises.toVector, Vector.empty)
+    val said = Arena.Judged(
+      Map.empty,
+      Vector(point(1, "strict.1"), point(2, "strict.9"), point(3, "strict.2"), point(4)),
+      Vector.empty
+    )
+    val verdict = Arena.decide(brief, "Judge", answers, checked, said)
+    assertEquals(verdict.points.map(_.id), Vector("P1", "P4"))
+    assert(verdict.dropped.exists(_.contains("strict.9, which is no claim of the answers")), verdict.dropped.toString)
+    assert(
+      verdict.dropped.exists(_.contains("strict.2 at src/Store.scala:1, which nobody could check")),
+      verdict.dropped.toString
+    )
+  }
+
   test("aivrelon-181 a brief is read from Markdown") {
     val read = Arena.Brief.parse(
       """# Pipeline
