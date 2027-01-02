@@ -126,7 +126,13 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(git(copy, "symbolic-ref", "--short", "HEAD").trim, "issue-7")
     assertEquals(Files.readString(copy.resolve("specs/issue-7/spec.md")), "Count to three\n")
 
+    // A message of the person while propose waits: the next question to the AI carries it, as on a local task.
+    assert(!ai.asked.head.contains("The conversation about the run"), "no dialog before a message")
+    run = Pipeline.message(run, "Keep the count in digits")
     run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
+    val applied = ai.asked.find(_.contains("Apply. Make the change")).get
+    assert(applied.contains("The conversation about the run in aivrelon"), applied)
+    assert(applied.contains("Keep the count in digits"), applied)
     // The checks passed: a local commit that waits for Publish, nothing pushed.
     assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
     assert(run.step(Stage.Apply).words.contains("nothing is pushed"), run.step(Stage.Apply).words)
