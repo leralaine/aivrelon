@@ -198,7 +198,7 @@ object SecretFilter:
       "$1$2" + mark + "$2"
     ),
     (
-      ("""\b((?:export\s+)?[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY)""" +
+      ("""\b((?:export\s+)?(?:[A-Z][A-Z0-9_]*)?(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY)""" +
         """[A-Z0-9_]*\s*[=:]\s*)(?![$"'])[^\s#]{4,}""").r,
       "a password or key of a variable",
       "$1" + mark
@@ -290,22 +290,33 @@ object SecretFilter:
 
   /** Where an edit of the assistant applies in `text` when its `before` was written from what the AI saw, marks
     * included: each mark stands for the value on that line, found by the text around it. The place must be found once.
-    * Gives the start, the end and `after` with the same values put back in their order; None when the place is not
-    * found once, or `after` has marks that do not stand for the values of `before`.
+    * A line of `after` with marks gets the values of the line of `before` that reads the same, so a value never moves
+    * to another setting. Gives the start, the end and `after` with the values; None when the place is not found once,
+    * or a line of `after` with marks reads like no line of `before` (or like two with other values).
     */
   def locate(text: String, before: String, after: String): Option[(Int, Int, String)] =
     if before.isEmpty then None
     else
-      val parts = before.split(java.util.regex.Pattern.quote(mark), -1).toVector
-      val pattern = parts.map(java.util.regex.Pattern.quote).mkString("([^\n]+?)").r
+      val quoted = java.util.regex.Pattern.quote(mark)
+      val pattern = before.split(quoted, -1).toVector.map(java.util.regex.Pattern.quote).mkString("([^\n]+?)").r
       pattern.findAllMatchIn(text).toVector match
         case Vector(one) =>
           val values = (1 to one.groupCount).map(one.group).toVector
-          val marked = after.split(java.util.regex.Pattern.quote(mark), -1).toVector
-          if marked.size == 1 then Some((one.start, one.end, after))
-          else if marked.size - 1 == values.size then
-            Some((one.start, one.end, marked.zipAll(values, "", "").map(_ + _).mkString))
-          else None
+          // The values of each line of `before`, in their order on it.
+          val perLine = before.split("\n", -1).toVector.foldLeft((Vector.empty[(String, Vector[String])], 0)) {
+            case ((lines, used), line) =>
+              val n = line.split(quoted, -1).length - 1
+              (if n == 0 then lines else lines :+ (line -> values.slice(used, used + n)), used + n)
+          }._1.groupMap(_._1)(_._2).view.mapValues(_.distinct).toMap
+          val rows = after.split("\n", -1).toVector.map { line =>
+            if !line.contains(mark) then Some(line)
+            else
+              perLine.get(line) match
+                case Some(Vector(own)) =>
+                  Some(line.split(quoted, -1).toVector.zipAll(own, "", "").map(_ + _).mkString)
+                case _ => None
+          }
+          Option.when(rows.forall(_.nonEmpty))((one.start, one.end, rows.flatten.mkString("\n")))
         case _ => None
 
 /** Facts and assumptions of a plan: the AI writes `Fact: … (path:line)` for what it found in the project and

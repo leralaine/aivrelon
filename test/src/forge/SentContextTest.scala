@@ -42,6 +42,8 @@ class SentContextTest extends munit.FunSuite:
          |Authorization: Bearer abcdefghijklmnop.qrstuv
          |db.password=pass1234
          |HOME_TOKEN=$${SECRET}
+         |PASSWORD=correcthorse
+         |export TOKEN=abcdefghijklmnop
          |-----BEGIN RSA PRIVATE KEY-----
          |MIIEowIBAAKCAQEA
          |-----END RSA PRIVATE KEY-----
@@ -58,7 +60,7 @@ class SentContextTest extends munit.FunSuite:
     assert(clean.endsWith("after"), clean)
     assertEquals(
       removed.map(_.replaceAll(".*, line ", "")).toSet,
-      Set("3", "4", "5", "6", "7", "9")
+      Set("3", "4", "5", "6", "7", "9", "10", "11")
     )
     assert(removed.forall(one => !one.contains("hunter22") && !one.contains(key)), removed)
     // What the AI gives back unchanged gets its values again; a line it changed keeps the mark.
@@ -89,6 +91,16 @@ class SentContextTest extends munit.FunSuite:
     assertEquals(SecretFilter.locate(text, "val user", "val name").map(_._3), Some("val name"))
     assertEquals(SecretFilter.locate(text, "val user", "[secret removed]"), None, "a mark that stands for nothing")
     assertEquals(SecretFilter.locate(text + "  val user = \"ann\"\n", "val user", "x"), None, "found twice")
+    // Two settings swapped: each keeps its own value; a changed masked line is refused.
+    val two = "val dbPassword = \"first1234\"\nval cachePassword = \"second5678\"\n"
+    val cleaned = "val dbPassword = \"[secret removed]\"\nval cachePassword = \"[secret removed]\""
+    val swapped = "val cachePassword = \"[secret removed]\"\nval dbPassword = \"[secret removed]\""
+    assertEquals(SecretFilter.clean(two)._1.trim, cleaned)
+    assertEquals(
+      SecretFilter.locate(two, cleaned, swapped).map(_._3),
+      Some("val cachePassword = \"second5678\"\nval dbPassword = \"first1234\"")
+    )
+    assertEquals(SecretFilter.locate(two, cleaned, "val db2Password = \"[secret removed]\""), None)
   }
 
   test("a list goes to JSON and back; an unknown part is dropped, not the list") {

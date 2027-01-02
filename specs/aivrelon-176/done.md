@@ -27,7 +27,9 @@ What changed (requirements in `requirements.md`):
   but held different values come back in their order, only when the answer keeps as many of them; otherwise the
   answer goes back too. A line with the mark that the file did not have as it is counts as a lost secret, so a
   literal mark elsewhere cannot cover it. An edit of the assistant whose `before` has the mark finds its place by the
-  text around it and keeps the value (`SecretFilter.locate`); one whose place is not found once is skipped.
+  text around it and keeps the value (`SecretFilter.locate`); a masked line of `after` takes the value of the line of
+  `before` that reads the same, so reordered settings keep their own values; an edit whose place is not found once,
+  or whose masked line reads like no line of `before`, is skipped.
 - R-5 (R-6.4). Every pipeline question carries "Where the task stands", built from the run alone: stages the person
   approved (with the time), cleared stages, the person's remarks and how they were settled, and the first check that
   did not pass, with "go on from this check" first. The last failed check is kept in `Step.failed`, through Redo and a
