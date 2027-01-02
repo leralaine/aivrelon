@@ -78,15 +78,19 @@ object ChatStore:
       val own = root.resolve(".aivrelon")
       if !Files.exists(own.resolve(".gitignore"), java.nio.file.LinkOption.NOFOLLOW_LINKS) then
         OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
-      // No more than is ever sent, twice over: the file is read on the window's thread when the project opens.
-      val kept = turns.takeRight(ChatHistory.most).reverseIterator
+      // No more than is ever sent, twice over: the file is read on the window's thread when the project opens. Each
+      // message is shortened before it is counted, as the transcript does: a long reading counted whole left out
+      // everything before it.
+      val kept = turns.takeRight(ChatHistory.most).map(turn =>
+        turn.copy(text = ChatHistory.shorten(turn.text, ChatHistory.perTurn))
+      ).reverseIterator
         .scanLeft((Option.empty[ChatTurn], 0))((total, turn) => (Some(turn), total._2 + turn.text.length))
         .drop(1).takeWhile(_._2 <= 2 * ChatHistory.limit).flatMap(_._1).toVector.reverse
       val list = com.google.gson.JsonArray()
       kept.foreach { turn =>
         val one = com.google.gson.JsonObject()
         one.addProperty("role", turn.role.productPrefix)
-        one.addProperty("text", ChatHistory.shorten(turn.text, ChatHistory.perTurn))
+        one.addProperty("text", turn.text)
         list.add(one)
       }
       OwnFiles.write(root, name, list.toString).left.foreach(problem => throw IllegalStateException(problem))

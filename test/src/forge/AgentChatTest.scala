@@ -163,6 +163,18 @@ final class AgentChatTest extends FunSuite:
       ChatStore.save(root, long)
       val back = ChatStore.load(root)
       assert(back.nonEmpty && back.size < 10 && back.last.text.startsWith("9"), back.map(_.text.take(2)).toString)
+      // A reading of a file near the limit of the reader is shortened before it is counted: the question before it and
+      // the answer after it stay.
+      val reading = Vector(
+        ChatTurn(ChatTurn.Role.Person, "What does Big.txt say?"),
+        ChatTurn(ChatTurn.Role.Aivrelon, "Read Big.txt (1 lines):\n" + "y" * 200000),
+        ChatTurn(ChatTurn.Role.Agent, "It says y.")
+      )
+      ChatStore.save(root, reading)
+      val kept = ChatStore.load(root)
+      assertEquals(kept.map(_.role), reading.map(_.role))
+      assertEquals(kept.head.text, "What does Big.txt say?")
+      assert(kept(1).text.length < 41000 && kept(1).text.contains("characters left out"), kept(1).text.length.toString)
       Files.writeString(root.resolve(ChatStore.name), "not json")
       assertEquals(ChatStore.load(root), Vector.empty)
     }

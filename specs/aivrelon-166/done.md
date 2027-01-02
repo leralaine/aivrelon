@@ -22,6 +22,10 @@ What changed:
   sent; saves run on `Threads.io` with a ticket, so a late older save writes nothing. `restoreChat` (called by
   `switchProject` and before a message) loads it and shows it again: the person's words, the answers, and what aivrelon
   did by its first line; a request to read is not shown as JSON.
+- After the review of PR 36: `ChatStore.save` shortens each message to 40 000 characters before it counts the total.
+  Before, one reading of a file over 160 000 characters (the reader allows 256 KiB) counted whole and left out the
+  question and everything before it. `AgentChatTest` R5 saves such a reading and keeps all three turns; the old code
+  fails it.
 - `WindowRuleTest`: the lookup of a proposed program (`AgentChat.program`) stays out of `IdeAssistant`.
 - `docs/guide.md`: AI control describes the dialog, New chat, reading and other commands.
 
