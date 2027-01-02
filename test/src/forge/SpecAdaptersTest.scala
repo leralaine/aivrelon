@@ -358,3 +358,26 @@ class SpecAdaptersTest extends munit.FunSuite:
     )
     assertEquals(after.criteria.find(_.text.contains("mail a receipt")).map(_.id), Some("AC-2.1"))
   }
+
+  test("F5 R-5.3: with no format chosen, a run checks the feature of the format it was asked for") {
+    val root = project(samples(0))
+    samples(1).files.foreach((name, text) =>
+      Files.createDirectories(root.resolve(name).getParent)
+      Files.writeString(root.resolve(name), text)
+    )
+    assert(SpecFormats.active(root).isLeft)
+    val test = root.resolve("src/test/scala/PayTest.scala")
+    Files.createDirectories(test.getParent)
+    Files.writeString(test, "class PayTest {\n  // spec: pay/AC-1.1\n  def once() = 1\n}\n")
+    val passed = TestResult(Some(test), "PayTest > once", TestState.Passed, 1, "", None)
+    val done = Passport.verify(
+      Project.scan(root),
+      "pay",
+      tests = _ => Right(Vector(passed)),
+      format = Some(Format.OpenSpec)
+    )
+    assertEquals(done.map(_.source.format), Right(Format.OpenSpec))
+    val features = Passport.read(Project.scan(root)).filter(_.name == "pay")
+    val ran = features.map(f => f.source.format -> f.items.exists(_.run.nonEmpty)).toMap
+    assertEquals(ran, Map(Format.OpenSpec -> true, Format.Specs -> false))
+  }

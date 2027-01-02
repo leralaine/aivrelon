@@ -86,6 +86,10 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   identities when they swapped places — names, scenario names and renames now count with their case first, and
   without it only after. Fixed with a test; checked with `scripts/check.sh OpenSpecTest SpecAdaptersTest KiroTest
   SpecKitTest PassportTest`.
+- Codex, round 7 (commit a1f73a3): the messages of an issue run were not in its prompts — fixed on aivrelon-173
+  (65370c9) and merged here; with two formats and no choice, Run Its Tests checked the first feature of that name
+  — the Workbench now passes the format of the selected row. Fixed with a test; checked with `scripts/check.sh
+  SpecAdaptersTest PassportTest ProposalPassportWindowTest PipelineWorkTest PipelineTest ChangeSetsTest`.
 
 ## Not checked or not done
 

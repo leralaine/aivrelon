@@ -222,14 +222,19 @@ object Passport:
                     if elsewhere.isEmpty then "" else s"; ${elsewhere.mkString(", ")} changed only elsewhere"
                   State.Verified -> s"$passed passed: ${named(TestState.Passed)}$outside"
 
-  /** Runs the tests that name criteria of the feature and writes down what they proved. */
+  /** Runs the tests that name criteria of the feature and writes down what they proved. With `format`, the feature of
+    * that format: two formats of a project that has not chosen one may have features of the same name.
+    */
   def verify(
     project: Project,
     name: String,
     job: Option[Jobs.Job] = None,
-    tests: Vector[String] => Either[String, Vector[TestResult]] = null
+    tests: Vector[String] => Either[String, Vector[TestResult]] = null,
+    format: Option[SpecFormats.Format] = None
   ): Either[String, Feature] =
-    read(project).find(_.name == name).toRight("No feature " + name).flatMap { feature =>
+    def pick(features: Vector[Feature]) =
+      features.find(f => f.name == name && format.forall(_ == f.source.format))
+    pick(read(project)).toRight("No feature " + name).flatMap { feature =>
       val files = feature.items.flatMap(_.tests.map(_.file)).distinct
       if files.isEmpty then Left("No test names a criterion of " + name)
       // A link could stand for the folder, or one above it, and the runs would be written outside the project.
@@ -294,7 +299,7 @@ object Passport:
           }
           // An earlier proof of a criterion that could not be proved now does not stay.
           save(feature.records(project.root), (others ++ runs).sortBy(_.criterion))
-          read(project).find(_.name == name).get
+          pick(read(project)).get
         }
     }
 
