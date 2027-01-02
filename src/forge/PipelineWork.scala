@@ -235,63 +235,80 @@ final class PipelineWork(
                   Outcome(
                     Some(
                       s"Checks were not run: tests are not allowed, so the work is only a local draft (commit " +
-                        s"${sha.take(7)} in the working copy) and nothing was pushed. Allow tests and redo apply " +
-                        "to check it" + leftOut(stray)
+                        s"${sha.take(7)} in the working copy) and nothing was pushed. Allow tests, then Run checks " +
+                        "(Redo asks the AI for a new answer)" + leftOut(stray)
                     ),
                     title,
                     files
                   )
               )
+            else checked(title, asked, left, again = true)
+
+      /** The guard, the checks and the commit of the working copy as it is. With `again` a failure of the tests gives
+        * the AI another round; without it (Run checks) the failure ends apply.
+        */
+      def checked(title: String, asked: Vector[Remark], left: Int, again: Boolean): Outcome =
+        // The checks run on the working copy, the commit takes only the task's files: a change outside the task
+        // would be tested but not committed, so the draft would be called checked without being so.
+        // New files are left out and named as before: reports and logs of earlier checks are such files.
+        val outside = dirty(git(copy), tracked = true).filterNot(task.contains)
+        if outside.nonEmpty then
+          Outcome(
+            Some(
+              "Files outside the task changed: " + named(outside) + ". The checks would test them but the " +
+                "commit would leave them out, so nothing was checked or committed. Undo them, or commit them " +
+                "yourself if they belong to the work, then press Run checks, or redo apply"
+            ),
+            title,
+            files
+          )
+        else
+          progress.say("runs the tests")
+          val (words, passed) = check(copy)
+          if !passed.contains(true) then
+            if again && left > 1 then
+              progress.keep(Pipeline.added(
+                _,
+                Stage.Apply,
+                Vector(Remark(0, "The tests did not pass: " + words, "tests"))
+              ))
+              round(left - 1)
+            else if again then Outcome(Some("The tests did not pass: " + words), title, files)
             else
-              // The checks run on the working copy, the commit takes only the task's files: a change outside the task
-              // would be tested but not committed, so the draft would be called checked without being so.
-              // New files are left out and named as before: reports and logs of earlier checks are such files.
-              val outside = dirty(git(copy), tracked = true).filterNot(task.contains)
-              if outside.nonEmpty then
+              Outcome(
+                Some(s"The tests did not pass: $words. Redo asks the AI for a new answer, or write remarks"),
+                title,
+                files
+              )
+          else
+            commit(copy, progress, task) match
+              case Left(problem)                                  => Outcome(Some(problem), title, files)
+              case Right(_) if progress.now.publish               => published(title, asked, left)
+              case Right((_, stray)) if origin(git(copy)).isEmpty =>
+                progress.say("committed in the working copy; the project has no remote to push to")
                 Outcome(
-                  Some(
-                    "Files outside the task changed: " + named(outside) + ". The checks would test them but the " +
-                      "commit would leave them out, so nothing was checked or committed. Undo them, or commit them " +
-                      "yourself if they belong to the work, then redo apply"
-                  ),
-                  title,
+                  None,
+                  title + "; committed in the working copy, there is no remote" + leftOut(stray),
                   files
                 )
-              else
-                progress.say("runs the tests")
-                val (words, passed) = check(copy)
-                if !passed.contains(true) then
-                  if left > 1 then
-                    progress.keep(Pipeline.added(
-                      _,
-                      Stage.Apply,
-                      Vector(Remark(0, "The tests did not pass: " + words, "tests"))
-                    ))
-                    round(left - 1)
-                  else Outcome(Some("The tests did not pass: " + words), title, files)
-                else
-                  commit(copy, progress, task) match
-                    case Left(problem)                                  => Outcome(Some(problem), title, files)
-                    case Right(_) if progress.now.publish               => published(title, asked, left)
-                    case Right((_, stray)) if origin(git(copy)).isEmpty =>
-                      progress.say("committed in the working copy; the project has no remote to push to")
-                      Outcome(
-                        None,
-                        title + "; committed in the working copy, there is no remote" + leftOut(stray),
-                        files
-                      )
-                    case Right((sha, stray)) =>
-                      progress.keep(_.copy(draft = sha))
-                      progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
-                      Outcome(
-                        None,
-                        s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
-                          "nothing is pushed: Publish pushes it and opens the pull request" + leftOut(stray),
-                        files,
-                        waits = true
-                      )
+              case Right((sha, stray)) =>
+                progress.keep(_.copy(draft = sha))
+                progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
+                Outcome(
+                  None,
+                  s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
+                    "nothing is pushed: Publish pushes it and opens the pull request" + leftOut(stray),
+                  files,
+                  waits = true
+                )
+      // Run checks: the working copy as it is, without a new answer.
+      if start.recheck then
+        progress.keep(_.copy(recheck = false, draft = ""))
+        if !progress.now.allowTests then
+          Outcome(Some("Tests are not allowed, so nothing was checked: allow tests, then Run checks"), "", files)
+        else checked("Checked without a new answer", Vector.empty, rounds, again = false)
       // Publish: the draft the person approved goes out, unless something changed since.
-      if start.publish && start.draft.nonEmpty && start.step(Stage.Apply).open.isEmpty then
+      else if start.publish && start.draft.nonEmpty && start.step(Stage.Apply).open.isEmpty then
         val vcs = git(copy)
         val head = vcs.invoke("rev-parse", "HEAD").trim
         val touched = dirty(vcs).filter(task.contains)

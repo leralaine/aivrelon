@@ -113,6 +113,45 @@ class PipelineTest extends munit.FunSuite:
     )
   }
 
+  test("Run checks is for an apply that failed with work in its copy, tests allowed and no open remark") {
+    val work = Done()
+    val waiting = Pipeline.drive(
+      Pipeline.approve(Pipeline.drive(Pipeline.create(issue, "o/r"), work, _ => ()), Stage.Propose),
+      work,
+      _ => ()
+    )
+    val failed = Pipeline.finished(
+      waiting.copy(copy = Some(Files.createTempDirectory("aivrelon-copy"))),
+      Stage.Apply,
+      Some("Checks were not run"),
+      "",
+      Vector("src/app.txt")
+    )
+    assertEquals(failed.step(Stage.Apply).status, Status.Failed)
+    val refused = intercept[IllegalArgumentException](Pipeline.check(failed))
+    assert(refused.getMessage.contains("Allow tests first"), refused.getMessage)
+    val allowed = failed.copy(allowTests = true)
+    intercept[IllegalArgumentException](Pipeline.check(allowed.copy(copy = None)))
+    intercept[IllegalArgumentException](Pipeline.check(waiting.copy(allowTests = true)))
+    intercept[IllegalArgumentException](Pipeline.check(Pipeline.added(allowed, Stage.Apply, Vector(Remark(0, "no")))))
+    intercept[IllegalArgumentException](Pipeline.check(allowed.copy(archived = true)))
+    val checking = Pipeline.check(allowed)
+    assert(checking.recheck)
+    assertEquals(checking.step(Stage.Apply).status, Status.Pending)
+    assert(checking.journal.last.text.contains("run the checks without a new answer"))
+    assert(Pipeline.Store.read(Pipeline.Store.json(checking).toString).recheck)
+    val old = Pipeline.Store.json(checking)
+    old.remove("recheck")
+    assert(!Pipeline.Store.read(old.toString).recheck)
+    // Redo and remarks ask for a new answer instead.
+    assert(!Pipeline.redo(Pipeline.finished(checking, Stage.Apply, Some("x"), "", Vector.empty), Stage.Apply).recheck)
+    assert(!Pipeline.remark(
+      Pipeline.finished(checking, Stage.Apply, Some("x"), "", Vector.empty),
+      Stage.Apply,
+      Vector("Say four")
+    ).recheck)
+  }
+
   test("Remarks: the AI must answer and fix each one before the stage may ask again") {
     val waiting = Pipeline.drive(Pipeline.create(issue, "o/r"), Done(), _ => ())
     intercept[IllegalArgumentException](Pipeline.remark(waiting, Stage.Propose, Vector(" ", "")))

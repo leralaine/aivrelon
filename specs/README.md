@@ -172,3 +172,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-168](aivrelon-168/spec.md) | Passport: verdict per test, not per file | Merged |
 | [aivrelon-169](aivrelon-169/spec.md) | Left panel: show tool names | Merged |
 | [aivrelon-171](aivrelon-171/spec.md) | Archive moves stray files aside; finish without publishing asks first | Ready for review |
+| [aivrelon-172](aivrelon-172/spec.md) | Run checks on the draft without asking the AI | Ready for review (after 171) |
