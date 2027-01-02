@@ -60,6 +60,11 @@ Checks that ran:
 - After the Codex fixes of PR 52: `scripts/check.sh PipelineTest PipelineWorkTest AiScreenTest PipelineWindowTest
   AppAiModeTest AppLocalTaskTest` under the shared lock passed (24, 11, 7, 7, 2 and 1 tests: the level as a setting,
   a level changed back and forth, an assumption changed after a checked draft).
+- Then `scripts/check.sh --all` under the shared lock, after merging aivrelon-174 again: 181 suites, 15 skipped; one
+  failure, the start of `AppRailNamesTest` (the window did not come up in time), which passed when run alone under the
+  lock. An earlier full run failed in PluginTest and AiAccessTest (real Java Preferences) while another worktree ran
+  its full check without the lock; the same suites failed in aivrelon-174 then too. The new level test uses
+  `MemoryPreferences`.
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:
