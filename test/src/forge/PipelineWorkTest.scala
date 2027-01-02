@@ -339,3 +339,50 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(hub.opened, Vector.empty)
     assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
   }
+
+  test("a tracked file changed outside the task stops the checks; the files written are kept before the checks") {
+    val (root, server) = project(remote = true)
+    Files.writeString(root.resolve("build.cfg"), "level = 1\n")
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "config")
+    git(root, "push", "origin", "main")
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val copy = tasks.resolve(root.getFileName.toString + "-issue-7")
+    var touch = true
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else
+        // A tool changes the build's settings while apply works; the tests would pass only with it.
+        if touch then Files.writeString(copy.resolve("build.cfg"), "level = 2\n")
+        changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    var latest = Option.empty[Pipeline.Run]
+    var checked = Vector.empty[Vector[String]]
+    val check: Path => (String, Option[Boolean]) = _ =>
+      checked :+= latest.fold(Vector.empty[String])(_.step(Stage.Apply).files)
+      "1 of 1 passed" -> Some(true)
+    val work = PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), check = check)
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(allowTests = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val run = Pipeline.drive(trusted, work, saved => latest = Some(saved))
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, run.journal.mkString("\n"))
+    assert(apply.words.startsWith("Files outside the task changed: build.cfg"), apply.words)
+    assertEquals(checked, Vector.empty, "the checks did not run")
+    assertEquals(run.draft, "")
+    assertEquals(git(copy, "log", "-1", "--format=%s").trim, "config", "nothing was committed")
+
+    // Undone, the next try checks and commits; the written files were saved before the checks ran.
+    git(copy, "checkout", "--", "build.cfg")
+    touch = false
+    // The list the failed try kept is cleared, so that only what this try keeps before its checks is seen.
+    val cleared = Pipeline.wrote(Pipeline.redo(run, Stage.Apply), Stage.Apply, Vector.empty)
+    val again = Pipeline.drive(cleared, work, saved => latest = Some(saved))
+    assertEquals(again.step(Stage.Apply).status, Status.Waiting, again.journal.mkString("\n"))
+    assertEquals(checked.size, 1)
+    assert(checked.head.contains("src/app.txt") && checked.head.contains("specs/issue-7/done.md"), checked.toString)
+    assertEquals(again.draft, git(copy, "rev-parse", "HEAD").trim)
+  }

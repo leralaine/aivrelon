@@ -28,6 +28,18 @@ What changed:
   real build.
 - Window: the Publish button, the words of apply that waits with a draft, a "Publishing: …" line in the stage's
   detail, the note under the window; `Stage.Apply.about`; `docs/guide.md`.
+- After the review of PR 37:
+  - Before the checks, apply looks for changed or deleted tracked files outside the task. If there are any, it runs no
+    checks, commits nothing and fails with "Files outside the task changed: …", because the checks would test a tree the
+    commit does not have. New untracked files are still left out and named, as before: the reports and logs of earlier
+    checks are such files. A new untracked source file made by another tool is therefore not caught.
+  - The files apply wrote are saved in the run (`Pipeline.wrote`) right after each write, before the checks run. After
+    a stop during the checks they are still the task's files, not strays.
+  - Remarks on apply and Redo of apply clear `Run.draft`, and the Publish shortcut also needs no open remarks. A publish
+    that failed (a network error, say) followed by remarks no longer pushes the old draft without asking the AI.
+  - Tests: `PipelineWorkTest` "a tracked file changed outside the task stops the checks; the files written are kept
+    before the checks", and the failed-publish case in `PipelineTest` "Publish is only for…". Both fail on the earlier
+    code, and the first also fails with only the early saving of files removed.
 
 Checks:
 

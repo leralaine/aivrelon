@@ -93,6 +93,15 @@ class PipelineTest extends munit.FunSuite:
     old.addProperty("pull", 3)
     assertEquals(Pipeline.Store.read(old.toString).publish, true)
 
+    // A publish that failed (the network, say) keeps publishing allowed; remarks or Redo ask for new work, so the old
+    // draft is not pushed in its place.
+    val failed =
+      Pipeline.finished(published.copy(draft = "abc1234"), Stage.Apply, Some("push failed"), "", Vector.empty)
+    assertEquals(failed.step(Stage.Apply).status, Status.Failed)
+    val remarked = Pipeline.remark(failed, Stage.Apply, Vector("Say four, not three"))
+    assertEquals((remarked.publish, remarked.draft), (true, ""))
+    assertEquals(Pipeline.redo(failed, Stage.Apply).draft, "")
+
     val trusted = Pipeline.trust(waiting, Stage.Apply, true)
     assertEquals(
       Pipeline.finished(trusted, Stage.Apply, None, "w", Vector.empty).step(Stage.Apply).status,

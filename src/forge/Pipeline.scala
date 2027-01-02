@@ -161,6 +161,9 @@ object Pipeline:
       )
     )
 
+  /** The files a stage wrote so far, kept before the stage ends: after a stop or a crash they are still the task's. */
+  def wrote(run: Run, stage: Stage, files: Vector[String]): Run = change(run, stage)(_.copy(files = files))
+
   /** New remarks of a stage, numbered after the ones it has. */
   def added(run: Run, stage: Stage, remarks: Vector[Remark]): Run =
     change(run, stage) { step =>
@@ -208,8 +211,10 @@ object Pipeline:
       if stage.waitsBefore then Set(Status.Failed) else Set(Status.Waiting, Status.Failed),
       "done again"
     )
+    // New work for apply makes the approved draft old: it must be checked and approved again.
+    val fresh = if stage == Stage.Apply then run.copy(draft = "") else run
     note(
-      change(run, stage)(step =>
+      change(fresh, stage)(step =>
         step.copy(
           status = Status.Pending,
           words = "",
@@ -228,7 +233,9 @@ object Pipeline:
     asked(run, stage, Set(Status.Waiting, Status.Failed), "given remarks")
     val written = texts.map(_.trim).filter(_.nonEmpty)
     require(written.nonEmpty, "Write a remark first")
-    val more = added(run, stage, written.map(text => Remark(0, text)))
+    // Remarks ask for new work: the draft that waited for Publish is not what will be published any more.
+    val more =
+      added(if stage == Stage.Apply then run.copy(draft = "") else run, stage, written.map(text => Remark(0, text)))
     note(
       change(more, stage)(step => step.copy(status = Status.Pending, attempts = step.attempts + 1)),
       stage,

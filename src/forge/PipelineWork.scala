@@ -226,7 +226,8 @@ final class PipelineWork(
           case Left(problem)           => Outcome(Some(problem), "", files)
           case Right((title, changed)) =>
             files = (files ++ changed).distinct
-            progress.keep(_.copy(draft = ""))
+            // Kept at once: after a stop during the checks these files are still the task's, not strays.
+            progress.keep(run => Pipeline.wrote(run, Stage.Apply, files).copy(draft = ""))
             if !run.allowTests then
               commit(copy, progress, task).fold(
                 problem => Outcome(Some(problem), title, files),
@@ -242,36 +243,55 @@ final class PipelineWork(
                   )
               )
             else
-              progress.say("runs the tests")
-              val (words, passed) = check(copy)
-              if !passed.contains(true) then
-                if left > 1 then
-                  progress.keep(Pipeline.added(
-                    _,
-                    Stage.Apply,
-                    Vector(Remark(0, "The tests did not pass: " + words, "tests"))
-                  ))
-                  round(left - 1)
-                else Outcome(Some("The tests did not pass: " + words), title, files)
+              // The checks run on the working copy, the commit takes only the task's files: a change outside the task
+              // would be tested but not committed, so the draft would be called checked without being so.
+              // New files are left out and named as before: reports and logs of earlier checks are such files.
+              val outside = dirty(git(copy), tracked = true).filterNot(task.contains)
+              if outside.nonEmpty then
+                Outcome(
+                  Some(
+                    "Files outside the task changed: " + named(outside) + ". The checks would test them but the " +
+                      "commit would leave them out, so nothing was checked or committed. Undo them, or commit them " +
+                      "yourself if they belong to the work, then redo apply"
+                  ),
+                  title,
+                  files
+                )
               else
-                commit(copy, progress, task) match
-                  case Left(problem)                                  => Outcome(Some(problem), title, files)
-                  case Right(_) if progress.now.publish               => published(title, asked, left)
-                  case Right((_, stray)) if origin(git(copy)).isEmpty =>
-                    progress.say("committed in the working copy; the project has no remote to push to")
-                    Outcome(None, title + "; committed in the working copy, there is no remote" + leftOut(stray), files)
-                  case Right((sha, stray)) =>
-                    progress.keep(_.copy(draft = sha))
-                    progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
-                    Outcome(
-                      None,
-                      s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
-                        "nothing is pushed: Publish pushes it and opens the pull request" + leftOut(stray),
-                      files,
-                      waits = true
-                    )
+                progress.say("runs the tests")
+                val (words, passed) = check(copy)
+                if !passed.contains(true) then
+                  if left > 1 then
+                    progress.keep(Pipeline.added(
+                      _,
+                      Stage.Apply,
+                      Vector(Remark(0, "The tests did not pass: " + words, "tests"))
+                    ))
+                    round(left - 1)
+                  else Outcome(Some("The tests did not pass: " + words), title, files)
+                else
+                  commit(copy, progress, task) match
+                    case Left(problem)                                  => Outcome(Some(problem), title, files)
+                    case Right(_) if progress.now.publish               => published(title, asked, left)
+                    case Right((_, stray)) if origin(git(copy)).isEmpty =>
+                      progress.say("committed in the working copy; the project has no remote to push to")
+                      Outcome(
+                        None,
+                        title + "; committed in the working copy, there is no remote" + leftOut(stray),
+                        files
+                      )
+                    case Right((sha, stray)) =>
+                      progress.keep(_.copy(draft = sha))
+                      progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
+                      Outcome(
+                        None,
+                        s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
+                          "nothing is pushed: Publish pushes it and opens the pull request" + leftOut(stray),
+                        files,
+                        waits = true
+                      )
       // Publish: the draft the person approved goes out, unless something changed since.
-      if start.publish && start.draft.nonEmpty then
+      if start.publish && start.draft.nonEmpty && start.step(Stage.Apply).open.isEmpty then
         val vcs = git(copy)
         val head = vcs.invoke("rev-parse", "HEAD").trim
         val touched = dirty(vcs).filter(task.contains)
@@ -290,10 +310,12 @@ final class PipelineWork(
         else published("the approved draft", Vector.empty, rounds)
       else round(rounds)
 
-  /** Files that differ from the last commit: changed, deleted, or new and not ignored. */
-  private def dirty(vcs: VersionControl): Vector[String] =
+  /** Files that differ from the last commit: changed, deleted, or new and not ignored; with `tracked`, only files the
+    * last commit has (changed or deleted).
+    */
+  private def dirty(vcs: VersionControl, tracked: Boolean = false): Vector[String] =
     vcs.invoke("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames").split('\u0000').toVector
-      .filter(_.length > 3).map(_.drop(3)).distinct
+      .filter(_.length > 3).filterNot(tracked && _.startsWith("??")).map(_.drop(3)).distinct
 
   /** Commits the task's files that changed and nothing else. Gives the commit and the changed files left out. */
   private def commit(copy: Path, progress: Progress, task: Vector[String])
