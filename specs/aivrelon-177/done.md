@@ -72,6 +72,12 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   change through aivrelon replaces them all; a scenario of a requirement an active change renames could not be
   changed through the adapter — it is found under its old name and written under the new. Both fixed with tests;
   checked with `scripts/check.sh OpenSpecTest KiroTest SpecKitTest SpecAdaptersTest PipelineWorkTest PassportTest`.
+- Codex, round 4 (commit 152963e): a deleted criterion came back before a living one was paired, so of two scenarios
+  with the same text the second took the identity of the deleted one — living criteria are now paired first, deleted
+  ones come back only after; an OpenSpec scenario's proof did not cover its requirement's SHALL text, so a change of
+  that text left the proof fresh — a criterion's checked text now holds its requirement's body too, and Passport
+  hashes that. Both fixed with tests; checked with `scripts/check.sh OpenSpecTest KiroTest SpecKitTest
+  SpecAdaptersTest PassportTest PipelineWorkTest`.
 
 ## Not checked or not done
 

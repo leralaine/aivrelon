@@ -315,7 +315,7 @@ object OpenSpec extends SpecFormats.Adapter:
             b.name,
             b.file,
             b.line,
-            b.scenarios.map(s => Found(s.name, s.name, s.text, b.file, s.line, b.origin)),
+            b.scenarios.map(s => Found(s.name, s.name, s.text, b.file, s.line, b.origin, context = b.body)),
             b.origin
           )
         ),

@@ -38,8 +38,12 @@ object SpecFormats:
     line: Int,
     origin: String = "",
     /** How many lines of the document it takes: an item of a list may go on in indented lines. */
-    span: Int = 1
-  )
+    span: Int = 1,
+    /** Words above the criterion that bind it too: the SHALL text of an OpenSpec requirement for its scenarios. */
+    context: String = ""
+  ):
+    /** What its proof depends on: its text, and the words above it that bind it. */
+    def checked: String = if context.isEmpty then text else context + "\n" + text
   case class FoundRequirement(
     key: String,
     title: String,
@@ -73,9 +77,13 @@ object SpecFormats:
     text: String,
     file: String,
     line: Int,
-    origin: String = ""
+    origin: String = "",
+    context: String = ""
   ):
     def id: String = s"AC-$requirement.$number"
+
+    /** What its proof depends on: a change of it makes its checks out of date. */
+    def checked: String = if context.isEmpty then text else context + "\n" + text
 
   case class Requirement(number: Int, key: String, title: String, file: String, line: Int, criteria: Vector[Criterion]):
     def id: String = s"R-$number"
@@ -396,7 +404,7 @@ object SpecFormats:
     def number(key: String, prefix: String) =
       Try(key.stripPrefix(prefix).takeWhile(c => c.isDigit || c == '.').split('.').last.toInt).getOrElse(0)
     // Requirements first.
-    def all(r: FoundRequirement) = r.title + "\n" + r.criteria.map(_.text).mkString("\n")
+    def all(r: FoundRequirement) = r.title + "\n" + r.criteria.map(_.checked).mkString("\n")
     def keptAll(r: KeptRequirement) = r.title + "\n" + r.criteria.filterNot(_.gone).map(_.text).mkString("\n")
     // A rename counts only while the record still has the old name and not yet the new one: once taken, a new
     // requirement under the old name is a new requirement.
@@ -478,14 +486,14 @@ object SpecFormats:
               else
                 top += 1
                 top
-            (m, if first then Some(c.text) else None)
-        Criterion(n, number2, c.key, c.title, c.text, c.file, c.line, c.origin) -> seen
+            (m, if first then Some(c.checked) else None)
+        Criterion(n, number2, c.key, c.title, c.text, c.file, c.line, c.origin, c.context) -> seen
       }
       criteria.foreach { (c, seen) =>
         seen match
-          case None                       => edits :+= Edit("added", c.id, c.title, "", c.text)
-          case Some(was) if was != c.text => edits :+= Edit("changed", c.id, c.title, was, c.text)
-          case _                          => ()
+          case None                          => edits :+= Edit("added", c.id, c.title, "", c.checked)
+          case Some(was) if was != c.checked => edits :+= Edit("changed", c.id, c.title, was, c.checked)
+          case _                             => ()
       }
       // Gone now, or earlier and still not found again.
       val stillGone = gone.map(_.copy(gone = true))
@@ -497,7 +505,7 @@ object SpecFormats:
         r.key,
         r.title,
         gone = false,
-        (criteria.map((c, seen) => Kept(c.number, c.key, c.title, c.text, seen, gone = false)) ++
+        (criteria.map((c, seen) => Kept(c.number, c.key, c.title, c.checked, seen, gone = false)) ++
           stillGone).sortBy(_.number)
       )
       Requirement(n, r.key, r.title, r.file, r.line, criteria.map(_._1))
@@ -531,22 +539,33 @@ object SpecFormats:
   private def criteriaPairs(kept: Vector[Kept], found: Vector[Found], stable: Boolean)
     : (Vector[(Kept, Found)], Vector[Kept], Vector[Found]) =
     val live = kept.filterNot(_.gone)
-    val (back, _, rest) =
-      pair[Kept, Found](kept.filter(_.gone), found, Vector((a, b) => a.text == b.text), (_, _) => 0, 2, last = false)
+    // The criteria still there come first: one gone earlier may only take what none of them took.
     val (pairs, gone, fresh) = pair[Kept, Found](
       live,
-      rest,
-      Vector((a: Kept, b: Found) => a.text == b.text) ++
-        Option.when(stable)((a: Kept, b: Found) => normal(a.key) == normal(b.key)),
-      (a, b) => likeness(a.title + " " + a.text, b.title + " " + b.text),
+      found,
+      // Where names are kept, the same name counts before the same text: two scenarios may have the same steps.
+      (if stable then
+         Vector[(Kept, Found) => Boolean](
+           (a, b) => normal(a.key) == normal(b.key) && a.text == b.checked,
+           (a, b) => normal(a.key) == normal(b.key)
+         )
+       else Vector.empty) :+ ((a: Kept, b: Found) => a.text == b.checked),
+      (a, b) => likeness(a.title + " " + a.text, b.title + " " + b.checked),
       0.5,
-      last = stable
+      last = false
     )
-    val (byPlace, gone2, fresh2) =
-      if stable then (Vector.empty, gone, fresh)
-      else pair[Kept, Found](gone, fresh, Vector((a, b) => normal(a.key) == normal(b.key)), (_, _) => 0, 2, last = true)
+    val (back, _, rest) =
+      pair[Kept, Found](kept.filter(_.gone), fresh, Vector((a, b) => a.text == b.checked), (_, _) => 0, 2, last = false)
+    val (byPlace, gone2, fresh2) = pair[Kept, Found](
+      gone,
+      rest,
+      Option.when(!stable)((a: Kept, b: Found) => normal(a.key) == normal(b.key)).toVector,
+      (_, _) => 0,
+      2,
+      last = true
+    )
     val earlier = kept.filter(_.gone).filterNot(k => back.exists(_._1 == k))
-    (back ++ pairs ++ byPlace, gone2 ++ earlier, fresh2)
+    (pairs ++ back ++ byPlace, gone2 ++ earlier, fresh2)
 
   /** `AC-2.10` after `AC-2.9`. */
   private def order(id: String): (Int, Int) =

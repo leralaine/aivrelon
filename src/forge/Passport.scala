@@ -191,7 +191,7 @@ object Passport:
           val changed = touched.filter(file => last.parts.get(file).forall(part => !now.get(file).contains(part)))
           val elsewhere = touched.diff(changed)
           def places(file: String) = links.filter(_.file == file).map(link => s"$file:${link.line}").mkString(", ")
-          if last.text != ChangeSets.hash(criterion.text.getBytes(UTF_8)) then
+          if last.text != ChangeSets.hash(criterion.checked.getBytes(UTF_8)) then
             State.Stale -> "The criterion was changed after the run"
           else if changed.nonEmpty then State.Stale -> ("Changed after the run: " + changed.map(places).mkString(", "))
           else if last.files.keySet != files.toSet then State.Stale -> "A linked file is gone"
@@ -280,7 +280,7 @@ object Passport:
             // A linked file of tests that gave nothing was not run, so the criterion is not proved.
             Option.when(byFile.forall(_._3.nonEmpty))(Run(
               item.criterion.id,
-              ChangeSets.hash(item.criterion.text.getBytes(UTF_8)),
+              ChangeSets.hash(item.criterion.checked.getBytes(UTF_8)),
               (item.code ++ item.tests).map(link => link.file -> before(link.file)).toMap,
               revision,
               Instant.now.toString,

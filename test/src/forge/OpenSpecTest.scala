@@ -119,6 +119,8 @@ class OpenSpecTest extends munit.FunSuite:
       Vector(
         "added" -> "AC-3.1",
         "changed" -> before("Right password"),
+        // The delta changes the requirement's SHALL text, which the other scenario checks too.
+        "changed" -> before("Wrong password"),
         "removed" -> before("Sign out")
       ).sorted
     )
@@ -364,4 +366,36 @@ class OpenSpecTest extends munit.FunSuite:
       )
     )
     assert(OpenSpec.archive(root, "rename", LocalDate.of(2027, 1, 2)).isRight)
+  }
+
+  test("a change of the SHALL text of a requirement is an edit of its scenarios, and their proof goes out of date") {
+    val root = project()
+    val ids = feature(root, "auth").criteria.map(c => c.title -> c.id).toMap
+    val spec = root.resolve("openspec/specs/auth/spec.md")
+    Files.writeString(spec, auth.replace("sign in with a password.", "sign in with a password of twelve letters."))
+    val edits = feature(root, "auth").edits
+    assertEquals(edits.map(_.id).sorted, Vector(ids("Right password"), ids("Wrong password")).sorted)
+    assert(edits.head.diff.contains("twelve letters"), edits.head.diff)
+  }
+
+  test("a scenario left after its twin is deleted keeps its identity over repeated reads") {
+    val twins = auth.replace(
+      "#### Scenario: Wrong password\n- **WHEN** the password is wrong\n- **THEN** an error is shown\n",
+      "#### Scenario: Wrong password\n- **WHEN** the password is right\n- **THEN** the person is signed in\n"
+    )
+    val root = project()
+    val spec = root.resolve("openspec/specs/auth/spec.md")
+    Files.writeString(spec, twins)
+    val ids = feature(root, "auth").criteria.map(c => c.title -> c.id).toMap
+    Files.writeString(
+      spec,
+      twins.replace(
+        "#### Scenario: Right password\n- **WHEN** the password is right\n- **THEN** the person is signed in\n\n",
+        ""
+      )
+    )
+    val once = feature(root, "auth").criteria.find(_.title == "Wrong password").map(_.id)
+    assertEquals(once, ids.get("Wrong password"))
+    assertEquals(feature(root, "auth").criteria.find(_.title == "Wrong password").map(_.id), once)
+    assertEquals(feature(root, "auth").criteria.find(_.title == "Wrong password").map(_.id), once)
   }
