@@ -44,8 +44,11 @@ Checks:
 
 - `scripts/check.sh Workflow ChangeGroups ChangeGroupsView LineDiff ChangeSets ProposalPassportWindow Battle Mcp Cli`:
   exit 0. New: `ChangeGroupsTest` (9), `LineDiffTest` (5), `ChangeGroupsViewTest` (1), one more `WorkflowTest`.
-- `scripts/check.sh --all`: 180 suites; the one failure was `AppFindTest` waiting for its project in `beforeAll`
-  while other runs loaded the machine; `scripts/check.sh AppFind` alone: exit 0, 5 tests. A second full run follows.
+- `scripts/check.sh --all` twice (180 suites each, under the shared lock while other sessions' runs were queued):
+  one failure each, in tests this change does not touch: `AppFindTest` waiting for its project in `beforeAll`, then
+  `ReportTest` "a project chooses what each rule says" (Java preferences). Each passes alone (`scripts/check.sh
+  AppFind`, `scripts/check.sh Report`: exit 0). The later review fixes were checked with `scripts/check.sh
+  ChangeGroups ChangeGroupsView Workflow`.
 
 Review (Codex, PR 47):
 
@@ -60,6 +63,8 @@ Review (Codex, PR 47):
 - Third round: the commit refuses while `index.lock` exists, prepares the person's index entries before `HEAD` moves
   and moves `HEAD` back when the index cannot be written; Run Checks without a file list runs every test when a folder
   of the project cannot be read, instead of leaving it out.
+- Fourth round (both small, fixed without another round): a listing cut at 50000 files also runs every test; a
+  workflow keeps the texts of the files as each round sent them, so the answer is put against what it last saw.
 
 Not checked:
 

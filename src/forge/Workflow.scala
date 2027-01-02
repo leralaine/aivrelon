@@ -249,7 +249,8 @@ object Workflow:
     def round(seen: Vector[String], read: Int, repaired: Int, why: Option[String]): (Option[Boolean], String) =
       if stopped() then Some(false) -> "stopped"
       else
-        seen.filterNot(shown.contains).foreach(file => shown += file -> text(file))
+        // Each round sends the files as they are then: the answer is written against the texts of its last round.
+        seen.foreach(file => shown += file -> text(file))
         val request = provider.ask(
           Battle.prompt(open.root, step.task, seen, known, more = read < Battle.reads, repair = why, grouped = true)
         )

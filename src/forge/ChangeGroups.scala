@@ -470,7 +470,11 @@ object ChangeGroups:
         override def visitFile(file: Path, attrs: java.nio.file.attribute.BasicFileAttributes) =
           found += TreeFiles.slashed(root.relativize(file))
           count += 1
-          if count >= 50_000 then java.nio.file.FileVisitResult.TERMINATE else java.nio.file.FileVisitResult.CONTINUE
+          if count < 50_000 then java.nio.file.FileVisitResult.CONTINUE
+          else
+            // A list cut short could miss the test that the change needs.
+            unread = Some("The project has more than 50000 files, so the list of them")
+            java.nio.file.FileVisitResult.TERMINATE
         // A test that cannot be read could be one the change needs: then no test is left out.
         override def visitFileFailed(file: Path, problem: java.io.IOException) =
           unread = Some(TreeFiles.slashed(root.relativize(file)) + ": " + Problems.text(problem))
