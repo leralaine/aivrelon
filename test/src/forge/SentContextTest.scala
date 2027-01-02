@@ -62,6 +62,11 @@ class SentContextTest extends munit.FunSuite:
     assertEquals(spaced._1, "password: \"[secret removed]\"\nhint = \"${PASSWORD}\"")
     assertEquals(SecretFilter.clean("password: \"don't-share-this\"")._1, "password: \"[secret removed]\"")
     assertEquals(SecretFilter.clean("secret = 'say \"hi\" 42'")._1, "secret = '[secret removed]'")
+    assertEquals(SecretFilter.clean("password: \"a\\\"correcthorse\"")._1, "password: \"[secret removed]\"")
+    assertEquals(
+      SecretFilter.clean("password: \"prefix\\\"correcthorse\", next")._1,
+      "password: \"[secret removed]\", next"
+    )
     assert(clean.endsWith("after"), clean)
     assertEquals(
       removed.map(_.replaceAll(".*, line ", "")).toSet,

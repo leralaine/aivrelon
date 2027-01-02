@@ -189,9 +189,10 @@ object SecretFilter:
     """-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)""".r
   private def quoted(quote: Char): scala.util.matching.Regex =
     val q = java.util.regex.Pattern.quote(quote.toString)
-    val other = s"[^$quote\\n]"
+    // A character of the value: an escaped one (the quote itself included), or any but the quote and the line's end.
+    val one = s"(?:\\\\.|[^$quote\\\\\\n])"
     ("""(?i)\b([\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w.-]*["']?""" +
-      s"""\\s*[:=]\\s*)$q(?!\\$$)(?=$other*\\S)$other{4,}$q""").r
+      s"""\\s*[:=]\\s*)$q(?!\\$$)(?=$one*\\S)$one{4,}$q""").r
 
   private val rules: Vector[(scala.util.matching.Regex, String, String)] = Vector(
     (SecretLook.keys, "an access key", mark),

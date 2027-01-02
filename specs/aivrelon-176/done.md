@@ -53,4 +53,8 @@ Not checked or left for later:
 - The Battle, the arena and `--cli`/`--mcp` do not send project rules; F6 names the assistant and the pipeline.
 - A new file whose own text says `[secret removed]` is refused by the pipeline (it cannot tell that mark from a lost
   secret); an existing file that says it can be edited.
+- `SecretFilter` works from patterns: keys of known shapes, private key blocks, passwords in addresses, bearer
+  tokens, values of names that say password, secret, token or key (quoted, with escapes and either quote, or as a
+  variable or setting). A secret in no such shape, such as a bare random string under an unrelated name, still goes
+  out; the Codex rounds of this PR kept widening the patterns (spaces, escapes, bare `PASSWORD=`).
 - Criteria are those of the task's own `specs/<branch>/requirements.md`; the assistant has no task and sends none.
