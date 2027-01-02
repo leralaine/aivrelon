@@ -25,11 +25,9 @@ What changed:
 
 Checks:
 
-- `scripts/check.sh Arena ArenaWindow Cli`: 3 suites passed (ArenaTest 12 tests, ArenaWindowTest, CliTest).
-- `scripts/check.sh --all` (under the shared lock): 179 suites, 6 failed, all in suites that use the shared Java
-  preferences while other sessions ran app tests at the same time (ModelCommand, AppRailNames, AppCatalog, AppBuild,
-  AppDebuggers). Run again apart (`scripts/check.sh ModelCommand AppRailNames AppCatalog AppBuild AppDebuggers`, then
-  `scripts/check.sh ModelCommand` alone): all passed.
+- `scripts/check.sh Arena ArenaWindow Cli`: 3 suites passed (ArenaTest 13 tests, ArenaWindowTest, CliTest).
+- `scripts/check.sh --all` (under the shared lock), after the review fixes: 179 suites, 0 failed, 15 skipped. A first run
+  had 6 failures in suites that share the Java preferences while other sessions ran app tests; all passed apart.
 - `scripts/format.sh --test`: formatted.
 
 Not checked:
