@@ -9,6 +9,10 @@ What changed:
 - `Passport.region` now lets annotations and decorators (`@Test`, `@pytest.mark...`) belong to the declaration under
   them. Before, a mark above `@Test` named only the `@Test` line, so the test body was outside the part that the
   staleness check hashes, and its name could not be found.
+- After the review of PR 38: an annotation on the line of its declaration (`@Test void pays() {}`) ends the part
+  there; before, the part ran on to the next declaration, so a skipped or failed neighbour spoilt the criterion.
+  Annotations alone on their line, with or without arguments, still take the declaration under them.
+  `PassportTest` checks both; the old code fails it.
 - `Run` keeps `tests` (file, name, state of each test of the criterion) and `unknown` (linked test files that ran but
   had no test of this criterion) in `verification.json`.
 - New states `Skipped` and `Unknown`. A failed test gives Failed; a linked file with no test told apart gives Unknown

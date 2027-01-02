@@ -98,9 +98,13 @@ object Passport:
       // The mark may end a line of code, or stand on a line of its own above the code.
       val own = mark.replaceAllIn(lines(at), "").replaceAll("(//|#|--|/\\*|<!--).*$", "").trim.nonEmpty
       val first = if own then at else (at + 1 until lines.size).find(i => !note(lines(i))).getOrElse(at)
-      // Annotations and decorators (`@Test`, `@pytest.mark...`) belong to the declaration under them.
+      // Annotations and decorators (`@Test`, `@pytest.mark...`) belong to the declaration under them, unless the
+      // declaration stands on the same line (`@Test void pays() {}`): then the part ends with it.
+      def annotationsOnly(text: String) =
+        val rest = text.trim.replaceAll("""^(@[\w.]+(\([^()]*\))?\s*)+""", "")
+        rest.isEmpty || rest.startsWith("(") || note(rest)
       def declaration(head: Int): Int =
-        if !lines(head).trim.startsWith("@") then head
+        if !lines(head).trim.startsWith("@") || !annotationsOnly(lines(head)) then head
         else
           (last(head) + 1 until lines.size).find(i => !note(lines(i))).filter(next =>
             indent(lines(next)) == indent(lines(head))

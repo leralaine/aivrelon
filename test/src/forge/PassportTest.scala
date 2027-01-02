@@ -121,6 +121,26 @@ class PassportTest extends munit.FunSuite:
     val python =
       Vector("# spec: shop/AC-2.1", "def pay():", "    take()", "", "    more()", "", "def other():", "    pass")
     assertEquals(Passport.region(python, 1), python.slice(0, 5))
+    // An annotation on the line of its declaration ends the part there; one on its own line takes the declaration under
+    // it, also with arguments.
+    val java = Vector(
+      "class PayTest {",
+      "  // spec: pay/AC-1.1",
+      "  @Test void pays() {}",
+      "",
+      "  // spec: pay/AC-1.2",
+      "  @Test void refuses() {}",
+      "",
+      "  // spec: pay/AC-1.3",
+      "  @Tag(\"slow\") @Test",
+      "  void waits() {",
+      "    sleep();",
+      "  }",
+      "}"
+    )
+    assertEquals(Passport.region(java, 2), java.slice(1, 3))
+    assertEquals(Passport.region(java, 5), java.slice(4, 6))
+    assertEquals(Passport.region(java, 8), java.slice(7, 12))
   }
 
   test("a change inside one file marks only the criterion whose part changed, and says where") {
