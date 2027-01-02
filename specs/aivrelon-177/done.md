@@ -50,7 +50,10 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
 - `SpecAdaptersTest` runs the same scenario on all four formats: a change in aivrelon and an edit outside keep the
   identity, only the checks of that criterion are out of date, the text stands in one document, a criterion put before
   it gets a new identity.
-- `scripts/check.sh --all`: see the end of this file.
+- `scripts/check.sh --all` (under the shared lock, 182 suites, 337 s): all passed but `AppCatalogTest` (4 tests: a
+  plugin shown as NeedsApproval) and `AppLocalTaskTest` (the project did not open in time). Both passed when run alone
+  on this branch right after, and `AppCatalogTest` passed on `origin/main` and `origin/aivrelon-173`; another
+  session's tests were running at the same time, and they share the Java preferences where plugin consents are kept.
 
 ## Not checked or not done
 
