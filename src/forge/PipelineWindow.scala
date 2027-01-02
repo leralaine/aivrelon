@@ -227,7 +227,8 @@ object PipelineWindow:
     val allow = CheckBox("Allow tests (they run the code of the task)")
     allow.setOnAction { _ =>
       val allowed = allow.isSelected
-      if !allowed then setting(_.copy(allowTests = false))
+      // Off forgets the scope: on again shows the scope of the check as it is now, to accept it anew.
+      if !allowed then setting(_.copy(allowTests = false, scope = None))
       else
         shown.foreach(run =>
           scoped(run.copy(allowTests = true)) match

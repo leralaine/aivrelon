@@ -98,6 +98,9 @@ class RunScopeTest extends munit.FunSuite:
     val made = RunScope.builder(Scope(copy), Sandbox.Missing("test"), Vector("env"))
     assert(!made.environment().containsKey("GITHUB_TOKEN") || !sys.env.contains("GITHUB_TOKEN"))
     assertEquals(made.directory().toPath, copy)
+    // The program is found in the tool folders aivrelon knows, as ToolRun finds it, not only in the PATH it got.
+    assume(!PlatformTools.windows, "sh is a program of Unix")
+    assert(Path.of(RunScope.builder(Scope(copy), Sandbox.Missing("test"), Vector("sh")).command().get(0)).isAbsolute)
   }
 
   // spec: aivrelon-178/AC-1.2

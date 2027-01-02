@@ -223,7 +223,10 @@ object RunScope:
   /** A builder that starts `command` inside the scope: in its folder, in the sandbox, with the declared variables. */
   def builder(scope: Scope, sandbox: Sandbox, command: Seq[String]): ProcessBuilder =
     prepare(scope, sandbox)
-    val made = Processes.builder(wrap(scope, sandbox, command), scope.folder)
+    // Found as `ToolRun` finds programs: a desktop start of aivrelon has a short PATH, the tool folders it knows do not.
+    val program = PlatformTools.program(PlatformTools.inside(scope.folder, command.head)).getOrElse(command.head)
+    val made = Processes.builder(wrap(scope, sandbox, program +: command.tail), scope.folder)
+    PlatformTools.putPath(made.environment(), PlatformTools.search.mkString(java.io.File.pathSeparator))
     val kept = environment(scope, made.environment().asScala.toMap)
     made.environment().clear()
     made.environment().putAll(kept.asJava)

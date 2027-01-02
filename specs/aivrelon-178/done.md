@@ -62,6 +62,13 @@ Checks:
 Codex review of 8cde42c (three remarks, all fixed): approval per recipe instead of the whole file; writable folders
 made before the sandbox starts; the task's accepted scope enforced for recipe checks.
 
+Codex review of 9c1d190 (three remarks, all fixed): turning Allow tests off forgets the accepted scope, so turning it on
+again shows the scope as it is then; recipe programs are found in the tool folders aivrelon knows (as `ToolRun` finds
+them) and get that PATH; the Passport asks before it runs a recipe where there is no sandbox. Checked with
+`scripts/check.sh RunScope Recipes RecipesWindow PipelineWork PipelineWindow AppRecipes SelfBuild`: exit 0 (one run
+had `RecipesWindowTest` lose a Java prefs write while other worktrees ran tests; it passed alone). Review rounds stop
+here.
+
 Not checked:
 
 - Build and Restart with the real `./build.sh` (it runs every test and replaces the app in `release/`): the test drives

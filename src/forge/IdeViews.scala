@@ -176,6 +176,21 @@ private[forge] trait IdeViews:
     box.setPadding(Insets(12))
     ui.window("Log", box, 900, 640).tap(_.initModality(Modality.NONE)).show()
 
+  /** The check recipe for Run Its Tests of the Passport; without a sandbox it asks first, as Project Recipes does. */
+  private def passportRecipe(root: Path): Option[Vector[String] => Either[String, Vector[TestResult]]] =
+    Recipes.passportTests(root, recipeApprovals).map { run =>
+      val found = RunScope.current
+      if found.available || ui.confirm(
+          "Run without a sandbox?",
+          RunScope.describe(Recipes.pipelineScope(root), found).mkString("\n") +
+            "\n\nThe check recipe can write outside the project and reach the network. You may go on without a sandbox.",
+          "Run without a sandbox",
+          danger = true
+        )
+      then run
+      else (_: Vector[String]) => Left("Not run: there is no sandbox here and you chose not to run without one")
+    }
+
   /** Build → Build and Restart aivrelon (aivrelon-178): the build recipe of this checkout, then the new build. This
     * window stays until the new one has shown its own, and stays for good when the build or the start fails.
     */
@@ -261,7 +276,7 @@ private[forge] trait IdeViews:
           show,
           setStatus,
           () => saveOpened(),
-          () => Recipes.passportTests(open.root, recipeApprovals)
+          () => passportRecipe(open.root)
         ),
         860,
         640

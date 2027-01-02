@@ -204,7 +204,9 @@ class PipelineWindowTest extends UiSuite:
     override def accepted(): Unit = yes += 1
 
   // spec: aivrelon-178/AC-1.1
-  test("allowing tests shows what the checks may do first; yes keeps the scope in the run, no keeps tests off") {
+  test(
+    "allowing tests shows what the checks may do first; yes keeps the scope in the run, no keeps tests off, off forgets it"
+  ) {
     val root = Files.createTempDirectory("aivrelon-pipeline-scope").toRealPath()
     val hands = Scoped(Played())
     var answer = false
@@ -231,8 +233,11 @@ class PipelineWindowTest extends UiSuite:
     assert(kept.allowTests && on(allow.isSelected))
     assertEquals(kept.scope.map(_.folder), Some(java.nio.file.Path.of("/work")))
     assertEquals(hands.yes, 1)
-    // Once kept, it is not asked again.
+    // Off forgets it: on again shows the scope as it is now (a check recipe may have changed meanwhile).
     on(allow.fire())
+    waitFor("the scope is forgotten")(Pipeline.Store(root).runs.head.scope.isEmpty)
     on(allow.fire())
-    assertEquals(questions.size, 2)
+    assertEquals(questions.size, 3)
+    waitFor("the scope is kept again")(Pipeline.Store(root).runs.head.scope.nonEmpty)
+    assertEquals(hands.yes, 2)
   }
