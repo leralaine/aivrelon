@@ -329,3 +329,21 @@ class AiScreenTest extends UiSuite:
     assert(on(said(view, "Add search to the settings")), "the task on screen stays")
     on(screen.close())
   }
+
+  test("a remark refused because another view moved the task stays in the message field") {
+    val root = Files.createTempDirectory("aivrelon-ai-screen").toRealPath()
+    val store = Pipeline.Store(root)
+    val untrusted = Pipeline.trust(Pipeline.local("Add search to the settings"), Stage.Explore, false)
+    val waiting = Pipeline.finished(untrusted, Stage.Explore, None, "Explored", Vector.empty)
+    store.save(waiting)
+    val screen = on(AiScreen.Screen(root, Played()))
+    val view = shown(screen.node)
+    waitFor("explore waits")(said(view, "Explore waits for you"))
+    store.save(Pipeline.message(waiting, "From the window"))
+    on(area(view, "Message").setText("Look at the plugins too"))
+    press(view, "Ask the AI to fix")
+    assert(on(said(view, "The task changed in another window")))
+    assertEquals(on(area(view, "Message").getText), "Look at the plugins too")
+    assertEquals(store.find(waiting.id).get.step(Stage.Explore).remarks, Vector.empty)
+    on(screen.close())
+  }

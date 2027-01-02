@@ -245,8 +245,7 @@ object AiScreen:
     send.setTooltip(Tooltip("Keeps the message in the dialog: the next question to the AI carries it"))
     private val fix = Ui.button("Ask the AI to fix", "primary-button") {
       val text = message.getText
-      act(Pipeline.remark(_, waitingStage, Vector(text)))
-      if text.trim.nonEmpty then message.clear()
+      if acted(Pipeline.remark(_, waitingStage, Vector(text))) then message.clear()
     }
     fix.setTooltip(Tooltip("The stage works again and must answer this remark"))
     private val progress = Ui.label("", "muted wrap")
@@ -372,19 +371,30 @@ object AiScreen:
       }
 
     /** A decision of the person, then the stages go on. */
+    /** True when the decision was taken; a refused one leaves what the person wrote for another try. */
     private def act(decide: Run => Run): Unit =
-      shown.foreach { run =>
-        if Pipeline.underWay(run) then say("Wait until the stage ends, or press Stop")
+      acted(decide)
+      ()
+
+    private def acted(decide: Run => Run): Boolean =
+      shown.exists { run =>
+        if Pipeline.underWay(run) then
+          say("Wait until the stage ends, or press Stop")
+          false
         else if store.moved(run) then
           store.find(run.id).foreach(show)
           say("The task changed in another window: here it is as it is now. Decide again")
+          false
         else
           Try(decide(run)) match
-            case Failure(problem) => say(Pipeline.said(problem))
-            case Success(next)    =>
+            case Failure(problem) =>
+              say(Pipeline.said(problem))
+              false
+            case Success(next) =>
               say("")
               keep(next)
               drive(next)
+              true
       }
 
     private def keep(run: Run): Unit =
@@ -591,18 +601,23 @@ object AiScreen:
             preview.setText(Ui.shown(previewText(run)))
             openCopy.setDisable(run.copy.forall(copy => !Files.isDirectory(copy)))
 
+    // Which diff was asked for last: a late answer for another task or file is dropped.
+    private var diffAsked = 0
     private def showDiff(file: String): Unit =
       for run <- shown; copy <- run.copy do
         openInIde.setDisable(false)
+        diffAsked += 1
+        val asked = diffAsked
+        def current = asked == diffAsked && chosenFile.contains(file) && shown.exists(_.id == run.id)
         InBackground(TaskChanges.diff(copy, run.base, file)) {
-          case Success(Right(text)) if chosenFile.contains(file) =>
+          case Success(Right(text)) if current =>
             diffText = text
             diff.show(if text.isBlank then "No text changes" else text)
-          case Success(Left(why)) if chosenFile.contains(file) =>
+          case Success(Left(why)) if current =>
             diffText = ""
             diff.show(why, false)
-          case Failure(problem) if chosenFile.contains(file) => diff.show(InBackground.message(problem), false)
-          case _                                             => ()
+          case Failure(problem) if current => diff.show(InBackground.message(problem), false)
+          case _                           => ()
         }
 
     /** Kept shut down when the window closes or the project changes. */
