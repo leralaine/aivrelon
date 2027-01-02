@@ -10,7 +10,12 @@ import scala.util.Try
   * can be compared; the project itself changes only if the person accepts the proposal made of the chosen one.
   */
 object Battle:
-  case class Answer(title: String, changes: Vector[(String, Option[String])])
+  /** `groups` are the groups by meaning the assistant named, if it was asked for them (`ChangeGroups`). */
+  case class Answer(
+    title: String,
+    changes: Vector[(String, Option[String])],
+    groups: Vector[ChangeGroups.Named] = Vector.empty
+  )
 
   /** `added` and `removed` count lines; `tests` says what the run in the copy showed, "not run" when it was not
     * allowed.
@@ -56,7 +61,8 @@ object Battle:
     files: Vector[String],
     all: Vector[String],
     more: Boolean = true,
-    repair: Option[String] = None
+    repair: Option[String] = None,
+    grouped: Boolean = false
   ): String =
     var room = mostContext
     val shown = files.distinct.flatMap { name =>
@@ -72,7 +78,9 @@ object Battle:
       else ""
     val again = repair.fold("")(why => s"\n\nYour last answer could not be used: $why\nAnswer again, the whole answer.")
     s"""Do the task below in this project. Answer with JSON only, without other words:
-       |{"title": "what was done", "changes": [{"file": "path/from/the/root", "content": "the whole new text of the file, or null to delete it"}]}$asking
+       |{"title": "what was done", "changes": [{"file": "path/from/the/root", "content": "the whole new text of the file, or null to delete it"}]}$asking${
+        if grouped then "\n" + ChangeGroups.instructions else ""
+      }
        |
        |Task: $task$again
        |
@@ -116,7 +124,11 @@ object Battle:
         one.get("file").getAsString -> Option(one.get("content")).filterNot(_.isJsonNull).map(_.getAsString)
       }
       require(changes.nonEmpty)
-      Answer(Option(json.get("title")).map(_.getAsString).getOrElse("Proposed changes"), changes)
+      Answer(
+        Option(json.get("title")).map(_.getAsString).getOrElse("Proposed changes"),
+        changes,
+        ChangeGroups.named(json)
+      )
     }.toEither.left.map(_ => "The answer is not the changes that were asked for")
 
   private def lines(text: String) = if text.isEmpty then Vector.empty else text.linesIterator.toVector

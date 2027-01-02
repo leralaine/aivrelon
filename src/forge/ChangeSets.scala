@@ -24,6 +24,11 @@ object ChangeSets:
 
   /** Saves a proposal. `wanted` has each file with its new text, None to delete it. */
   def propose(root: Path, title: String, wanted: Vector[(String, Option[String])]): Either[String, Proposal] = attempt {
+    keep(root, title, prepared(root, wanted), None)
+  }
+
+  /** The changes of `wanted` against the files as they are now, checked as `propose` checks them. */
+  private[forge] def prepared(root: Path, wanted: Vector[(String, Option[String])]): Vector[Change] =
     require(wanted.nonEmpty, "No changes")
     require(wanted.map(_._1).distinct.size == wanted.size, "A file is named twice")
     apart(root, wanted.map(_._1))
@@ -44,12 +49,56 @@ object ChangeSets:
       changes.flatMap(_.after).map(_.getBytes(UTF_8).length.toLong).sum <= most,
       "The changes are larger than 8 MiB"
     )
-    val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID.toString.take(4)
-    val proposal = Proposal(id, title.trim.take(200), changes)
-    save(folder(root, "proposals").resolve(id + ".json"), json(proposal))
-    FlightRecorder.record(root, "proposed", told(proposal))
+    changes
+
+  /** Saves a proposal, a new one when `id` is None. `grouped` is what `ChangeGroups` keeps of it beside the changes. */
+  private[forge] def keep(
+    root: Path,
+    title: String,
+    changes: Vector[Change],
+    grouped: Option[JsonObject],
+    id: Option[String] = None
+  ): Proposal =
+    val named = id.getOrElse(
+      java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + java.util.UUID.randomUUID.toString.take(4)
+    )
+    val proposal = Proposal(named, title.trim.take(200), changes)
+    val content = json(proposal)
+    grouped.foreach(content.add("grouped", _))
+    save(folder(root, "proposals").resolve(named + ".json"), content)
+    if id.isEmpty then FlightRecorder.record(root, "proposed", told(proposal))
     proposal
-  }
+
+  /** The stored JSON of a waiting proposal, only one that aivrelon wrote on this computer. */
+  private[forge] def raw(root: Path, id: String): Option[JsonObject] =
+    Option.when(proposals(root).exists(_.id == id))(
+      Try(JsonParser.parseString(Files.readString(folder(root, "proposals").resolve(id + ".json"))).getAsJsonObject)
+        .toOption
+    ).flatten
+
+  /** Removes a waiting proposal without a word in the journal: its groups were all decided. */
+  private[forge] def drop(root: Path, id: String): Unit =
+    Files.deleteIfExists(folder(root, "proposals").resolve(id + ".json"))
+    ()
+
+  /** Makes exactly these changes, each only while its file is as `before` says, as one entry of the journal. */
+  private[forge] def make(root: Path, title: String, changes: Vector[Change], unsaved: Set[String])
+    : Either[String, Proposal] =
+    attempt(keep(root, title, changes, None)).flatMap(proposal =>
+      apply(root, proposal.id, unsaved).map(_ => proposal).left.map { problem =>
+        drop(root, proposal.id)
+        problem
+      }
+    )
+
+  /** The files of a made change: the text before and after it, None where there was no file. */
+  private[forge] def journal(root: Path, id: String): Option[Vector[(String, Option[String], Option[String])]] =
+    made(root).find(_.id == id).flatMap(_ =>
+      Try(JsonParser.parseString(Files.readString(root.resolve(".aivrelon").resolve("journal").resolve(id +
+        ".json"))).getAsJsonObject.getAsJsonArray("changes").asScala.toVector.map(_.getAsJsonObject).map(one =>
+        (one.get("file").getAsString, text(one, "old"), text(one, "after"))
+      )).toOption
+    )
 
   def proposals(root: Path): Vector[Proposal] = stored(root, "proposals").filterNot(done(root, _))
 
@@ -241,14 +290,14 @@ object ChangeSets:
       if !whole then done.reverse.foreach((path, now, mode) => Try(put(path, now, mode)))
   }
 
-  private def attempt[A](work: => A): Either[String, A] =
+  private[forge] def attempt[A](work: => A): Either[String, A] =
     Try(work).toEither.left.map(problem => Problems.text(problem).stripPrefix("requirement failed: "))
   private def lines(bytes: Array[Byte]) = String(bytes, UTF_8).linesWithSeparators.toVector
 
   private def ending(line: String) = if line.endsWith("\r\n") then "\r\n" else if line.endsWith("\n") then "\n" else ""
 
   /** A file of the project by its name in it. Nothing outside, nothing hidden and no link. */
-  private def inside(root: Path, name: String): Path =
+  private[forge] def inside(root: Path, name: String): Path =
     val parts = name.split("/", -1).toVector
     require(
       name.nonEmpty && !name.contains('\\') && !name.contains(':') &&
@@ -263,7 +312,7 @@ object ChangeSets:
     )
     path
 
-  private def read(path: Path): Option[Array[Byte]] =
+  private[forge] def read(path: Path): Option[Array[Byte]] =
     Option.when(Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
       require(Files.size(path) <= most, "The file is larger than 8 MiB: " + path.getFileName)
       Files.readAllBytes(path)

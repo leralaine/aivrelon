@@ -176,4 +176,5 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-172](aivrelon-172/spec.md) | Run checks on the draft without asking the AI | Merged |
 | [aivrelon-173](aivrelon-173/spec.md) | Local AI task from a plain message | Done, not merged |
 | [aivrelon-178](aivrelon-178/spec.md) | Run scope, project recipes and Build and restart | Ready for review |
+| [aivrelon-179](aivrelon-179/spec.md) | Changes by meaning: accept a group, reject another | Ready for review |
 | [aivrelon-183](aivrelon-183/spec.md) | Swarm: one feature split between many agents | In progress |
