@@ -235,6 +235,76 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(done.journal.exists(_.text.contains("no remote to push to")))
   }
 
+  test("a local task: questions, one requirements document, the dialog in every question, publish without GitHub") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    var proposals = 0
+    def quoted(text: String) = com.google.gson.JsonPrimitive(text).toString
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then
+        changes("specs/task-count/explore.md" -> "app.txt holds the count\n")().stripSuffix("}") +
+          s""", "questions": [{"question": ${quoted("Count in words or digits?")}, "options": ["Words", "Digits"]}]}"""
+      else if asked.contains("Propose.") then
+        proposals += 1
+        // The first requirements are not ones Specs reads: they go back with the reason.
+        val requirements =
+          if proposals == 1 then "Count to three\n"
+          else "# Count\n\n## R-1 Say three\n\n- AC-1.1 app.txt says three\n\n## Decisions\n\n- Words\n"
+        changes("specs/task-count/requirements.md" -> requirements, "specs/task-count/tasks.md" -> "- write three\n")()
+      else changes("src/app.txt" -> "three\n", "specs/task-count/done.md" -> "AC-1.1: app.txt\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => None, tasks, pause = _ => (), check = passing)
+    val store = Pipeline.Store(root)
+    var run = Pipeline.local("Count to three\nThe app must say three.", branch = "task-count").copy(allowTests = true)
+    run = Pipeline.drive(run, work, store.save)
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Explore), run.journal.mkString("\n"))
+    assertEquals(
+      run.questions.map(q => (q.question, q.options)),
+      Vector(("Count in words or digits?", Vector("Words", "Digits")))
+    )
+    val explored = ai.asked.head
+    assert(explored.contains("You make a task the person gave in aivrelon"), explored)
+    assert(explored.contains("The app must say three."), explored)
+    assert(explored.contains("\"questions\""), "explore may ask")
+    assert(!explored.contains("GitHub issue"), explored)
+
+    run = Pipeline.drive(Pipeline.decide(run, 1, "Words"), work, store.save)
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose), run.journal.mkString("\n"))
+    val repaired = ai.asked.filter(_.contains("Propose.")).last
+    assert(repaired.contains("specs/task-count/requirements.md has no requirement"), repaired)
+    assert(repaired.contains("1. Count in words or digits?\n   Decided: Words"), repaired)
+    assert(repaired.contains("PERSON:\nCount to three\nThe app must say three."), "the dialog goes with the question")
+    assert(repaired.contains("PERSON:\nAnswer to question 1 (Count in words or digits?): Words"), repaired)
+    val copy = run.copy.get
+    assert(!Files.exists(copy.resolve("specs/task-count/spec.md")), "one requirements document, no spec.md")
+    val features = Specs.read(copy)
+    assertEquals(features.map(f => (f.name, f.requirements.map(_.id))), Vector(("task-count", Vector("R-1"))))
+
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Propose), work, store.save)
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    assert(ai.asked.last.contains("requirements.md and specs/task-count/tasks.md describe"), ai.asked.last)
+    assertEquals(run.draft, git(copy, "rev-parse", "HEAD").trim)
+    assertEquals(git(server, "branch", "--list", "task-count").trim, "")
+    assertEquals(git(copy, "log", "-1", "--format=%s").trim, "task-count: Count to three")
+
+    assert(run.step(Stage.Apply).words.contains("Publish pushes the branch; no pull request is opened"))
+    // Publish pushes the branch; there is no GitHub, so no pull request. Approving apply then archives the task.
+    run = Pipeline.drive(Pipeline.publish(run), work, store.save)
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    run = Pipeline.drive(Pipeline.approve(run, Stage.Apply), work, store.save)
+    assert(run.archived, run.journal.mkString("\n"))
+    assertEquals(git(server, "show", "task-count:src/app.txt"), "three\n")
+    assertEquals(run.pull, 0)
+    assertEquals(Files.readString(root.resolve("src/app.txt")), "one\n")
+
+    // After a restart the task, its decisions and its dialog come back from the project.
+    val back = Pipeline.Store(root).archived.find(_.id == run.id).get
+    assertEquals(back, run)
+    assert(back.local && back.decisions.map(_.answer) == Vector("Words"))
+    assert(back.chat.exists(_.text.startsWith("Publish ")), back.chat)
+    assert(back.chat.exists(_.text.startsWith("Archive: ")), back.chat)
+  }
+
   test("a failed check answered without a change fails apply instead of passing it as ready") {
     val (root, server) = project(remote = true)
     val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()

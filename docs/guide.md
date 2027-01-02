@@ -407,6 +407,15 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
   sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
   apply, so start only from an issue you trust.
+  **A local task** needs neither an issue nor GitHub: write what you want in the **Task** field ("Add search to the
+  settings") and press **Start task**, or type `/task <message>` in the assistant. The task gets the branch
+  `task-<words>-<letters>`, and its stages run as above, with one difference each: explore and propose may ask you up
+  to three questions at a time, with options; the stage waits (also when the AI goes on) until you answer, and
+  answering the last question of explore lets the run go on. Propose writes one requirements document,
+  `specs/<branch>/requirements.md`, in the form of Specs (`## R-1` with `- AC-1.1` criteria) and its decisions, not
+  `spec.md`. The task keeps its dialog (your message, the AI's words, questions, answers, remarks, approvals and your
+  **Send** messages), and each question to the AI carries it with the decisions. Publish only pushes its branch; no
+  pull request is opened. Everything is kept in the project's `.aivrelon/pipelines` and comes back after a restart.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes
