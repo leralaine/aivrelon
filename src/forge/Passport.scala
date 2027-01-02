@@ -9,8 +9,10 @@ import scala.util.Try
 
 /** The passport of a feature: for every acceptance criterion the code and tests that name it, and what the last run of
   * those tests proved. A code or test file names a criterion with `spec: <feature>/AC-1.2` in any line; the mark names
-  * the part it stands on or above, and in a test file the tests inside that part. `specs/<feature>/verification.json`
-  * keeps the runs, with the result of every test of each criterion.
+  * the part it stands on or above, and in a test file the tests inside that part. The features and criteria come from
+  * the project's format of requirements through `SpecFormats` (aivrelon's `Specs`, OpenSpec, Spec Kit or Kiro).
+  * `verification.json` in the feature's records (`specs/<feature>/` for `Specs`) keeps the runs, with the result of
+  * every test of each criterion.
   */
 object Passport:
   enum State(val title: String):
@@ -49,7 +51,7 @@ object Passport:
     unknown: Vector[String] = Vector.empty
   )
   case class Item(
-    criterion: Specs.Criterion,
+    criterion: SpecFormats.Criterion,
     requirement: String,
     code: Vector[Link],
     tests: Vector[Link],
@@ -57,9 +59,16 @@ object Passport:
     state: State,
     why: String
   )
-  case class Feature(name: String, file: Path, items: Vector[Item])
 
-  private val mark = """spec:\s*([\w.-]+)/(AC-\d+\.\d+)""".r
+  /** `file`: the document where the requirements are edited; `source`: the feature as its format reads it, with the
+    * edits made outside aivrelon and what the format could not carry over.
+    */
+  case class Feature(name: String, file: Path, items: Vector[Item], source: SpecFormats.Feature):
+    /** Where the runs are kept. */
+    def records(root: Path): Path = root.resolve(source.records)
+
+  /** A capability of OpenSpec may be a path (`identity/user-auth`), so the name of a feature may hold slashes. */
+  private val mark = """spec:\s*([\w.-]+(?:/[\w.-]+)*?)/(AC-\d+\.\d+)""".r
 
   /** Where criteria are named: by feature and criterion. */
   def links(project: Project): Map[(String, String), Vector[Link]] =
@@ -145,11 +154,11 @@ object Passport:
     val named = links(project)
     val sums = scala.collection.mutable.Map.empty[String, String]
     def sum(file: String) = sums.getOrElseUpdate(file, checksum(project.root, file))
-    Specs.read(project.root).map { spec =>
-      val runs = stored(spec.file.getParent).map(run => run.criterion -> run).toMap
+    SpecFormats.read(project.root).map { spec =>
+      val runs = stored(project.root.resolve(spec.records)).map(run => run.criterion -> run).toMap
       Feature(
         spec.name,
-        spec.file,
+        project.root.resolve(spec.document),
         spec.requirements.flatMap(requirement =>
           requirement.criteria.map { criterion =>
             val all = named.getOrElse((spec.name, criterion.id), Vector.empty)
@@ -158,12 +167,13 @@ object Passport:
             val (state, why) = judge(criterion, all, tests.nonEmpty, run, sum, parts(project.root, all))
             Item(criterion, s"${requirement.id} ${requirement.title}".trim, code, tests, run, state, why)
           }
-        )
+        ),
+        spec
       )
     }
 
   private def judge(
-    criterion: Specs.Criterion,
+    criterion: SpecFormats.Criterion,
     links: Vector[Link],
     tested: Boolean,
     run: Option[Run],
@@ -181,7 +191,7 @@ object Passport:
           val changed = touched.filter(file => last.parts.get(file).forall(part => !now.get(file).contains(part)))
           val elsewhere = touched.diff(changed)
           def places(file: String) = links.filter(_.file == file).map(link => s"$file:${link.line}").mkString(", ")
-          if last.text != ChangeSets.hash(criterion.text.getBytes(UTF_8)) then
+          if last.text != ChangeSets.hash(criterion.checked.getBytes(UTF_8)) then
             State.Stale -> "The criterion was changed after the run"
           else if changed.nonEmpty then State.Stale -> ("Changed after the run: " + changed.map(places).mkString(", "))
           else if last.files.keySet != files.toSet then State.Stale -> "A linked file is gone"
@@ -212,20 +222,33 @@ object Passport:
                     if elsewhere.isEmpty then "" else s"; ${elsewhere.mkString(", ")} changed only elsewhere"
                   State.Verified -> s"$passed passed: ${named(TestState.Passed)}$outside"
 
-  /** Runs the tests that name criteria of the feature and writes down what they proved. */
+  /** Runs the tests that name criteria of the feature and writes down what they proved. With `format`, the feature of
+    * that format: two formats of a project that has not chosen one may have features of the same name.
+    */
   def verify(
     project: Project,
     name: String,
     job: Option[Jobs.Job] = None,
-    tests: Vector[String] => Either[String, Vector[TestResult]] = null
+    tests: Vector[String] => Either[String, Vector[TestResult]] = null,
+    format: Option[SpecFormats.Format] = None
   ): Either[String, Feature] =
-    read(project).find(_.name == name).toRight("No feature " + name).flatMap { feature =>
+    def pick(features: Vector[Feature]) =
+      features.find(f => f.name == name && format.forall(_ == f.source.format))
+    pick(read(project)).toRight("No feature " + name).flatMap { feature =>
       val files = feature.items.flatMap(_.tests.map(_.file)).distinct
-      if files.isEmpty then Left("No test names a criterion of " + name)
+      if feature.source.broken.nonEmpty then Left(feature.source.broken.get)
+      else if files.isEmpty then Left("No test names a criterion of " + name)
       // A link could stand for the folder, or one above it, and the runs would be written outside the project.
-      else if !Try(feature.file.getParent.toRealPath().startsWith(project.root.toRealPath())).getOrElse(false) then
-        Left("The folder of this specification is a link that leads out of the project")
+      else if !Try {
+          val folder = feature.records(project.root)
+          // The records of an outside format are aivrelon's own: made here when the first run is kept.
+          if !Files.exists(folder) then Files.createDirectories(folder)
+          folder.toRealPath().startsWith(project.root.toRealPath())
+        }.getOrElse(false)
+      then Left("The folder of this specification is a link that leads out of the project")
       else
+        // The runs name criteria by their identity: from now on the record keeps it.
+        SpecFormats.remember(project.root, feature.source.format, _.name == name)
         val run = Option(tests).getOrElse((chosen: Vector[String]) =>
           AffectedTests.run(project.root, Some(chosen), job).flatMap(proof)
         )
@@ -241,11 +264,11 @@ object Passport:
           file -> Try(Files.readString(project.root.resolve(file)).linesIterator.toVector).getOrElse(Vector.empty)
         ).toMap
         val tried = feature.items.filter(_.tests.nonEmpty).map(_.criterion.id).toSet
-        def others = stored(feature.file.getParent).filterNot(old => tried(old.criterion))
+        def others = stored(feature.records(project.root)).filterNot(old => tried(old.criterion))
         // A runner that cannot even start throws instead of answering; that is a failed run too.
         Try(run(files)).toEither.left.map(Problems.text).flatMap(identity).left.map { problem =>
           // What could not be proved again is not shown as proved.
-          if others.size != stored(feature.file.getParent).size then save(feature.file.getParent, others)
+          if others.size != stored(feature.records(project.root)).size then save(feature.records(project.root), others)
           problem
         }.map { results =>
           val revision = Try(ToolRun(
@@ -263,7 +286,7 @@ object Passport:
             // A linked file of tests that gave nothing was not run, so the criterion is not proved.
             Option.when(byFile.forall(_._3.nonEmpty))(Run(
               item.criterion.id,
-              ChangeSets.hash(item.criterion.text.getBytes(UTF_8)),
+              ChangeSets.hash(item.criterion.checked.getBytes(UTF_8)),
               (item.code ++ item.tests).map(link => link.file -> before(link.file)).toMap,
               revision,
               Instant.now.toString,
@@ -276,8 +299,8 @@ object Passport:
             ))
           }
           // An earlier proof of a criterion that could not be proved now does not stay.
-          save(feature.file.getParent, (others ++ runs).sortBy(_.criterion))
-          read(project).find(_.name == name).get
+          save(feature.records(project.root), (others ++ runs).sortBy(_.criterion))
+          pick(read(project)).get
         }
     }
 

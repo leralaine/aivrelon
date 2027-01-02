@@ -108,32 +108,33 @@ private[forge] trait IdeViews:
         720
       ).show()
 
-  /** Tools → Issue to Pull Request: a GitHub issue made into a pull request in stages, with approvals. One window for a
-    * project, so that two windows never decide on one run.
+  /** Tools → Issue to Pull Request: a GitHub issue, or a local task from a message (`task`, as `/task` of the assistant
+    * gives it), made into a change in stages, with approvals. One window for a project, so that two windows never
+    * decide on one run; a task for a project whose window is open starts there.
     */
-  private var pipelineWindows = Map.empty[Path, Stage]
-  private[forge] def showPipeline(): Unit = project match
-    case None                                                             => setStatus("Open a project folder first")
-    case Some(open) if pipelineWindows.get(open.root).exists(_.isShowing) => pipelineWindows(open.root).toFront()
-    case Some(open)                                                       =>
-      val window = ui.window(
-        "Issue to Pull Request",
-        PipelineWindow.content(
+  private var pipelineWindows = Map.empty[Path, (Stage, javafx.scene.Node)]
+  private[forge] def showPipeline(task: Option[String] = None): Unit = project match
+    case None                                                                => setStatus("Open a project folder first")
+    case Some(open) if pipelineWindows.get(open.root).exists(_._1.isShowing) =>
+      val (window, view) = pipelineWindows(open.root)
+      window.toFront()
+      task.foreach(PipelineWindow.startTask(view, _))
+    case Some(open) =>
+      val view = PipelineWindow.content(
+        open.root,
+        PipelineWindow.hands(
           open.root,
-          PipelineWindow.hands(
-            open.root,
-            () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
-          ),
-          question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
-          copy => openProject(copy),
-          url => getHostServices.showDocument(url)
+          () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
         ),
-        900,
-        760
+        question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
+        copy => openProject(copy),
+        url => getHostServices.showDocument(url),
+        start = task
       )
+      val window = ui.window("Issue to Pull Request", view, 900, 760)
       // Stages may take long: the editor stays usable beside the window.
       window.initModality(javafx.stage.Modality.NONE)
-      pipelineWindows += open.root -> window
+      pipelineWindows += open.root -> (window, view)
       window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= open.root)
       window.show()
 
@@ -159,15 +160,30 @@ private[forge] trait IdeViews:
     startPage = None
 
   /** Tools → Feature Passport: criteria, their code and tests, and what is proved. */
+  /** Opens a file of the project the Passport names at its line. A document in a hidden folder (Kiro's `.kiro/specs`)
+    * is not in the project's index, so it is added to it here.
+    */
+  private[forge] def showNamed(file: String, line: Int): Unit = project.foreach { open =>
+    val path = open.root.resolve(file)
+    open.at(path) match
+      case Left(problem) => setStatus(problem + " " + file)
+      case Right(_)      =>
+        if !bridge.openAt(path, Some(line)) then setStatus("The file is not open to the editor: " + file)
+  }
+
   private[forge] def showPassport(): Unit = project match
     case None       => setStatus("Open a project first")
     case Some(open) =>
-      def show(file: String, line: Int): Unit =
-        if !bridge.openAt(open.root.resolve(file), Some(line)) then
-          setStatus("The file is not open to the editor: " + file)
+      def show(file: String, line: Int): Unit = showNamed(file, line)
       ui.window(
         "Feature Passport",
-        PassportWindow.content(() => Project.scan(open.root), show, setStatus, () => saveOpened()),
+        PassportWindow.content(
+          () => Project.scan(open.root),
+          show,
+          setStatus,
+          () => saveOpened(),
+          (headline, words) => ui.confirm(headline, words, "Archive")
+        ),
         860,
         640
       ).show()

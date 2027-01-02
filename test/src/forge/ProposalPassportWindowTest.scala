@@ -6,7 +6,9 @@ import scala.jdk.CollectionConverters.*
 class ProposalPassportWindowTest extends AppSuite:
   override protected def files = Map(
     "src/shop/Shop.java" -> "package shop;\n\n// spec: pay/AC-1.1\npublic class Shop {}\n",
-    "specs/pay/requirements.md" -> "## R-1 Pay\n- AC-1.1 Money is taken once\n"
+    "specs/pay/requirements.md" -> "## R-1 Pay\n- AC-1.1 Money is taken once\n",
+    ".kiro/specs/pay/requirements.md" ->
+      "# Requirements\n\n### Requirement 1: Pay\n\n#### Acceptance Criteria\n\n1. WHEN paid THEN the system SHALL take money once\n"
   )
 
   test("the tools open their windows") {
@@ -27,6 +29,11 @@ class ProposalPassportWindowTest extends AppSuite:
       on(entry())
       waitFor(title + " opens")(opened.nonEmpty || asked.exists(_.contains(window)))
       on(opened.foreach(_.hide()))
+  }
+
+  test("a criterion of Kiro opens its document, though .kiro is not in the project's index") {
+    on(ide.showNamed(".kiro/specs/pay/requirements.md", 7))
+    waitFor("the Kiro document is open")(ide.currentFile.name == ".kiro/specs/pay/requirements.md")
   }
 
   override protected def keeps(opened: javafx.stage.Stage): Boolean = true
