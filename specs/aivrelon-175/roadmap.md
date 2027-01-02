@@ -1,9 +1,14 @@
 # AI-first roadmap: specifications of the next features
 
 Written on 2027-01-02 from two reviews of the AI mode made with ChatGPT (Codex), the arena of the same day and the code
-of `main` at `bff926c`. Each feature below is a specification to start a task from: the problem, the requirements in the
-form `Specs` reads (`R-N`, `AC-N.M`), how it is checked, and what it needs first. A task copies its part into its own
-`specs/<branch>/requirements.md` and may change it there; this page is not updated afterwards.
+of `main` at `bff926c`. Each feature below is a specification to start a task from: the problem, the requirements, how it
+is checked, and what it needs first. A task copies its part into its own `specs/<branch>/requirements.md` and may
+change it there; this page is not updated afterwards.
+
+The identifiers here carry the feature's number (`R-1.2`, `AC-1.2.1` for F1), so that they stay unique across the
+page. `Specs` reads only headings `## R-N` with items `- AC-N.M`, so a task that copies a feature renumbers it while
+copying: each `R-F.N` becomes a heading `## R-N`, and each `AC-F.N.M` an item `- AC-N.M`. Otherwise the Passport finds
+no requirement in the file.
 
 The goal behind all of them (F0): **aivrelon is developed inside aivrelon**. Today the features of aivrelon are made in
 the Code tab of the Claude app and in the Codex app. When the roadmap is done, the person can take a task from an idea
