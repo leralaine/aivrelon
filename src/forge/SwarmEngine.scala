@@ -40,7 +40,9 @@ final class SwarmEngine(
 
   private def git(folder: Path) = VersionControl(folder, Vcs.Git)
 
-  /** Told after every change of a board, on the thread that made it. Gives what ends the listening. */
+  /** Told after every change of a board, on the thread that made it or beside it; notices may come out of order, so a
+    * listener that shows the board reads `board(id)` when it shows it. Gives what ends the listening.
+    */
   def listen(listener: Board => Unit): () => Unit =
     lock.synchronized { listeners :+= listener }
     () => lock.synchronized { listeners = listeners.filterNot(_ eq listener) }
@@ -265,7 +267,8 @@ final class SwarmEngine(
     boards += changed.id -> changed
     store.save(changed)
     val told = listeners
-    Threads.io(() => told.foreach(_(changed)))
+    // Told beside the lock, with the board as it is then: a later change may have been told already.
+    Threads.io(() => board(changed.id).foreach(latest => told.foreach(_(latest))))
 
   private case class Finished(
     report: Report,

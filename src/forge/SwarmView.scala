@@ -164,11 +164,13 @@ final class SwarmView(engine: SwarmEngine, hooks: SwarmView.Hooks = SwarmView.Ho
   node.getStyleClass.add("swarm-view")
   table.getSelectionModel.selectedItemProperty.addListener((_, _, _) => redraw())
 
+  // Notices of the engine may arrive out of order: the view always takes the board as it is now.
   private val unlisten = engine.listen(changed =>
     Threads.ui {
-      if board.exists(_.id == changed.id) then
-        board = Some(changed)
+      board.filter(_.id == changed.id).flatMap(one => engine.board(one.id)).foreach { latest =>
+        board = Some(latest)
         redraw()
+      }
     }
   )
 

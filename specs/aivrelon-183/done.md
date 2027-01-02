@@ -37,6 +37,15 @@ Checks that ran:
   same time. Run alone under the lock right after, they passed: `scripts/check.sh Speed AppAgentChatRestore
   AppProjectAnalysis NewWindow Swarm SwarmView SwarmAgents`, 25 tests.
 
+Review: the ChatGPT Codex connector answered PR 55 with "usage limits reached" and gave no review. In its place the
+repository's own code review (high) ran on the swarm files. Its one important finding is fixed: the view could show an
+older board when the engine's notices came out of order, so now it reads the board as it is when it redraws. Its smaller
+remarks, kept for later: a part may start beside a part waiting in Conflict that shares its file; a fixer of a branch
+already merged by hand fails; a conflict in a dot file cannot go to a fixer; the integration worktree is not removed
+after publishing; some expected errors are dropped with `Try` instead of `Problems.ignore`; the Passport's
+`verification.json` is left uncommitted in the integration copy; an explorer with an answer that cannot be read counts
+as done with no facts.
+
 Not checked or not done:
 
 - The window was not opened on screen and no real assistant was asked. The AI workers were tested with a played
