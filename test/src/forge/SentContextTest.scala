@@ -101,6 +101,11 @@ class SentContextTest extends munit.FunSuite:
       Some("val cachePassword = \"second5678\"\nval dbPassword = \"first1234\"")
     )
     assertEquals(SecretFilter.locate(two, cleaned, "val db2Password = \"[secret removed]\""), None)
+    // A mark at the end of `before` stands for the whole rest of its line.
+    val env = "PASSWORD=correcthorse\nOTHER=1\n"
+    val (at, to, added) =
+      SecretFilter.locate(env, "PASSWORD=[secret removed]", "PASSWORD=[secret removed]\nENABLED=true").get
+    assertEquals(env.substring(0, at) + added + env.substring(to), "PASSWORD=correcthorse\nENABLED=true\nOTHER=1\n")
   }
 
   test("a list goes to JSON and back; an unknown part is dropped, not the list") {

@@ -298,7 +298,11 @@ object SecretFilter:
     if before.isEmpty then None
     else
       val quoted = java.util.regex.Pattern.quote(mark)
-      val pattern = before.split(quoted, -1).toVector.map(java.util.regex.Pattern.quote).mkString("([^\n]+?)").r
+      // A mark at the very end has nothing after it to stop at: its value runs to the end of the line.
+      val parts = before.split(quoted, -1).toVector
+      val pattern =
+        (parts.map(java.util.regex.Pattern.quote).mkString("([^\n]+?)") +
+          (if parts.size > 1 && parts.last.isEmpty then "(?=\\n|\\z)" else "")).r
       pattern.findAllMatchIn(text).toVector match
         case Vector(one) =>
           val values = (1 to one.groupCount).map(one.group).toVector
