@@ -169,15 +169,16 @@ final class AccessUI(store: Preferences, ui: Ui, scope: () => String, provider: 
     d = ui.dialog("AI access", "Action permissions", content, 630, owner, ButtonType.CLOSE)
     d.showAndWait()
 
-  def permit(action: String, preview: String): Boolean =
+  /** `always`: asked about in every mode (see `AiAccess.decideAsking`). */
+  def permit(action: String, preview: String, always: Boolean = false): Boolean =
     val grant = Grant(scope(), provider(), action)
-    val allow = policy.decide(grant) match
+    val allow = (if always then policy.decideAsking(grant) else policy.decide(grant)) match
       case AccessDecision.Allow => true
       case AccessDecision.Deny  => false
       case AccessDecision.Ask   =>
         val once = ButtonType("Allow once", ButtonBar.ButtonData.OTHER)
         val here = ButtonType("This project", ButtonBar.ButtonData.OTHER)
-        val always = ButtonType("Always", ButtonBar.ButtonData.OTHER)
+        val everywhere = ButtonType("Always", ButtonBar.ButtonData.OTHER)
         val deny = ButtonType("Deny", ButtonBar.ButtonData.CANCEL_CLOSE)
         val review = TextArea(preview)
         review.setEditable(false)
@@ -185,15 +186,17 @@ final class AccessUI(store: Preferences, ui: Ui, scope: () => String, provider: 
         review.setWrapText(true)
         val hint = if mode == AccessMode.Partial then
           "This project remembers the exact action here. Always remembers it across all projects for this AI."
+        else if always then "Reading outside the project and commands that are not available are asked about each time."
         else "Ask every time requires a new decision for each action."
         val content = VBox(12, label(grant.provider), label("Working directory · " + grant.scope), review, label(hint))
-        val options = Vector(deny, once) ++ (if mode == AccessMode.Partial then Vector(here, always) else Vector.empty)
+        val options = Vector(deny, once) ++
+          (if mode == AccessMode.Partial then Vector(here, everywhere) else Vector.empty)
         val d = ui.dialog("Review AI action", "Allow this action?", content, 630, null, options*)
         val pane = d.getDialogPane
         pane.lookupButton(deny).asInstanceOf[Button].setDefaultButton(true)
         val result = d.showAndWait().orElse(deny)
-        if result == here || result == always then
-          policy.remember(if result == always then grant.copy(scope = "*") else grant)
-        result == once || result == here || result == always
+        if result == here || result == everywhere then
+          policy.remember(if result == everywhere then grant.copy(scope = "*") else grant)
+        result == once || result == here || result == everywhere
     audit(mode.title + " · " + (if allow then "Allowed " else "Blocked ") + grant.toString)
     allow

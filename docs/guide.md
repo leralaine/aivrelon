@@ -252,9 +252,19 @@ have their own permissions.
 Use Available commands to inspect commands and add a trusted executable with
 exact arguments. Command arguments are stored and shared with the model, so keep
 credentials out of them. The model may propose one structured action per chat
-response. Ordinary text and unrecognized commands are never executed.
+response. Ordinary text is never executed. A command that is not among the
+available ones is always shown for a decision, in Full automation too; Partial
+automation can remember it by its exact arguments.
 Edits affect only the current buffer. Review and save explicitly.
 Command output appears under Services. It is not automatically sent back to the model.
+
+The assistant keeps the dialog of the open project and sends it with every message,
+so the model remembers what was said, also after a restart or with another model: it is kept
+in the project's `.aivrelon/chat.json`, which Git ignores. **New chat** (+ in the panel's header)
+starts over; another project has a dialog of its own. In every mode, Plan only included, the model may ask aivrelon
+to read a file, list a folder or search the project, up to 12 times for one message.
+Inside the project this needs no permission while code access is on. A path outside the
+project, or a link that leads out of it, is read only after you allow it.
 
 ## Run files and services
 
