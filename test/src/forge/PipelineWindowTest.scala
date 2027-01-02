@@ -197,7 +197,11 @@ class PipelineWindowTest extends UiSuite:
       def perform(stage: Stage, progress: Progress): Outcome =
         done :+= stage
         if stage == Stage.Explore && progress.now.decisions.isEmpty then
-          progress.keep(Pipeline.ask(_, stage, Vector("Words or digits?" -> Vector("Words", "Digits"))))
+          progress.keep(Pipeline.ask(
+            _,
+            stage,
+            Vector(Pipeline.Asked("Words or digits?", "behaviour", Vector("Words", "Digits")))
+          ))
         Outcome(None, stage.title + " done")
     def refresh(run: Run) = Right(run)
     def merge(run: Run) = Right(run)
@@ -222,7 +226,9 @@ class PipelineWindowTest extends UiSuite:
     waitFor("explore asks")(gate(view).startsWith("Explore waits for your answers: the AI asked 1 question"))
     assert(disabled(view, "Approve"), "a stage with an open question cannot be approved")
     assert(
-      on(dialog(view)).contains("You: Count to three\n\nAI: Question 1: Words or digits?\nOptions: Words · Digits")
+      on(dialog(view)).contains(
+        "You: Count to three\n\nAI: Question 1 (behaviour): Words or digits?\nOptions: Words (default) · Digits"
+      )
     )
     press(view, "Words")
     waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))

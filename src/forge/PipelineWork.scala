@@ -212,6 +212,8 @@ final class PipelineWork(
       Outcome(Some("Sign in to GitHub first (the Pull Requests tab), so that apply can open the pull request"), "")
     else
       var files = start.step(Stage.Apply).files
+      // Step by step the person approves every answer of the AI: no round follows a failure by itself.
+      val allowed = if start.control == Pipeline.Control.StepByStep then 1 else rounds
       // What the stages wrote: only these files go into a commit.
       def task: Vector[String] = (progress.now.steps.flatMap(_.files) ++ files).distinct
 
@@ -243,7 +245,7 @@ final class PipelineWork(
                 else if left > 1 then round(left - 1)
                 else
                   Outcome(
-                    Some(s"Remarks are still coming after $rounds rounds: the person decides"),
+                    Some(s"Remarks are still coming after $allowed rounds: the person decides"),
                     title,
                     files
                   )
@@ -335,7 +337,7 @@ final class PipelineWork(
         progress.keep(_.copy(recheck = false, draft = ""))
         if !progress.now.allowTests then
           Outcome(Some("Tests are not allowed, so nothing was checked: allow tests, then Run checks"), "", files)
-        else checked("Checked without a new answer", Vector.empty, rounds, again = false)
+        else checked("Checked without a new answer", Vector.empty, allowed, again = false)
       // Publish: the draft the person approved goes out, unless something changed since.
       else if start.publish && start.draft.nonEmpty && start.step(Stage.Apply).open.isEmpty then
         val vcs = git(copy)
@@ -353,8 +355,8 @@ final class PipelineWork(
             "",
             files
           )
-        else published("the approved draft", Vector.empty, rounds)
-      else round(rounds)
+        else published("the approved draft", Vector.empty, allowed)
+      else round(allowed)
 
   /** Files that differ from the last commit: changed, deleted, or new and not ignored; with `tracked`, only files the
     * last commit has (changed or deleted).
@@ -639,18 +641,26 @@ object PipelineWork:
       Some(s"$file: every requirement needs at least one criterion \"- AC-N.1 ...\"; none under " + bare.mkString(", "))
     else None
 
-  /** Questions for the person in the JSON of an answer: `"questions": [{"question": "...", "options": ["..."]}]`. */
-  def questions(said: String): Vector[(String, Vector[String])] = Try {
+  /** Questions for the person in the JSON of an answer: `"questions": [{"question": "...", "kind": "behaviour",
+    * "options": [{"answer": "...", "changes": "..."}], "default": "..."}]`. An option may be a plain word, as answers
+    * gave it before; a question without a kind is of no kind and is not asked.
+    */
+  def questions(said: String): Vector[Pipeline.Asked] = Try {
     val json = JsonParser.parseString(said.substring(said.indexOf('{'), said.lastIndexOf('}') + 1)).getAsJsonObject
+    def text(of: com.google.gson.JsonObject, key: String) =
+      Option(of.get(key)).filter(_.isJsonPrimitive).map(_.getAsString).getOrElse("")
     Option(json.getAsJsonArray("questions")).toVector.flatMap(_.asScala.toVector).flatMap { one =>
       Try {
-        if one.isJsonPrimitive then one.getAsString -> Vector.empty[String]
+        if one.isJsonPrimitive then Pipeline.Asked(one.getAsString, "")
         else
           val o = one.getAsJsonObject
-          o.get("question").getAsString ->
-            Option(o.getAsJsonArray("options")).toVector.flatMap(_.asScala.toVector).flatMap(option =>
-              Try(option.getAsString).toOption
-            )
+          val options = Option(o.getAsJsonArray("options")).toVector.flatMap(_.asScala.toVector).flatMap(option =>
+            Try {
+              if option.isJsonPrimitive then option.getAsString -> ""
+              else text(option.getAsJsonObject, "answer") -> text(option.getAsJsonObject, "changes")
+            }.toOption
+          )
+          Pipeline.Asked(text(o, "question"), text(o, "kind"), options.map(_._1), options.map(_._2), text(o, "default"))
       }.toOption
     }
   }.getOrElse(Vector.empty)
@@ -732,14 +742,22 @@ object PipelineWork:
     val again = repair.fold("")(why => s"\n\nYour last answer could not be used: $why\nAnswer again, the whole answer.")
     val format =
       """{"title": "what was done", "changes": [{"file": "path/from/the/root", "content": "the whole new text of the file, or null to delete it"}], "answers": [{"remark": 1, "answer": "what you did about it", "fixed": true}]""" +
-        (if run.local && asks(stage) then """, "questions": [{"question": "...", "options": ["...", "..."]}]}"""
+        (if run.local && asks(stage) then
+           """, "questions": [{"question": "...", "kind": "behaviour", "options": [{"answer": "...", "changes": "what this answer changes in the result"}], "default": "the answer you would take"}]}"""
          else "}")
     val questioning =
       if run.local && asks(stage) then
+        val fast =
+          if run.control == Pipeline.Control.Fast then
+            "\nThe person chose the Fast level: questions are not asked, your default is taken as an assumption and " +
+              "shown to the person, so give the default you would stand by."
+          else ""
+        val kinds = Pipeline.kinds.mkString(", ")
         s"""
-           |Ask the person in "questions" only what changes the behaviour, the compatibility, the access to data or
-           |the cost, at most ${Pipeline.mostQuestions}, each with the options you see; leave out what the project or
-           |the decisions already answer. Write the files anyway, with what is still open marked as open.""".stripMargin
+           |Study the project first: take from it, and from the decisions, all that they answer. Ask the person in
+           |"questions" only where the answer changes the result, and only of these kinds: $kinds. At most ${Pipeline.mostQuestions}, the most important first; the person answers one at a time. Each
+           |question has its options, each with what it would change, and the default you would take. Write the files
+           |anyway, with the default taken and marked as open.$fast""".stripMargin
       else ""
     val task =
       if run.local then

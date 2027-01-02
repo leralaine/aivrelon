@@ -6,12 +6,22 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javafx.application.Platform
 import javafx.geometry.{Insets, Pos}
 import javafx.scene.Node
-import javafx.scene.control.{CheckBox, ListCell, ListView, ScrollPane, Tab, TabPane, TextArea, TextField, Tooltip}
+import javafx.scene.control.{
+  CheckBox,
+  ComboBox,
+  ListCell,
+  ListView,
+  ScrollPane,
+  Tab,
+  TabPane,
+  TextArea,
+  Tooltip
+}
 import javafx.scene.layout.{BorderPane, HBox, Priority, VBox}
 import scala.jdk.CollectionConverters.*
 import scala.util.{Failure, Success, Try}
 
-import Pipeline.{Run, Stage, Status}
+import Pipeline.{Control, Run, Stage, Status}
 
 /** The AI mode's screen: work on a task with the AI only, over the project the window has open. At the top the task,
   * its process and its stages; on the left the tasks of the project and New task; in the middle the dialog, the
@@ -70,7 +80,14 @@ object AiScreen:
     title.setAccessibleText("Task title")
     private val stages = HBox(8)
     stages.setAlignment(Pos.CENTER_LEFT)
-    private val top = VBox(6, title, Ui.label(process, "muted"), stages)
+    // The level of control of the task on screen: the person may change it while the task goes.
+    private val level = levels("Level of the task")
+    private var leveling = false
+    level.valueProperty.addListener((_, _, chosen) =>
+      if !leveling && chosen != null then
+        shown.filter(_.control != chosen).foreach(_ => setting(Pipeline.control(_, chosen)))
+    )
+    private val top = VBox(6, title, Ui.row(Ui.label(process, "muted"), Ui.label("Level:", "muted"), level), stages)
     top.setPadding(Insets(10, 12, 10, 12))
 
     // Left: the tasks.
@@ -103,9 +120,19 @@ object AiScreen:
     asking.setPrefRowCount(3)
     asking.setWrapText(true)
     asking.setAccessibleText("New task")
+    // The level of the new task, the project's unless the person chooses another, with its stages shown before the start.
+    private val newLevel = levels("Level of control")
+    private val plan = Ui.label("", "muted wrap")
+    plan.setAccessibleText("Stages of the level")
+    newLevel.valueProperty.addListener((_, _, chosen) => Option(chosen).foreach(one => plan.setText(planText(one))))
+    private val keepLevel = CheckBox("Keep this level for the project")
+    keepLevel.setAccessibleText("Keep the level for the project")
     private val newBox = VBox(
       6,
       asking,
+      Ui.row(Ui.label("Level:", "field-label"), newLevel),
+      plan,
+      keepLevel,
       Ui.row(
         Ui.button("Start", "primary-button")(startTask(asking.getText)),
         Ui.button("Cancel")(showNew(false))
@@ -114,7 +141,10 @@ object AiScreen:
     private def showNew(on: Boolean): Unit =
       newBox.setVisible(on)
       newBox.setManaged(on)
-      if on then asking.requestFocus()
+      if on then
+        newLevel.setValue(store.level)
+        keepLevel.setSelected(false)
+        asking.requestFocus()
     showNew(false)
     private val left = VBox(
       8,
@@ -157,30 +187,18 @@ object AiScreen:
 
     private val questionsBox = VBox(8)
     questionsBox.setAccessibleText("Questions")
-    private var askedNow = ("", Vector.empty[Int])
+    private var askedNow = ("", Vector.empty[Int], Vector.empty[(Int, String)])
     private def questions(run: Run): Unit =
-      val open = run.questions
-      val key = run.id -> open.map(_.id)
+      val key = PipelineWindow.questionsKey(run)
+      // Made anew only when the questions change, so that an answer being typed stays.
       if key != askedNow then
         askedNow = key
-        questionsBox.getChildren.setAll(open.map { one =>
-          val answer = TextField()
-          answer.setPromptText("Your own answer")
-          answer.setAccessibleText(s"Answer to question ${one.id}")
-          HBox.setHgrow(answer, Priority.ALWAYS)
-          def give(text: String): Unit = act(Pipeline.decide(_, one.id, text))
-          answer.setOnAction(_ => give(answer.getText))
-          val choices = one.options.map(option => Ui.button(option)(give(option)): Node)
-          val card = VBox(
-            6,
-            Ui.label(s"Question ${one.id}: ${one.question}", "window-title wrap"),
-            Ui.row((choices ++ Vector(answer, Ui.button("Answer", "primary-button")(give(answer.getText))))*)
-          )
-          card.getStyleClass.add("chat-bubble")
-          card: Node
-        }.asJava)
-      questionsBox.setVisible(open.nonEmpty)
-      questionsBox.setManaged(open.nonEmpty)
+        questionsBox.getChildren.setAll(
+          PipelineWindow.questionNodes(run, (id, text) => act(Pipeline.decide(_, id, text))).asJava
+        )
+      val any = run.questions.nonEmpty || run.assumptions.nonEmpty
+      questionsBox.setVisible(any)
+      questionsBox.setManaged(any)
 
     private val waitsLabel = Ui.label("", "window-title wrap")
     private val approve = Ui.button("Approve", "primary-button") {
@@ -322,9 +340,16 @@ object AiScreen:
 
     /** A local task from the person's message; it starts at once. */
     def startTask(text: String): Unit =
-      Try(Pipeline.local(text)) match
+      val chosen = Option(newLevel.getValue).getOrElse(store.level)
+      Try(Pipeline.local(text, level = chosen)) match
         case Failure(problem) => say(Pipeline.said(problem))
         case Success(run)     =>
+          if keepLevel.isSelected then
+            saver.execute(() =>
+              Try(store.keepLevel(chosen)).failed.foreach(problem =>
+                Platform.runLater(() => say("The level of the project is not kept: " + InBackground.message(problem)))
+              )
+            )
           asking.clear()
           showNew(false)
           keep(run)
@@ -437,6 +462,10 @@ object AiScreen:
       empty.setVisible(false)
       empty.setManaged(false)
       title.setText(Ui.shown(now.title + (if now.local then "" else s" (GitHub issue, branch ${now.branch})")))
+      leveling = true
+      level.setValue(now.control)
+      leveling = false
+      level.setDisable(now.archived)
       stages.getChildren.setAll(now.steps.zipWithIndex.flatMap((step, at) =>
         Option.when(at > 0)(Ui.label("→", "workflow-arrow"): Node).toVector :+ stage(now, step)
       ).asJava)
@@ -447,6 +476,7 @@ object AiScreen:
       val failed = now.current.filter(step => step.status == Status.Failed && !busy)
       val decide = waiting.orElse(failed)
       val questioning = decide.exists(step => now.questions.exists(_.stage == step.stage))
+      val starting = now.waitsToStart.filter(step => !busy && !step.stage.waitsBefore)
       val ready = waiting.exists(_.stage == Stage.Apply) && now.draft.nonEmpty
       val finishing = Pipeline.unpublished(now)
       gate.setVisible(decide.nonEmpty)
@@ -455,6 +485,9 @@ object AiScreen:
         waitsLabel.setText(Ui.shown(
           if step.status == Status.Failed then s"${step.stage.title} failed: ${step.words}"
           else if questioning then s"${step.stage.title} waits for your answers to its questions"
+          else if starting.nonEmpty then
+            s"${step.stage.title} waits for your approval to start (step by step): it has not begun. " +
+              step.stage.about.capitalize
           else if step.stage.waitsBefore then s"${step.stage.title} waits for your approval before it starts"
           else if step.stage == Stage.Propose then
             "Propose waits for you: read the requirements (right, Requirements) and accept them, have them done " +
@@ -466,11 +499,12 @@ object AiScreen:
         ))
         approve.setText(
           if finishing then Ui.shown("Finish without publishing…")
+          else if starting.nonEmpty then s"Start ${step.stage.title.toLowerCase}"
           else if step.stage == Stage.Propose then "Accept requirements"
           else "Approve"
         )
         approve.setDisable(step.status != Status.Waiting || questioning)
-        redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed)
+        redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed || starting.nonEmpty)
       }
       publish.setVisible(ready)
       publish.setManaged(ready)
@@ -479,7 +513,7 @@ object AiScreen:
       checks.setVisible(failedApply)
       checks.setManaged(failedApply)
       checks.setDisable(!now.allowTests || now.step(Stage.Apply).open.nonEmpty)
-      val fixable = decide.exists(step => !step.stage.waitsBefore)
+      val fixable = decide.exists(step => !step.stage.waitsBefore) && starting.isEmpty
       fix.setVisible(fixable)
       fix.setManaged(fixable)
       send.setDisable(busy)
@@ -594,6 +628,25 @@ object AiScreen:
     questionsBox.setVisible(false)
     questionsBox.setManaged(false)
 
+  /** A chooser of the level of control. */
+  private[forge] def levels(name: String): ComboBox[Control] =
+    val box = ComboBox[Control]()
+    box.getItems.setAll(Control.values*)
+    def cell = new ListCell[Control]:
+      override def updateItem(item: Control, empty: Boolean): Unit =
+        super.updateItem(item, empty)
+        setText(if empty || item == null then null else item.title)
+    box.setCellFactory(_ => cell)
+    box.setButtonCell(cell)
+    box.setAccessibleText(name)
+    box.setTooltip(Tooltip(Control.values.map(one => s"${one.title}: ${one.about}").mkString("\n")))
+    box
+
+  /** The stages of a level as the person reads them before the task starts. */
+  def planText(level: Control): String =
+    (Vector(s"${level.title}: ${level.about}.") ++
+      Pipeline.plan(level).map((stage, how) => s"${stage.title}: $how")).mkString("\n")
+
   /** What the Requirements tab says: the requirements document of the working copy and the decisions. */
   def requirementsText(run: Run): String =
     val file = run.folder + "/requirements.md"
@@ -613,7 +666,10 @@ object AiScreen:
       if run.decisions.isEmpty then "No questions were asked."
       else
         run.decisions.map(one =>
-          s"${one.id}. ${one.question}\n   " + (if one.open then "Not answered yet" else "Decided: " + one.answer)
+          s"${one.id}. ${one.question}\n   " +
+            (if one.open then "Not answered yet"
+             else if one.assumed then "Assumed: " + one.answer
+             else "Decided: " + one.answer)
         ).mkString("\n")
     document + "\n\nDecisions\n" + decided
 

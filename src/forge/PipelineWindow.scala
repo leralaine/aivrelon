@@ -78,6 +78,58 @@ object PipelineWindow:
         true
       case _ => false
 
+  /** What makes the questions of a run drawn anew: the open ones and the assumptions with their answers. */
+  def questionsKey(run: Run): (String, Vector[Int], Vector[(Int, String)]) =
+    (run.id, run.questions.map(_.id), run.assumptions.map(one => one.id -> one.answer))
+
+  /** The questions of a run: the one to answer now, with its options, what each would change and the default; the
+    * others waiting after it; and the assumptions of the Fast level, each of which the person may change. `give`
+    * answers a question by its number.
+    */
+  def questionNodes(run: Run, give: (Int, String) => Unit): Vector[javafx.scene.Node] =
+    def title(one: Pipeline.Decision) =
+      s"Question ${one.id}" + (if one.kind.isEmpty then "" else s" (${one.kind})") + s": ${one.question}"
+    val now = run.question.toVector.map { one =>
+      val answer = TextField()
+      answer.setPromptText("Your own answer")
+      answer.setAccessibleText(s"Answer to question ${one.id}")
+      HBox.setHgrow(answer, Priority.ALWAYS)
+      answer.setOnAction(_ => give(one.id, answer.getText))
+      val choices = one.options.map { option =>
+        val pick = Ui.button(option + (if option == one.default then " (default)" else ""))(give(one.id, option))
+        pick.setAccessibleText(option)
+        val effect = one.effect(option)
+        (if effect.isEmpty then Ui.row(pick) else Ui.row(pick, Ui.label(effect, "muted wrap"))): javafx.scene.Node
+      }
+      val card = VBox(
+        6,
+        (Vector(Ui.label(title(one), "window-title wrap")) ++ choices ++
+          Vector(Ui.row(answer, Ui.button("Answer", "primary-button")(give(one.id, answer.getText)))))*
+      )
+      card.getStyleClass.add("chat-bubble")
+      card: javafx.scene.Node
+    }
+    val waiting = run.questions.drop(1)
+    val later = Option.when(waiting.nonEmpty) {
+      val list = Ui.label(waiting.map(title).mkString("Waiting after it:\n", "\n", ""), "muted wrap")
+      list.setAccessibleText("Waiting questions")
+      list: javafx.scene.Node
+    }
+    val assumed = run.assumptions.map { one =>
+      val change = TextField()
+      change.setPromptText("Another answer")
+      change.setAccessibleText(s"Change assumption ${one.id}")
+      change.setOnAction(_ => give(one.id, change.getText))
+      HBox.setHgrow(change, Priority.ALWAYS)
+      val said = Ui.label(
+        s"Assumed ${one.id}" + (if one.kind.isEmpty then "" else s" (${one.kind})") +
+          s": ${one.question} — ${one.answer}",
+        "wrap"
+      )
+      VBox(4, said, change): javafx.scene.Node
+    }
+    now ++ later ++ assumed
+
   /** A message of a run's dialog as the window shows it. */
   def line(turn: ChatTurn): String =
     val who = turn.role match
@@ -128,8 +180,33 @@ object PipelineWindow:
     message.setPromptText("Or describe a task: Add search to the settings")
     message.setAccessibleText("Task")
     HBox.setHgrow(message, Priority.ALWAYS)
+    // The level of control of a new run, the project's unless the person chooses another.
+    val level = AiScreen.levels("Level of control")
+    level.setValue(store.level)
+    val keepLevel = CheckBox("Keep for the project")
+    keepLevel.setAccessibleText("Keep the level for the project")
+    val plan = Ui.label("", "muted wrap")
+    plan.setAccessibleText("Stages of the level")
+    plan.setText(AiScreen.planText(level.getValue).linesIterator.next())
+    level.valueProperty.addListener((_, _, chosen) =>
+      Option(chosen).foreach { one =>
+        plan.setText(AiScreen.planText(one).linesIterator.next())
+        plan.setTooltip(Tooltip(AiScreen.planText(one)))
+      }
+    )
+    plan.setTooltip(Tooltip(AiScreen.planText(level.getValue)))
+    def chosenLevel(): Pipeline.Control =
+      val chosen = Option(level.getValue).getOrElse(store.level)
+      if keepLevel.isSelected then
+        saver.execute(() =>
+          Try(store.keepLevel(chosen)).failed.foreach(problem =>
+            Platform.runLater(() => say("The level of the project is not kept: " + InBackground.message(problem)))
+          )
+        )
+      chosen
+
     def startTask(text: String): Unit =
-      Try(Pipeline.local(text)) match
+      Try(Pipeline.local(text, level = chosenLevel())) match
         case Failure(problem) => say(Pipeline.said(problem))
         case Success(run)     =>
           message.clear()
@@ -143,31 +220,19 @@ object PipelineWindow:
     // Questions of the AI: each waits for an answer, one of its options or the person's own words.
     val questionsBox = VBox(8)
     questionsBox.setAccessibleText("Questions")
-    var askedNow = ("", Vector.empty[Int])
+    var askedNow = ("", Vector.empty[Int], Vector.empty[(Int, String)])
     def questions(run: Run): Unit =
-      val open = run.questions
-      val key = run.id -> open.map(_.id)
+      val key = PipelineWindow.questionsKey(run)
       // Made anew only when the questions change, so that an answer being typed stays.
       if key != askedNow then
         askedNow = key
-        questionsBox.getChildren.setAll(open.map { one =>
-          val answer = TextField()
-          answer.setPromptText("Your answer")
-          answer.setAccessibleText(s"Answer to question ${one.id}")
-          HBox.setHgrow(answer, Priority.ALWAYS)
-          def give(text: String): Unit =
-            if shown.exists(Pipeline.underWay) then say("Wait until the stage ends")
-            else act(Pipeline.decide(_, one.id, text))
-          answer.setOnAction(_ => give(answer.getText))
-          val choices = one.options.map(option => Ui.button(option)(give(option)): Node)
-          VBox(
-            4,
-            Ui.label(s"Question ${one.id}: ${one.question}", "window-title wrap"),
-            Ui.row((choices ++ Vector(answer, Ui.button("Answer", "primary-button")(give(answer.getText))))*)
-          ): Node
-        }.asJava)
-      questionsBox.setVisible(open.nonEmpty)
-      questionsBox.setManaged(open.nonEmpty)
+        def give(id: Int, text: String): Unit =
+          if shown.exists(Pipeline.underWay) then say("Wait until the stage ends")
+          else act(Pipeline.decide(_, id, text))
+        questionsBox.getChildren.setAll(PipelineWindow.questionNodes(run, give).asJava)
+      val any = run.questions.nonEmpty || run.assumptions.nonEmpty
+      questionsBox.setVisible(any)
+      questionsBox.setManaged(any)
 
     // The dialog of the run, and a message to add to it.
     val dialog = TextArea()
@@ -495,12 +560,16 @@ object PipelineWindow:
         if finishing then Tooltip("Ends apply without pushing; the commit stays on the local branch") else null
       )
       val questioning = decide.exists(step => now.questions.exists(_.stage == step.stage))
+      val starting = now.waitsToStart.filter(step => !busy && !step.stage.waitsBefore)
+      if starting.nonEmpty then approve.setText("Start " + starting.get.stage.title.toLowerCase)
       decide.foreach { step =>
         asking.setText(
           if step.status == Status.Failed then s"${step.stage.title} failed: ${step.words}"
           else if questioning then
             s"${step.stage.title} waits for your answers: the AI asked ${now.questions.size} " +
-              (if now.questions.size == 1 then "question" else "questions") + ", below"
+              (if now.questions.size == 1 then "question" else "questions") + ", one at a time, below"
+          else if starting.nonEmpty then
+            s"${step.stage.title} waits for your approval to start (step by step): it has not begun"
           else if ready && now.local then
             "Apply waits for you: the checks passed and the work is committed locally, nothing is pushed. Publish " +
               "pushes the branch (a local task opens no pull request); or finish without publishing, have it done " +
@@ -513,8 +582,8 @@ object PipelineWindow:
           else s"${step.stage.title} waits for you: approve it, have it done again, or write remarks"
         )
         approve.setDisable(step.status != Status.Waiting || questioning)
-        redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed)
-        remarks.setDisable(step.stage.waitsBefore)
+        redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed || starting.nonEmpty)
+        remarks.setDisable(step.stage.waitsBefore || starting.nonEmpty)
       }
       allow.setSelected(now.allowTests)
       if minutes.getValue.intValue != now.reviewMinutes then minutes.getValueFactory.setValue(now.reviewMinutes)
@@ -552,9 +621,10 @@ object PipelineWindow:
         case Some(issue) =>
           say(s"Reading issue #${issue.number}…")
           val name = branch.getText.trim
+          val chosen = chosenLevel()
           InBackground {
             val full = hands.issue(issue.number)
-            val run = Pipeline.create(full, hands.repo, name)
+            val run = Pipeline.create(full, hands.repo, name, level = chosen)
             store.save(run)
             run
           } {
@@ -602,6 +672,7 @@ object PipelineWindow:
       10,
       Ui.row(Ui.label("Issue:", "muted"), issues, load, Ui.label("Branch:", "muted"), branch, begin),
       Ui.row(Ui.label("Task:", "muted"), message, startLocal),
+      Ui.row(Ui.label("Level of a new run:", "muted"), level, keepLevel, plan),
       Ui.row(Ui.label("Pipeline:", "muted"), runs),
       scroll,
       gate,

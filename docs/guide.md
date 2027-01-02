@@ -97,7 +97,7 @@ they were, and the AI screen keeps its task, the chosen change and its tab.
 - **Top**: the task's title, its process (the built-in one: explore → propose → apply → archive) and its stages, each
   with a colour and a word: Done, Running, Needs your decision, Failed, Not started.
 - **Left**: the project's tasks, active and finished, and **New task**, which starts a local task from a message (see
-  Tools → Issue to Pull Request below).
+  Tools → Issue to Pull Request below) at a level of control, shown with its stages before the start.
 - **Centre**: the dialog of the task, its open questions with their options and an answer field, what waits for you
   (**Accept requirements**, **Approve**, **Redo**, **Publish**, **Run checks**, **Finish without publishing…**), a message
   field with **Send** (kept in the dialog for the next question to the AI) and **Ask the AI to fix** (a remark on the
@@ -108,6 +108,20 @@ they were, and the AI screen keeps its task, the chosen change and its tab.
   the project when another one is open), **Checks** (Allow tests, apply's last check and the Feature Passport state of
   each criterion), **Preview** (aivrelon has no preview of the running app yet: it says so, and **Open working copy**
   opens the copy where Run starts it).
+
+**Level of control.** Each task has one, chosen apart from the form of its requirements, which is the same at every
+level:
+
+- **Fast**: explore, propose and apply go on by themselves. A question is not asked: the AI's default becomes an
+  assumption, shown in the dialog, the questions and the requirements, and you can change it.
+- **Approved** (the default): propose waits until you accept the requirements and the plan, and apply waits after its
+  work.
+- **Step by step**: every stage waits for you before it starts (**Start explore**, …) and again after its work. Apply
+  makes one round and tries nothing again by itself.
+
+A new task takes the project's level (`.aivrelon/pipelines/level`). New task, and the Issue to Pull Request window
+for its new runs, may choose another one and keep it as the project's level. **Level** at the top changes the level of
+the task on screen. Publishing is always a step of its own, and merging stays yours.
 
 The tasks are the pipeline's, kept in `.aivrelon/pipelines`; in a working copy (a linked Git worktree) the AI screen
 shows the tasks of its main checkout. A decision on a task that the other view (the Issue to Pull Request window or
@@ -435,9 +449,11 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   apply, so start only from an issue you trust.
   **A local task** needs neither an issue nor GitHub: write what you want in the **Task** field ("Add search to the
   settings") and press **Start task**, or type `/task <message>` in the assistant. The task gets the branch
-  `task-<words>-<letters>`, and its stages run as above, with one difference each: explore and propose may ask you up
-  to three questions at a time, with options; the stage waits (also when the AI goes on) until you answer, and
-  answering the last question of explore lets the run go on. Propose writes one requirements document,
+  `task-<words>-<letters>`, and its stages run as above, with one difference each: explore and propose may ask you
+  questions, only where the answer changes the result (behaviour, compatibility, data access or cost). Each question
+  shows its options, what each would change and the default. You answer one at a time; the others wait in a list
+  under it. The stage waits (also when the AI goes on) until you answer, and answering the last question of explore
+  lets the run go on. Propose writes one requirements document,
   `specs/<branch>/requirements.md`, in the form of Specs (`## R-1` with `- AC-1.1` criteria) and its decisions, not
   `spec.md`. The task keeps its dialog (your message, the AI's words, questions, answers, remarks, approvals and your
   **Send** messages), and each question to the AI carries it with the decisions. Publish only pushes its branch; no

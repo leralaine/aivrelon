@@ -41,7 +41,12 @@ class AiScreenTest extends UiSuite:
               progress.keep(Pipeline.ask(
                 _,
                 stage,
-                Vector("What is shown on a match?" -> Vector("Only the matches", "The whole section"))
+                Vector(Pipeline.Asked(
+                  "What is shown on a match?",
+                  "behaviour",
+                  Vector("Only the matches", "The whole section"),
+                  Vector("fewer settings on the screen", "every setting of a matching section")
+                ))
               ))
             Outcome(None, "Explored")
           case Stage.Propose =>
@@ -102,7 +107,8 @@ class AiScreenTest extends UiSuite:
     assertEquals(on(stage(view, "Explore")), "Stage Explore, Needs your decision")
     assert(on(said(view, "Add search to the settings")), "the title")
     assert(on(said(view, AiScreen.process.take(20))))
-    assert(on(said(view, "Question 1: What is shown on a match?")))
+    assert(on(said(view, "Question 1 (behaviour): What is shown on a match?")))
+    assert(on(said(view, "fewer settings on the screen")), "what an answer changes")
     assert(on(nodes(view).collectFirst { case b: Button if b.getText == "Approve" => b.isDisabled }.contains(true)))
 
     press(view, "Only the matches")
@@ -205,9 +211,91 @@ class AiScreenTest extends UiSuite:
     waitFor("the dialog shows the new turn")(bubble("You: From the screen") && bubble("You: From the window"))
 
     store.save(Pipeline.message(store.find(started.id).get, "Again from the window"))
-    on(nodes(view).collectFirst { case box: javafx.scene.control.CheckBox => box }.get.fire())
+    on(nodes(view).collectFirst {
+      case box: javafx.scene.control.CheckBox if box.getText.startsWith("Allow tests") => box
+    }.get.fire())
     waitFor("the setting is saved onto the latest run")(store.find(started.id).exists(run =>
       run.allowTests && run.chat.last.text == "Again from the window"
     ))
     on(screen.close())
+  }
+
+  private def levelBox(view: Node, name: String) =
+    nodes(view).collectFirst {
+      case box: javafx.scene.control.ComboBox[?] if box.getAccessibleText == name =>
+        box.asInstanceOf[javafx.scene.control.ComboBox[Pipeline.Control]]
+    }.get
+
+  test("a new task takes the project's level and shows its stages; step by step, explore waits before it starts") {
+    val root = Files.createTempDirectory("aivrelon-ai-screen").toRealPath()
+    Pipeline.Store(root).keepLevel(Pipeline.Control.StepByStep)
+    val hands = Played()
+    val screen = on(AiScreen.Screen(root, hands))
+    val view = shown(screen.node)
+    press(view, "New task")
+    assertEquals(on(levelBox(view, "Level of control").getValue), Pipeline.Control.StepByStep)
+    def plan = on(labels(view).find(_.getAccessibleText == "Stages of the level").get.getText)
+    assert(plan.contains("Explore: waits for you before it starts and after its work"), plan)
+    on(levelBox(view, "Level of control").setValue(Pipeline.Control.Fast))
+    assert(plan.startsWith("Fast: a short look at the project"), plan)
+    assert(plan.contains("Propose: goes on by itself; a question becomes an assumption you can change"), plan)
+    on(levelBox(view, "Level of control").setValue(Pipeline.Control.StepByStep))
+    on(area(view, "New task").setText("Add search to the settings"))
+    press(view, "Start")
+    waitFor("explore waits to start")(said(view, "Explore waits for your approval to start"))
+    assertEquals(hands.done, Vector.empty)
+    assertEquals(on(levelBox(view, "Level of the task").getValue), Pipeline.Control.StepByStep)
+    press(view, "Start explore")
+    waitFor("explore asks")(said(view, "Explore waits for your answers to its questions"))
+    assertEquals(hands.done, Vector(Stage.Explore))
+    on(screen.close())
+  }
+
+  test("one question at a time: the others wait in a list, and Fast shows its assumptions") {
+    val root = Files.createTempDirectory("aivrelon-ai-screen").toRealPath()
+    val store = Pipeline.Store(root)
+    val asked = Pipeline.ask(
+      Pipeline.local("Add search to the settings"),
+      Stage.Explore,
+      Vector(
+        Pipeline.Asked(
+          "Which screen?",
+          "behaviour",
+          Vector("Settings", "Everywhere"),
+          Vector("one screen", ""),
+          "Settings"
+        ),
+        Pipeline.Asked("Index the plugins too?", "cost", Vector("Yes", "No"))
+      )
+    )
+    store.save(asked)
+    val screen = on(AiScreen.Screen(root, Played()))
+    val view = shown(screen.node)
+    waitFor("the first question is shown")(said(view, "Question 1 (behaviour): Which screen?"))
+    def buttons = on(nodes(view).collect { case b: Button => b.getText }.toVector)
+    assert(buttons.contains("Settings (default)") && !buttons.contains("Yes"), buttons.toString)
+    assert(on(labels(view).exists(label =>
+      label.getAccessibleText == "Waiting questions" &&
+        label.getText.contains("Question 2 (cost): Index the plugins too?")
+    )))
+    press(view, "Settings (default)")
+    waitFor("the second question comes")(said(view, "Question 2 (cost): Index the plugins too?"))
+    waitFor("the answer is saved")(store.find(asked.id).exists(_.decisions.map(_.answer) == Vector("Settings", "")))
+    on(screen.close())
+
+    val fast = Files.createTempDirectory("aivrelon-ai-screen").toRealPath()
+    Pipeline.Store(fast).save(Pipeline.ask(
+      Pipeline.local("Add search to the settings", level = Pipeline.Control.Fast),
+      Stage.Explore,
+      Vector(Pipeline.Asked("Which screen?", "behaviour", Vector("Settings", "Everywhere"), default = "Everywhere"))
+    ))
+    val second = on(AiScreen.Screen(fast, Played()))
+    val shownFast = shown(second.node)
+    waitFor("the assumption is shown")(said(shownFast, "Assumed 1 (behaviour): Which screen? — Everywhere"))
+    tab(shownFast, "Requirements")
+    waitFor("the requirements say it is assumed")(area(
+      shownFast,
+      "Requirements"
+    ).getText.contains("Assumed: Everywhere"))
+    on(second.close())
   }

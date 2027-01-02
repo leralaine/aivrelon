@@ -243,7 +243,9 @@ class PipelineWorkTest extends munit.FunSuite:
     val ai = Played { asked =>
       if asked.contains("Explore.") then
         changes("specs/task-count/explore.md" -> "app.txt holds the count\n")().stripSuffix("}") +
-          s""", "questions": [{"question": ${quoted("Count in words or digits?")}, "options": ["Words", "Digits"]}]}"""
+          s""", "questions": [{"question": ${quoted("Count in words or digits?")}, "kind": "behaviour", """ +
+          """"options": [{"answer": "Words", "changes": "app.txt says three"}, "Digits"], "default": "Digits"}, """ +
+          """{"question": "Call the file count.txt?", "kind": "naming", "options": ["Yes", "No"]}]}"""
       else if asked.contains("Propose.") then
         proposals += 1
         // The first requirements are not ones Specs reads: they go back with the reason.
@@ -266,8 +268,21 @@ class PipelineWorkTest extends munit.FunSuite:
     run = Pipeline.drive(run, work, store.save)
     assertEquals(run.waiting.map(_.stage), Some(Stage.Explore), run.journal.mkString("\n"))
     assertEquals(
-      run.questions.map(q => (q.question, q.options)),
-      Vector(("Count in words or digits?", Vector("Words", "Digits")))
+      run.questions.map(q => (q.question, q.kind, q.options, q.effects, q.default)),
+      Vector((
+        "Count in words or digits?",
+        "behaviour",
+        Vector("Words", "Digits"),
+        Vector("app.txt says three", ""),
+        "Digits"
+      ))
+    )
+    // A question that changes nothing of the result is not asked.
+    assert(
+      run.journal.exists(
+        _.text.endsWith("not about behaviour, compatibility, data access, cost: Call the file count.txt?")
+      ),
+      run.journal.mkString("\n")
     )
     val explored = ai.asked.head
     assert(explored.contains("You make a task the person gave in aivrelon"), explored)
@@ -595,4 +610,58 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(checked.size, 1)
     assert(checked.head.contains("src/app.txt") && checked.head.contains("specs/issue-7/done.md"), checked.toString)
     assertEquals(again.draft, git(copy, "rev-parse", "HEAD").trim)
+  }
+
+  test("questions parse in their form and in the old one") {
+    val said =
+      """Here: {"title": "x", "changes": [], "questions": ["Plain?", {"question": "Keep the old keys?", "kind": "compatibility",
+        |"options": [{"answer": "Keep", "changes": "old settings still work"}, {"answer": "Drop"}, 7], "default": "Keep"},
+        |{"question": "Words?", "options": ["Yes", "No"]}, {"kind": "cost"}]}""".stripMargin
+    assertEquals(
+      PipelineWork.questions(said),
+      Vector(
+        Pipeline.Asked("Plain?", ""),
+        Pipeline.Asked(
+          "Keep the old keys?",
+          "compatibility",
+          Vector("Keep", "Drop", "7"),
+          Vector("old settings still work", "", ""),
+          "Keep"
+        ),
+        Pipeline.Asked("Words?", "", Vector("Yes", "No"), Vector("", "")),
+        Pipeline.Asked("", "cost")
+      )
+    )
+    assertEquals(PipelineWork.questions("no json"), Vector.empty)
+  }
+
+  test("step by step: every stage waits to start, and apply makes one round, so a failing check waits for the person") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    var checks = 0
+    val check: Path => (String, Option[Boolean]) = _ =>
+      checks += 1
+      "0 of 1 passed" -> Some(false)
+    val work = PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), check = check)
+    var run = Pipeline.drive(
+      Pipeline.create(issue, "o/r", level = Pipeline.Control.StepByStep).copy(allowTests = true),
+      work,
+      _ => ()
+    )
+    assertEquals(run.waitsToStart.map(_.stage), Some(Stage.Explore))
+    assertEquals(ai.asked, Vector.empty)
+    // Explore and propose: a start and an approval each, then apply's start.
+    for _ <- 1 to 5 do
+      run = Pipeline.drive(Pipeline.approve(run, run.waiting.get.stage), work, _ => ())
+    val apply = run.step(Stage.Apply)
+    assertEquals(apply.status, Status.Failed, run.journal.mkString("\n"))
+    assert(apply.words.startsWith("The tests did not pass: 0 of 1 passed"), apply.words)
+    assertEquals(checks, 1)
+    assertEquals(ai.asked.count(_.contains("Apply. Make the change")), 1)
   }

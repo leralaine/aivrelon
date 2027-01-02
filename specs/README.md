@@ -176,3 +176,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-172](aivrelon-172/spec.md) | Run checks on the draft without asking the AI | Merged |
 | [aivrelon-173](aivrelon-173/spec.md) | Local AI task from a plain message | Done, not merged |
 | [aivrelon-174](aivrelon-174/spec.md) | IDE / AI mode switch | Done, not merged |
+| [aivrelon-182](aivrelon-182/spec.md) | Level of control and questions that matter | Done, not merged |

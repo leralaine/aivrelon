@@ -34,6 +34,44 @@ object Pipeline:
   /** The switches nobody changed: the person reads the proposal, and the pull request before it may be merged. */
   def trustedAtFirst(stage: Stage): Boolean = stage == Stage.Explore || stage == Stage.Archive
 
+  /** How much the person controls a run, chosen for the project and for each task apart from the format of its
+    * requirements, which is the same at every level.
+    */
+  enum Control:
+    case Fast, Approved, StepByStep
+    def title: String = this match
+      case Fast       => "Fast"
+      case Approved   => "Approved"
+      case StepByStep => "Step by step"
+    def about: String = this match
+      case Fast       => "a short look at the project, then the code; assumptions are shown, not asked"
+      case Approved   => "the requirements and the plan are approved before the code"
+      case StepByStep => "every stage is approved before it starts and after its work"
+
+    /** Whether the stage goes on by itself after its work at this level. */
+    def trusts(stage: Stage): Boolean = this match
+      case Fast       => true
+      case Approved   => trustedAtFirst(stage)
+      case StepByStep => false
+
+  object Control:
+    def named(name: String): Option[Control] = Control.values.find(one => one.toString == name || one.title == name)
+
+  /** What each stage does at a level, as the person reads it before the task starts. */
+  def plan(level: Control): Vector[(Stage, String)] = Stage.values.toVector.map { stage =>
+    val how = level match
+      case Control.StepByStep          => "waits for you before it starts and after its work"
+      case _ if stage == Stage.Archive =>
+        "puts the task away when apply is finished; merging stays yours"
+      case Control.Fast if stage == Stage.Apply =>
+        "writes and checks the code by itself, then waits for Publish or Finish"
+      case Control.Fast                => "goes on by itself; a question becomes an assumption you can change"
+      case _ if level.trusts(stage)    => "goes on by itself; an open question makes it wait for your answer"
+      case _ if stage == Stage.Propose => "waits until you accept the requirements and the plan"
+      case _                           => "waits for your approval after its work"
+    stage -> how
+  }
+
   val person = "person"
 
   /** `from` is `person`, the login of a bot, `tests` or `check <name>`. A remark of a review thread knows the thread,
@@ -50,7 +88,7 @@ object Pipeline:
   ):
     def open: Boolean = answer.isBlank || !fixed
 
-  /** `cleared`: a person approved archive before it started. */
+  /** `cleared`: the wait before the stage is behind it: a person approved its start, or it has begun its work. */
   case class Step(
     stage: Stage,
     trusted: Boolean,
@@ -74,9 +112,28 @@ object Pipeline:
     stage: Stage,
     options: Vector[String] = Vector.empty,
     answer: String = "",
-    time: Long = 0
+    time: Long = 0,
+    kind: String = "",
+    effects: Vector[String] = Vector.empty,
+    default: String = "",
+    assumed: Boolean = false
   ):
     def open: Boolean = answer.isBlank
+
+    /** What the option would change, as the AI said it; empty when it did not. */
+    def effect(option: String): String = effects.lift(options.indexOf(option)).getOrElse("")
+
+  /** A question as the AI asks it: its kind, its options with what each would change, and its default. */
+  case class Asked(
+    question: String,
+    kind: String,
+    options: Vector[String] = Vector.empty,
+    effects: Vector[String] = Vector.empty,
+    default: String = ""
+  )
+
+  /** The kinds of question whose answer changes the result: the AI asks about nothing else. */
+  val kinds: Vector[String] = Vector("behaviour", "compatibility", "data access", "cost")
 
   /** `repo` is owner/name on GitHub, empty when the project has none; `base` is the branch the pull request goes into.
     * `seen` are the review comments already taken as remarks. `publish`: the person allowed the push and the pull
@@ -106,10 +163,18 @@ object Pipeline:
     recheck: Boolean = false,
     local: Boolean = false,
     decisions: Vector[Decision] = Vector.empty,
-    chat: Vector[ChatTurn] = Vector.empty
+    chat: Vector[ChatTurn] = Vector.empty,
+    control: Control = Control.Approved
   ):
     def step(stage: Stage): Step = steps.find(_.stage == stage).get
     def questions: Vector[Decision] = decisions.filter(_.open)
+
+    /** The one question the person answers now; the other open ones wait after it. */
+    def question: Option[Decision] = questions.headOption
+    def assumptions: Vector[Decision] = decisions.filter(_.assumed)
+
+    /** The stage that waits for the person before it starts: its work has not begun. */
+    def waitsToStart: Option[Step] = waiting.filter(step => startsAfterApproval(this, step.stage) && !step.cleared)
 
     /** The first stage that has not passed. */
     def current: Option[Step] = steps.find(_.status != Status.Passed)
@@ -147,7 +212,12 @@ object Pipeline:
     * whole message its request and the first message of its dialog. Publish pushes its branch; no pull request is
     * opened, as there is no issue it closes.
     */
-  def local(message: String, branch: String = "", now: Long = System.currentTimeMillis()): Run =
+  def local(
+    message: String,
+    branch: String = "",
+    now: Long = System.currentTimeMillis(),
+    level: Control = Control.Approved
+  ): Run =
     val text = message.trim
     require(text.nonEmpty, "Write what the task should do first")
     val title = Foreign.plain(text.linesIterator.map(_.trim).find(_.nonEmpty).get).take(100)
@@ -161,7 +231,15 @@ object Pipeline:
       created = now,
       local = true
     )
-    talk(note(run, Stage.Explore, "created from a message of the person", now), ChatTurn.Role.Person, text)
+    talk(
+      note(leveled(run, level), Stage.Explore, s"created from a message of the person, level ${level.title}", now),
+      ChatTurn.Role.Person,
+      text
+    )
+
+  /** A new run at a level: its control and the trust of its stages. */
+  private def leveled(run: Run, level: Control): Run =
+    run.copy(control = level, steps = run.steps.map(step => step.copy(trusted = level.trusts(step.stage))))
 
   private def requireBranch(name: String): Unit =
     require(
@@ -169,14 +247,23 @@ object Pipeline:
       "Not a name for a branch: " + name
     )
 
-  def create(issue: Issue, repo: String, branch: String = "", base: String = "", now: Long = System.currentTimeMillis())
-    : Run =
+  def create(
+    issue: Issue,
+    repo: String,
+    branch: String = "",
+    base: String = "",
+    now: Long = System.currentTimeMillis(),
+    level: Control = Control.Approved
+  ): Run =
     val name = if branch.isBlank then branchFor(issue) else branch.trim
     requireBranch(name)
     note(
-      Run(s"${issue.number}-${java.lang.Long.toString(now, 36)}", issue, repo, name, base, created = now),
+      leveled(
+        Run(s"${issue.number}-${java.lang.Long.toString(now, 36)}", issue, repo, name, base, created = now),
+        level
+      ),
       Stage.Explore,
-      "created for " + issue.url,
+      "created for " + issue.url + (if level == Control.Approved then "" else ", level " + level.title),
       now
     )
 
@@ -184,6 +271,33 @@ object Pipeline:
     run.copy(steps = run.steps.map(step => if step.stage == stage then edit(step) else step))
 
   def trust(run: Run, stage: Stage, trusted: Boolean): Run = change(run, stage)(_.copy(trusted = trusted))
+
+  /** Whether the stage waits for the person before it starts: archive always, every stage step by step. */
+  def startsAfterApproval(run: Run, stage: Stage): Boolean = stage.waitsBefore || run.control == Control.StepByStep
+
+  /** The level of control of a run: the stages that have not passed trust the AI as the level says. A stage that waits
+    * to start at a level with no such wait may start.
+    */
+  def control(run: Run, level: Control): Run =
+    if run.control == level && run.steps.forall(step =>
+        step.status == Status.Passed || step.trusted == level.trusts(
+          step.stage
+        )
+      )
+    then run
+    else
+      val set = run.copy(
+        control = level,
+        steps = run.steps.map(step =>
+          if step.status == Status.Passed then step
+          else
+            val before = step.status == Status.Waiting && !step.cleared && startsAfterApproval(run, step.stage) &&
+              !step.stage.waitsBefore && level != Control.StepByStep
+            step.copy(trusted = level.trusts(step.stage), status = if before then Status.Pending else step.status)
+        )
+      )
+      if run.control == level then set
+      else note(set, run.current.fold(Stage.Archive)(_.stage), "level of control: " + level.title.toLowerCase)
 
   /** What a stage did. `problem` makes it fail; otherwise a remark still open makes it fail too, because the AI may not
     * ask for approval while one is. A trusted stage passes, an untrusted one waits; `waits` makes a trusted one wait.
@@ -240,33 +354,66 @@ object Pipeline:
   /** Most questions the AI may ask in one answer: the person answers one decision at a time, not a questionnaire. */
   val mostQuestions = 3
 
-  /** Questions the AI asked at a stage, numbered after the ones the run has; a question it asked before and is still
-    * open is not asked twice. Each goes into the dialog.
+  /** Questions the AI asked at a stage, numbered after the ones the run has. A question it asked before and is still
+    * open is not asked twice; one whose kind is not in `kinds` is not asked at all, and the journal says so. The
+    * default is one of the options, the first when the AI named none. At the Fast level a question is not asked: its
+    * default is taken as an assumption that the person may change later. Each goes into the dialog.
     */
-  def ask(run: Run, stage: Stage, questions: Vector[(String, Vector[String])]): Run =
+  def ask(run: Run, stage: Stage, questions: Vector[Asked], now: Long = System.currentTimeMillis()): Run =
     val first = run.decisions.map(_.id).maxOption.getOrElse(0) + 1
     val known = run.questions.map(_.question).toSet
-    val fresh = questions.map((text, options) => Foreign.plain(text).trim.take(500) -> options)
-      .filter((text, _) => text.nonEmpty && !known(text)).distinctBy(_._1).take(mostQuestions).zipWithIndex
-      .map { case ((text, options), at) =>
-        Decision(
-          first + at,
-          text,
-          stage,
-          options.map(one => Foreign.plain(one).trim.take(200)).filter(_.nonEmpty).distinct.take(6)
-        )
-      }
-    if fresh.isEmpty then run
+    val cleaned = questions.map { one =>
+      val pairs = one.options.zipAll(one.effects, "", "")
+        .map((option, effect) => Foreign.plain(option).trim.take(200) -> Foreign.plain(effect).trim.take(300))
+        .filter(_._1.nonEmpty).distinctBy(_._1).take(6)
+      val default = Foreign.plain(one.default).trim
+      Asked(
+        Foreign.plain(one.question).trim.take(500),
+        one.kind.trim.toLowerCase,
+        pairs.map(_._1),
+        pairs.map(_._2),
+        pairs.map(_._1).find(_ == default).orElse(pairs.headOption.map(_._1)).getOrElse("")
+      )
+    }.filter(one => one.question.nonEmpty && !known(one.question)).distinctBy(_.question)
+    val (kept, dropped) = cleaned.partition(one => kinds.contains(one.kind))
+    val fast = run.control == Control.Fast
+    val fresh = kept.take(mostQuestions).zipWithIndex.map { (one, at) =>
+      val decision = Decision(
+        first + at,
+        one.question,
+        stage,
+        one.options,
+        kind = one.kind,
+        effects = one.effects,
+        default = one.default
+      )
+      if fast then decision.copy(answer = assumption(decision), time = now, assumed = true) else decision
+    }
+    val told = dropped.foldLeft(run)((was, one) =>
+      note(was, stage, s"question not asked, it is not about ${kinds.mkString(", ")}: ${one.question.take(200)}", now)
+    )
+    if fresh.isEmpty then told
     else
-      val more = fresh.foldLeft(run.copy(decisions = run.decisions ++ fresh))((was, one) =>
+      val more = fresh.foldLeft(told.copy(decisions = told.decisions ++ fresh))((was, one) =>
         talk(
           was,
           ChatTurn.Role.Agent,
-          s"Question ${one.id}: ${one.question}" +
-            (if one.options.isEmpty then "" else one.options.mkString("\nOptions: ", " · ", ""))
+          if one.assumed then s"Assumed for question ${one.id} (${one.kind}): ${one.question}\nAssumed: ${one.answer}"
+          else
+            s"Question ${one.id} (${one.kind}): ${one.question}" +
+              (if one.options.isEmpty then ""
+               else
+                 one.options.map(option =>
+                   option + Option(one.effect(option)).filter(_.nonEmpty).fold("")(" — " + _) +
+                     (if option == one.default then " (default)" else "")
+                 ).mkString("\nOptions: ", " · ", ""))
         )
       )
-      note(more, stage, s"${fresh.size} questions for the person")
+      note(more, stage, if fast then s"${fresh.size} assumptions" else s"${fresh.size} questions for the person", now)
+
+  /** What the Fast level takes for an answer: the default, or the AI's own judgement when it gave no options. */
+  def assumption(question: Decision): String =
+    if question.default.nonEmpty then question.default else "No default given: the AI decides"
 
   /** The person's answer to a question: a decision, kept with its time. An answer may be changed later; the journal
     * keeps the old one. When the last open question of a trusted explore or propose that waited only for answers is
@@ -277,12 +424,18 @@ object Pipeline:
     val one = run.decisions.find(_.id == id).getOrElse(throw IllegalArgumentException(s"There is no question $id"))
     val said = answer.trim
     require(said.nonEmpty, "Write the answer first")
-    val changed = run.decisions.map(d => if d.id == id then d.copy(answer = said, time = now) else d)
+    // One open question at a time: the others wait their turn. A decision or an assumption may change at any time.
+    run.question.filter(first => one.open && first.id != id).foreach(first =>
+      throw IllegalArgumentException(s"Answer question ${first.id} first: the others wait after it")
+    )
+    val changed = run.decisions.map(d => if d.id == id then d.copy(answer = said, time = now, assumed = false) else d)
     val decided = talk(
       note(
         run.copy(decisions = changed),
         one.stage,
-        if one.open then s"question $id answered" else s"decision $id changed, it was: ${one.answer.take(200)}",
+        if one.open then s"question $id answered"
+        else if one.assumed then s"assumption $id changed, it was: ${one.answer.take(200)}"
+        else s"decision $id changed, it was: ${one.answer.take(200)}",
         now
       ),
       ChatTurn.Role.Person,
@@ -313,7 +466,17 @@ object Pipeline:
     val step = asked(run, stage, Set(Status.Waiting), "approved")
     require(step.open.isEmpty, "A remark is still open")
     require(!run.questions.exists(_.stage == stage), "A question is still open: answer it first")
-    if stage.waitsBefore then
+    if run.waitsToStart.exists(_.stage == stage) && !stage.waitsBefore then
+      note(
+        talk(
+          change(run, stage)(_.copy(status = Status.Pending, cleared = true, words = "")),
+          ChatTurn.Role.Person,
+          s"Start ${stage.title.toLowerCase}."
+        ),
+        stage,
+        "approved to start"
+      )
+    else if stage.waitsBefore then
       note(
         talk(
           change(run, stage)(_.copy(status = Status.Pending, cleared = true)),
@@ -380,6 +543,7 @@ object Pipeline:
 
   /** The stage starts again from its beginning; its remarks are dropped. */
   def redo(run: Run, stage: Stage): Run =
+    require(!run.waitsToStart.exists(_.stage == stage), s"${stage.title} has not started: approve it to start")
     // Archive is tried again only when it failed, for example over a file left in the working copy.
     asked(
       run,
@@ -398,7 +562,8 @@ object Pipeline:
           words = "",
           remarks = Vector.empty,
           attempts = step.attempts + 1,
-          cleared = step.cleared || stage.waitsBefore
+          // Asking for it again is the approval to start it.
+          cleared = step.cleared || startsAfterApproval(run, stage)
         )
       ),
       stage,
@@ -408,6 +573,7 @@ object Pipeline:
   /** Remarks of the person: the stage works again and must answer each of them. */
   def remark(run: Run, stage: Stage, texts: Vector[String]): Run =
     require(!stage.waitsBefore, "Archive takes no remarks")
+    require(!run.waitsToStart.exists(_.stage == stage), s"${stage.title} has not started: approve it to start")
     asked(run, stage, Set(Status.Waiting, Status.Failed), "given remarks")
     val written = texts.map(_.trim).filter(_.nonEmpty)
     require(written.nonEmpty, "Write a remark first")
@@ -515,15 +681,16 @@ object Pipeline:
       run.current match
         case Some(step) if !run.archived && Set(Status.Pending, Status.Running)(step.status) =>
           val stage = step.stage
-          if stage.waitsBefore && !step.trusted && !step.cleared then
-            put(note(
-              change(run, stage)(_.copy(status = Status.Waiting, words = "waits for approval")),
-              stage,
-              "waits for approval"
-            ))
+          // Archive waits when it is not trusted; step by step, every stage waits before it starts.
+          if !step.cleared &&
+            (stage.waitsBefore && !step.trusted || !stage.waitsBefore && startsAfterApproval(run, stage))
+          then
+            val words = if stage.waitsBefore then "waits for approval" else "waits for your approval to start"
+            put(note(change(run, stage)(_.copy(status = Status.Waiting, words = words)), stage, words))
             going = false
           else
-            put(note(change(run, stage)(_.copy(status = Status.Running, words = "")), stage, "started"))
+            // Begun: a wait before the stage is behind it, whatever level comes later.
+            put(note(change(run, stage)(_.copy(status = Status.Running, words = "", cleared = true)), stage, "started"))
             val progress = new Progress:
               def now: Run = synchronized(run)
               def say(text: String): Unit = synchronized(put(note(run, stage, text)))
@@ -579,6 +746,22 @@ object Pipeline:
 
     def runs: Vector[Run] = synchronized(all(folder))
     def archived: Vector[Run] = synchronized(all(kept))
+
+    /** The level of control of the project: what a new task takes unless the person chooses another for it. */
+    def level: Control = synchronized {
+      val file = folder.resolve("level")
+      if !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) then Control.Approved
+      else Try(Files.readString(file, UTF_8).trim).toOption.flatMap(Control.named).getOrElse(Control.Approved)
+    }
+
+    def keepLevel(level: Control): Unit = synchronized {
+      val own = root.resolve(".aivrelon")
+      if !Files.exists(own.resolve(".gitignore"), LinkOption.NOFOLLOW_LINKS) then
+        OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
+      OwnFiles.write(root, ".aivrelon/pipelines/level", level.toString + "\n").left.foreach(problem =>
+        throw IllegalStateException(problem)
+      )
+    }
     private def read(id: String): Option[Run] = (runs ++ archived).find(_.id == id)
 
     /** The run as saved now, active or archived: one file, read to see whether another view changed it. */
@@ -686,9 +869,16 @@ object Pipeline:
           d.add("options", options)
           d.addProperty("answer", one.answer)
           d.addProperty("time", one.time)
+          d.addProperty("kind", one.kind)
+          val effects = JsonArray()
+          one.effects.foreach(effects.add)
+          d.add("effects", effects)
+          d.addProperty("default", one.default)
+          d.addProperty("assumed", one.assumed)
           d
         }
       )
+      o.addProperty("control", run.control.toString)
       o.add(
         "chat",
         array(run.chat) { turn =>
@@ -774,9 +964,15 @@ object Pipeline:
               Stage.valueOf(str(d, "stage")),
               Option(d.getAsJsonArray("options")).toVector.flatMap(_.asScala.toVector).map(_.getAsString),
               str(d, "answer"),
-              num(d, "time")
+              num(d, "time"),
+              str(d, "kind"),
+              Option(d.getAsJsonArray("effects")).toVector.flatMap(_.asScala.toVector).map(_.getAsString),
+              str(d, "default"),
+              yes(d, "assumed")
             )
           ).toOption
         ),
-        objects(o, "chat").flatMap(t => Try(ChatTurn(ChatTurn.Role.valueOf(str(t, "role")), str(t, "text"))).toOption)
+        objects(o, "chat").flatMap(t => Try(ChatTurn(ChatTurn.Role.valueOf(str(t, "role")), str(t, "text"))).toOption),
+        // Runs saved before the levels of control went as Approved goes.
+        Control.named(str(o, "control")).getOrElse(Control.Approved)
       )
