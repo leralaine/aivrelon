@@ -14,7 +14,10 @@ class PassportTest extends munit.FunSuite:
       "## R-1 Pay\n- AC-1.1 Money is taken once\n- AC-1.2 A refusal is said\n- AC-1.3 No test yet\n"
     )
     write("src/main/java/Pay.java", "// spec: pay/AC-1.1\nclass Pay {}\n")
-    write("src/test/java/PayTest.java", "// spec: pay/AC-1.1\n// spec: pay/AC-1.2\nclass PayTest {}\n")
+    write(
+      "src/test/java/PayTest.java",
+      "class PayTest {\n  // spec: pay/AC-1.1\n  @Test void pays() {}\n\n  // spec: pay/AC-1.2\n  @Test void refuses() {}\n}\n"
+    )
     folder
 
   private def states(root: Path) = Passport.read(Project.scan(root)).head.items.map(_.state)
@@ -23,14 +26,15 @@ class PassportTest extends munit.FunSuite:
     import Passport.State.*
     val root = project()
     assertEquals(states(root), Vector(NotRun, NotRun, NoTest))
-    def result(state: TestState) =
-      TestResult(Some(root.resolve("src/test/java/PayTest.java")), "pays", state, 1, "", None)
+    def result(state: TestState) = Vector("pays", "refuses").map(name =>
+      TestResult(Some(root.resolve("src/test/java/PayTest.java")), "PayTest > " + name, state, 1, "", None)
+    )
     val passed = Passport.verify(
       Project.scan(root),
       "pay",
       tests = files => {
         assertEquals(files, Vector("src/test/java/PayTest.java"))
-        Right(Vector(result(TestState.Passed)))
+        Right(result(TestState.Passed))
       }
     )
     assertEquals(passed.map(_.items.map(_.state)), Right(Vector(Verified, Verified, NoTest)))
@@ -39,10 +43,10 @@ class PassportTest extends munit.FunSuite:
     val spec = root.resolve("specs/pay/requirements.md")
     Files.writeString(spec, Files.readString(spec).replace("A refusal is said", "A refusal is shown"))
     assertEquals(states(root), Vector(Stale, Stale, NoTest))
-    Passport.verify(Project.scan(root), "pay", tests = _ => Right(Vector(result(TestState.Failed))))
+    Passport.verify(Project.scan(root), "pay", tests = _ => Right(result(TestState.Failed)))
     assertEquals(states(root), Vector(Failed, Failed, NoTest))
-    Passport.verify(Project.scan(root), "pay", tests = _ => Right(Vector(result(TestState.Skipped))))
-    assertEquals(states(root), Vector(NotRun, NotRun, NoTest))
+    Passport.verify(Project.scan(root), "pay", tests = _ => Right(result(TestState.Skipped)))
+    assertEquals(states(root), Vector(Skipped, Skipped, NoTest))
   }
 
   test("tests that did not run prove nothing, and the report says what is open") {
@@ -50,7 +54,7 @@ class PassportTest extends munit.FunSuite:
     assertEquals(Passport.verify(Project.scan(root), "pay", tests = _ => Left("broken build")), Left("broken build"))
     assert(!Files.exists(root.resolve("specs/pay/verification.json")))
     val report = Passport.markdown(Passport.read(Project.scan(root)).head)
-    assert(report.contains("3 criteria: 2 not run, 1 no test."), report)
+    assert(report.contains("3 criteria, 0 of 3 verified: 2 not run, 1 no test."), report)
     assert(report.contains("`src/main/java/Pay.java:1`"), report)
   }
 
@@ -130,7 +134,11 @@ class PassportTest extends munit.FunSuite:
     val shop =
       "class Shop {\n  // spec: shop/AC-1.1\n  void pay() {\n    take();\n  }\n\n  // spec: shop/AC-1.2\n  void refund() {\n    give();\n  }\n}\n"
     write("src/main/java/Shop.java", shop)
-    write("src/test/java/ShopTest.java", "// spec: shop/AC-1.1\n// spec: shop/AC-1.2\nclass ShopTest {}\n")
+    // Marks above the class name every test in it.
+    write(
+      "src/test/java/ShopTest.java",
+      "// spec: shop/AC-1.1\n// spec: shop/AC-1.2\nclass ShopTest {\n  void t() {}\n}\n"
+    )
     val test = TestResult(Some(root.resolve("src/test/java/ShopTest.java")), "t", TestState.Passed, 1, "", None)
     Passport.verify(Project.scan(root), "shop", tests = _ => Right(Vector(test)))
     assertEquals(states(root), Vector(Verified, Verified))
@@ -150,4 +158,136 @@ class PassportTest extends munit.FunSuite:
     FlightRecorder.record(root, "rejected", "other.txt", now = start + 3000)
     val item = Passport.read(Project.scan(root)).head.items.head
     assertEquals(Passport.decisions(root, item).map(_.kind), Vector("applied", "proposed"))
+  }
+
+  /** A feature whose two criteria share one method of code and have a test each in one file. */
+  private def shared(): Path =
+    val root = Files.createTempDirectory("aivrelon-passport-tests").toRealPath()
+    def write(name: String, text: String) =
+      val file = root.resolve(name)
+      Files.createDirectories(file.getParent)
+      Files.writeString(file, text)
+    write("specs/shop/requirements.md", "## R-1 Shop\n- AC-1.1 Pay once\n- AC-1.2 Say a refusal\n")
+    write(
+      "src/main/java/Shop.java",
+      "class Shop {\n  // spec: shop/AC-1.1\n  // spec: shop/AC-1.2\n  void pay() {\n    take();\n  }\n}\n"
+    )
+    write(
+      "src/test/java/ShopTest.java",
+      Vector(
+        "class ShopTest {",
+        "  // spec: shop/AC-1.1",
+        "  @Test",
+        "  void paysOnce() {",
+        "    assertTrue(true);",
+        "  }",
+        "",
+        "  // spec: shop/AC-1.2",
+        "  @Disabled @Test void refusesClearly() {}",
+        "}"
+      ).mkString("", "\n", "\n")
+    )
+    root
+
+  private def shopResult(root: Path, name: String, state: TestState, line: Option[Int] = None) =
+    TestResult(Some(root.resolve("src/test/java/ShopTest.java")), name, state, 1, "", line)
+
+  test("two tests of one file for two criteria: the skipped one is Skipped, the summary says 1 of 2") {
+    import Passport.State.*
+    val root = shared()
+    val feature = Passport.verify(
+      Project.scan(root),
+      "shop",
+      tests = _ =>
+        Right(Vector(
+          shopResult(root, "ShopTest > paysOnce()", TestState.Passed),
+          shopResult(root, "ShopTest > refusesClearly()", TestState.Skipped)
+        ))
+    ).toOption.get
+    assertEquals(feature.items.map(_.state), Vector(Verified, Skipped))
+    assertEquals(
+      feature.items.map(_.run.flatMap(_.tests).get.map(_.name)),
+      Vector(
+        Vector("ShopTest > paysOnce()"),
+        Vector("ShopTest > refusesClearly()")
+      )
+    )
+    assert(feature.items(0).why.contains("1 passed: ShopTest > paysOnce()"), feature.items(0).why)
+    assertEquals(Passport.summary(feature), "1 of 2 verified")
+    val report = Passport.markdown(feature)
+    assert(report.contains("2 criteria, 1 of 2 verified: 1 verified, 1 skipped."), report)
+    // What is written down reads back the same.
+    assertEquals(Passport.read(Project.scan(root)).head.items.map(_.run), feature.items.map(_.run))
+  }
+
+  test("a change to the code both tests share makes both criteria out of date") {
+    import Passport.State.*
+    val root = shared()
+    Passport.verify(
+      Project.scan(root),
+      "shop",
+      tests = _ =>
+        Right(Vector(
+          shopResult(root, "ShopTest > paysOnce()", TestState.Passed),
+          shopResult(root, "ShopTest > refusesClearly()", TestState.Passed)
+        ))
+    )
+    assertEquals(states(root), Vector(Verified, Verified))
+    val code = root.resolve("src/main/java/Shop.java")
+    Files.writeString(code, Files.readString(code).replace("take();", "take(2);"))
+    val items = Passport.read(Project.scan(root)).head.items
+    assertEquals(items.map(_.state), Vector(Stale, Stale))
+    assert(items.forall(_.why.contains("src/main/java/Shop.java")), items.map(_.why))
+  }
+
+  test("a file-level result or a mark that names no test leaves the criterion unknown") {
+    import Passport.State.*
+    val root = shared()
+    val file = Passport.verify(
+      Project.scan(root),
+      "shop",
+      tests = _ => Right(Vector(shopResult(root, "ShopTest", TestState.Passed)))
+    ).toOption.get
+    assertEquals(file.items.map(_.state), Vector(Unknown, Unknown))
+    assert(file.items(0).why.startsWith("File checked, result for this criterion unknown"), file.items(0).why)
+    assertEquals(Passport.summary(file), "0 of 2 verified")
+    // A run written before the results were kept per test proves nothing about one criterion.
+    Passport.verify(
+      Project.scan(root),
+      "shop",
+      tests = _ => Right(Vector(shopResult(root, "ShopTest > paysOnce()", TestState.Passed)))
+    )
+    assertEquals(states(root), Vector(Verified, Unknown))
+    val runs = root.resolve("specs/shop/verification.json")
+    val json = com.google.gson.JsonParser.parseString(Files.readString(runs)).getAsJsonObject
+    json.getAsJsonArray("runs").forEach { run =>
+      run.getAsJsonObject.remove("tests"); run.getAsJsonObject.remove("unknown"); ()
+    }
+    Files.writeString(runs, json.toString)
+    val old = Passport.read(Project.scan(root)).head.items
+    assertEquals(old.map(_.state), Vector(Unknown, Unknown))
+    assert(old(0).why.contains("counted whole files"), old(0).why)
+  }
+
+  test("a parameterised test and a failed line inside the part belong to the criterion") {
+    import Passport.State.*
+    val root = shared()
+    val feature = Passport.verify(
+      Project.scan(root),
+      "shop",
+      tests = _ =>
+        Right(Vector(
+          shopResult(root, "ShopTest > paysOnce(int)[1]", TestState.Passed),
+          shopResult(root, "ShopTest > paysOnce(int)[2]", TestState.Passed),
+          shopResult(root, "a name the file does not hold", TestState.Failed, Some(9))
+        ))
+    ).toOption.get
+    assertEquals(feature.items.map(_.state), Vector(Verified, Failed))
+    assert(feature.items(0).why.contains("paysOnce(int)[1], ShopTest > paysOnce(int)[2]"), feature.items(0).why)
+    def result(name: String) = TestResult(None, name, TestState.Passed, 0, "", None)
+    val python =
+      Vector("# spec: shop/AC-2.1", "@pytest.mark.parametrize('n', [1, 2])", "def test_pay(n):", "    take(n)")
+    assert(Passport.names(python, Vector(1), result("tests.test_shop > test_pay[2]")))
+    assert(!Passport.names(python, Vector(1), result("test_pa")))
+    assert(!Passport.names(python, Vector(1), result("pay")))
   }
