@@ -479,7 +479,7 @@ object ChangeGroups:
   /** Commits exactly the accepted set: its hunks are put onto what `HEAD` holds in an index of its own, so that neither
     * other staged files nor hand edits of the same files go in. What the person staged stays staged. Gives the commit.
     */
-  def commit(root: Path, accepted: Accepted, message: String): Either[String, String] = ChangeSets.attempt {
+  def commit(root: Path, accepted: Accepted, message: String): Either[String, Committed] = ChangeSets.attempt {
     require(message.trim.nonEmpty, "Enter a commit message")
     val files = ChangeSets.journal(root, accepted.journal).getOrElse(sys.error("The accepted changes were taken back"))
     val (top, kind) = VersionControl.locate(root).getOrElse(sys.error("The project is not in a Git repository"))
@@ -489,25 +489,18 @@ object ChangeGroups:
       case ""    => ""
       case other => other + "/"
     val head = Try(vcs.invoke("rev-parse", "--verify", "-q", "HEAD^{commit}").trim).toOption.filter(_.nonEmpty)
-    def committed(path: String) = head.flatMap(at => Try(vcs.invoke("cat-file", "blob", s"$at:$path")).toOption)
+    // In the form of the working tree (line ends, filters), as the journal keeps the texts.
+    def committed(path: String) =
+      head.flatMap(at => Try(vcs.invoke("cat-file", "--filters", s"$at:$path")).toOption)
     val targets = files.map { (file, old, after) =>
       val path = prefix + file
       val there = committed(path)
-      val wanted =
-        if there == old || after.isEmpty then after
-        else
-          (old, there, after) match
-            case (Some(base), Some(ours), Some(theirs)) =>
-              val hand = LineDiff.edits(LineDiff.lines(base), LineDiff.lines(ours))
-              val mine = LineDiff.edits(LineDiff.lines(base), LineDiff.lines(theirs))
-              val moved = mine.flatMap(LineDiff.move(_, hand))
-              require(
-                moved.size == mine.size,
-                s"$file has lines that are not committed beside the accepted ones: commit them first, or commit by hand"
-              )
-              Some(LineDiff.make(LineDiff.lines(ours), moved).mkString)
-            case _ => sys.error(s"$file is not in Git as the accepted change found it: commit it first, or by hand")
-      path -> wanted
+      val wanted = onto(old, there, after).getOrElse(sys.error(
+        if old.nonEmpty && there.nonEmpty then
+          s"$file has lines that are not committed beside the accepted ones: commit them first, or commit by hand"
+        else s"$file is not in Git as the accepted change found it: commit it first, or by hand"
+      ))
+      (path, there, wanted)
     }
     val index = Files.createTempFile("aivrelon-index", "")
     try
@@ -515,7 +508,7 @@ object ChangeGroups:
       val own = Map("GIT_INDEX_FILE" -> index.toString)
       def git(input: String, args: String*) = vcs.execute(args.toVector, input, 120, environment = own)
       head.fold(git("", "read-tree", "--empty"))(at => git("", "read-tree", at))
-      targets.foreach {
+      targets.map((path, _, wanted) => path -> wanted).foreach {
         case (path, Some(text)) =>
           val blob = git(text, "hash-object", "-w", "--stdin", "--path=" + path).trim
           val mode = head.flatMap(at => Try(vcs.invoke("ls-tree", at, "--", path).trim).toOption)
@@ -531,17 +524,50 @@ object ChangeGroups:
           Vector("-m", message.trim))*
       ).trim
       vcs.invoke((Vector("update-ref", "-m", "aivrelon: commit an accepted set", "HEAD", made) ++ head.toVector)*)
-      // The person's index: a file that had nothing staged follows the new commit; staged edits stay as they were.
-      targets.map(_._1).foreach { path =>
-        val staged = Try(vcs.invoke("ls-files", "-s", "--", path).trim).toOption.filter(_.nonEmpty)
-          .flatMap(_.split("\\s+").lift(1))
+      // The person's index: a file that had nothing staged follows the new commit; staged edits are moved onto it, so
+      // that the index does not take the accepted lines back. Those that cannot be moved are named.
+      val kept = targets.flatMap { (path, there, wanted) =>
+        val entry = Try(vcs.invoke("ls-files", "-s", "--", path).trim).toOption.filter(_.nonEmpty)
+          .map(_.split("\\s+").toVector)
+        val staged = entry.flatMap(_.lift(1))
         val before = head.flatMap(at => Try(vcs.invoke("rev-parse", "-q", "--verify", s"$at:$path").trim).toOption)
-        if staged == before then vcs.invoke("reset", "-q", made, "--", path)
+        if staged == before then
+          vcs.invoke("reset", "-q", made, "--", path)
+          None
+        else
+          staged.flatMap { blob =>
+            val text = Try(vcs.invoke("cat-file", "--filters", "--path=" + path, blob)).toOption
+            onto(there, text, wanted) match
+              case Some(Some(moved)) =>
+                val fresh = vcs.execute(Vector("hash-object", "-w", "--stdin", "--path=" + path), moved, 120).trim
+                val mode = entry.flatMap(_.headOption).getOrElse("100644")
+                vcs.invoke("update-index", "--cacheinfo", s"$mode,$fresh,$path")
+                None
+              case _ => Some(path.stripPrefix(prefix))
+          }
       }
       FlightRecorder.record(root, "commit", message.trim.linesIterator.next())
-      made
+      Committed(made, kept)
     finally Files.deleteIfExists(index)
   }
+
+  /** What `commit` made; `staged` are files whose staged edits could not be moved onto it and still hold the old lines.
+    */
+  case class Committed(id: String, staged: Vector[String])
+
+  /** The change from `base` to `theirs` put onto `ours`; None when a hunk of it touches a change of `ours`. */
+  private def onto(base: Option[String], ours: Option[String], theirs: Option[String]): Option[Option[String]] =
+    if ours == base then Some(theirs)
+    else if theirs == base then Some(ours)
+    else
+      (base, ours, theirs) match
+        case (Some(was), Some(text), Some(fresh)) =>
+          val hand = LineDiff.edits(LineDiff.lines(was), LineDiff.lines(text))
+          val mine = LineDiff.edits(LineDiff.lines(was), LineDiff.lines(fresh))
+          val moved = mine.flatMap(LineDiff.move(_, hand))
+          Option.when(moved.size == mine.size)(Some(LineDiff.make(LineDiff.lines(text), moved).mkString))
+        case (Some(_), Some(_), None) => Some(None)
+        case _                        => None
 
   /** The differences of a group as they are shown: each file, its hunks with two lines around them, and the hunks that
     * touched a hand edit, marked stale.

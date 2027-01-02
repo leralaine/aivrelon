@@ -225,8 +225,9 @@ final class ChangeGroupsView(root: Path, hooks: ChangeGroupsView.Hooks = ChangeG
             }
             choices = Map.empty
             if decided.accepted.nonEmpty then hooks.changed()
-            hooks.decided()
+            // This view first, then the place: it may choose another proposal to show, which then stays shown.
             show(decided.left.map(_.id))
+            hooks.decided()
         )
   }
 
@@ -245,7 +246,11 @@ final class ChangeGroupsView(root: Path, hooks: ChangeGroupsView.Hooks = ChangeG
     hooks.ask("Commit message", accepted.title).foreach(message =>
       InBackground(ChangeGroups.commit(root, accepted, message)) {
         case Success(Right(commit)) =>
-          made.setText(s"Committed ${commit.take(10)}: exactly the accepted changes")
+          made.setText(s"Committed ${commit.id.take(10)}: exactly the accepted changes" +
+            (if commit.staged.isEmpty then ""
+             else
+               ". Your staged edits of " + commit.staged.mkString(", ") +
+                 " could not be moved onto it: stage them again"))
           commitDone()
         case Success(Left(problem)) => made.setText(problem)
         case Failure(error)         => made.setText(InBackground.message(error))

@@ -79,6 +79,7 @@ class ChangeGroupsTest extends munit.FunSuite:
     git.invoke("add", "notes.txt")
     val edited = search.replace("found.size", "found.length")
     Files.writeString(root.resolve("src/Search.scala"), edited)
+    git.invoke("add", "src/Search.scala")
     val split = ChangeGroups.propose(root, "Synonyms", wanted(edited), named).toOption.get
     assertEquals(split.groups.map(_.title), Vector("Search by synonyms", "Showing the result"))
     assertEquals(split.files(id(split, "Search by synonyms")), Vector("src/Search.scala", "src/Synonyms.scala"))
@@ -104,12 +105,15 @@ class ChangeGroupsTest extends munit.FunSuite:
     val left = decided.toOption.get.left.get
     assertEquals(left.groups.map(_.title), Vector("Showing the result"))
     val commit = ChangeGroups.commit(root, accepted, "Search by synonyms").toOption.get
-    assertEquals(git.invoke("rev-parse", "HEAD").trim, commit)
+    assertEquals(git.invoke("rev-parse", "HEAD").trim, commit.id)
+    assertEquals(commit.staged, Vector.empty)
     assertEquals(git.invoke("show", "HEAD:src/Search.scala"), withSynonyms(search))
     assertEquals(git.invoke("show", "HEAD:src/Synonyms.scala"), synonyms)
     assertEquals(git.invoke("show", "HEAD:notes.txt"), "notes\n")
     assertEquals(git.invoke("show", "HEAD:src/View.scala"), view)
-    assertEquals(git.invoke("diff", "--cached", "--name-only").trim, "notes.txt")
+    // What was staged stays staged, moved onto the commit: it does not take the accepted lines back.
+    assertEquals(git.invoke("diff", "--cached", "--name-only").trim, "notes.txt\nsrc/Search.scala")
+    assertEquals(git.invoke("show", ":src/Search.scala"), withSynonyms(edited))
     assertEquals(read(root, "src/Search.scala"), withSynonyms(edited))
     // The other group is still there, moved over the accepted one, and can be accepted later.
     assert(ChangeGroups.decide(root, left.id, Set(left.groups.head.id), Set.empty).isRight)
@@ -341,4 +345,24 @@ class ChangeGroupsTest extends munit.FunSuite:
     assert(tests.conflict.exists(_.contains("it needs \"Code in src\", which was rejected")), tests)
     assert(ChangeGroups.decide(root, split.id, Set(tests.id), Set.empty).left.exists(_.contains("which was rejected")))
     assert(!Files.exists(root.resolve("test/SynonymsTest.scala")))
+  }
+
+  // spec: aivrelon-179/AC-7.3.1
+  test("the commit of an accepted set reads Git's text in the form of the working tree") {
+    assume(PlatformTools.program("git").nonEmpty)
+    val root = Files.createTempDirectory("aivrelon-groups-crlf").toRealPath()
+    val git = VersionControl(root, Vcs.Git)
+    git.init()
+    Vector("user.name" -> "Test", "user.email" -> "test@example.invalid", "commit.gpgsign" -> "false")
+      .foreach((key, value) => git.invoke("config", key, value))
+    Files.writeString(root.resolve(".gitattributes"), "*.txt text eol=crlf\n")
+    Files.writeString(root.resolve("a.txt"), "one\r\ntwo\r\nthree\r\n")
+    git.invoke("add", "--all")
+    git.invoke("commit", "-q", "-m", "start")
+    val split = ChangeGroups.propose(root, "Two", Vector("a.txt" -> Some("one\nTWO\nthree\n"))).toOption.get
+    val accepted =
+      ChangeGroups.decide(root, split.id, split.groups.map(_.id).toSet, Set.empty).toOption.get.accepted.get
+    assertEquals(read(root, "a.txt"), "one\r\nTWO\r\nthree\r\n")
+    assert(ChangeGroups.commit(root, accepted, "Two").isRight)
+    assertEquals(git.invoke("cat-file", "blob", "HEAD:a.txt"), "one\nTWO\nthree\n")
   }
