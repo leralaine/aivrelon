@@ -29,6 +29,11 @@ What changed:
   map); the dialog redraws on a new turn once it holds `ChatHistory.most` turns (the key is the turns, not their
   count); Open in IDE with New window gives the new window `--open=<file> --line=<n>`, and it opens the file at the
   line once the folder is open (`NewWindow.at`, `jumpOnOpening`).
+- The second Codex review of PR 45: Go on in the AI screen (and Run in the Issue to Pull Request window) on a task the
+  other view moved on shows the task as it is instead of running its older state; coming back to AI mode
+  (`Screen.refresh`) lists tasks made elsewhere, reads the task on screen again when another view moved it, and
+  makes the tabs read the working copy again; choosing a tab again reads it again. Messages of issue runs reach the
+  AI through aivrelon-173 (65370c9), merged here.
 - `resources/styles.css`: the switch and the screen's background from the theme's tokens.
 - `docs/guide.md`: an AI mode section.
 
@@ -53,6 +58,9 @@ Checks that ran:
   services), while test processes of other sessions ran on the machine (and a targeted run of aivrelon-182). None of
   them touches this change. Run alone again, `ProjectTest` passed; `LaunchTest` failed again while another session's
   full run was going. Linux CI is the clean full run for this push.
+- After the second Codex review, with aivrelon-173 merged: `scripts/check.sh AiScreenTest PipelineTest
+  PipelineWorkTest PipelineWindowTest AppAiModeTest AppLocalTaskTest` under the shared lock passed (4, 18, 9, 7, 2
+  and 1 tests; AiScreenTest: Go on with a task another view moved on, and a task made elsewhere listed on return).
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:
