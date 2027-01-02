@@ -57,6 +57,12 @@ object AgentReport:
   final case class Report(from: Long, until: Long, by: By, rows: Vector[Row], zero: Vector[Count]):
     def alarming: Boolean = zero.exists(_.size > 0)
 
+  /** Every check of the last version, each by its last result, passed. Checks without a version stand together. */
+  private def passedLast(checks: Vector[Entry]): Boolean =
+    val last = checks.last.version
+    checks.filter(one => if last.isEmpty then one.version.isEmpty else same(one.version, last)).groupBy(_.detail)
+      .values.forall(_.last.passed.contains(true))
+
   private def same(one: String, other: String): Boolean =
     one.length >= 7 && other.length >= 7 && (one.startsWith(other) || other.startsWith(one))
 
@@ -100,14 +106,20 @@ object AgentReport:
       val start = entries.head.time
       val accepted = entries.find(one => one.kind == "outcome" && one.what == Outcome.Accepted.word).map(_.time)
       val person = accepted.map { at =>
-        val working = entries.filter(one => one.kind == "call" && one.time >= start && one.time <= at).map(_.millis).sum
+        // The time the agents worked is the union of their calls, clipped to the task: calls side by side (the
+        // contenders of a battle) are taken once.
+        val spans =
+          entries.filter(_.kind == "call").map(one => (math.max(one.time, start), math.min(one.time + one.millis, at)))
+            .filter((from, to) => to > from).sortBy(_._1)
+        val working = spans.foldLeft((0L, start)) { case ((sum, reached), (from, to)) =>
+          if to <= reached then (sum, reached) else (sum + to - math.max(from, reached), to)
+        }._1
         math.max(0L, at - start - working)
       }
-      // Passed when the last check of one of its agents passed: of a battle, the best contender; of a pipeline, the
-      // last check of its implementer, the pull request's included.
+      // Passed when one of its agents passed every check of the last version it was checked at, each check by its last
+      // result: of a battle, the best contender; of a pipeline, its tests and every check of the pull request.
       val checks = entries.filter(_.kind == "checked")
-      val checked =
-        Option.when(checks.nonEmpty)(checks.groupBy(_.tag.agent).values.exists(_.last.passed.contains(true)))
+      val checked = Option.when(checks.nonEmpty)(checks.groupBy(_.tag.agent).values.exists(passedLast))
       val asked = entries.filter(one => one.kind == "clarified" && one.time >= from).map(_.count).sum
       name -> Task(person, checked, asked)
     }.toMap

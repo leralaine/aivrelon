@@ -288,3 +288,26 @@ class AgentLedgerTest extends munit.FunSuite:
     )
     assertEquals(entries.filter(_.kind == "checked").map(_.passed), Vector(Some(false)))
   }
+
+  test("the agents' time is the union of their calls, and a version passes only when all its checks pass") {
+    val root = folder()
+    val task = Tag("battle-2", "battle")
+    AgentLedger.started(root, task, 0)
+    // Two contenders side by side for 40 s, accepted at 60 s: the person waited 20 s, not zero.
+    AgentLedger.call(root, task.copy(agent = "A", role = "contender"), 0, 40_000, Usage.unknown)
+    AgentLedger.call(root, task.copy(agent = "B", role = "contender"), 0, 40_000, Usage.unknown)
+    AgentLedger.outcome(root, task.copy(agent = "A", role = "contender"), Outcome.Accepted, 60_000)
+    // A pull request with two checks at one commit: the failed one is not hidden by the one reported after it.
+    val work = Tag("issue-9", "pipeline", "Claude", "implementer")
+    AgentLedger.checked(root, work, true, "abcdef1234", "tests", at = 1_000)
+    AgentLedger.checked(root, work, false, "abcdef1234", "check lint", at = 2_000)
+    AgentLedger.checked(root, work, true, "abcdef1234", "check build", at = 3_000)
+    val report = AgentReport.of(AgentLedger.entries(root), 0, 100_000, AgentReport.By.Process)
+    assertEquals(report.rows.find(_.key == "battle").flatMap(_.person), Some(20_000L))
+    assertEquals(report.rows.find(_.key == "pipeline").map(_.checksWords), Some("0 of 1 (0%)"))
+    // The next commit passes every check: the task passed.
+    AgentLedger.checked(root, work, true, "9876543210", "check lint", at = 4_000)
+    AgentLedger.checked(root, work, true, "9876543210", "check build", at = 5_000)
+    val later = AgentReport.of(AgentLedger.entries(root), 0, 100_000, AgentReport.By.Process)
+    assertEquals(later.rows.find(_.key == "pipeline").map(_.checksWords), Some("1 of 1 (100%)"))
+  }
