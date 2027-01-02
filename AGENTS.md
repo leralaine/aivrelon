@@ -16,6 +16,8 @@ Read this before any work in the repository. Each rule saves time or prevents a 
 - `scripts/check.sh` compiles and runs the tests related to the changed files (about 5 s once warm).
   `scripts/check.sh Keymap Theme` runs these suites; `scripts/check.sh --all` runs everything (one to two minutes). It
   prints only compile errors, failed tests and the totals; the last line names the full log.
+- Full runs in several worktrees may go at the same time: tests keep Java preferences in the memory of their JVM
+  (`forge.MemoryPreferencesFactory`, aivrelon-185) and never write the store of the system.
 - Do not call `scala-cli` with other flags. It keeps one warm build per set of flags: `--server=false`, a new
   `--test-only` pattern or any new flag compiles the whole project again (10–35 s instead of 1–5 s).
 - `./build.sh`, `./setup.sh` and `installer.sh` are not checks: they run every test without the compile server and

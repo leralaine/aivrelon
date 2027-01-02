@@ -137,9 +137,9 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-130](aivrelon-130/spec.md) | MCP server with permissions | Merged |
 | [aivrelon-131](aivrelon-131/spec.md) | Spec Workbench and Feature Passport | Merged |
 | [aivrelon-132](aivrelon-132/spec.md) | Architecture Firewall for Java and Kotlin | Merged |
-| [aivrelon-135](aivrelon-135/spec.md) | Architecture plan: proposed changes and rules for the code | Merged |
 | [aivrelon-133](aivrelon-133/spec.md) | GitHub without the browser: checks, logs, merging | Merged |
 | [aivrelon-134](aivrelon-134/spec.md) | Choose the model of Claude in the assistant | Merged |
+| [aivrelon-135](aivrelon-135/spec.md) | Architecture plan: proposed changes and rules for the code | Merged |
 | [aivrelon-136](aivrelon-136/spec.md) | The rest of the Prism plan: flight recorder, agents and battle, backend map, workflows, screens | Merged |
 | [aivrelon-137](aivrelon-137/spec.md) | Honest diagnostics and every finding of the UI/UX audit | Merged |
 | [aivrelon-138](aivrelon-138/spec.md) | Fix two tests that fail on Windows | Merged |
@@ -174,4 +174,6 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-170](aivrelon-170/spec.md) | Verify passes only when every criterion is proved | Merged |
 | [aivrelon-171](aivrelon-171/spec.md) | Archive moves stray files aside; finish without publishing asks first | Merged |
 | [aivrelon-172](aivrelon-172/spec.md) | Run checks on the draft without asking the AI | Merged |
-| [aivrelon-173](aivrelon-173/spec.md) | Local AI task from a plain message | Done, not merged |
+| [aivrelon-173](aivrelon-173/spec.md) | Local AI task from a plain message | Merged |
+| [aivrelon-175](aivrelon-175/spec.md) | Specifications for AI-first features: processes and an agent swarm | Merged |
+| [aivrelon-185](aivrelon-185/spec.md) | Full test runs in parallel: preferences of each run in memory | Merged |
