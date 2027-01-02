@@ -441,10 +441,9 @@ object ChangeGroups:
   /** Runs the tests that the accepted set needs, and says how they went. */
   def check(root: Path, accepted: Accepted, files: Vector[String], job: Option[Jobs.Job] = None)
     : Either[String, String] =
-    val choice = checks(
-      accepted,
-      if files.nonEmpty then files else listed(root),
-      file => Files.readString(root.resolve(file), UTF_8)
+    val choice = (if files.nonEmpty then Right(files) else listed(root)).fold(
+      unread => AffectedTests.Choice(None, s"$unread could not be read, so no test can be left out"),
+      known => checks(accepted, known, file => Files.readString(root.resolve(file), UTF_8))
     )
     val chosen = choice.why + choice.files.fold("")(found => ": " + found.mkString(", "))
     if choice.files.exists(_.isEmpty) then Right(chosen + ". No test to run")
@@ -456,10 +455,11 @@ object ChangeGroups:
   /** The files of the project, when the place of the view did not give them: hidden folders and those of builds are
     * left out.
     */
-  private def listed(root: Path): Vector[String] =
+  private def listed(root: Path): Either[String, Vector[String]] =
     val skipped = Set("target", "build", "out", "node_modules", "dist")
     val found = Vector.newBuilder[String]
     var count = 0
+    var unread = Option.empty[String]
     Files.walkFileTree(
       root,
       new java.nio.file.SimpleFileVisitor[Path]:
@@ -471,10 +471,12 @@ object ChangeGroups:
           found += TreeFiles.slashed(root.relativize(file))
           count += 1
           if count >= 50_000 then java.nio.file.FileVisitResult.TERMINATE else java.nio.file.FileVisitResult.CONTINUE
-        // A folder that cannot be read only has no tests to choose.
-        override def visitFileFailed(file: Path, problem: java.io.IOException) = java.nio.file.FileVisitResult.CONTINUE
+        // A test that cannot be read could be one the change needs: then no test is left out.
+        override def visitFileFailed(file: Path, problem: java.io.IOException) =
+          unread = Some(TreeFiles.slashed(root.relativize(file)) + ": " + Problems.text(problem))
+          java.nio.file.FileVisitResult.TERMINATE
     )
-    found.result()
+    unread.toLeft(found.result())
 
   /** Commits exactly the accepted set: its hunks are put onto what `HEAD` holds in an index of its own, so that neither
     * other staged files nor hand edits of the same files go in. What the person staged stays staged. Gives the commit.
@@ -523,16 +525,22 @@ object ChangeGroups:
         (Vector("commit-tree", tree) ++ head.toVector.flatMap(Vector("-p", _)) ++
           Vector("-m", message.trim))*
       ).trim
-      vcs.invoke((Vector("update-ref", "-m", "aivrelon: commit an accepted set", "HEAD", made) ++ head.toVector)*)
-      // The person's index: a file that had nothing staged follows the new commit; staged edits are moved onto it, so
-      // that the index does not take the accepted lines back. Those that cannot be moved are named.
+      // The person's index, prepared before HEAD moves: a file that had nothing staged follows the new commit; staged
+      // edits are moved onto it, so that the index does not take the accepted lines back. Those that cannot be moved
+      // are named.
+      val lock = Path.of(vcs.invoke("rev-parse", "--path-format=absolute", "--git-path", "index.lock").trim)
+      require(!Files.exists(lock), "Git is busy with the index (index.lock): try again when it is done")
+      var entries = Vector.empty[String]
+      var removed = Vector.empty[String]
       val kept = targets.flatMap { (path, there, wanted) =>
         val entry = Try(vcs.invoke("ls-files", "-s", "--", path).trim).toOption.filter(_.nonEmpty)
           .map(_.split("\\s+").toVector)
         val staged = entry.flatMap(_.lift(1))
         val before = head.flatMap(at => Try(vcs.invoke("rev-parse", "-q", "--verify", s"$at:$path").trim).toOption)
         if staged == before then
-          vcs.invoke("reset", "-q", made, "--", path)
+          git("", "ls-files", "-s", "--", path).trim.split("\\s+").toVector match
+            case Vector(mode, blob, _, _*) => entries :+= s"$mode $blob\t$path"
+            case _                         => removed :+= path
           None
         else
           staged.flatMap { blob =>
@@ -540,12 +548,21 @@ object ChangeGroups:
             onto(there, text, wanted) match
               case Some(Some(moved)) =>
                 val fresh = vcs.execute(Vector("hash-object", "-w", "--stdin", "--path=" + path), moved, 120).trim
-                val mode = entry.flatMap(_.headOption).getOrElse("100644")
-                vcs.invoke("update-index", "--cacheinfo", s"$mode,$fresh,$path")
+                entries :+= s"${entry.flatMap(_.headOption).getOrElse("100644")} $fresh\t$path"
                 None
               case _ => Some(path.stripPrefix(prefix))
           }
       }
+      vcs.invoke((Vector("update-ref", "-m", "aivrelon: commit an accepted set", "HEAD", made) ++ head.toVector)*)
+      try
+        if entries.nonEmpty then
+          vcs.execute(Vector("update-index", "--index-info"), entries.mkString("", "\n", "\n"), 120)
+        if removed.nonEmpty then vcs.invoke((Vector("update-index", "--force-remove", "--") ++ removed)*)
+      catch
+        case problem: Exception =>
+          // The index could not follow: HEAD goes back, so that nothing stages the accepted lines' reversal.
+          head.fold(vcs.invoke("update-ref", "-d", "HEAD", made))(at => vcs.invoke("update-ref", "HEAD", at, made))
+          throw problem
       FlightRecorder.record(root, "commit", message.trim.linesIterator.next())
       Committed(made, kept)
     finally Files.deleteIfExists(index)

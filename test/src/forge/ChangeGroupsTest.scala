@@ -363,6 +363,13 @@ class ChangeGroupsTest extends munit.FunSuite:
     val accepted =
       ChangeGroups.decide(root, split.id, split.groups.map(_.id).toSet, Set.empty).toOption.get.accepted.get
     assertEquals(read(root, "a.txt"), "one\r\nTWO\r\nthree\r\n")
+    // Git busy with the index: nothing is committed, HEAD stays.
+    val start = git.invoke("rev-parse", "HEAD").trim
+    Files.writeString(root.resolve(".git/index.lock"), "")
+    assertEquals(ChangeGroups.commit(root, accepted, "Two").left.map(_.contains("index.lock")), Left(true))
+    assertEquals(git.invoke("rev-parse", "HEAD").trim, start)
+    Files.delete(root.resolve(".git/index.lock"))
     assert(ChangeGroups.commit(root, accepted, "Two").isRight)
     assertEquals(git.invoke("cat-file", "blob", "HEAD:a.txt"), "one\nTWO\nthree\n")
+    assertEquals(git.invoke("status", "--porcelain").trim, "")
   }

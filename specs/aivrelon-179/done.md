@@ -57,6 +57,9 @@ Review (Codex, PR 47):
   person's staged edits of an accepted file onto the new commit instead of leaving a staged reversal (files that
   cannot be moved are named, `Committed.staged`), and the view shows what is left before the Proposals window
   chooses the next proposal.
+- Third round: the commit refuses while `index.lock` exists, prepares the person's index entries before `HEAD` moves
+  and moves `HEAD` back when the index cannot be written; Run Checks without a file list runs every test when a folder
+  of the project cannot be read, instead of leaving it out.
 
 Not checked:
 
