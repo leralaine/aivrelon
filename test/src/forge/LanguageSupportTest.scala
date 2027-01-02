@@ -113,6 +113,7 @@ class LanguageSupportTest extends munit.FunSuite:
       "IdeCodeNavigation",
       "IdeMenus",
       "IdeRunning",
+      "ProjectAnalysis",
       "IdeEditor",
       "IdeBottomPanel",
       "Workflow",
