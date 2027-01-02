@@ -249,3 +249,26 @@ class PipelineWindowTest extends UiSuite:
     assertEquals(Pipeline.Store(root).runs.map(_.title).toSet, Set("Count to three", "Count to four"))
     assert(!on(PipelineWindow.startTask(VBox(), "x")), "not a pipeline window")
   }
+
+  test("a decision on a run another view moved on is refused, and the run is shown as it is now") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Played()
+    val proposed = Pipeline.drive(Pipeline.create(seven, "o/r"), hands.work(() => false), _ => ())
+    Pipeline.Store(root).save(proposed)
+    val view = on(PipelineWindow.content(root, hands, _ => true))
+    shown(view)
+    waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))
+    // The AI screen approved propose meanwhile, and apply went on there.
+    Pipeline.Store(root).save(Pipeline.drive(
+      Pipeline.approve(proposed, Stage.Propose),
+      hands.work(() => false),
+      _ => ()
+    ))
+    press(view, "Approve")
+    waitFor("refused and shown anew")(gate(view).contains("Publish pushes it"))
+    assert(on(nodes(view).exists {
+      case label: Label => label.getText.startsWith("The run changed in another window")
+      case _            => false
+    }))
+    assertEquals(hands.done.count(_._1 == Stage.Apply), 1, "nothing ran twice")
+  }

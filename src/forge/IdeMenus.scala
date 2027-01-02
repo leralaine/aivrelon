@@ -134,6 +134,7 @@ private[forge] trait IdeMenus:
           showAi()
         else toggleAi()),
         item("Console", "Shortcut+4")(bottomTabs.setVisible(!bottomTabs.isVisible)),
+        item("AI Mode", "Shortcut+Shift+A")(toggleAiMode()),
         Sub("Console Tab", consoleTabs.map(tab => console(tab.getText))),
         Line,
         Sub(

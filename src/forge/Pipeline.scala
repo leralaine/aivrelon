@@ -571,6 +571,20 @@ object Pipeline:
     def archived: Vector[Run] = synchronized(all(kept))
     private def read(id: String): Option[Run] = (runs ++ archived).find(_.id == id)
 
+    /** The run as saved now, active or archived: one file, read to see whether another view changed it. */
+    def find(id: String): Option[Run] = synchronized {
+      Vector(folder, kept).map(_.resolve(id + ".json"))
+        .find(file => Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+        .flatMap(file => Try(Store.read(Files.readString(file, UTF_8))).toOption)
+    }
+
+    /** True when the saved run went on past `shown`: another view (the AI screen, the pipeline window) decided or ran
+      * it meanwhile, so a decision on `shown` would put an older state back. A save of this view that has not landed
+      * yet leaves the file behind `shown`, not past it.
+      */
+    def moved(shown: Run): Boolean =
+      find(shown.id).exists(_.journal.lastOption.exists(last => !shown.journal.contains(last)))
+
   object Store:
     def json(run: Run): JsonObject =
       def array[A](items: Vector[A])(one: A => JsonObject): JsonArray =

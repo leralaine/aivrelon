@@ -334,12 +334,17 @@ object PipelineWindow:
     /** A decision on the stage that waits, then the stages go on. */
     def act(decide: Run => Run): Unit =
       shown.foreach { run =>
-        Try(decide(run)) match
-          case Failure(problem) => say(Pipeline.said(problem))
-          case Success(next)    =>
-            following = true
-            keep(next)
-            drive(next)
+        if Pipeline.underWay(run) then say("Wait until the stage ends, or press Stop")
+        else if store.moved(run) then
+          store.find(run.id).foreach(show)
+          say("The run changed in another window (the AI screen): here it is as it is now. Decide again")
+        else
+          Try(decide(run)) match
+            case Failure(problem) => say(Pipeline.said(problem))
+            case Success(next)    =>
+              following = true
+              keep(next)
+              drive(next)
       }
 
     /** Saves of the window, one after another, and the start of a run after them: a save that was asked for first is

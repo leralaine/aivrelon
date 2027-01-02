@@ -102,6 +102,7 @@ private[forge] trait IdeProjects:
           if restoring.forall(_.project != loaded.root) then restoring = session.of(loaded.root)
           switchProject(Some(loaded))
           restoreSession(loaded)
+          afterProjectOpened(loaded.root)
       )
     )
 
@@ -809,7 +810,10 @@ private[forge] trait IdeProjects:
       recent.clear()
       refreshMenu()
     }.setDisable(paths.isEmpty)
-    item("aivrelon-demo")(switchProject(None)).setDisable(project.isEmpty)
+    item("aivrelon-demo") {
+      switchProject(None)
+      if project.isEmpty then showAiMode(false)
+    }.setDisable(project.isEmpty)
 
   private[forge] def chooseProject(): Unit =
     if !projectButton.isDisabled then

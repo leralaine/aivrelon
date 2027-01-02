@@ -401,3 +401,18 @@ class PipelineTest extends munit.FunSuite:
     val back = Pipeline.Store.read(old.toString)
     assert(!back.local && back.decisions.isEmpty && back.chat.isEmpty)
   }
+
+  test("a run moved on in another view is told from one whose own save has not landed yet") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    val store = Pipeline.Store(root)
+    val run = Pipeline.local("Add search")
+    store.save(run)
+    assert(!store.moved(run))
+    // This view went on, its save not written yet: the file is behind, not past it.
+    assert(!store.moved(Pipeline.message(run, "more")))
+    // Another view went on and saved: a decision on the old one would put an older state back.
+    store.save(Pipeline.message(run, "elsewhere"))
+    assert(store.moved(run))
+    assertEquals(store.find(run.id).map(_.chat.last.text), Some("elsewhere"))
+    assertEquals(store.find("nothing"), None)
+  }

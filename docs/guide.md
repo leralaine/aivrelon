@@ -87,6 +87,32 @@ preview APIs for the integrated macOS title bar.
 
 On a Mac every command is also in the menu at the top of the screen: File, Edit, View, Navigate, Code, Refactor, Build, Run, Tools, Git, Window and Help. **Help → Keyboard Shortcuts** lists the keys.
 
+## AI mode
+
+**IDE | AI** in the top bar, or **View → AI Mode** (⌘⇧A, Ctrl+Shift+A elsewhere), switches between the usual layout
+and a screen where the work is only with the AI, over the same project. AI mode takes the place of the left panel,
+the editor and the assistant; they are only set aside, so switching back finds the open files and the cursor where
+they were, and the AI screen keeps its task, the chosen change and its tab.
+
+- **Top**: the task's title, its process (the built-in one: explore → propose → apply → archive) and its stages, each
+  with a colour and a word: Done, Running, Needs your decision, Failed, Not started.
+- **Left**: the project's tasks, active and finished, and **New task**, which starts a local task from a message (see
+  Tools → Issue to Pull Request below).
+- **Centre**: the dialog of the task, its open questions with their options and an answer field, what waits for you
+  (**Accept requirements**, **Approve**, **Redo**, **Publish**, **Run checks**, **Finish without publishing…**), a message
+  field with **Send** (kept in the dialog for the next question to the AI) and **Ask the AI to fix** (a remark on the
+  stage that waits or failed), the last step of the journal, **Go on** and **Stop**.
+- **Right**: **Requirements** (`specs/<branch>/requirements.md` of the working copy and the decisions), **Changes** (the
+  files that differ from where the task began; the ones the task did not write are marked as left out of its commit;
+  a file shows its diff, and **Open in IDE** goes to IDE mode at the first changed line, opening the working copy as
+  the project when another one is open), **Checks** (Allow tests, apply's last check and the Feature Passport state of
+  each criterion), **Preview** (aivrelon has no preview of the running app yet: it says so, and **Open working copy**
+  opens the copy where Run starts it).
+
+The tasks are the pipeline's, kept in `.aivrelon/pipelines`; in a working copy (a linked Git worktree) the AI screen
+shows the tasks of its main checkout. A decision on a task that the other view (the Issue to Pull Request window or
+the AI screen) moved on meanwhile is refused, and the task is shown as it is now.
+
 ## Projects
 
 Click the project name to open a folder, return to aivrelon-demo or choose one of

@@ -138,6 +138,7 @@ object AppMenu:
     "Shortcut+2",
     "Shortcut+3",
     "Shortcut+4",
+    "Shortcut+Shift+A",
     "Ctrl+Shortcut+F",
     "Shortcut+K",
     "Shortcut+L",

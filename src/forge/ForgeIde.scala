@@ -37,6 +37,7 @@ final class ForgeIde extends Application,
       IdeCompletion,
       IdeAssistant,
       IdeAssistantSetup,
+      IdeAiMode,
       IdeBottomPanel,
       IdeMenus,
       IdeFiles,
@@ -329,6 +330,7 @@ final class ForgeIde extends Application,
     themeWatcher.shutdownNow()
     diagnosticsWatcher.shutdownNow()
     cancelAi()
+    closeAiMode()
     appearance.close()
     activeBuild.foreach(_.cancel())
     activeBuild = None

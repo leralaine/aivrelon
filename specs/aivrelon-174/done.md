@@ -1,0 +1,55 @@
+# aivrelon-174: done
+
+Built on aivrelon-173 (local tasks, PR 43), which this branch contains; merge 173 first.
+
+What changed:
+
+- `IdeAiMode` (a new part of `ForgeIde`): **IDE | AI** toggles in the top bar and View → AI Mode (Shortcut+Shift+A,
+  reserved in `AppMenu.keys`). AI mode puts the AI screen in the centre of the window and takes the left panel away;
+  both are set aside, not closed, so the open files, the file in front and its cursor stay. One screen per home folder
+  is kept, with its chosen task, change and tab. Open in IDE (`jump`) goes to IDE mode at the file and line, at once
+  when the working copy is the open project, else after `openProject` opens it (`afterProjectOpened`; a jump waits
+  for one opening only). Closing the project to the demo leaves AI mode.
+- `AiScreen`: top (title, the built-in process, stages with a colour and a word: Done, Running, Needs your decision,
+  Failed, Not started), left (active and finished tasks, New task), centre (the run's dialog as bubbles, questions
+  with option buttons and an answer field, Accept requirements / Approve / Redo / Publish / Run checks / Finish without
+  publishing, which asks first, Send and Ask the AI to fix, the last journal entry, Go on, Stop), right (Requirements,
+  Changes, Checks, Preview). Tabs read in the background and only when what they show changed. It drives runs like
+  the Issue to Pull Request window: saves in order on one thread, switches taken by a running stage.
+- `AiScreen.home`: a linked Git worktree shows the tasks of its main checkout.
+- `TaskChanges`: the files of a working copy that differ from where the task began (the merge base with its base
+  branch, of the remote when there is one), committed or not, the task's files apart from others; a file's diff (a
+  new file whole); the first changed line of a diff.
+- Two views of one run: `Pipeline.Store.find` and `moved`; a decision in the AI screen or the Issue to Pull Request
+  window on a run the other view moved on is refused, and the run is shown as it is now (found by the JavaFX review
+  of this change; this view's own save that has not landed yet is not taken for such a move).
+- `resources/styles.css`: the switch and the screen's background from the theme's tokens.
+- `docs/guide.md`: an AI mode section.
+
+Checks that ran:
+
+- `scripts/check.sh TaskChangesTest AiScreenTest AppAiModeTest AppMenuTest PipelineTest PipelineWindowTest`: passed.
+  `AiScreenTest` walks the readiness scenario with a stand-in AI on a real Git working copy: New task, a question
+  answered with an option, the requirements read and accepted, a failing check, the changes and the diff of a file,
+  Open in IDE at line 1, the criteria of the Feature Passport, Ask the AI to fix, a passing check with a commit,
+  Preview's unknown, Finish without publishing; and a task saved before, whose tabs say what is not known.
+  `AppAiModeTest` switches with the button and the menu entry behind Shortcut+Shift+A, and checks open files, the
+  cursor, the same screen and its chosen task, and a jump to a line.
+- The JavaFX review (`javafx-review`) of `AiScreen`, `IdeAiMode` and the window: four findings, all fixed (stale
+  decisions across two views, AI mode left on after closing the project, a save after the screen closed, a jump left
+  waiting after a cancelled opening).
+- `scripts/check.sh --all`: passed, 181 suites run, 15 skipped, 303 s, with no other full run on the machine.
+- `scripts/format.sh --test`: clean.
+
+Not checked or not done:
+
+- The window was not opened on screen (the person did not say the screen is free): the layout, the colours of the
+  Prism themes and the shortcut pressed as a key are not seen by eye; the menu entry is fired in the test.
+- The readiness scenario ran with a stand-in AI, not a real one, and "checks the feature in the running app" has no
+  preview: the Preview tab says it is unknown and offers Open working copy.
+- The ideas' "Needs update" state, the choice of process, partial acceptance of changes and a per-criterion check table
+  under the stages are not built.
+- Open in IDE on a task whose working copy is not the open project asks This window / New window, as opening any
+  project does; with New window the jump does not reach the other window.
+- The AI screen and the Issue to Pull Request window do not refresh each other live; a decision on an out-of-date
+  view is refused instead.

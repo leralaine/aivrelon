@@ -457,3 +457,8 @@
 .test-metric-number.passed { -fx-text-fill: -forge-success; }
 .test-metric-number.failed { -fx-text-fill: -forge-danger; }
 .test-metric-number.skipped { -fx-text-fill: -forge-text-soft; }
+
+/* IDE | AI in the top bar (aivrelon-174). */
+.mode-switch .toggle-button { -fx-background-color: -forge-control; -fx-text-fill: -forge-muted; -fx-border-color: -forge-border; -fx-background-radius: 8px; -fx-border-radius: 8px; -fx-padding: 4px 10px; }
+.mode-switch .toggle-button:selected { -fx-background-color: -forge-selection; -fx-text-fill: -forge-text; -fx-border-color: -forge-accent; }
+.ai-screen { -fx-background-color: -forge-panel-solid; }
