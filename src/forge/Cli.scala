@@ -28,7 +28,7 @@ object Cli:
     |                  ends with 3 unless every criterion is verified (with --allow-unproved: when one failed)
     |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need
     |  workflow <file> [--allow-run] [--approve <step>]...   run the steps of a workflow; ends with 3 when one did not pass
-    |""".stripMargin + PullCli.usage
+    |""".stripMargin + ArenaCli.usage + PullCli.usage
 
   /** Lines of one answer at most, so that a huge project does not flood whoever asks. */
   val most = 2000
@@ -39,12 +39,13 @@ object Cli:
     args: Vector[String],
     out: PrintStream = System.out,
     errors: PrintStream = System.err,
-    index: SymbolIndex = SymbolIndex(Int.MaxValue)
+    index: SymbolIndex = SymbolIndex(Int.MaxValue),
+    providers: () => Vector[AiProvider] = () => AiProvider.all(Vector.empty)
   ): Int =
     val json = args.contains("--json")
     args.filterNot(_ == "--json") match
       case folder +: command +: rest =>
-        Try(answer(Project.scan(Paths.get(folder).toAbsolutePath), command, rest, index)).fold(
+        Try(answer(Project.scan(Paths.get(folder).toAbsolutePath), command, rest, index, providers)).fold(
           problem => { errors.println(Problems.text(problem)); 1 },
           {
             case None        => errors.println(usage); 2
@@ -135,7 +136,13 @@ object Cli:
           said +: (rows ++ broken)
       )
 
-  private def answer(project: Project, command: String, rest: Vector[String], index: SymbolIndex): Option[Found] =
+  private def answer(
+    project: Project,
+    command: String,
+    rest: Vector[String],
+    index: SymbolIndex,
+    providers: () => Vector[AiProvider]
+  ): Option[Found] =
     // A file that is too large or cannot be read is left out, and the answer says that it is not whole.
     var unread = false
     def texts = project.files.iterator.flatMap(file =>
@@ -280,6 +287,7 @@ object Cli:
             )
           )
         )))
+      case ("arena", _) if rest.nonEmpty  => Some(Found(ArenaCli.answer(project.root, rest, providers)))
       case _ if PullCli.commands(command) => PullCli.answer(repository(project.root), command, rest).map(Found(_))
       case _                              => None
 

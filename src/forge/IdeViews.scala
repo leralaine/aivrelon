@@ -55,6 +55,22 @@ private[forge] trait IdeViews:
         720
       ).show()
 
+  /** Tools → Arena: questions for several assistants with stances, a judge's verdict and the person's decision. */
+  private[forge] def showArena(): Unit = project match
+    case None       => setStatus("Open a project folder first")
+    case Some(open) =>
+      ui.window(
+        "Arena",
+        ArenaWindow.content(
+          open.root,
+          Option(currentFile.name).filter(name => open.files.exists(_.name == name)).getOrElse(""),
+          contenders(),
+          _ => reloadProject()
+        ),
+        860,
+        860
+      ).show()
+
   /** Kept while the program runs, so that closing the window of the map does not lose what arrived. */
   private[forge] lazy val traces: Traces.Store = Traces.Store()
 

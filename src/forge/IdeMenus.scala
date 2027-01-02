@@ -272,6 +272,7 @@ private[forge] trait IdeMenus:
           item("Feature Passport…")(showPassport()),
           item("Flight Recorder…")(showFlight()),
           item("Agents and Battle…")(showBattle()),
+          item("Arena…")(showArena()),
           item("Live Backend Map…")(showTraces()),
           item("Workflows…")(showWorkflows()),
           item("Issue to Pull Request…")(showPipeline()),
