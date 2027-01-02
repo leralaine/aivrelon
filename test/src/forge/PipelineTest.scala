@@ -401,3 +401,40 @@ class PipelineTest extends munit.FunSuite:
     val back = Pipeline.Store.read(old.toString)
     assert(!back.local && back.decisions.isEmpty && back.chat.isEmpty)
   }
+
+  // spec: aivrelon-180/AC-2.1
+  // spec: aivrelon-180/AC-2.2
+  test("a weaker check waits for the person: approve and publish are refused, allowing, redo and remarks decide") {
+    val weak = Guards.Weakening("pay/AC-1.1", "Counts", "test/PayTest.scala", Guards.Weaker.Removed, "counts", "-x")
+    val proposed = Pipeline.drive(Pipeline.create(issue, "o/r"), Done(), _ => ())
+    val applied = Pipeline.drive(Pipeline.approve(proposed, Stage.Propose), Done(), _ => ())
+    val deciding = applied.copy(draft = "abc", guards = applied.guards.copy(decision = Vector(weak)))
+    assertEquals(deciding.step(Stage.Apply).status, Status.Waiting)
+    intercept[IllegalArgumentException](Pipeline.approve(deciding, Stage.Apply))
+    intercept[IllegalArgumentException](Pipeline.publish(deciding))
+    intercept[IllegalArgumentException](Pipeline.allowWeaker(applied))
+    val allowed = Pipeline.allowWeaker(deciding)
+    assertEquals((allowed.step(Stage.Apply).status, allowed.guards.allowed), (Status.Pending, true))
+    assert(allowed.journal.last.text.startsWith("a person allowed weaker checks: pay/AC-1.1 (test removed)"))
+    Vector(
+      Pipeline.redo(deciding, Stage.Apply),
+      Pipeline.remark(deciding, Stage.Apply, Vector("Fix the code"))
+    ).foreach(next => assertEquals((next.guards.decision, next.guards.allowed), (Vector.empty, false)))
+  }
+
+  // spec: aivrelon-180/AC-4.1
+  test("the limits and the second model are set per task and kept with the run") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    val store = Pipeline.Store(root)
+    assertEquals(Pipeline.create(issue, "o/r", level = "Step by step").guards.limits, Guards.Limits.of("Step by step"))
+    assertEquals(Pipeline.create(issue, "o/r").guards.limits, Guards.Limits.usual)
+    val run = Pipeline.reviewer(Pipeline.limit(Pipeline.create(issue, "o/r"), Guards.Limits.of("Fast")), " Codex ")
+    intercept[IllegalArgumentException](Pipeline.limit(run, Guards.Limits(0, 1, 1)))
+    store.save(run)
+    assertEquals(store.runs.head.guards.limits, Guards.Limits.of("Fast"))
+    assertEquals(store.runs.head.guards.reviewer, "Codex")
+    // A run saved before the guards reads back with the usual ones.
+    val json = Pipeline.Store.json(run)
+    json.remove("guards")
+    assertEquals(Pipeline.Store.read(json.toString).guards, Guards.Record())
+  }

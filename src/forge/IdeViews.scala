@@ -134,7 +134,9 @@ private[forge] trait IdeViews:
           open.root,
           () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten,
           approvals = Some(recipeApprovals),
-          queue = Some(taskQueue)
+          queue = Some(taskQueue),
+          reviewer = name => Option.when(state.aiEnabled.get())(providerAction(name)).flatten,
+          named = () => choices.asScala.toVector
         ),
         question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
         copy => openProject(copy),

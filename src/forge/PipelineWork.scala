@@ -15,7 +15,9 @@ import Pipeline.{Outcome, Progress, Remark, Run, Stage}
   * start with a dot.
   *
   * `host` is GitHub as the person signed in to it, None without a sign-in. `pause` waits between looks at the checks;
-  * `stopped` ends the work between its steps and cancels a question to the AI. `check` runs the tests of the copy.
+  * `stopped` ends the work between its steps and cancels a question to the AI. `tests` runs the tests of the copy, or
+  * only the test files it is given; `check` is a simpler stand-in that gives only words and a verdict. `reviewer` finds
+  * the second model of a run by its name.
   */
 final class PipelineWork(
   root: Path,
@@ -29,19 +31,35 @@ final class PipelineWork(
   approvals: Option[Recipes.Approvals] = None,
   sandbox: RunScope.Sandbox = RunScope.current,
   queue: Option[TaskQueue] = None,
-  logs: Path = Recipes.logs
+  logs: Path = Recipes.logs,
+  tests: (Path, Option[Vector[String]]) => Guards.Trial = null,
+  reviewer: String => Option[AiProvider] = _ => None
 ) extends Pipeline.Work:
   import PipelineWork.*
 
-  /** The checks of a working copy (aivrelon-178): the project's check recipe when it has one, else the tests aivrelon
-    * finds; both inside the scope of the task.
+  /** What the checks of a working copy may do: the scope the person accepted when tests were allowed; a run from before
+    * that holds the scope of the project's check as it is now (aivrelon-178).
     */
-  private val checking: (Path, RunScope.Scope) => (String, Option[Boolean]) = Option(check).getOrElse((copy, scope) =>
-    approvals.flatMap(Recipes.check(root, copy, _, sandbox, queue, stopped, logs, Some(scope))) match
-      case Some(Right(result)) => result.words -> Some(result.passed)
-      case Some(Left(problem)) => problem -> None
-      case None                => Battle.tests(copy, scope = Some(scope.in(copy) -> sandbox))
-  )
+  private def scoped(copy: Path, run: Run): RunScope.Scope =
+    run.scope.map(_.in(copy)).getOrElse(Recipes.pipelineScope(root).in(copy))
+
+  /** The checks of a working copy, inside the scope of the task: the project's check recipe when it has one, else the
+    * tests aivrelon finds (aivrelon-178). A run of chosen test files (the lock, flaky tests run again) runs those tests,
+    * as a recipe cannot name them.
+    */
+  private def trial(copy: Path, run: Run, files: Option[Vector[String]]): Guards.Trial =
+    if tests != null then tests(copy, files)
+    else
+      val scope = scoped(copy, run)
+      if check != null then Guards.Trial.from(check(copy, scope))
+      else
+        val recipe =
+          if files.nonEmpty then None
+          else approvals.flatMap(Recipes.check(root, copy, _, sandbox, queue, stopped, logs, Some(scope)))
+        recipe match
+          case Some(Right(result)) => Guards.Trial.from(result.words -> Some(result.passed))
+          case Some(Left(problem)) => Guards.Trial.from(problem -> None)
+          case None                => Guards.Trial.real(copy, files, Some(scope -> sandbox))
 
   private def top: Path =
     VersionControl.locate(root).filter(_._2 == Vcs.Git).map(_._1)
@@ -53,7 +71,22 @@ final class PipelineWork(
   private def exists(vcs: VersionControl, ref: String) =
     Try(vcs.invoke("rev-parse", "--verify", "--quiet", ref + "^{commit}")).isSuccess
 
+  /** Does the stage, and adds the time it took to what the task spent. */
   def perform(stage: Stage, progress: Progress): Outcome =
+    val started = clock()
+    try performing(stage, progress, started)
+    finally
+      val took = (clock() - started).max(0)
+      progress.keep(run =>
+        run.copy(guards = run.guards.copy(spent = run.guards.spent.copy(millis = run.guards.spent.millis + took)))
+      )
+
+  /** What the task spent so far, with this stage's time, and the limit it reached (F8). */
+  private def limited(progress: Progress, started: Long): Option[String] =
+    val guards = progress.now.guards
+    Guards.reached(guards.limits, guards.spent.copy(millis = guards.spent.millis + (clock() - started).max(0)))
+
+  private def performing(stage: Stage, progress: Progress, started: Long): Outcome =
     if stopped() then Outcome(Some("stopped"), "")
     else
       stage match
@@ -62,14 +95,14 @@ final class PipelineWork(
           prepare(progress).fold(
             problem => Outcome(Some(problem), ""),
             copy =>
-              if stage == Stage.Apply then apply(copy, progress)
+              if stage == Stage.Apply then apply(copy, progress, started)
               else
                 val run = progress.now
                 val wanted =
                   if stage == Stage.Explore then Vector("explore.md")
                   else if run.local then Vector("requirements.md", "tasks.md")
                   else Vector("spec.md", "tasks.md")
-                think(stage, copy, progress, _.startsWith(run.folder + "/"), wanted.map(run.folder + "/" + _))
+                think(stage, copy, progress, _.startsWith(run.folder + "/"), wanted.map(run.folder + "/" + _), started)
                   .flatMap(write(stage, copy, progress, _))
                   .fold(problem => Outcome(Some(problem), ""), (title, files) => Outcome(None, title, files))
           )
@@ -121,7 +154,8 @@ final class PipelineWork(
     copy: Path,
     progress: Progress,
     allowed: String => Boolean,
-    wanted: Vector[String]
+    wanted: Vector[String],
+    started: Long
   ): Either[String, (Battle.Answer, Map[Int, (String, Boolean)])] =
     provider() match
       case None            => Left("No assistant is chosen: choose one in Settings, AI")
@@ -161,12 +195,19 @@ final class PipelineWork(
         def round(seen: Vector[String], read: Int, repaired: Int, why: Option[String])
           : Either[String, (Battle.Answer, Map[Int, (String, Boolean)])] =
           if stopped() then Left("stopped")
+          else if limited(progress, started).nonEmpty then
+            Left(Guards.stop(limited(progress, started).get, progress.now.guards.tried))
           else
             progress.say(s"asks ${assistant.name}" + why.fold("")(_ => " again"))
             val text = PipelineWork.prompt(run, stage, copy, seen, all, read < reads, why)
-            hear(assistant.ask(text)) match
-              case Left(problem) => Left(assistant.name + " did not answer: " + problem)
-              case Right(said)   =>
+            val heard = hear(assistant.ask(text))
+            progress.keep(spend(_, Guards.tokens(text, heard.getOrElse(""))))
+            // An answer that takes the task over its budget is not used.
+            val over = limited(progress, started)
+            heard match
+              case _ if over.nonEmpty => Left(Guards.stop(over.get, progress.now.guards.tried))
+              case Left(problem)      => Left(assistant.name + " did not answer: " + problem)
+              case Right(said)        =>
                 Battle.reply(said, all) match
                   case Battle.Reply.Read(more) if read < reads =>
                     round((seen ++ more).distinct, read + 1, repaired, None)
@@ -216,18 +257,24 @@ final class PipelineWork(
 
   /** Code and tests, then a local commit of the task's files. Only after a person allowed publishing (Publish, or
     * `publish` of the run) the branch is pushed and the pull request opened; then checks and the bots' review come back
-    * as remarks, at most `rounds` times in all. Tests that were not allowed are no success: the work stays a local
-    * draft.
+    * as remarks, at most as many rounds as the limits of the task allow. Tests that were not allowed are no success:
+    * the work stays a local draft.
+    *
+    * The criteria are locked before the first answer; an answer that weakens a locked check waits for the person (F1).
+    * A failed check runs again on the same version; its kind decides whether another round may help (F8).
     */
-  private def apply(copy: Path, progress: Progress): Outcome =
+  private def apply(copy: Path, progress: Progress, started: Long): Outcome =
     val start = progress.now
     val github = Option.when(start.repo.nonEmpty)(host()).flatten
     if start.repo.nonEmpty && github.isEmpty then
       Outcome(Some("Sign in to GitHub first (the Pull Requests tab), so that apply can open the pull request"), "")
     else
+      val limits = start.guards.limits
       var files = start.step(Stage.Apply).files
       // What the stages wrote: only these files go into a commit.
       def task: Vector[String] = (progress.now.steps.flatMap(_.files) ++ files).distinct
+      // The failure of the round before, to tell the same failure twice in a row.
+      var last = Option.empty[String]
 
       /** Pushes and watches the pull request. Remarks that come back start a new round of the AI, but not after Run
         * checks (`again` false): the person asked for no new answer, so they wait for Redo.
@@ -257,7 +304,7 @@ final class PipelineWork(
                 else if left > 1 then round(left - 1)
                 else
                   Outcome(
-                    Some(s"Remarks are still coming after $rounds rounds: the person decides"),
+                    Some(s"Remarks are still coming after ${limits.rounds} rounds: the person decides"),
                     title,
                     files
                   )
@@ -265,36 +312,70 @@ final class PipelineWork(
         val run = progress.now
         val asked = run.step(Stage.Apply).open
         val wanted = Vector(run.folder + "/done.md")
-        think(Stage.Apply, copy, progress, _ => true, wanted).flatMap(write(Stage.Apply, copy, progress, _)) match
-          case Left(problem)           => Outcome(Some(problem), "", files)
-          case Right((title, changed)) =>
-            files = (files ++ changed).distinct
-            // Kept at once: after a stop during the checks these files are still the task's, not strays.
-            progress.keep(run => Pipeline.wrote(run, Stage.Apply, files).copy(draft = ""))
-            if !run.allowTests then
-              commit(copy, progress, task).fold(
-                problem => Outcome(Some(problem), title, files),
-                (sha, stray) =>
-                  Outcome(
-                    Some(
-                      s"Checks were not run: tests are not allowed, so the work is only a local draft (commit " +
-                        s"${sha.take(7)} in the working copy) and nothing was pushed. Allow tests, then Run checks " +
-                        "(Redo asks the AI for a new answer)" + leftOut(stray)
-                    ),
-                    title,
-                    files
-                  )
-              )
-            else checked(title, asked, left, again = true)
+        limited(progress, started) match
+          case Some(limit) => Outcome(Some(Guards.stop(limit, run.guards.tried)), "", files)
+          case None        =>
+            think(Stage.Apply, copy, progress, _ => true, wanted, started).flatMap(
+              write(Stage.Apply, copy, progress, _)
+            ) match
+              case Left(problem)           => Outcome(Some(problem), "", files)
+              case Right((title, changed)) =>
+                files = (files ++ changed).distinct
+                // Kept at once: after a stop during the checks these files are still the task's, not strays.
+                progress.keep(run => Pipeline.wrote(run, Stage.Apply, files).copy(draft = ""))
+                guarded(title).getOrElse(
+                  if !run.allowTests then
+                    commit(copy, progress, task).fold(
+                      problem => Outcome(Some(problem), title, files),
+                      (sha, stray) =>
+                        Outcome(
+                          Some(
+                            s"Checks were not run: tests are not allowed, so the work is only a local draft (commit " +
+                              s"${sha.take(7)} in the working copy) and nothing was pushed. Allow tests, then Run " +
+                              "checks (Redo asks the AI for a new answer)" + leftOut(stray)
+                          ),
+                          title,
+                          files
+                        )
+                    )
+                  else checked(title, asked, left, again = true)
+                )
+
+      /** The locked checks after an answer or a hand edit: a weaker one stops the round and waits for the person. */
+      def guarded(title: String): Option[Outcome] =
+        val all = known(copy)
+        val lock = progress.now.guards.lock.getOrElse(Guards.Lock("", clock(), Vector.empty))
+        val found = Guards.weaker(lock, copy, all)
+        if found.isEmpty then
+          progress.keep(run =>
+            run.copy(guards = run.guards.copy(lock = Some(Guards.extend(lock, copy, all)), decision = Vector.empty))
+          )
+          None
+        else Some(undecided(title, found))
+
+      def undecided(title: String, found: Vector[Guards.Weakening]): Outcome =
+        progress.keep(run =>
+          run.copy(guards =
+            run.guards.copy(decision = found, allowed = false).tries(
+              "weaker checks wait for the person: " +
+                found.map(one => s"${one.criterion} ${one.kind.title}").distinct.mkString(", ")
+            )
+          )
+        )
+        progress.say("a weaker check waits for the person: " + found.map(_.criterion).distinct.mkString(", "))
+        Outcome(None, (if title.isEmpty then "" else title + "; ") + Guards.decision(found), files, waits = true)
 
       /** The guard, the checks and the commit of the working copy as it is. With `again` a failure of the tests gives
-        * the AI another round; without it (Run checks) the failure ends apply.
+        * the AI another round; without it (Run checks) the failure ends apply. `allowed`: the weaker checks the person
+        * allowed, recorded with the commit.
         */
-      // What the checks may do, as the person accepted it when tests were allowed; a run from before that holds
-      // the scope of the project's check as it is now.
-      def held(copy: Path): Option[RunScope.Scope] = progress.now.scope.map(_.in(copy))
-
-      def checked(title: String, asked: Vector[Remark], left: Int, again: Boolean): Outcome =
+      def checked(
+        title: String,
+        asked: Vector[Remark],
+        left: Int,
+        again: Boolean,
+        allowed: Vector[Guards.Weakening] = Vector.empty
+      ): Outcome =
         // The checks run on the working copy, the commit takes only the task's files: a change outside the task
         // would be tested but not committed, so the draft would be called checked without being so.
         // New files are left out and named as before: reports and logs of earlier checks are such files.
@@ -309,54 +390,220 @@ final class PipelineWork(
             title,
             files
           )
-        else if Option(check).isEmpty && approvals.flatMap(Recipes.blocker(root, copy, _, held(copy))).nonEmpty then
-          Outcome(approvals.flatMap(Recipes.blocker(root, copy, _, held(copy))), title, files)
+        else if Option(check).isEmpty && approvals.flatMap(Recipes.blocker(root, copy, _, progress.now.scope.map(_.in(copy)))).nonEmpty then
+          Outcome(approvals.flatMap(Recipes.blocker(root, copy, _, progress.now.scope.map(_.in(copy)))), title, files)
         else
-          val scope = held(copy).getOrElse(Recipes.pipelineScope(root).in(copy))
+          val scope = scoped(copy, progress.now)
           progress.say(s"runs the checks (${RunScope.summary(scope, sandbox)})")
-          val (words, passed) = checking(copy, scope)
-          if !passed.contains(true) then
-            if again && left > 1 then
-              progress.keep(Pipeline.added(
-                _,
-                Stage.Apply,
-                Vector(Remark(0, "The tests did not pass: " + words, "tests"))
-              ))
-              round(left - 1)
-            else if again then Outcome(Some("The tests did not pass: " + words), title, files)
-            else
-              Outcome(
-                Some(s"The tests did not pass: $words. Redo asks the AI for a new answer, or write remarks"),
-                title,
-                files
+          val verdict = Guards.judge(
+            copy,
+            trial(copy, progress.now, None),
+            chosen =>
+              progress.say("the checks failed: runs them again on the same version")
+              trial(copy, progress.now, chosen)
+          )
+          verdict.failure match
+            case Some(failure) => failed(title, asked, left, again, verdict, failure)
+            case None          =>
+              val lock = progress.now.guards.lock.getOrElse(Guards.Lock("", clock(), Vector.empty))
+              val granted = allowed.map(one => one.criterion -> one.file).toSet
+              val skipped = Guards.skippedNow(lock, copy, known(copy), verdict.trial.results).filterNot(one =>
+                granted(one.criterion -> one.file)
               )
-          else
-            commit(copy, progress, task) match
-              case Left(problem)                                  => Outcome(Some(problem), title, files)
-              case Right(_) if progress.now.publish               => published(title, asked, left, again)
-              case Right((_, stray)) if origin(git(copy)).isEmpty =>
+              if skipped.nonEmpty then undecided(title, skipped)
+              else passed(title, asked, left, again, verdict, allowed)
+
+      def failed(
+        title: String,
+        asked: Vector[Remark],
+        left: Int,
+        again: Boolean,
+        verdict: Guards.Verdict,
+        failure: Guards.Failure
+      ): Outcome =
+        val words = verdict.trial.words
+        val before = last
+        last = Some(verdict.signature)
+        val flaky = if verdict.flaky.isEmpty then "" else "; flaky, not counted: " + named(verdict.flaky)
+        progress.keep(run =>
+          run.copy(guards =
+            run.guards.tries(s"round ${limits.rounds - left + 1}: ${failure.title}: ${words.take(200)}$flaky")
+              .copy(flaky = (run.guards.flaky ++ verdict.flaky).distinct)
+          )
+        )
+        val said = s"The tests did not pass: $words"
+        failure match
+          case Guards.Failure.Flaky =>
+            Outcome(
+              Some(
+                s"$said. Flaky: ${named(verdict.flaky)} passed and failed on the same version, so the run proves " +
+                  "nothing and the rounds stop. Make the test steady, then Run checks"
+              ),
+              title,
+              files
+            )
+          case Guards.Failure.Dependency =>
+            Outcome(
+              Some(
+                s"$said. The same failure twice on one version: ${failure.title}. The AI was not asked and the code " +
+                  "was not rewritten: add the dependency to the build or install it, then Run checks"
+              ),
+              title,
+              files
+            )
+          case _ if before.contains(verdict.signature) =>
+            Outcome(
+              Some(
+                s"$said. The same failure twice in a row: ${failure.title}. The rounds stop; " +
+                  s"what was tried:\n${progress.now.guards.tried.takeRight(10).mkString("\n")}"
+              ),
+              title,
+              files
+            )
+          case _ if again && left > 1 && limited(progress, started).isEmpty =>
+            progress.keep(Pipeline.added(_, Stage.Apply, Vector(Remark(0, told(failure, verdict), "tests"))))
+            round(left - 1)
+          case _ if again =>
+            val limit = limited(progress, started).getOrElse(s"${limits.rounds} rounds")
+            Outcome(Some(s"$said (${failure.title}). " + Guards.stop(limit, progress.now.guards.tried)), title, files)
+          case _ =>
+            Outcome(
+              Some(s"$said (${failure.title}). Redo asks the AI for a new answer, or write remarks"),
+              title,
+              files
+            )
+
+      def passed(
+        title: String,
+        asked: Vector[Remark],
+        left: Int,
+        again: Boolean,
+        verdict: Guards.Verdict,
+        allowed: Vector[Guards.Weakening]
+      ): Outcome =
+        // A test that was flaky on this task proves nothing by one pass: it must pass two more runs on this version.
+        val known = progress.now.guards.flaky.filter(name =>
+          verdict.trial.results.exists(one => one.name == name && one.state == TestState.Passed)
+        )
+        val unsteady = if known.isEmpty then Vector.empty else steadied(copy, progress, verdict, known)
+        if unsteady.nonEmpty then
+          progress.keep(run => run.copy(guards = run.guards.tries("flaky again: " + named(unsteady))))
+          Outcome(
+            Some(
+              s"The checks passed, but ${named(unsteady)} failed in a run again: flaky, so the pass proves nothing " +
+                "and nothing is committed. Make it steady, then Run checks"
+            ),
+            title,
+            files
+          )
+        else
+          if known.nonEmpty then
+            progress.keep(run => run.copy(guards = run.guards.copy(flaky = run.guards.flaky.filterNot(known.contains))))
+          val words = verdict.trial.words +
+            (if known.isEmpty then "" else s"; ${named(known)}, flaky before, passed three runs in a row")
+          accepted(title, asked, left, again, verdict, allowed, words)
+
+      def accepted(
+        title: String,
+        asked: Vector[Remark],
+        left: Int,
+        again: Boolean,
+        verdict: Guards.Verdict,
+        allowed: Vector[Guards.Weakening],
+        words: String
+      ): Outcome =
+        val opinion = second(copy, progress, started, verdict, allowed.nonEmpty, task)
+        val review = opinion.fold("")("; " + _._1)
+        // Stop while the second model answered: nothing is committed or pushed.
+        if stopped() then Outcome(Some("stopped"), title, files)
+        else
+          commit(copy, progress, task) match
+            case Left(problem)       => Outcome(Some(problem), title, files)
+            case Right((sha, stray)) =>
+              if allowed.nonEmpty then granted(allowed, sha)
+              val found = opinion.toVector.flatMap(_._2)
+              progress.keep(run => run.copy(guards = run.guards.copy(findings = found)))
+              if found.nonEmpty then
+                progress.keep(_.copy(draft = sha))
+                Outcome(
+                  None,
+                  s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), nothing " +
+                    s"is pushed$review" + leftOut(stray),
+                  files,
+                  waits = true
+                )
+              else if progress.now.publish then published(title, asked, left, again)
+              else if origin(git(copy)).isEmpty then
                 progress.say("committed in the working copy; the project has no remote to push to")
                 Outcome(
                   None,
-                  title + "; committed in the working copy, there is no remote" + leftOut(stray),
+                  title + "; committed in the working copy, there is no remote" + review + leftOut(stray),
                   files
                 )
-              case Right((sha, stray)) =>
+              else
                 progress.keep(_.copy(draft = sha))
                 progress.say(s"committed ${sha.take(7)} locally; publishing waits for the person")
                 Outcome(
                   None,
                   s"$title; the checks passed ($words) and the work is committed locally (${sha.take(7)}), " +
-                    "nothing is pushed: " + publishes(progress.now) + leftOut(stray),
+                    "nothing is pushed: " + publishes(progress.now) + review + leftOut(stray),
                   files,
                   waits = true
                 )
+
+      /** The weaker checks the person allowed are locked as they are now, and the record names the commit. */
+      def granted(allowed: Vector[Guards.Weakening], sha: String): Unit =
+        val all = known(copy)
+        progress.keep(run =>
+          run.copy(guards =
+            run.guards.copy(
+              decision = Vector.empty,
+              allowed = false,
+              lock = run.guards.lock.map(lock =>
+                Guards.extend(Guards.allow(lock, copy, all, allowed, sha, clock()), copy, all)
+              )
+            )
+          )
+        )
+        progress.say(s"weaker checks allowed by a person, recorded with commit ${sha.take(7)}")
+
+      // The criteria and their checks are locked before the first answer, on the base version.
+      if start.guards.lock.isEmpty then lock(copy, progress)
+      // The person allowed the weaker checks: they are checked and committed, and the lock records it.
+      if start.guards.allowed && start.guards.decision.nonEmpty then
+        val allowed = start.guards.decision
+        progress.keep(run => run.copy(guards = run.guards.copy(allowed = false)))
+        // Only what the person saw is allowed: a weakening that differs from it (another one, or the same test changed
+        // again, which changes its diff) waits for a new decision.
+        val now = progress.now.guards.lock.toVector.flatMap(Guards.weaker(_, copy, known(copy)))
+        val since = now.filterNot(allowed.contains)
+        if since.nonEmpty then
+          val pairs = now.map(one => one.criterion -> one.file).toSet
+          undecided("", now ++ allowed.filterNot(one => pairs(one.criterion -> one.file)))
+        else if !progress.now.allowTests then
+          commit(copy, progress, task).fold(
+            problem => Outcome(Some(problem), "", files),
+            (sha, stray) =>
+              granted(allowed, sha)
+              Outcome(
+                Some(
+                  s"Weaker checks allowed and committed (${sha.take(7)}), but checks were not run: tests are not " +
+                    "allowed. Allow tests, then Run checks" + leftOut(stray)
+                ),
+                "",
+                files
+              )
+          )
+        else checked("Weaker checks allowed by a person", Vector.empty, limits.rounds, again = false, allowed)
       // Run checks: the working copy as it is, without a new answer.
-      if start.recheck then
+      else if start.recheck then
         progress.keep(_.copy(recheck = false, draft = ""))
         if !progress.now.allowTests then
           Outcome(Some("Tests are not allowed, so nothing was checked: allow tests, then Run checks"), "", files)
-        else checked("Checked without a new answer", Vector.empty, rounds, again = false)
+        else
+          guarded("Checked without a new answer").getOrElse(
+            checked("Checked without a new answer", Vector.empty, limits.rounds, again = false)
+          )
       // Publish: the draft the person approved goes out, unless something changed since.
       else if start.publish && start.draft.nonEmpty && start.step(Stage.Apply).open.isEmpty then
         val vcs = git(copy)
@@ -374,8 +621,86 @@ final class PipelineWork(
             "",
             files
           )
-        else published("the approved draft", Vector.empty, rounds)
-      else round(rounds)
+        else published("the approved draft", Vector.empty, limits.rounds)
+      else round(limits.rounds)
+
+  /** Runs the files of tests that were flaky on this task twice more; gives those that did not pass every time. */
+  private def steadied(copy: Path, progress: Progress, verdict: Guards.Verdict, known: Vector[String])
+    : Vector[String] =
+    val files = verdict.trial.results.filter(one => known.contains(one.name)).flatMap(_.file).map(file =>
+      (if file.isAbsolute then copy.relativize(file) else file).toString.replace('\\', '/')
+    ).distinct
+    progress.say(s"tests that were flaky passed: runs them twice more: ${named(known)}")
+    // The run itself must pass: another test that fails, or a run that breaks, is a failure on this version too.
+    def failing(trial: Guards.Trial) =
+      val missing = known.filterNot(name =>
+        trial.results.exists(one => one.name == name && one.state == TestState.Passed)
+      )
+      val others = trial.failing.map(_.name).filterNot(missing.contains)
+      val broken = Option.when(!trial.passed.contains(true) && missing.isEmpty && others.isEmpty)(
+        s"the run (${trial.words})"
+      )
+      (missing ++ others ++ broken).distinct
+    val first = failing(trial(copy, progress.now, Option.when(files.nonEmpty)(files)))
+    if first.nonEmpty then first else failing(trial(copy, progress.now, Option.when(files.nonEmpty)(files)))
+
+  /** The lock of the criteria before the first answer of apply (F1): every criterion, the test parts that name it, and
+    * their results on the base version when tests are allowed.
+    */
+  private def lock(copy: Path, progress: Progress): Unit =
+    val files = known(copy)
+    val linked = Guards.linked(copy, files).values.flatMap(_.keys).toVector.distinct.sorted
+    val base = Option.when(progress.now.allowTests && linked.nonEmpty) {
+      progress.say("runs the tests that name criteria on the base version: " + named(linked))
+      trial(copy, progress.now, Some(linked)).results
+    }
+    val revision = Try(git(copy).invoke("rev-parse", "HEAD").trim).getOrElse("")
+    val lock = Guards.lock(copy, files, base, revision, clock())
+    progress.keep(run => run.copy(guards = run.guards.copy(lock = Some(lock))))
+    progress.say(
+      s"locked ${lock.criteria.size} criteria and ${lock.checks.count(_.file.nonEmpty)} test parts at " +
+        revision.take(7)
+    )
+
+  /** The second model's review of a risky change (F8), before the commit: the words about it and its findings. None
+    * when the run has no second model or the change is not risky.
+    */
+  private def second(
+    copy: Path,
+    progress: Progress,
+    started: Long,
+    verdict: Guards.Verdict,
+    allowed: Boolean,
+    task: Vector[String]
+  ): Option[(String, Vector[Guards.Finding])] =
+    val run = progress.now
+    val name = run.guards.reviewer
+    val changed = dirty(git(copy)).filter(task.contains)
+    if name.isEmpty || !Guards.risky(copy, changed, run.guards.lock, allowed) then None
+    else
+      reviewer(name) match
+        case None        => Some(s"the second model $name is not available, so nothing was reviewed" -> Vector.empty)
+        case Some(model) =>
+          limited(progress, started) match
+            case Some(limit) => Some(s"no second opinion: the limit of $limit is reached" -> Vector.empty)
+            case None        =>
+              val lock = run.guards.lock.getOrElse(Guards.Lock("", 0, Vector.empty))
+              val criteria = lock.checks.map(one => one.criterion -> one.text).distinctBy(_._1)
+              val changes = changed.map { file =>
+                val before = Try(git(copy).invoke("show", "HEAD:" + file)).getOrElse("")
+                val after = Try(Files.readString(copy.resolve(file), UTF_8)).getOrElse("")
+                s"--- $file\n${LocalHistory.diff(before, after)}"
+              }.mkString("\n")
+              val text = Guards.review(criteria, verdict.trial.words, changes)
+              progress.say(s"asks ${model.name} for a second opinion")
+              val heard = hear(model.ask(text))
+              progress.keep(spend(_, Guards.tokens(text, heard.getOrElse(""))))
+              Some(heard.fold(
+                problem => s"the second model (${model.name}) did not answer: ${problem.take(200)}" -> Vector.empty,
+                said =>
+                  val (found, dropped) = Guards.findings(said, lock.criteria.toSet, known(copy).toSet)
+                  Guards.opinion(model.name, found, dropped) -> found
+              ))
 
   /** Files that differ from the last commit: changed, deleted, or new and not ignored; with `tracked`, only files the
     * last commit has (changed or deleted).
@@ -597,6 +922,21 @@ object PipelineWork:
     if run.local || run.repo.isEmpty then "Publish pushes the branch; no pull request is opened"
     else "Publish pushes it and opens the pull request"
 
+  /** What the task spent, with the tokens of one more question and answer. */
+  def spend(run: Run, tokens: Long): Run =
+    run.copy(guards = run.guards.copy(spent = run.guards.spent.copy(tokens = run.guards.spent.tokens + tokens)))
+
+  /** The remark that gives a failed check back to the AI: its kind, the failed tests, or the end of the log. */
+  def told(failure: Guards.Failure, verdict: Guards.Verdict): String =
+    val trial = verdict.trial
+    val tests = trial.failing.take(10).map(one => s"${one.name}: ${Foreign.plain(one.message).take(300)}")
+    val log =
+      if tests.nonEmpty || trial.log.trim == trial.words.trim then ""
+      else "\nThe end of the log:\n" + Foreign.plain(trial.log).linesIterator.toVector.takeRight(40).mkString("\n")
+    val flaky =
+      if verdict.flaky.isEmpty then "" else "\nFlaky, not counted as failures or proof: " + named(verdict.flaky)
+    s"The tests did not pass (${failure.title}): ${trial.words}" + tests.map("\n" + _).mkString + log + flaky
+
   /** Some files by name, and how many more there are. */
   def named(files: Vector[String]): String =
     files.take(10).mkString(", ") + (if files.size > 10 then s" and ${files.size - 10} more" else "")
@@ -697,11 +1037,15 @@ object PipelineWork:
              |now, and what is unclear. Write only into $folder/.""".stripMargin
         case Stage.Propose =>
           s"""Propose. Build on $folder/explore.md and write $folder/spec.md (the problem, what changes, which tests
-             |check it) and $folder/tasks.md (the steps, a short list). Write only into $folder/.""".stripMargin
+             |check it) and $folder/tasks.md (the steps, a short list). When the issue says what must hold, write
+             |$folder/requirements.md too: requirements as `## R-1 title` and their acceptance criteria as
+             |`- AC-1.1 text`. Write only into $folder/.""".stripMargin
         case _ =>
           s"""Apply. Make the change that $folder/spec.md and $folder/tasks.md describe, with its tests, and write
              |$folder/done.md: what changed, how it was checked, what was not checked. Files whose names begin with a
-             |dot cannot be changed.""".stripMargin
+             |dot cannot be changed. A test of a criterion carries the mark `spec: <feature>/AC-N.M` in a comment above
+             |it. Tests that name criteria are locked: do not remove, skip or ignore them, and do not change what they
+             |expect; fix the code instead. An answer that weakens one waits for the person.""".stripMargin
 
   /** A local task has one requirements document, `requirements.md` in the form `Specs` reads, and no `spec.md`. */
   private def localJob(folder: String, stage: Stage): String = stage match
@@ -718,7 +1062,10 @@ object PipelineWork:
     case _ =>
       s"""Apply. Make the change that $folder/requirements.md and $folder/tasks.md describe, with a test for each
          |criterion, and write $folder/done.md: what changed, which test checks which criterion, what was not checked.
-         |Files whose names begin with a dot cannot be changed.""".stripMargin
+         |Files whose names begin with a dot cannot be changed. A test of a criterion carries the mark
+         |`spec: <feature>/AC-N.M` in a comment above it. Tests that name criteria are locked: do not remove, skip or
+         |ignore them, and do not change what they expect; fix the code instead. An answer that weakens one waits for
+         |the person.""".stripMargin
 
   /** The question of a stage: the issue, what earlier stages wrote, the remarks that must be answered and the files. */
   def prompt(

@@ -85,6 +85,7 @@ object Pipeline:
     * `local`: made from a message of the person, not from an issue (see `local`); `decisions` are its questions and
     * answers, `chat` the dialog about the run.
     * `scope`: what the checks of the task may do, as the person saw it before the first run (aivrelon-178).
+    * `guards`: the locked criteria, a weaker check waiting for the person, the limits and what was spent (F1, F8).
     */
   case class Run(
     id: String,
@@ -108,7 +109,8 @@ object Pipeline:
     local: Boolean = false,
     decisions: Vector[Decision] = Vector.empty,
     chat: Vector[ChatTurn] = Vector.empty,
-    scope: Option[RunScope.Scope] = None
+    scope: Option[RunScope.Scope] = None,
+    guards: Guards.Record = Guards.Record()
   ):
     def step(stage: Stage): Step = steps.find(_.stage == stage).get
     def questions: Vector[Decision] = decisions.filter(_.open)
@@ -149,7 +151,12 @@ object Pipeline:
     * whole message its request and the first message of its dialog. Publish pushes its branch; no pull request is
     * opened, as there is no issue it closes.
     */
-  def local(message: String, branch: String = "", now: Long = System.currentTimeMillis()): Run =
+  def local(
+    message: String,
+    branch: String = "",
+    now: Long = System.currentTimeMillis(),
+    level: String = "Approved"
+  ): Run =
     val text = message.trim
     require(text.nonEmpty, "Write what the task should do first")
     val title = Foreign.plain(text.linesIterator.map(_.trim).find(_.nonEmpty).get).take(100)
@@ -161,7 +168,8 @@ object Pipeline:
       "",
       name,
       created = now,
-      local = true
+      local = true,
+      guards = Guards.Record(limits = Guards.Limits.of(level))
     )
     talk(note(run, Stage.Explore, "created from a message of the person", now), ChatTurn.Role.Person, text)
 
@@ -171,12 +179,27 @@ object Pipeline:
       "Not a name for a branch: " + name
     )
 
-  def create(issue: Issue, repo: String, branch: String = "", base: String = "", now: Long = System.currentTimeMillis())
-    : Run =
+  /** A run of an issue. `level` is the level of control (F4), which gives the limits of the task. */
+  def create(
+    issue: Issue,
+    repo: String,
+    branch: String = "",
+    base: String = "",
+    now: Long = System.currentTimeMillis(),
+    level: String = "Approved"
+  ): Run =
     val name = if branch.isBlank then branchFor(issue) else branch.trim
     requireBranch(name)
     note(
-      Run(s"${issue.number}-${java.lang.Long.toString(now, 36)}", issue, repo, name, base, created = now),
+      Run(
+        s"${issue.number}-${java.lang.Long.toString(now, 36)}",
+        issue,
+        repo,
+        name,
+        base,
+        created = now,
+        guards = Guards.Record(limits = Guards.Limits.of(level))
+      ),
       Stage.Explore,
       "created for " + issue.url,
       now
@@ -315,6 +338,7 @@ object Pipeline:
     val step = asked(run, stage, Set(Status.Waiting), "approved")
     require(step.open.isEmpty, "A remark is still open")
     require(!run.questions.exists(_.stage == stage), "A question is still open: answer it first")
+    require(stage != Stage.Apply || run.guards.decision.isEmpty, undecided)
     if stage.waitsBefore then
       note(
         talk(
@@ -351,6 +375,7 @@ object Pipeline:
     val step = asked(run, Stage.Apply, Set(Status.Waiting), "published")
     require(run.draft.nonEmpty, "There is no checked draft to publish: allow tests and run apply again")
     require(step.open.isEmpty, "A remark is still open")
+    require(run.guards.decision.isEmpty, undecided)
     note(
       talk(
         change(run.copy(publish = true), Stage.Apply)(_.copy(status = Status.Pending)),
@@ -391,7 +416,7 @@ object Pipeline:
     )
     // New work for apply makes the approved draft old: it must be checked and approved again. Its open questions go:
     // the stage asks again what it still needs.
-    val fresh = (if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run)
+    val fresh = (if stage == Stage.Apply then undecide(run.copy(draft = "", recheck = false)) else run)
       .copy(decisions = run.decisions.filterNot(one => one.open && one.stage == stage))
     note(
       change(talk(fresh, ChatTurn.Role.Person, s"Do ${stage.title.toLowerCase} again."), stage)(step =>
@@ -416,7 +441,7 @@ object Pipeline:
     // Remarks ask for new work: the draft that waited for Publish is not what will be published any more.
     val more = written.foldLeft(
       added(
-        if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run,
+        if stage == Stage.Apply then undecide(run.copy(draft = "", recheck = false)) else run,
         stage,
         written.map(text => Remark(0, text))
       )
@@ -426,6 +451,35 @@ object Pipeline:
       stage,
       s"${written.size} remarks of a person"
     )
+
+  private val undecided =
+    "A weaker check waits for your decision: Allow weaker checks, Redo, or write remarks"
+
+  /** New work of apply: the weaker checks that waited and the second model's findings are not about it any more. */
+  private def undecide(run: Run): Run =
+    run.copy(guards = run.guards.copy(decision = Vector.empty, allowed = false, findings = Vector.empty))
+
+  /** The person allows the weaker checks that apply found (F1): apply runs the checks, commits, and the lock records
+    * the approval with the commit.
+    */
+  def allowWeaker(run: Run): Run =
+    val step = asked(run, Stage.Apply, Set(Status.Waiting), "allowed weaker checks")
+    require(run.guards.decision.nonEmpty, "No weaker check waits for a decision")
+    require(step.open.isEmpty, "A remark is still open")
+    note(
+      change(run.copy(guards = run.guards.copy(allowed = true)), Stage.Apply)(_.copy(status = Status.Pending)),
+      Stage.Apply,
+      "a person allowed weaker checks: " +
+        run.guards.decision.map(one => s"${one.criterion} (${one.kind.title})").distinct.mkString(", ")
+    )
+
+  /** The limits of the task, changed by the person (F8). */
+  def limit(run: Run, limits: Guards.Limits): Run =
+    require(limits.rounds > 0 && limits.minutes > 0 && limits.tokens > 0, "A limit must be above zero")
+    run.copy(guards = run.guards.copy(limits = limits))
+
+  /** The second model that reviews a risky change; empty for none. */
+  def reviewer(run: Run, name: String): Run = run.copy(guards = run.guards.copy(reviewer = name.trim))
 
   /** Remarks a bot left on the pull request. Apply works again for them, unless the run is archived or archive is under
     * way. Comments already taken are not taken twice.
@@ -677,6 +731,7 @@ object Pipeline:
         }
       )
       run.scope.foreach(scope => o.add("scope", RunScope.json(scope)))
+      o.add("guards", Guards.json(run.guards))
       o
 
     def read(text: String): Run =
@@ -758,5 +813,6 @@ object Pipeline:
           ).toOption
         ),
         objects(o, "chat").flatMap(t => Try(ChatTurn(ChatTurn.Role.valueOf(str(t, "role")), str(t, "text"))).toOption),
-        Option(o.get("scope")).filter(_.isJsonObject).map(found => RunScope.read(found.getAsJsonObject))
+        Option(o.get("scope")).filter(_.isJsonObject).map(found => RunScope.read(found.getAsJsonObject)),
+        Guards.read(Option(o.getAsJsonObject("guards")))
       )

@@ -34,9 +34,13 @@ object PipelineWindow:
     /** The person accepted the scope: the check recipe it shows is approved with it. */
     def accepted(): Unit = ()
 
+    /** The names of the assistants that may give a second opinion. */
+    def reviewers: Vector[String] = Vector.empty
+
   /** The scope of a task's checks with the words that show it, and whether a sandbox holds it. */
   case class ScopeQuestion(scope: RunScope.Scope, words: Vector[String], sandboxed: Boolean)
 
+  /** `reviewer` finds an assistant by its name for the second opinion; `reviewers` names those that may give one. */
   def hands(
     root: Path,
     provider: () => Option[AiProvider],
@@ -44,7 +48,9 @@ object PipelineWindow:
     tasks: Path = PipelineWork.usual,
     approvals: Option[Recipes.Approvals] = None,
     queue: Option[TaskQueue] = None,
-    sandbox: () => RunScope.Sandbox = () => RunScope.current
+    sandbox: () => RunScope.Sandbox = () => RunScope.current,
+    reviewer: String => Option[AiProvider] = _ => None,
+    named: () => Vector[String] = () => Vector.empty
   ): Hands = new Hands:
     lazy val repo: String = PipelineWork.repo(root)
     private def api =
@@ -65,7 +71,8 @@ object PipelineWindow:
         stopped = stopped,
         approvals = approvals,
         sandbox = sandbox(),
-        queue = queue
+        queue = queue,
+        reviewer = reviewer
       )
     def refresh(run: Run) = PipelineWork(root, provider, host, tasks).refresh(run)
     def merge(run: Run) = PipelineWork(root, provider, host, tasks).merge(run)
@@ -88,6 +95,7 @@ object PipelineWindow:
         recipe <- Recipes.read(root).toOption.flatten.flatMap(_.get(Recipes.Step.Check))
         approve <- approvals
       do approve.approve(root, recipe)
+    override def reviewers = named()
 
   /** What the window asks before a step that cannot be taken back: the dialog's headline, its text and the button that
     * says yes.
@@ -280,6 +288,22 @@ object PipelineWindow:
       }
     }
     val redo = Ui.button("Redo")(act(Pipeline.redo(_, chosenWaiting)))
+    val weaker = Ui.button("Allow weaker checks") {
+      shown.foreach { run =>
+        if confirm(
+            Question(
+              "Allow the weaker checks?",
+              "The answer weakens tests that name criteria:\n\n" + Guards.shown(run.guards.decision).take(3000) +
+                "\n\nApply runs the checks and commits the work as it is; the record of each criterion keeps your " +
+                "approval with the commit.",
+              "Allow",
+              danger = true
+            )
+          )
+        then act(Pipeline.allowWeaker)
+      }
+    }
+    weaker.setTooltip(Tooltip("Keeps the weaker tests: they are checked, committed, and your approval is recorded"))
     val publish = Ui.button("Publish", "primary-button")(act(Pipeline.publish))
     publish.setTooltip(Tooltip("Pushes the checked local commit and opens the pull request; later rounds push too"))
     val writing = TextArea()
@@ -311,7 +335,7 @@ object PipelineWindow:
     }
     val checks = Ui.button("Run checks")(act(Pipeline.check))
     val checksTip = "Runs the checks on the working copy as it is and commits the task's files; the AI is not asked"
-    val gate = VBox(6, asking, Ui.row(publish, approve, checks, redo, remarks), remarksBox)
+    val gate = VBox(6, asking, Ui.row(publish, weaker, approve, checks, redo, remarks), remarksBox)
 
     def chosenWaiting: Stage = shown.flatMap(_.current).map(_.stage).getOrElse(chosen)
 
@@ -356,6 +380,36 @@ object PipelineWindow:
     minutes.valueProperty.addListener((_, _, value) =>
       if shown.exists(_.reviewMinutes != value.intValue) then setting(_.copy(reviewMinutes = value.intValue))
     )
+    // The limits of the task (F8): rounds of apply, minutes of work, thousands of tokens.
+    def limit(low: Int, high: Int, start: Int, about: String)(change: (Guards.Limits, Int) => Guards.Limits) =
+      val spinner = Spinner[Integer](low, high, start)
+      spinner.setEditable(true)
+      spinner.setPrefWidth(84)
+      spinner.setAccessibleText(about)
+      spinner.setTooltip(Tooltip(about))
+      spinner.valueProperty.addListener((_, _, value) =>
+        shown.filter(run => change(run.guards.limits, value.intValue) != run.guards.limits).foreach(_ =>
+          setting(run => Pipeline.limit(run, change(run.guards.limits, value.intValue)))
+        )
+      )
+      spinner
+    val usual = Guards.Limits.usual
+    val none = "None"
+    val rounds = limit(1, 20, usual.rounds, "Rounds of apply at most")((all, n) => all.copy(rounds = n))
+    val minutesOfWork = limit(5, 1440, usual.minutes, "Minutes of work at most")((all, n) => all.copy(minutes = n))
+    val tokens = limit(10, 10_000, usual.tokens, "Thousands of tokens at most")((all, n) => all.copy(tokens = n))
+    val second = ComboBox[String]()
+    second.getItems.setAll((none +: hands.reviewers).asJava)
+    second.setValue(none)
+    second.setAccessibleText("Second opinion")
+    second.setTooltip(Tooltip(
+      "Another model reviews a risky change; only a finding with a criterion, a file and a reproduction counts, and " +
+        "its agreement is never proof"
+    ))
+    second.setOnAction { _ =>
+      val chosen = Option(second.getValue).filter(_ != none).getOrElse("")
+      if shown.exists(_.guards.reviewer != chosen) then setting(Pipeline.reviewer(_, chosen))
+    }
     val go = Ui.button("Run", "primary-button")(shown.foreach(drive))
     val halt = Ui.button("Stop")(shown.flatMap(run => stops.get(run.id)).foreach(_.set(true)))
     val copy = Ui.button("Open working copy")(shown.flatMap(_.copy).foreach(open))
@@ -504,8 +558,12 @@ object PipelineWindow:
       )
       (Vector(s"${step.stage.title}: ${step.stage.about}", s"State: ${step.status.word}") ++
         Option.when(step.words.nonEmpty)(step.words) ++
-        Option.when(step.files.nonEmpty)("Files: " + step.files.mkString(", ")) ++
+        files(step.files) ++
+        Option.when(step.stage == Stage.Apply && run.guards.decision.nonEmpty)(
+          "Needs your decision. Weaker checks, each beside its criterion:\n" + Guards.shown(run.guards.decision)
+        ) ++
         Option.when(remarks.nonEmpty)("Remarks:\n" + remarks.mkString("\n")) ++
+        Option.when(step.stage == Stage.Apply)(guards(run)) ++
         Option.when(step.stage == Stage.Apply)(
           if run.publish then "Publishing: allowed, apply pushes the branch"
           else if run.draft.nonEmpty then s"Publishing: not started, the checked commit ${run.draft.take(7)} is local"
@@ -513,6 +571,34 @@ object PipelineWindow:
         ) ++
         Option.when(step.stage == Stage.Apply && run.pull > 0)(s"Pull request #${run.pull}: ${run.pullUrl}"))
         .mkString("\n\n")
+
+    /** Code and test files apart: a change of a check is seen as one (F1). */
+    def files(all: Vector[String]): Option[String] =
+      val (tests, code) = Guards.split(all)
+      val lines = Option.when(code.nonEmpty)("Code: " + code.mkString(", ")).toVector ++
+        Option.when(tests.nonEmpty)("Tests: " + tests.mkString(", "))
+      Option.when(lines.nonEmpty)(lines.mkString("\n"))
+
+    /** The lock, the limits and what was spent and tried. */
+    def guards(run: Run): String =
+      val g = run.guards
+      val lock = g.lock.fold("Criteria: not locked yet, apply locks them before its first answer") { lock =>
+        s"Criteria locked at ${lock.revision.take(7)}: ${lock.criteria.size}, with " +
+          s"${lock.checks.count(_.file.nonEmpty)} test parts" +
+          lock.checks.filter(_.file.nonEmpty).take(20).map(one =>
+            s"\n  ${one.criterion} ${one.file}: " +
+              (if one.tests.isEmpty then "no test named"
+               else one.tests.map(t => s"${t.name} (${t.base})").mkString(", "))
+          ).mkString +
+          lock.allowed.map(one =>
+            s"\n  allowed by a person in ${one.commit.take(7)}: ${one.criterion} ${one.file}, ${one.what}"
+          )
+            .mkString
+      }
+      val spent = s"Limits: ${g.limits.words}; spent ${g.spent.millis / 60_000} minutes, about " +
+        s"${g.spent.tokens / 1000}k tokens"
+      (Vector(lock, spent) ++ Option.when(g.tried.nonEmpty)("Tried:\n" + g.tried.takeRight(10).mkString("\n")) ++
+        Option.when(g.flaky.nonEmpty)("Flaky, never proof: " + g.flaky.mkString(", "))).mkString("\n")
 
     def show(run: Run): Unit =
       val now = steer(run)
@@ -542,6 +628,9 @@ object PipelineWindow:
       val ready = waiting.exists(_.stage == Stage.Apply) && now.draft.nonEmpty
       publish.setVisible(ready)
       publish.setManaged(ready)
+      val deciding = waiting.exists(_.stage == Stage.Apply) && now.guards.decision.nonEmpty
+      weaker.setVisible(deciding)
+      weaker.setManaged(deciding)
       // Run checks: for an apply that failed with work in the copy, a draft whose checks never ran among them.
       val failedApply = failed.exists(_.stage == Stage.Apply) && now.copy.nonEmpty &&
         now.step(Stage.Apply).files.nonEmpty
@@ -567,6 +656,9 @@ object PipelineWindow:
           else if questioning then
             s"${step.stage.title} waits for your answers: the AI asked ${now.questions.size} " +
               (if now.questions.size == 1 then "question" else "questions") + ", below"
+          else if deciding then
+            "Apply needs your decision: the answer weakens tests that name criteria (see below). Allow weaker " +
+              "checks keeps them, or have it done again, or write remarks"
           else if ready && now.local then
             "Apply waits for you: the checks passed and the work is committed locally, nothing is pushed. Publish " +
               "pushes the branch (a local task opens no pull request); or finish without publishing, have it done " +
@@ -578,12 +670,19 @@ object PipelineWindow:
               "remarks"
           else s"${step.stage.title} waits for you: approve it, have it done again, or write remarks"
         )
-        approve.setDisable(step.status != Status.Waiting || questioning)
+        approve.setDisable(step.status != Status.Waiting || questioning || deciding)
         redo.setDisable(step.stage.waitsBefore && step.status != Status.Failed)
         remarks.setDisable(step.stage.waitsBefore)
       }
       allow.setSelected(now.allowTests)
       if minutes.getValue.intValue != now.reviewMinutes then minutes.getValueFactory.setValue(now.reviewMinutes)
+      val limits = now.guards.limits
+      if rounds.getValue.intValue != limits.rounds then rounds.getValueFactory.setValue(limits.rounds)
+      if minutesOfWork.getValue.intValue != limits.minutes then minutesOfWork.getValueFactory.setValue(limits.minutes)
+      if tokens.getValue.intValue != limits.tokens then tokens.getValueFactory.setValue(limits.tokens)
+      val reviewer = if now.guards.reviewer.isEmpty then none else now.guards.reviewer
+      if !second.getItems.contains(reviewer) then second.getItems.add(reviewer)
+      if second.getValue != reviewer then second.setValue(reviewer)
       go.setDisable(busy || now.archived || now.current.forall(step => step.status != Status.Pending))
       halt.setDisable(!busy)
       copy.setDisable(now.copy.isEmpty)
@@ -676,6 +775,17 @@ object PipelineWindow:
       dialog,
       Ui.row(saying, tellButton),
       Ui.row(go, halt, copy, pull, merge, Ui.space(), allow, Ui.label("Bots' review, minutes:", "muted"), minutes),
+      Ui.row(
+        Ui.label("Limits: rounds", "muted"),
+        rounds,
+        Ui.label("minutes", "muted"),
+        minutesOfWork,
+        Ui.label("k tokens", "muted"),
+        tokens,
+        Ui.space(),
+        Ui.label("Second opinion:", "muted"),
+        second
+      ),
       journal,
       Ui.label(
         "Stages: explore writes explore.md, propose spec.md and tasks.md, apply the code, tests and done.md and " +
