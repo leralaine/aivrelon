@@ -177,6 +177,51 @@ class PipelineWindowTest extends UiSuite:
     assert(Pipeline.Store(root).runs.head.journal.exists(_.text.contains("run the checks without a new answer")))
   }
 
+  // spec: aivrelon-180/AC-2.1
+  // spec: aivrelon-180/AC-3.1
+  test("a weaker check shows its diff beside the criterion, test files apart from code, and Allow weaker checks asks") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Played()
+    val proposed = Pipeline.drive(Pipeline.create(seven, "o/r"), hands.work(() => false), _ => ())
+    val applied = Pipeline.drive(Pipeline.approve(proposed, Stage.Propose), hands.work(() => false), _ => ())
+    val weak = Guards.Weakening(
+      "pay/AC-1.1",
+      "It counts to three",
+      "test/PayTest.scala",
+      Guards.Weaker.Assertion,
+      "assertEquals(got, 3)",
+      "     val got = App.count()\n-    assertEquals(got, 3)"
+    )
+    val deciding = Pipeline.wrote(
+      applied.copy(draft = "", guards = applied.guards.copy(decision = Vector(weak))),
+      Stage.Apply,
+      Vector("src/App.scala", "test/PayTest.scala")
+    )
+    Pipeline.Store(root).save(deciding)
+    var questions = Vector.empty[PipelineWindow.Question]
+    val view = on(PipelineWindow.content(root, hands, question => { questions :+= question; true }))
+    shown(view)
+    waitFor("apply needs a decision")(nodes(view).exists {
+      case label: Label => label.getText.startsWith("Apply needs your decision") && label.getParent.isVisible
+      case _            => false
+    })
+    val detail = on(nodes(view).collectFirst {
+      case area: TextArea if area.getAccessibleText == "What the stage did" => area.getText
+    }.get)
+    assert(detail.contains("Code: src/App.scala\nTests: test/PayTest.scala"), detail)
+    assert(
+      detail.contains("pay/AC-1.1: It counts to three\n  test/PayTest.scala: assertion removed: assertEquals(got, 3)"),
+      detail
+    )
+    assert(detail.contains("-    assertEquals(got, 3)"), detail)
+    assert(disabled(view, "Approve"), "approving is not the way past a weaker check")
+    press(view, "Allow weaker checks")
+    waitFor("apply goes on")(hands.done.count(_._1 == Stage.Apply) == 2)
+    assertEquals((questions.head.headline, questions.head.danger), ("Allow the weaker checks?", true))
+    assert(questions.head.words.contains("assertion removed"), questions.head.words)
+    assert(Pipeline.Store(root).runs.head.journal.exists(_.text.startsWith("a person allowed weaker checks")))
+  }
+
   test("runs saved before are shown again when the window opens") {
     val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
     val store = Pipeline.Store(root)
@@ -185,4 +230,122 @@ class PipelineWindowTest extends UiSuite:
     shown(view)
     waitFor("the run is shown")(gate(view).startsWith("Propose waits for you"))
     assert(disabled(view, "Merge…"), "no pull request yet")
+  }
+
+  /** Explore of a local task asks one question; every stage just works. No GitHub is ever asked. */
+  private final class Local extends PipelineWindow.Hands:
+    @volatile var done = Vector.empty[Stage]
+    def repo = throw IllegalStateException("a local task never asks for GitHub")
+    def issues() = throw IllegalStateException("a local task never asks for GitHub")
+    def issue(number: Int) = throw IllegalStateException("a local task never asks for GitHub")
+    def work(stopped: () => Boolean) = new Pipeline.Work:
+      def perform(stage: Stage, progress: Progress): Outcome =
+        done :+= stage
+        if stage == Stage.Explore && progress.now.decisions.isEmpty then
+          progress.keep(Pipeline.ask(_, stage, Vector("Words or digits?" -> Vector("Words", "Digits"))))
+        Outcome(None, stage.title + " done")
+    def refresh(run: Run) = Right(run)
+    def merge(run: Run) = Right(run)
+
+  private def field(view: VBox, name: String) =
+    nodes(view).collectFirst { case f: javafx.scene.control.TextField if f.getAccessibleText == name => f }.get
+  private def dialog(view: VBox) =
+    nodes(view).collectFirst { case area: TextArea if area.getAccessibleText == "Dialog" => area.getText }.get
+
+  test("a task from a message: its question waits for an answer, the dialog shows it all, a message joins it") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Local()
+    val view = on(PipelineWindow.content(root, hands, _ => true))
+    shown(view)
+    press(view, "Start task")
+    waitFor("an empty task is refused")(nodes(view).exists {
+      case label: Label => label.getText == "Write what the task should do first"
+      case _            => false
+    })
+    on(field(view, "Task").setText("Count to three"))
+    press(view, "Start task")
+    waitFor("explore asks")(gate(view).startsWith("Explore waits for your answers: the AI asked 1 question"))
+    assert(disabled(view, "Approve"), "a stage with an open question cannot be approved")
+    assert(
+      on(dialog(view)).contains("You: Count to three\n\nAI: Question 1: Words or digits?\nOptions: Words · Digits")
+    )
+    press(view, "Words")
+    waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))
+    assertEquals(hands.done, Vector(Stage.Explore, Stage.Propose))
+    assert(on(dialog(view)).contains("You: Answer to question 1 (Words or digits?): Words"), on(dialog(view)))
+    on(field(view, "Message").setText("Keep it short"))
+    press(view, "Send")
+    waitFor("the message is kept")(Pipeline.Store(root).runs.headOption.exists(_.chat.lastOption.exists(_.text ==
+      "Keep it short")))
+    val kept = Pipeline.Store(root).runs.head
+    assert(kept.local && kept.decisions.map(_.answer) == Vector("Words"))
+    assert(on(dialog(view)).endsWith("You: Keep it short"))
+  }
+
+  test("a task handed to an open window, or to a new one, starts there") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val first = Local()
+    val view = on(PipelineWindow.content(root, first, _ => true, start = Some("Count to three")))
+    shown(view)
+    waitFor("the task of the opening starts")(gate(view).startsWith("Explore waits for your answers"))
+    assert(on(PipelineWindow.startTask(view, "Count to four")))
+    waitFor("the second task starts in the same window")(Pipeline.Store(root).runs.size == 2 &&
+      gate(view).startsWith("Explore waits"))
+    assertEquals(Pipeline.Store(root).runs.map(_.title).toSet, Set("Count to three", "Count to four"))
+    assert(!on(PipelineWindow.startTask(VBox(), "x")), "not a pipeline window")
+  }
+
+  /** The stand-in with a scope to show before the first run. */
+  private final class Scoped(inner: Played) extends PipelineWindow.Hands:
+    @volatile var yes = 0
+    def repo = inner.repo
+    def issues() = inner.issues()
+    def issue(number: Int) = inner.issue(number)
+    def work(stopped: () => Boolean) = inner.work(stopped)
+    def refresh(run: Run) = inner.refresh(run)
+    def merge(run: Run) = inner.merge(run)
+    override def scope() = Some(PipelineWindow.ScopeQuestion(
+      RunScope.Scope(java.nio.file.Path.of("/work")),
+      Vector("Folder: the working copy", "Sandbox: none (test)"),
+      sandboxed = false
+    ))
+    override def accepted(): Unit = yes += 1
+
+  // spec: aivrelon-178/AC-1.1
+  test(
+    "allowing tests shows what the checks may do first; yes keeps the scope in the run, no keeps tests off, off forgets it"
+  ) {
+    val root = Files.createTempDirectory("aivrelon-pipeline-scope").toRealPath()
+    val hands = Scoped(Played())
+    var answer = false
+    var questions = Vector.empty[PipelineWindow.Question]
+    val view = on(PipelineWindow.content(root, hands, question => { questions :+= question; answer }))
+    shown(view)
+    press(view, "Load issues")
+    waitFor("the issues are read")(nodes(view).collectFirst {
+      case box: ComboBox[?] if box.getAccessibleText == "Issue" => box.getValue != null
+    }.contains(true))
+    press(view, "Start")
+    waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))
+    def allow = nodes(view).collectFirst { case box: CheckBox if box.getText.startsWith("Allow tests") => box }.get
+    on(allow.fire())
+    assertEquals(questions.map(_.headline), Vector("What the checks of this task may do"))
+    assert(questions.head.danger && questions.head.action == "Allow without a sandbox", questions.head.toString)
+    assert(questions.head.words.contains("Sandbox: none (test)"), questions.head.words)
+    assert(!on(allow.isSelected))
+    assert(!Pipeline.Store(root).runs.head.allowTests)
+    answer = true
+    on(allow.fire())
+    waitFor("the scope is kept")(Pipeline.Store(root).runs.head.scope.nonEmpty)
+    val kept = Pipeline.Store(root).runs.head
+    assert(kept.allowTests && on(allow.isSelected))
+    assertEquals(kept.scope.map(_.folder), Some(java.nio.file.Path.of("/work")))
+    assertEquals(hands.yes, 1)
+    // Off forgets it: on again shows the scope as it is now (a check recipe may have changed meanwhile).
+    on(allow.fire())
+    waitFor("the scope is forgotten")(Pipeline.Store(root).runs.head.scope.isEmpty)
+    on(allow.fire())
+    assertEquals(questions.size, 3)
+    waitFor("the scope is kept again")(Pipeline.Store(root).runs.head.scope.nonEmpty)
+    assertEquals(hands.yes, 2)
   }

@@ -18,6 +18,9 @@ object Passport:
     case Failed extends State("Failed")
     case Skipped extends State("Skipped")
 
+    /** A test of it passed and failed on the same version: it proves nothing (aivrelon-180). */
+    case Flaky extends State("Flaky")
+
     /** The test files ran, but which of their results are the criterion's could not be told. */
     case Unknown extends State("Unknown")
     case Stale extends State("Out of date")
@@ -46,7 +49,9 @@ object Passport:
       */
     tests: Option[Vector[Outcome]] = None,
     /** Linked test files that gave results, none of which could be told to be a test of this criterion. */
-    unknown: Vector[String] = Vector.empty
+    unknown: Vector[String] = Vector.empty,
+    /** Tests of the criterion that failed and then passed when they ran again on the same version. */
+    flaky: Vector[String] = Vector.empty
   )
   case class Item(
     criterion: Specs.Criterion,
@@ -59,7 +64,7 @@ object Passport:
   )
   case class Feature(name: String, file: Path, items: Vector[Item])
 
-  private val mark = """spec:\s*([\w.-]+)/(AC-\d+\.\d+)""".r
+  private[forge] val mark = """spec:\s*([\w.-]+)/(AC-\d+\.\d+)""".r
 
   /** Where criteria are named: by feature and criterion. */
   def links(project: Project): Map[(String, String), Vector[Link]] =
@@ -195,9 +200,13 @@ object Passport:
                   if all.size <= 3 then all.mkString(", ")
                   else all.take(3).mkString(", ") + s" and ${all.size - 3} more"
                 val passed = tests.count(_.state == TestState.Passed)
-                val failed = tests.count(_.state == TestState.Failed)
+                val failed = tests.count(test => test.state == TestState.Failed && !last.flaky.contains(test.name))
                 val skipped = tests.count(_.state == TestState.Skipped)
                 if failed > 0 then State.Failed -> s"$failed failed: ${named(TestState.Failed)}"
+                else if last.flaky.nonEmpty then
+                  State.Flaky ->
+                    (s"${last.flaky.size} passed and failed on the same version, so they prove nothing: " +
+                      last.flaky.take(3).mkString(", ") + (if last.flaky.size > 3 then " and more" else ""))
                 else if last.unknown.nonEmpty then
                   State.Unknown ->
                     ("File checked, result for this criterion unknown: no test of " +
@@ -248,6 +257,7 @@ object Passport:
           if others.size != stored(feature.file.getParent).size then save(feature.file.getParent, others)
           problem
         }.map { results =>
+          val flaky = flakyOf(project.root, files, results, run)
           val revision = Try(ToolRun(
             Vector("git", "rev-parse", "HEAD"),
             project.root
@@ -272,7 +282,8 @@ object Passport:
               tests.count(_.state == TestState.Skipped),
               beforeParts(item),
               Some(tests),
-              mine.filter(_._3.isEmpty).map(_._1)
+              mine.filter(_._3.isEmpty).map(_._1),
+              mine.flatMap((_, _, own) => own.filter(result => flaky(key(result))).map(_.name)).distinct
             ))
           }
           // An earlier proof of a criterion that could not be proved now does not stay.
@@ -280,6 +291,29 @@ object Passport:
           read(project).find(_.name == name).get
         }
     }
+
+  private def key(result: TestResult) = result.file.fold("")(_.normalize.toString) + "#" + result.name
+
+  /** The tests whose result turns when the files of the failed ones run again on the same version, by `key`: failed
+    * then passed, or passed then failed. They are flaky. A second run that cannot start finds none.
+    */
+  private def flakyOf(
+    root: Path,
+    files: Vector[String],
+    results: Vector[TestResult],
+    run: Vector[String] => Either[String, Vector[TestResult]]
+  ): Set[String] =
+    val failed = results.filter(_.state == TestState.Failed)
+    val again = files.filter(file =>
+      failed.exists(_.file.exists(_.normalize == root.resolve(file).normalize))
+    )
+    if again.isEmpty then Set.empty
+    else
+      val retry = Try(run(again)).toOption.flatMap(_.toOption).getOrElse(Vector.empty)
+      val passedNow = retry.filter(_.state == TestState.Passed).map(key).toSet
+      val failedNow = retry.filter(_.state == TestState.Failed).map(key).toSet
+      (failed.map(key).filter(passedNow) ++
+        results.filter(_.state == TestState.Passed).map(key).filter(failedNow)).toSet
 
   /** The results of the builds, when each of them ran its tests to an end. A broken one proves nothing. */
   private[forge] def proof(runs: Vector[(Vector[TestResult], ToolRun.Result)]): Either[String, Vector[TestResult]] =
@@ -355,7 +389,8 @@ object Passport:
                 TestState.valueOf(test.get("state").getAsString)
               )
             )),
-            Option(one.getAsJsonArray("unknown")).fold(Vector.empty[String])(_.asScala.toVector.map(_.getAsString))
+            Option(one.getAsJsonArray("unknown")).fold(Vector.empty[String])(_.asScala.toVector.map(_.getAsString)),
+            Option(one.getAsJsonArray("flaky")).fold(Vector.empty[String])(_.asScala.toVector.map(_.getAsString))
           )
         }
       }.getOrElse(Vector.empty)
@@ -394,6 +429,10 @@ object Passport:
         run.unknown.foreach(unknown.add)
         one.add("unknown", unknown)
       }
+      if run.flaky.nonEmpty then
+        val flaky = JsonArray()
+        run.flaky.foreach(flaky.add)
+        one.add("flaky", flaky)
       list.add(one)
     }
     val all = JsonObject()

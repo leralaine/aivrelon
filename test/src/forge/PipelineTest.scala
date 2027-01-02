@@ -238,7 +238,7 @@ class PipelineTest extends munit.FunSuite:
     run = Pipeline.drive(run, Done(), store.save)
     val back = store.runs
     assertEquals(back, Vector(run))
-    assert(Files.readString(root.resolve(".aivrelon/.gitignore")) == "*\n")
+    assert(Files.readString(root.resolve(".aivrelon/.gitignore")) == OwnFiles.ignored)
     val flight = FlightRecorder.events(root).filter(_.kind == "pipeline").map(_.text)
     assert(flight.contains("#7 explore: passed"), flight)
     assert(flight.contains("#7 propose: waiting"), flight)
@@ -284,4 +284,157 @@ class PipelineTest extends munit.FunSuite:
       steer = run => if steered then Pipeline.trust(run, Stage.Propose, true) else run
     )
     assertEquals(run.waiting.map(_.stage), Some(Stage.Apply))
+  }
+
+  test("a local task is made from a message: its title, request, branch and first message of its dialog") {
+    val run = Pipeline.local("Add search to the settings\nOnly the names of the settings.", now = 1_000_000_000L)
+    assert(run.local)
+    assertEquals(run.title, "Add search to the settings")
+    assertEquals(run.issue.body, "Add search to the settings\nOnly the names of the settings.")
+    assertEquals(run.repo, "")
+    assertEquals(
+      run.branch,
+      "task-add-search-to-the-settings-" + java.lang.Long.toString(1_000_000_000L, 36).takeRight(4)
+    )
+    assertEquals(run.folder, "specs/" + run.branch)
+    assertEquals(run.short, run.branch)
+    assertEquals(run.chat, Vector(ChatTurn(ChatTurn.Role.Person, run.issue.body)))
+    assertEquals(run.steps.map(_.trusted), Vector(true, false, false, true))
+    // A title without Latin words still gives a branch; a wrong branch name and an empty message are refused.
+    assert(Pipeline.local("Добавь поиск", now = 5L).branch.matches("task-[0-9a-z]{1,4}"))
+    intercept[IllegalArgumentException](Pipeline.local("  \n "))
+    intercept[IllegalArgumentException](Pipeline.local("x", branch = "a..b"))
+    assertEquals(Pipeline.local("x", branch = "task-x").branch, "task-x")
+  }
+
+  /** Explore asks the person; the other stages just work. */
+  private final class Asking(questions: Vector[(String, Vector[String])]) extends Pipeline.Work:
+    def perform(stage: Stage, progress: Progress): Outcome =
+      if stage == Stage.Explore then progress.keep(Pipeline.ask(_, Stage.Explore, questions))
+      Outcome(None, stage.title + " done")
+
+  test("a question of the AI makes even a trusted stage wait; the last answer passes it and the run goes on") {
+    val asked = Vector(
+      "What is shown on a match?" -> Vector("Only the matches", "The whole section", "Only the matches"),
+      "What is shown on a match?" -> Vector.empty,
+      "Search the disabled plugins too?" -> Vector.empty
+    )
+    var run = Pipeline.drive(Pipeline.local("Add search to the settings"), Asking(asked), _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Explore), run.journal.mkString("\n"))
+    assertEquals(
+      run.questions.map(q => (q.id, q.question, q.options)),
+      Vector(
+        (1, "What is shown on a match?", Vector("Only the matches", "The whole section")),
+        (2, "Search the disabled plugins too?", Vector.empty)
+      )
+    )
+    assert(run.chat.exists(_.text ==
+      "Question 1: What is shown on a match?\nOptions: Only the matches · The whole section"))
+    val refused = intercept[IllegalArgumentException](Pipeline.approve(run, Stage.Explore))
+    assert(refused.getMessage.contains("question is still open"), refused.getMessage)
+    intercept[IllegalArgumentException](Pipeline.decide(run, 1, "  "))
+    intercept[IllegalArgumentException](Pipeline.decide(run, 9, "yes"))
+    // The same open question is not asked twice.
+    assertEquals(Pipeline.ask(run, Stage.Explore, Vector("Search the disabled plugins too?" -> Vector.empty)), run)
+
+    run = Pipeline.decide(run, 1, "Only the matches", now = 42L)
+    assertEquals(run.step(Stage.Explore).status, Status.Waiting)
+    run = Pipeline.decide(run, 2, "No")
+    assertEquals(run.step(Stage.Explore).status, Status.Passed, run.journal.mkString("\n"))
+    assertEquals(run.decisions.find(_.id == 1).map(d => (d.answer, d.time)), Some(("Only the matches", 42L)))
+    assert(run.chat.exists(_.text == "Answer to question 2 (Search the disabled plugins too?): No"), run.chat)
+    run = Pipeline.drive(run, Asking(Vector.empty), _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Propose))
+    assert(run.chat.exists(turn => turn.role == ChatTurn.Role.Agent && turn.text == "Propose: Propose done"), run.chat)
+
+    // An answer may change later; the journal keeps the old one.
+    run = Pipeline.decide(run, 2, "Yes")
+    assert(run.journal.exists(_.text == "decision 2 changed, it was: No"), run.journal.mkString("\n"))
+    assertEquals(run.step(Stage.Propose).status, Status.Waiting)
+
+    // Remarks, messages and approvals go into the dialog too.
+    run = Pipeline.message(run, "Keep it fast")
+    run = Pipeline.remark(run, Stage.Propose, Vector("Say what an empty search shows"))
+    assertEquals(
+      run.chat.takeRight(2).map(_.text),
+      Vector("Keep it fast", "Remark on propose: Say what an empty search shows")
+    )
+    intercept[IllegalArgumentException](Pipeline.message(run, " "))
+  }
+
+  test("an untrusted stage with a question still waits after the answer, and Redo drops its open questions") {
+    val untrusted = Pipeline.trust(Pipeline.local("Add search"), Stage.Explore, false)
+    var run = Pipeline.drive(
+      untrusted,
+      Asking(Vector("Which screen?" -> Vector.empty, "Which words?" -> Vector.empty)),
+      _ => ()
+    )
+    run = Pipeline.decide(run, 1, "Settings")
+    assertEquals(run.step(Stage.Explore).status, Status.Waiting)
+    run = Pipeline.redo(run, Stage.Explore)
+    assertEquals(run.decisions.map(d => (d.id, d.answer)), Vector((1, "Settings")))
+    assert(run.chat.exists(_.text == "Do explore again."), run.chat)
+    run = Pipeline.drive(run, Asking(Vector.empty), _ => ())
+    assertEquals(run.waiting.map(_.stage), Some(Stage.Explore))
+    run = Pipeline.approve(run, Stage.Explore)
+    assertEquals(run.step(Stage.Explore).status, Status.Passed)
+    assert(run.chat.last.text == "Approved explore.", run.chat)
+  }
+
+  test("a local task with its decisions and dialog is saved under the project and read back; old files still read") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    var run = Pipeline.drive(
+      Pipeline.local("Add search to the settings"),
+      Asking(Vector("Synonyms?" -> Vector("Yes", "No"))),
+      Pipeline.Store(root).save
+    )
+    run = Pipeline.decide(run, 1, "Yes")
+    Pipeline.Store(root).save(run)
+    // Another store, as after a restart of aivrelon.
+    assertEquals(Pipeline.Store(root).runs, Vector(run))
+    assert(Files.isRegularFile(root.resolve(s".aivrelon/pipelines/${run.id}.json")))
+    val flight = FlightRecorder.events(root).filter(_.kind == "pipeline").map(_.text)
+    assert(flight.contains(s"${run.branch} explore: waiting"), flight)
+    // A file written before local tasks: no local, decisions or chat.
+    val old = Pipeline.Store.json(Pipeline.create(issue, "o/r"))
+    Vector("local", "decisions", "chat").foreach(old.remove)
+    val back = Pipeline.Store.read(old.toString)
+    assert(!back.local && back.decisions.isEmpty && back.chat.isEmpty)
+  }
+
+  // spec: aivrelon-180/AC-2.1
+  // spec: aivrelon-180/AC-2.2
+  test("a weaker check waits for the person: approve and publish are refused, allowing, redo and remarks decide") {
+    val weak = Guards.Weakening("pay/AC-1.1", "Counts", "test/PayTest.scala", Guards.Weaker.Removed, "counts", "-x")
+    val proposed = Pipeline.drive(Pipeline.create(issue, "o/r"), Done(), _ => ())
+    val applied = Pipeline.drive(Pipeline.approve(proposed, Stage.Propose), Done(), _ => ())
+    val deciding = applied.copy(draft = "abc", guards = applied.guards.copy(decision = Vector(weak)))
+    assertEquals(deciding.step(Stage.Apply).status, Status.Waiting)
+    intercept[IllegalArgumentException](Pipeline.approve(deciding, Stage.Apply))
+    intercept[IllegalArgumentException](Pipeline.publish(deciding))
+    intercept[IllegalArgumentException](Pipeline.allowWeaker(applied))
+    val allowed = Pipeline.allowWeaker(deciding)
+    assertEquals((allowed.step(Stage.Apply).status, allowed.guards.allowed), (Status.Pending, true))
+    assert(allowed.journal.last.text.startsWith("a person allowed weaker checks: pay/AC-1.1 (test removed)"))
+    Vector(
+      Pipeline.redo(deciding, Stage.Apply),
+      Pipeline.remark(deciding, Stage.Apply, Vector("Fix the code"))
+    ).foreach(next => assertEquals((next.guards.decision, next.guards.allowed), (Vector.empty, false)))
+  }
+
+  // spec: aivrelon-180/AC-4.1
+  test("the limits and the second model are set per task and kept with the run") {
+    val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
+    val store = Pipeline.Store(root)
+    assertEquals(Pipeline.create(issue, "o/r", level = "Step by step").guards.limits, Guards.Limits.of("Step by step"))
+    assertEquals(Pipeline.create(issue, "o/r").guards.limits, Guards.Limits.usual)
+    val run = Pipeline.reviewer(Pipeline.limit(Pipeline.create(issue, "o/r"), Guards.Limits.of("Fast")), " Codex ")
+    intercept[IllegalArgumentException](Pipeline.limit(run, Guards.Limits(0, 1, 1)))
+    store.save(run)
+    assertEquals(store.runs.head.guards.limits, Guards.Limits.of("Fast"))
+    assertEquals(store.runs.head.guards.reviewer, "Codex")
+    // A run saved before the guards reads back with the usual ones.
+    val json = Pipeline.Store.json(run)
+    json.remove("guards")
+    assertEquals(Pipeline.Store.read(json.toString).guards, Guards.Record())
   }

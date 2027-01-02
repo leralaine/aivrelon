@@ -243,7 +243,8 @@ final class VersionControl(val root: Path, val kind: Vcs):
     input: String,
     seconds: Long,
     literal: Boolean = true,
-    most: Int = 4194304
+    most: Int = 4194304,
+    environment: Map[String, String] = Map.empty
   ): String =
     val bin = PlatformTools.locate(kind.cli).getOrElse(throw IllegalStateException("Install " + kind.cli +
       " and add it to PATH."))
@@ -259,6 +260,8 @@ final class VersionControl(val root: Path, val kind: Vcs):
     env.put("GIT_MERGE_AUTOEDIT", "no")
     env.put("HGPLAIN", "1")
     env.put("HGENCODING", "UTF-8")
+    // Only what the caller sets on purpose, such as an index of its own, after the ones taken away above.
+    environment.foreach((name, value) => env.put(name, value))
     val proc = pb.start()
     Problems.ignore("Git that ended early says why in its answer")(
       Using.resource(proc.getOutputStream)(_.write(input.getBytes(UTF_8)))

@@ -8,6 +8,7 @@ import javafx.stage.{Modality, Stage}
 import java.nio.file.Path
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
+import scala.util.chaining.*
 
 /** Lines and authors, search in files, history, split view, bookmarks, and how the window follows its settings. A part
   * of the main window.
@@ -19,8 +20,15 @@ private[forge] trait IdeViews:
   private[forge] def showProposals(): Unit = project match
     case None       => setStatus("Open a project first")
     case Some(open) =>
-      val unsaved = () => project.fold(Set.empty[String])(_.modified.map(_.name).toSet)
-      ui.window("Proposed Changes", ProposalWindow.content(open.root, unsaved, () => reloadProject()), 760, 620).show()
+      val hooks = ChangeGroupsView.Hooks(
+        unsaved = () => project.fold(Set.empty[String])(_.modified.map(_.name).toSet),
+        changed = () => reloadProject(),
+        confirm = words => ui.confirm("Accept without what it needs?", words, "Accept"),
+        ask = (question, initial) => ui.prompt(question, "", "OK", initial),
+        provider = () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten,
+        files = () => project.fold(Vector.empty[String])(_.files.map(_.name))
+      )
+      ui.window("Proposed Changes", ProposalWindow.content(open.root, hooks), 820, 720).show()
 
   /** Tools → Flight Recorder: what happened, and separate copies of the project. */
   private[forge] def showFlight(): Unit = project match
@@ -108,34 +116,184 @@ private[forge] trait IdeViews:
         720
       ).show()
 
-  /** Tools → Issue to Pull Request: a GitHub issue made into a pull request in stages, with approvals. One window for a
-    * project, so that two windows never decide on one run.
+  /** Tools → Issue to Pull Request: a GitHub issue, or a local task from a message (`task`, as `/task` of the assistant
+    * gives it), made into a change in stages, with approvals. One window for a project, so that two windows never
+    * decide on one run; a task for a project whose window is open starts there.
     */
-  private var pipelineWindows = Map.empty[Path, Stage]
-  private[forge] def showPipeline(): Unit = project match
-    case None                                                             => setStatus("Open a project folder first")
-    case Some(open) if pipelineWindows.get(open.root).exists(_.isShowing) => pipelineWindows(open.root).toFront()
-    case Some(open)                                                       =>
-      val window = ui.window(
-        "Issue to Pull Request",
-        PipelineWindow.content(
+  private var pipelineWindows = Map.empty[Path, (Stage, javafx.scene.Node)]
+  private[forge] def showPipeline(task: Option[String] = None): Unit = project match
+    case None                                                                => setStatus("Open a project folder first")
+    case Some(open) if pipelineWindows.get(open.root).exists(_._1.isShowing) =>
+      val (window, view) = pipelineWindows(open.root)
+      window.toFront()
+      task.foreach(PipelineWindow.startTask(view, _))
+    case Some(open) =>
+      val view = PipelineWindow.content(
+        open.root,
+        PipelineWindow.hands(
           open.root,
-          PipelineWindow.hands(
-            open.root,
-            () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
-          ),
-          question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
-          copy => openProject(copy),
-          url => getHostServices.showDocument(url)
+          () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten,
+          approvals = Some(recipeApprovals),
+          queue = Some(taskQueue),
+          reviewer = name => Option.when(state.aiEnabled.get())(providerAction(name)).flatten,
+          named = () => choices.asScala.toVector
         ),
-        900,
-        760
+        question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
+        copy => openProject(copy),
+        url => getHostServices.showDocument(url),
+        start = task
       )
+      val window = ui.window("Issue to Pull Request", view, 900, 760)
       // Stages may take long: the editor stays usable beside the window.
       window.initModality(javafx.stage.Modality.NONE)
-      pipelineWindows += open.root -> window
+      pipelineWindows += open.root -> (window, view)
       window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= open.root)
       window.show()
+
+  /** Tools → Swarm (roadmap F10): one feature split between many agents, each in a working copy of its own. One engine
+    * and one window for a project, so that two windows never drive one swarm. The AI screen places `SwarmView` with the
+    * same engine.
+    */
+  private var swarmWindows = Map.empty[Path, Stage]
+  private var swarmEngines = Map.empty[Path, SwarmEngine]
+  private[forge] def swarmEngine(root: Path): SwarmEngine =
+    swarmEngines.getOrElse(
+      root, {
+        val provider = () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
+        val made = SwarmEngine(
+          root,
+          _ => Some(SwarmAgents.Assistant(provider)),
+          SwarmAgents.coordinator(provider),
+          approvals = Some(recipeApprovals),
+          queue = Some(taskQueue)
+        )
+        swarmEngines += root -> made
+        made
+      }
+    )
+  private[forge] def showSwarm(): Unit = project match
+    case None                                                          => setStatus("Open a project folder first")
+    case Some(open) if swarmWindows.get(open.root).exists(_.isShowing) => swarmWindows(open.root).toFront()
+    case Some(open)                                                    =>
+      val engine = swarmEngine(open.root)
+      val view = SwarmView(
+        engine,
+        SwarmView.Hooks(confirm =
+          (headline, words, action, danger) => ui.confirm(headline, words, action, danger = danger)
+        )
+      )
+      view.show(engine.store.boards.headOption)
+      val window = ui.window("Swarm", view.node, 1000, 720)
+      window.initModality(javafx.stage.Modality.NONE)
+      swarmWindows += open.root -> window
+      window.addEventHandler(
+        javafx.stage.WindowEvent.WINDOW_HIDDEN,
+        _ =>
+          view.close()
+          swarmWindows -= open.root
+      )
+      window.show()
+
+  /** The recipe files the person approved (aivrelon-178): a command in a file runs only after that. */
+  private[forge] lazy val recipeApprovals = Recipes.Approvals(preferences.node("recipes"))
+
+  /** Tools → Project Recipes: the project's own commands for start, check, check everything, format and build. */
+  private[forge] def showRecipes(): Unit = project match
+    case None       => setStatus("Open a project folder first")
+    case Some(open) =>
+      val window = ui.window(
+        "Project Recipes",
+        RecipesWindow.content(
+          open.root,
+          recipeApprovals,
+          question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
+          showLog,
+          Some(taskQueue)
+        ),
+        820,
+        620
+      )
+      window.initModality(javafx.stage.Modality.NONE)
+      window.show()
+
+  /** The whole log of a recipe run, in a window of its own: the last two megabytes of it. */
+  private[forge] def showLog(log: Path): Unit =
+    val text = TextArea()
+    text.setEditable(false)
+    text.getStyleClass.add("code-output")
+    text.setAccessibleText("Log")
+    InBackground(Recipes.tail(log, Int.MaxValue).takeRight(2 * 1024 * 1024))(done =>
+      text.setText(done.getOrElse("The log cannot be read: " + log))
+    )
+    val box = VBox(8, Ui.label(log.toString, "muted wrap"), text)
+    VBox.setVgrow(text, Priority.ALWAYS)
+    box.setPadding(Insets(12))
+    ui.window("Log", box, 900, 640).tap(_.initModality(Modality.NONE)).show()
+
+  /** The check recipe for Run Its Tests of the Passport; without a sandbox it asks first, as Project Recipes does. */
+  private def passportRecipe(root: Path): Option[Vector[String] => Either[String, Vector[TestResult]]] =
+    Recipes.passportTests(root, recipeApprovals).map { run =>
+      val found = RunScope.current
+      if found.available || ui.confirm(
+          "Run without a sandbox?",
+          RunScope.describe(Recipes.pipelineScope(root), found).mkString("\n") +
+            "\n\nThe check recipe can write outside the project and reach the network. You may go on without a sandbox.",
+          "Run without a sandbox",
+          danger = true
+        )
+      then run
+      else (_: Vector[String]) => Left("Not run: there is no sandbox here and you chose not to run without one")
+    }
+
+  /** Build → Build and Restart aivrelon (aivrelon-178): the build recipe of this checkout, then the new build. This
+    * window stays until the new one has shown its own, and stays for good when the build or the start fails.
+    */
+  private[forge] def buildAndRestart(): Unit = project match
+    case None                                           => setStatus("Open a project folder first")
+    case Some(open) if !SelfBuild.isAivrelon(open.root) =>
+      setStatus("Build and Restart is there only for a checkout of aivrelon")
+    case Some(open) =>
+      Recipes.read(open.root).map(_.flatMap(book => book.get(Recipes.Step.Build).map(book -> _))) match
+        case Left(problem) => setStatus("The recipes cannot be read: " + problem)
+        case Right(None)   =>
+          setStatus(s"This checkout has no build recipe in ${Recipes.file}")
+          showRecipes()
+        case Right(Some((_, recipe))) if !recipeApprovals.approved(open.root, recipe) =>
+          setStatus("Approve the build recipe of this checkout first")
+          showRecipes()
+        case Right(Some((_, recipe))) =>
+          val found = RunScope.current
+          val sandboxWords =
+            if found.available then ""
+            else
+              s"\n\nThere is no sandbox here (${found match { case RunScope.Sandbox.Missing(why) => why; case _ => "" }}):" +
+                " the build runs with your rights."
+          if ui.confirm(
+              "Build and restart aivrelon?",
+              SelfBuild.question(open.root, recipe) + sandboxWords,
+              "Build and restart",
+              danger = true
+            ) && saveOpened()
+          then
+            setStatus("Building aivrelon: the Tasks panel shows it and can stop it")
+            InBackground(SelfBuild.run(
+              open.root,
+              recipe,
+              found,
+              Some(taskQueue),
+              said = words => Threads.ui(setStatus("Build and restart " + words))
+            )) {
+              case scala.util.Success(Right(started)) =>
+                appendLog("BUILD", "The new build runs: " + started)
+                // The new window is shown; this one ends, after asking about unsaved changes as a close does.
+                if confirmChanges(project.toVector.flatMap(_.modified)) then javafx.application.Platform.exit()
+                else setStatus("The new build runs; this window stays because you kept its changes")
+              case scala.util.Success(Left(problem)) =>
+                appendLog("BUILD", problem)
+                showConsole("Output")
+                setStatus("The build or the start failed, so this aivrelon stays: " + problem.linesIterator.next())
+              case scala.util.Failure(problem) => setStatus(InBackground.message(problem))
+            }
 
   private[forge] var startPage = Option.empty[javafx.scene.Node]
 
@@ -167,7 +325,13 @@ private[forge] trait IdeViews:
           setStatus("The file is not open to the editor: " + file)
       ui.window(
         "Feature Passport",
-        PassportWindow.content(() => Project.scan(open.root), show, setStatus, () => saveOpened()),
+        PassportWindow.content(
+          () => Project.scan(open.root),
+          show,
+          setStatus,
+          () => saveOpened(),
+          () => passportRecipe(open.root)
+        ),
         860,
         640
       ).show()

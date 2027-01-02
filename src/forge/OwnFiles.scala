@@ -6,6 +6,11 @@ import scala.util.Try
 
 /** Writing a file of a project by its name in it, never through a link that leads elsewhere. */
 object OwnFiles:
+  /** The `.gitignore` of `.aivrelon/`: everything aivrelon keeps there stays out of Git, but the project's recipes
+    * (`Recipes.file`), which belong to the project (aivrelon-178).
+    */
+  val ignored = "*\n!recipes.toml\n"
+
   def write(root: Path, name: String, text: String): Either[String, Path] = Try {
     val top = root.toRealPath()
     val target = top.resolve(name).normalize

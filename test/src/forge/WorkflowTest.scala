@@ -153,3 +153,39 @@ class WorkflowTest extends munit.FunSuite:
     assertEquals(stoppedPassed -> stoppedWords, Some(false) -> "stopped")
     assert(ChangeSets.proposals(root).isEmpty)
   }
+
+  // spec: aivrelon-179/AC-7.2.1
+  test("a file the assistant read and the person edited meanwhile keeps the edit, and the touching part is redone") {
+    val root = Files.createTempDirectory("aivrelon-workflow-hand").toRealPath()
+    Files.writeString(root.resolve("a.txt"), "one\ntwo\nthree\n")
+    var asked = Vector.empty[String]
+    val answers = Iterator(
+      """{"read": ["a.txt"]}""",
+      """{"title": "Bigger", "changes": [{"file": "a.txt", "content": "one\nTWO\nthree\n"}]}""",
+      """{"title": "Bigger again", "changes": [{"file": "a.txt", "content": "one\n2 (TWO)\nthree\n"}]}"""
+    )
+    val played = new AiProvider:
+      def name = "Played"
+      def capabilities = AiProvider.Capabilities(false, Vector.empty)
+      def ask(text: String): AiRequest =
+        asked :+= text
+        // The person changes the same line while the second question is out.
+        if asked.size == 2 then Files.writeString(root.resolve("a.txt"), "one\n2\nthree\n")
+        val answer = answers.next()
+        new AiRequest:
+          val result = java.util.concurrent.CompletableFuture.completedFuture(CliResult(0, answer, "", false, false))
+          def cancel(): Unit = ()
+    val step = Workflow.Step("fix", "agent", Vector.empty, task = "Make two bigger")
+    val (passed, words) =
+      Workflow.perform(() => Project.scan(root), false, (_, _) => None, agent = Some(played))(step, Vector.empty)
+    assertEquals(passed, Some(true), words)
+    assert(words.contains("a part touched your edit, so it was prepared again"), words)
+    assert(asked(1).contains("\"groups\""), asked(1))
+    assert(asked(2).contains("one\n2\nthree"), asked(2))
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\n2\nthree\n")
+    val proposal = ChangeSets.proposals(root).head
+    val split = ChangeGroups.refresh(root, proposal.id).toOption.get
+    assert(split.groups.forall(_.conflict.isEmpty), split)
+    assert(ChangeGroups.decide(root, split.id, split.groups.map(_.id).toSet, Set.empty).isRight)
+    assertEquals(Files.readString(root.resolve("a.txt")), "one\n2 (TWO)\nthree\n")
+  }

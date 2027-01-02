@@ -70,8 +70,8 @@ object Mcp:
     Tool(
       "propose_changes",
       Some("propose"),
-      "Proposes new texts of several files (content null deletes). Nothing changes until a person accepts it in the window of aivrelon.",
-      Vector(("title", "string", true), ("changes", "array", true))
+      "Proposes new texts of several files (content null deletes; base: the text a change was written against, when read earlier). groups split it by meaning: [{title, why, files: [\"path\" or \"path:10-40\"], needs: [titles]}], so that a person can accept one group and reject another. Nothing changes until a person accepts it in the window of aivrelon.",
+      Vector(("title", "string", true), ("changes", "array", true), ("groups", "array", false))
     ),
     Tool(
       "run_tests",

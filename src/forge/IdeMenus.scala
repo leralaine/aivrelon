@@ -231,18 +231,22 @@ private[forge] trait IdeMenus:
             )
         }
       ),
-      "Build" -> Vector(
-        item("Build Project", "Shortcut+B")(buildWith(BuildTask.Build)),
-        item("Run Tests")(buildWith(BuildTask.Test)),
-        item("Clean")(buildWith(BuildTask.Clean)),
-        Line,
-        item("Stop Build") {
-          if activeBuild.isEmpty then setStatus("No build is running")
-          activeBuild.foreach(_.cancel())
-          activeBuild = None
-        },
-        item("Build Settings")(showSide("build"))
-      ),
+      "Build" ->
+        (Vector(
+          item("Build Project", "Shortcut+B")(buildWith(BuildTask.Build)),
+          item("Run Tests")(buildWith(BuildTask.Test)),
+          item("Clean")(buildWith(BuildTask.Clean)),
+          Line,
+          item("Stop Build") {
+            if activeBuild.isEmpty then setStatus("No build is running")
+            activeBuild.foreach(_.cancel())
+            activeBuild = None
+          },
+          item("Build Settings")(showSide("build"))
+        ) ++
+          (if project.exists(open => SelfBuild.isAivrelon(open.root)) then
+             Vector(Line, item("Build and Restart aivrelon…")(buildAndRestart()))
+           else Vector.empty[MenuEntry])),
       "Run" -> Vector(
         item("Run", "Ctrl+R")(runs.run(launcher.current())),
         item("Send HTTP Request", "Shortcut+Enter")(sendHttpRequest()),
@@ -275,6 +279,8 @@ private[forge] trait IdeMenus:
           item("Live Backend Map…")(showTraces()),
           item("Workflows…")(showWorkflows()),
           item("Issue to Pull Request…")(showPipeline()),
+          item("Swarm…")(showSwarm()),
+          item("Project Recipes…")(showRecipes()),
           Line
         ) ++ LanguageSupport.all.flatMap(one => one.diagnostics.download.map(one.language -> _)).map((language, help) =>
           item(s"Install ${help.title}…")(if !offerHelp(language) then

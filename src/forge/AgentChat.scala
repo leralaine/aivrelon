@@ -45,17 +45,22 @@ final class ChatHistory(
   /** The dialog as text, oldest first. When it is too long the oldest messages are left out, and a long message keeps
     * its beginning and its end.
     */
-  def transcript: String =
-    val shown = kept.reverseIterator.map(turn => turn.role.title + ":\n" + ChatHistory.shorten(turn.text, perTurn))
-      .scanLeft(("", 0))((total, text) => (text, total._2 + text.length + 2)).drop(1)
-      .takeWhile(_._2 <= limit).map(_._1).toVector.reverse
-    val left = kept.size - shown.size
-    ((if left > 0 then Vector(s"[$left earlier messages are left out]") else Vector.empty) ++ shown).mkString("\n\n")
+  def transcript: String = ChatHistory.transcript(kept, limit, perTurn)
 
 object ChatHistory:
   val limit = 80000
   val perTurn = 40000
   val most = 200
+
+  /** Messages as text, oldest first, within `limit` characters: the oldest are left out first, and a message longer
+    * than `perTurn` keeps its beginning and its end.
+    */
+  def transcript(turns: Vector[ChatTurn], limit: Int, perTurn: Int): String =
+    val shown = turns.reverseIterator.map(turn => turn.role.title + ":\n" + shorten(turn.text, perTurn))
+      .scanLeft(("", 0))((total, text) => (text, total._2 + text.length + 2)).drop(1)
+      .takeWhile(_._2 <= limit).map(_._1).toVector.reverse
+    val left = turns.size - shown.size
+    ((if left > 0 then Vector(s"[$left earlier messages are left out]") else Vector.empty) ++ shown).mkString("\n\n")
 
   def shorten(text: String, most: Int): String =
     if text.length <= most then text
@@ -77,7 +82,7 @@ object ChatStore:
       written.put(root, ticket)
       val own = root.resolve(".aivrelon")
       if !Files.exists(own.resolve(".gitignore"), java.nio.file.LinkOption.NOFOLLOW_LINKS) then
-        OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
+        OwnFiles.write(root, ".aivrelon/.gitignore", OwnFiles.ignored)
       // No more than is ever sent, twice over: the file is read on the window's thread when the project opens. Each
       // message is shortened before it is counted, as the transcript does: a long reading counted whole left out
       // everything before it.

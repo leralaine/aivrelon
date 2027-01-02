@@ -343,6 +343,11 @@ With JDK 25 and [Scala CLI](https://scala-cli.virtuslab.org/install) already ins
 The build does not change the Java of the system. Pushing a tag such as `v1.4.0` makes GitHub build, check and publish
 for all three systems; see [releases](releases.md).
 
+With a checkout of aivrelon open, **Build → Build and Restart aivrelon…** asks first, then runs the build recipe of
+`.aivrelon/recipes.toml` (`./build.sh`, or `build.cmd` on Windows) beside the window and starts the new build. This window
+stays until the new one has shown its own; when the build or the start fails, you go on working here and the Output tab
+says why. The menu item is there only for a checkout of aivrelon.
+
 ## Included
 
 - Independent Swift, C++, Java, Kotlin, Go, Rust, Python, Database, Docker and AI modules.
@@ -388,6 +393,15 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   steps from the row of kinds and drag one onto another: the second waits for the first; the menu of a step removes it
   or a link. An `agent` step, `fix: agent "make the tests pass" after test`, gives its task to the assistant of the
   window, and its answer waits in Proposals until you accept it.
+- **Tools → Proposed Changes** — a proposal is split into groups by meaning, each with its files and hunks: named by
+  the assistant, otherwise by kind (code by folder, tests, documents, specifications, build). Mark a group **Accept**,
+  **Reject** or leave it undecided, then **Apply Decisions**: the groups not decided wait. What an accepted group needs
+  of another one ("uses Synonyms") is shown before, and accepting without it asks first. **Remark on Line…** keeps a
+  remark on the chosen line; **Prepare Again** sends the group, its remarks and the files as they are now to the
+  assistant. A file you edited while the assistant prepared the proposal keeps your edit: hunks apart from it move
+  over it, the group that touches it is marked and must be prepared again or rejected. After an accept **Run Checks**
+  chooses the tests by the accepted files only, and **Commit Accepted…** commits exactly the accepted hunks, without
+  other staged files or hand edits of the same files.
 - **Tools → Issue to Pull Request** — a GitHub issue becomes a pull request in stages, one after another: explore
   writes `specs/<branch>/explore.md`, propose `spec.md` and `tasks.md`, apply the code, its tests and `done.md`, then
   commits in the working copy only the files the stages wrote (any other changed file is left out and named). Without
@@ -406,7 +420,54 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   on**; by default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the
   AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
   sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
-  apply, so start only from an issue you trust.
+  apply, so start only from an issue you trust. **Allow tests** first shows what the checks may do (their folder,
+  commands, network and variables, and the sandbox that holds them) and keeps it with the task; apply runs the
+  project's check recipe when it has one ([recipes](recipes.md)), else the tests it finds.
+  **A local task** needs neither an issue nor GitHub: write what you want in the **Task** field ("Add search to the
+  settings") and press **Start task**, or type `/task <message>` in the assistant. The task gets the branch
+  `task-<words>-<letters>`, and its stages run as above, with one difference each: explore and propose may ask you up
+  to three questions at a time, with options; the stage waits (also when the AI goes on) until you answer, and
+  answering the last question of explore lets the run go on. Propose writes one requirements document,
+  `specs/<branch>/requirements.md`, in the form of Specs (`## R-1` with `- AC-1.1` criteria) and its decisions, not
+  `spec.md`. The task keeps its dialog (your message, the AI's words, questions, answers, remarks, approvals and your
+  **Send** messages), and each question to the AI carries it with the decisions. Publish only pushes its branch; no
+  pull request is opened. Everything is kept in the project's `.aivrelon/pipelines` and comes back after a restart.
+
+  **Locked criteria.** Before its first answer apply locks every criterion of `specs/*/requirements.md` with the parts
+  of test files that name it (`spec: <feature>/AC-N.M`) and, with Allow tests, their result on the base version; a
+  test that comes later is locked as new. An answer that removes such a test, skips or ignores it, removes an
+  assertion or changes an expected value is not checked or committed: apply waits with **Needs your decision** and
+  shows the diff of each test beside its criterion. **Allow weaker checks** (it asks first) checks and commits the work
+  and records your approval with the commit; Redo or remarks ask the AI again. The details list test files apart from
+  code files.
+
+  **Limits.** A task has limits of rounds, minutes of work and thousands of tokens (estimated, four characters each);
+  the level of control gives them and the row **Limits** changes them for the task. Reaching one stops the task with
+  what was tried. A failed check runs again once on the same version: a test that passes once and fails once is
+  flaky, proves nothing and stops the rounds (the passport shows it as Flaky). A missing dependency stops at once
+  without asking the AI, so the code is never rewritten for it; the same failure in two rounds in a row stops the
+  rounds too; both name the kind (an error of the code, a missing dependency, a broken build, a flaky test).
+  **Second opinion** names another assistant that reviews a risky change (one that touches a file naming a criterion,
+  keeps an allowed weaker check, or spans more than ten files). Only a finding with a criterion, a file and a way to
+  reproduce it is shown, and it waits for you; its silence or agreement is never taken as proof.
+- **Tools → Swarm** — one feature of `specs/` split between many small agents. **Plan** asks the assistant, as the
+  coordinator, to split the feature by its tasks and criteria into subtasks; each names its role (explorer,
+  implementer, test writer, reviewer), the criteria it serves, the files it may change and what it needs first. With
+  fewer than two independent subtasks no swarm is offered: one agent does the whole task. **Start** runs the workers,
+  each in a working copy and branch of its own, as many at once as the supply allows (workers at once, thousands of
+  tokens, minutes); two subtasks that may change one file never run together, and each shows in the Tasks panel, where
+  it can be stopped. A role limits what is taken from a worker: an explorer and a reviewer change nothing, a test
+  writer only test files, and nobody a file outside its subtask. Workers share one board in the task store
+  (`.aivrelon/pipelines/swarm/`): facts with their source, your decisions and the state of each subtask, never each
+  other's dialogs. A spent supply starts no new worker, lets the running ones finish and names the subtasks left.
+  Each finished subtask is merged at once into the integration branch; a conflict stops that merge and goes to a fixer,
+  or waits for you (**Merged** after you merged it by hand, **Try Again**, **Drop**). When every part is in, the checks
+  (the check recipe, else the tests found, inside the scope of the task) and the Passport run on the integration
+  branch. **Approve…** lists every part and needs passed checks; **Publish…** pushes the integration branch, apart.
+- **Tools → Project Recipes** — the project's own commands for start a task, check, check everything, format and build,
+  kept in `.aivrelon/recipes.toml` in Git. Without the file it proposes what `AGENTS.md` or `README` name; a file you
+  have not approved, or one that changed since, is shown whole and nothing of it runs. A run goes to the Tasks panel,
+  where it can be stopped, and shows the end of its output with a link to the whole log; see [recipes](recipes.md).
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes
@@ -443,7 +504,8 @@ runs them again and merges.
 
 `aivrelon --mcp <folder>` gives an agent the project over the Model Context Protocol (standard input and output; nothing
 listens on the network). It only reads. `--allow propose` lets the agent propose changes, which a person accepts or
-rejects in the window (Tools, Proposed Changes). `--allow run` lets it run the tests of the project, which runs the code
+rejects in the window (Tools, Proposed Changes), group by group when the agent names `groups`; `base` of a change is the
+text it was written against, so that a hand edit made since then stays. `--allow run` lets it run the tests of the project, which runs the code
 of the project. `--allow pulls` lets it read pull requests and their checks with your sign-in to GitHub; `--allow post`
 lets it comment and run a check again. It does not merge.
 

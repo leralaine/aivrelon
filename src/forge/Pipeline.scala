@@ -65,10 +65,27 @@ object Pipeline:
 
   case class Entry(time: Long, stage: String, text: String)
 
+  /** A question the AI of a local task asked at `stage`, with the options it offered, and the person's answer: a
+    * decision once answered, at `time`. An open question makes its stage wait.
+    */
+  case class Decision(
+    id: Int,
+    question: String,
+    stage: Stage,
+    options: Vector[String] = Vector.empty,
+    answer: String = "",
+    time: Long = 0
+  ):
+    def open: Boolean = answer.isBlank
+
   /** `repo` is owner/name on GitHub, empty when the project has none; `base` is the branch the pull request goes into.
     * `seen` are the review comments already taken as remarks. `publish`: the person allowed the push and the pull
     * request for this branch. `draft`: the local commit of apply whose checks passed and that waits for Publish.
     * `recheck`: the person asked apply to run the checks on the working copy as it is, without a new answer of the AI.
+    * `local`: made from a message of the person, not from an issue (see `local`); `decisions` are its questions and
+    * answers, `chat` the dialog about the run. `scope`: what the checks of the task may do, as the person saw it before
+    * the first run (aivrelon-178). `guards`: the locked criteria, a weaker check waiting for the person, the limits and
+    * what was spent (F1, F8).
     */
   case class Run(
     id: String,
@@ -88,15 +105,24 @@ object Pipeline:
     created: Long = 0,
     publish: Boolean = false,
     draft: String = "",
-    recheck: Boolean = false
+    recheck: Boolean = false,
+    local: Boolean = false,
+    decisions: Vector[Decision] = Vector.empty,
+    chat: Vector[ChatTurn] = Vector.empty,
+    scope: Option[RunScope.Scope] = None,
+    guards: Guards.Record = Guards.Record()
   ):
     def step(stage: Stage): Step = steps.find(_.stage == stage).get
+    def questions: Vector[Decision] = decisions.filter(_.open)
 
     /** The first stage that has not passed. */
     def current: Option[Step] = steps.find(_.status != Status.Passed)
     def waiting: Option[Step] = current.filter(_.status == Status.Waiting)
     def folder: String = "specs/" + branch
-    def title: String = s"#${issue.number} ${issue.title}"
+    def title: String = if local then issue.title else s"#${issue.number} ${issue.title}"
+
+    /** How the Flight Recorder names it: the issue's number, or the branch of a local task. */
+    def short: String = if local then branch else "#" + issue.number
 
   private val mostJournal = 500
 
@@ -109,15 +135,71 @@ object Pipeline:
   /** A branch name of Git made of the issue: `issue-12`. */
   def branchFor(issue: Issue): String = "issue-" + issue.number
 
-  def create(issue: Issue, repo: String, branch: String = "", base: String = "", now: Long = System.currentTimeMillis())
-    : Run =
-    val name = if branch.isBlank then branchFor(issue) else branch.trim
+  /** The dialog of the run gets a message, when it has words; the oldest go beyond `ChatHistory.most`. */
+  def talk(run: Run, role: ChatTurn.Role, text: String): Run =
+    val said = text.trim
+    if said.isEmpty then run else run.copy(chat = (run.chat :+ ChatTurn(role, said)).takeRight(ChatHistory.most))
+
+  /** A branch of a local task: `task-`, the Latin words of its title, and four letters of the time, so that two tasks
+    * with one title get two branches.
+    */
+  def taskBranch(title: String, now: Long): String =
+    val words = title.toLowerCase.replaceAll("[^a-z0-9]+", "-").stripPrefix("-").take(40).stripSuffix("-")
+    "task-" + (if words.isEmpty then "" else words + "-") + java.lang.Long.toString(now, 36).takeRight(4)
+
+  /** A local task: a run made from what the person wrote, without an issue or GitHub. The first line is its title, the
+    * whole message its request and the first message of its dialog. Publish pushes its branch; no pull request is
+    * opened, as there is no issue it closes.
+    */
+  def local(
+    message: String,
+    branch: String = "",
+    now: Long = System.currentTimeMillis(),
+    level: String = "Approved"
+  ): Run =
+    val text = message.trim
+    require(text.nonEmpty, "Write what the task should do first")
+    val title = Foreign.plain(text.linesIterator.map(_.trim).find(_.nonEmpty).get).take(100)
+    val name = if branch.isBlank then taskBranch(title, now) else branch.trim
+    requireBranch(name)
+    val run = Run(
+      "task-" + java.lang.Long.toString(now, 36),
+      Issue(0, title, text, person, ""),
+      "",
+      name,
+      created = now,
+      local = true,
+      guards = Guards.Record(limits = Guards.Limits.of(level))
+    )
+    talk(note(run, Stage.Explore, "created from a message of the person", now), ChatTurn.Role.Person, text)
+
+  private def requireBranch(name: String): Unit =
     require(
       name.matches("[A-Za-z0-9][A-Za-z0-9._/-]{0,99}") && !name.contains("..") && !name.endsWith(".lock"),
       "Not a name for a branch: " + name
     )
+
+  /** A run of an issue. `level` is the level of control (F4), which gives the limits of the task. */
+  def create(
+    issue: Issue,
+    repo: String,
+    branch: String = "",
+    base: String = "",
+    now: Long = System.currentTimeMillis(),
+    level: String = "Approved"
+  ): Run =
+    val name = if branch.isBlank then branchFor(issue) else branch.trim
+    requireBranch(name)
     note(
-      Run(s"${issue.number}-${java.lang.Long.toString(now, 36)}", issue, repo, name, base, created = now),
+      Run(
+        s"${issue.number}-${java.lang.Long.toString(now, 36)}",
+        issue,
+        repo,
+        name,
+        base,
+        created = now,
+        guards = Guards.Record(limits = Guards.Limits.of(level))
+      ),
       Stage.Explore,
       "created for " + issue.url,
       now
@@ -140,15 +222,21 @@ object Pipeline:
     waits: Boolean = false
   ): Run =
     val open = run.step(stage).open
+    val asking = run.questions.exists(_.stage == stage)
     val (status, said) = problem match
       case Some(why)             => Status.Failed -> why
       case None if open.nonEmpty =>
         Status.Failed -> ("not answered and fixed: " + open.map(one => "remark " + one.id).mkString(", "))
-      case None if !waits && (stage.waitsBefore || run.step(stage).trusted) => Status.Passed -> words
-      case None                                                             => Status.Waiting -> words
+      case None if !waits && !asking && (stage.waitsBefore || run.step(stage).trusted) => Status.Passed -> words
+      case None                                                                        => Status.Waiting -> words
     val done = change(run, stage)(_.copy(status = status, words = said, files = files))
+    // What the AI said is its message in the dialog; a failure and the words of archive are aivrelon's.
+    val told =
+      if status == Status.Failed then talk(done, ChatTurn.Role.Aivrelon, s"${stage.title} failed: $said")
+      else if stage == Stage.Archive then talk(done, ChatTurn.Role.Aivrelon, s"${stage.title}: $said")
+      else talk(done, ChatTurn.Role.Agent, if said.isBlank then "" else s"${stage.title}: $said")
     note(
-      done.copy(archived = done.archived || stage == Stage.Archive && status == Status.Passed),
+      told.copy(archived = told.archived || stage == Stage.Archive && status == Status.Passed),
       stage,
       status.word +
         ": " + said
@@ -174,6 +262,71 @@ object Pipeline:
       step.copy(remarks = step.remarks ++ remarks.zipWithIndex.map((one, at) => one.copy(id = first + at)))
     }
 
+  /** Most questions the AI may ask in one answer: the person answers one decision at a time, not a questionnaire. */
+  val mostQuestions = 3
+
+  /** Questions the AI asked at a stage, numbered after the ones the run has; a question it asked before and is still
+    * open is not asked twice. Each goes into the dialog.
+    */
+  def ask(run: Run, stage: Stage, questions: Vector[(String, Vector[String])]): Run =
+    val first = run.decisions.map(_.id).maxOption.getOrElse(0) + 1
+    val known = run.questions.map(_.question).toSet
+    val fresh = questions.map((text, options) => Foreign.plain(text).trim.take(500) -> options)
+      .filter((text, _) => text.nonEmpty && !known(text)).distinctBy(_._1).take(mostQuestions).zipWithIndex
+      .map { case ((text, options), at) =>
+        Decision(
+          first + at,
+          text,
+          stage,
+          options.map(one => Foreign.plain(one).trim.take(200)).filter(_.nonEmpty).distinct.take(6)
+        )
+      }
+    if fresh.isEmpty then run
+    else
+      val more = fresh.foldLeft(run.copy(decisions = run.decisions ++ fresh))((was, one) =>
+        talk(
+          was,
+          ChatTurn.Role.Agent,
+          s"Question ${one.id}: ${one.question}" +
+            (if one.options.isEmpty then "" else one.options.mkString("\nOptions: ", " · ", ""))
+        )
+      )
+      note(more, stage, s"${fresh.size} questions for the person")
+
+  /** The person's answer to a question: a decision, kept with its time. An answer may be changed later; the journal
+    * keeps the old one. When the last open question of a trusted explore or propose that waited only for answers is
+    * answered, that stage passes, so the run can go on.
+    */
+  def decide(run: Run, id: Int, answer: String, now: Long = System.currentTimeMillis()): Run =
+    require(!run.archived, "The run is archived")
+    val one = run.decisions.find(_.id == id).getOrElse(throw IllegalArgumentException(s"There is no question $id"))
+    val said = answer.trim
+    require(said.nonEmpty, "Write the answer first")
+    val changed = run.decisions.map(d => if d.id == id then d.copy(answer = said, time = now) else d)
+    val decided = talk(
+      note(
+        run.copy(decisions = changed),
+        one.stage,
+        if one.open then s"question $id answered" else s"decision $id changed, it was: ${one.answer.take(200)}",
+        now
+      ),
+      ChatTurn.Role.Person,
+      s"Answer to question $id (${one.question.take(200)}): $said"
+    )
+    val step = decided.step(one.stage)
+    val ready = decided.current.exists(_.stage == one.stage) && step.status == Status.Waiting && step.trusted &&
+      Set(Stage.Explore, Stage.Propose)(one.stage) && step.open.isEmpty &&
+      !decided.questions.exists(_.stage == one.stage)
+    if ready then
+      note(change(decided, one.stage)(_.copy(status = Status.Passed)), one.stage, "passed: every question is answered")
+    else decided
+
+  /** A message of the person about the run: it goes into the dialog, which the next question to the AI carries. */
+  def message(run: Run, text: String): Run =
+    require(text.trim.nonEmpty, "Write the message first")
+    val stage = run.current.fold(Stage.Archive)(_.stage)
+    note(talk(run, ChatTurn.Role.Person, text), stage, "a message of the person")
+
   private def asked(run: Run, stage: Stage, allowed: Set[Status], what: String): Step =
     val step = run.step(stage)
     require(!run.archived, "The run is archived")
@@ -184,17 +337,30 @@ object Pipeline:
   def approve(run: Run, stage: Stage): Run =
     val step = asked(run, stage, Set(Status.Waiting), "approved")
     require(step.open.isEmpty, "A remark is still open")
+    require(!run.questions.exists(_.stage == stage), "A question is still open: answer it first")
+    require(stage != Stage.Apply || run.guards.decision.isEmpty, undecided)
     if stage.waitsBefore then
       note(
-        change(run, stage)(_.copy(status = Status.Pending, cleared = true)),
+        talk(
+          change(run, stage)(_.copy(status = Status.Pending, cleared = true)),
+          ChatTurn.Role.Person,
+          s"Approved ${
+              stage.title.toLowerCase
+            }."
+        ),
         stage,
         "approved"
       )
     else
+      val finishing = unpublished(run) && stage == Stage.Apply
       note(
-        change(run, stage)(_.copy(status = Status.Passed)),
+        talk(
+          change(run, stage)(_.copy(status = Status.Passed)),
+          ChatTurn.Role.Person,
+          if finishing then "Finished without publishing." else s"Approved ${stage.title.toLowerCase}."
+        ),
         stage,
-        if unpublished(run) && stage == Stage.Apply then s"approved without publishing ${run.draft.take(7)}"
+        if finishing then s"approved without publishing ${run.draft.take(7)}"
         else "approved"
       )
 
@@ -209,8 +375,13 @@ object Pipeline:
     val step = asked(run, Stage.Apply, Set(Status.Waiting), "published")
     require(run.draft.nonEmpty, "There is no checked draft to publish: allow tests and run apply again")
     require(step.open.isEmpty, "A remark is still open")
+    require(run.guards.decision.isEmpty, undecided)
     note(
-      change(run.copy(publish = true), Stage.Apply)(_.copy(status = Status.Pending)),
+      talk(
+        change(run.copy(publish = true), Stage.Apply)(_.copy(status = Status.Pending)),
+        ChatTurn.Role.Person,
+        s"Publish ${run.draft.take(7)}."
+      ),
       Stage.Apply,
       s"a person approved publishing ${run.draft.take(7)}"
     )
@@ -225,7 +396,11 @@ object Pipeline:
     require(run.allowTests, "Allow tests first: the checks run the code of the task")
     require(step.open.isEmpty, "A remark is still open: apply must answer it, so redo apply")
     note(
-      change(run.copy(recheck = true), Stage.Apply)(_.copy(status = Status.Pending, words = "")),
+      talk(
+        change(run.copy(recheck = true), Stage.Apply)(_.copy(status = Status.Pending, words = "")),
+        ChatTurn.Role.Person,
+        "Run the checks on the working copy as it is."
+      ),
       Stage.Apply,
       "a person asked to run the checks without a new answer"
     )
@@ -239,10 +414,12 @@ object Pipeline:
       if stage.waitsBefore then Set(Status.Failed) else Set(Status.Waiting, Status.Failed),
       "done again"
     )
-    // New work for apply makes the approved draft old: it must be checked and approved again.
-    val fresh = if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run
+    // New work for apply makes the approved draft old: it must be checked and approved again. Its open questions go:
+    // the stage asks again what it still needs.
+    val fresh = (if stage == Stage.Apply then undecide(run.copy(draft = "", recheck = false)) else run)
+      .copy(decisions = run.decisions.filterNot(one => one.open && one.stage == stage))
     note(
-      change(fresh, stage)(step =>
+      change(talk(fresh, ChatTurn.Role.Person, s"Do ${stage.title.toLowerCase} again."), stage)(step =>
         step.copy(
           status = Status.Pending,
           words = "",
@@ -262,17 +439,47 @@ object Pipeline:
     val written = texts.map(_.trim).filter(_.nonEmpty)
     require(written.nonEmpty, "Write a remark first")
     // Remarks ask for new work: the draft that waited for Publish is not what will be published any more.
-    val more =
+    val more = written.foldLeft(
       added(
-        if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run,
+        if stage == Stage.Apply then undecide(run.copy(draft = "", recheck = false)) else run,
         stage,
         written.map(text => Remark(0, text))
       )
+    )((was, text) => talk(was, ChatTurn.Role.Person, s"Remark on ${stage.title.toLowerCase}: $text"))
     note(
       change(more, stage)(step => step.copy(status = Status.Pending, attempts = step.attempts + 1)),
       stage,
       s"${written.size} remarks of a person"
     )
+
+  private val undecided =
+    "A weaker check waits for your decision: Allow weaker checks, Redo, or write remarks"
+
+  /** New work of apply: the weaker checks that waited and the second model's findings are not about it any more. */
+  private def undecide(run: Run): Run =
+    run.copy(guards = run.guards.copy(decision = Vector.empty, allowed = false, findings = Vector.empty))
+
+  /** The person allows the weaker checks that apply found (F1): apply runs the checks, commits, and the lock records
+    * the approval with the commit.
+    */
+  def allowWeaker(run: Run): Run =
+    val step = asked(run, Stage.Apply, Set(Status.Waiting), "allowed weaker checks")
+    require(run.guards.decision.nonEmpty, "No weaker check waits for a decision")
+    require(step.open.isEmpty, "A remark is still open")
+    note(
+      change(run.copy(guards = run.guards.copy(allowed = true)), Stage.Apply)(_.copy(status = Status.Pending)),
+      Stage.Apply,
+      "a person allowed weaker checks: " +
+        run.guards.decision.map(one => s"${one.criterion} (${one.kind.title})").distinct.mkString(", ")
+    )
+
+  /** The limits of the task, changed by the person (F8). */
+  def limit(run: Run, limits: Guards.Limits): Run =
+    require(limits.rounds > 0 && limits.minutes > 0 && limits.tokens > 0, "A limit must be above zero")
+    run.copy(guards = run.guards.copy(limits = limits))
+
+  /** The second model that reviews a risky change; empty for none. */
+  def reviewer(run: Run, name: String): Run = run.copy(guards = run.guards.copy(reviewer = name.trim))
 
   /** Remarks a bot left on the pull request. Apply works again for them, unless the run is archived or archive is under
     * way. Comments already taken are not taken twice.
@@ -386,7 +593,7 @@ object Pipeline:
     def save(run: Run): Unit = synchronized {
       val own = root.resolve(".aivrelon")
       if !Files.exists(own.resolve(".gitignore"), LinkOption.NOFOLLOW_LINKS) then
-        OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
+        OwnFiles.write(root, ".aivrelon/.gitignore", OwnFiles.ignored)
       val name = run.id + ".json"
       val where = if run.archived then ".aivrelon/pipelines/archive/" else ".aivrelon/pipelines/"
       OwnFiles.write(root, where + name, Store.json(run).toString).left.foreach(problem =>
@@ -399,7 +606,7 @@ object Pipeline:
           FlightRecorder.record(
             root,
             "pipeline",
-            s"#${run.issue.number} ${step.stage.title.toLowerCase}: " +
+            s"${run.short} ${step.stage.title.toLowerCase}: " +
               step.status.word
           )
       )
@@ -498,6 +705,33 @@ object Pipeline:
       o.addProperty("publish", run.publish)
       o.addProperty("draft", run.draft)
       o.addProperty("recheck", run.recheck)
+      o.addProperty("local", run.local)
+      o.add(
+        "decisions",
+        array(run.decisions) { one =>
+          val d = JsonObject()
+          d.addProperty("id", one.id)
+          d.addProperty("question", one.question)
+          d.addProperty("stage", one.stage.toString)
+          val options = JsonArray()
+          one.options.foreach(options.add)
+          d.add("options", options)
+          d.addProperty("answer", one.answer)
+          d.addProperty("time", one.time)
+          d
+        }
+      )
+      o.add(
+        "chat",
+        array(run.chat) { turn =>
+          val t = JsonObject()
+          t.addProperty("role", turn.role.productPrefix)
+          t.addProperty("text", turn.text)
+          t
+        }
+      )
+      run.scope.foreach(scope => o.add("scope", RunScope.json(scope)))
+      o.add("guards", Guards.json(run.guards))
       o
 
     def read(text: String): Run =
@@ -563,5 +797,22 @@ object Pipeline:
         // A run saved before Publish existed and that has a pull request was published already.
         yes(o, "publish") || !o.has("publish") && num(o, "pull") > 0,
         str(o, "draft"),
-        yes(o, "recheck")
+        yes(o, "recheck"),
+        yes(o, "local"),
+        // Runs saved before local tasks have neither: an issue run without decisions or dialog.
+        objects(o, "decisions").flatMap(d =>
+          Try(
+            Decision(
+              num(d, "id").toInt,
+              str(d, "question"),
+              Stage.valueOf(str(d, "stage")),
+              Option(d.getAsJsonArray("options")).toVector.flatMap(_.asScala.toVector).map(_.getAsString),
+              str(d, "answer"),
+              num(d, "time")
+            )
+          ).toOption
+        ),
+        objects(o, "chat").flatMap(t => Try(ChatTurn(ChatTurn.Role.valueOf(str(t, "role")), str(t, "text"))).toOption),
+        Option(o.get("scope")).filter(_.isJsonObject).map(found => RunScope.read(found.getAsJsonObject)),
+        Guards.read(Option(o.getAsJsonObject("guards")))
       )

@@ -1,0 +1,40 @@
+# The project's own commands for aivrelon: start a task, check, check everything, format, build.
+# A command is a list of words, never a line for a shell. aivrelon asks before it runs a file it has not seen.
+# See docs/recipes.md for every key.
+
+[start]
+command = ["scripts/new-task.sh", "{title}"]
+network = true
+writable = ["~/.cache", "~/Library/Caches"]
+
+[check]
+# Without names it checks what changed; the Feature Passport gives the test files it needs ({tests}).
+command = ["scripts/check.sh", "{tests}"]
+network = true
+writable = ["~/.cache", "~/Library/Caches", ".scala-build", ".bsp"]
+# The last line names the whole log: "exit=0 suites_run=3 skipped=0 time=5s log=/tmp/aivrelon-check-x.log".
+log = 'log=(\S+)$'
+# With names it runs munit with -v: each test stands under its suite ("forge.KeymapTest:" then "  + name 0.01s").
+tests = '^\s*(?<result>==> X|==> s|\+) (?:forge\.[A-Za-z0-9_]+\.)?(?<name>.+?)(?: skipped)? +[0-9.]+s'
+suite = '^(?<suite>forge\.[A-Za-z0-9_]+):$'
+
+[check-all]
+command = ["scripts/check.sh", "--all"]
+minutes = 30
+network = true
+writable = ["~/.cache", "~/Library/Caches", ".scala-build", ".bsp"]
+log = 'log=(\S+)$'
+
+[format]
+command = ["scripts/format.sh"]
+network = true
+writable = ["~/.cache", "~/Library/Caches", ".scala-build"]
+
+[build]
+# Every test runs before the app is made, so it is a full check: one at a time per project.
+command = ["./build.sh"]
+windows = ["build.cmd"]
+minutes = 90
+full = true
+network = true
+writable = ["~/.cache", "~/Library/Caches", "~/Library/Developer", ".scala-build", ".bsp", ".tools", "release"]
