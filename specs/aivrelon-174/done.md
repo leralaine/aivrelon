@@ -68,7 +68,8 @@ Checks that ran:
   and 1 tests; AiScreenTest: Go on with a task another view moved on, and a task made elsewhere listed on return).
 - After the third Codex review: `scripts/check.sh AiScreenTest AppLocalTaskTest PipelineWindowTest AppAiModeTest`
   under the shared lock passed (5, 1, 7 and 2 tests; AiScreenTest: a refused remark stays). The shared home of the
-  Issue to Pull Request window in a linked working copy and the late diff are not covered by a test.
+  Issue to Pull Request window in a linked working copy and the late diff are not covered by a test. The home is
+  found beside the window for every project, so `WindowRuleTest` keeps `IdeViews.scala` at one disk call (passed).
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:
