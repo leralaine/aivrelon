@@ -57,6 +57,11 @@ class SentContextTest extends munit.FunSuite:
         assert(!clean.contains(secret), s"$secret in:\n$clean")
     )
     assert(clean.contains("https://ann:[secret removed]@example.com"), clean)
+    assert(clean.contains("GITHUB_TOKEN=[secret removed]\n"), clean)
+    val spaced = SecretFilter.clean("password: \"correct horse battery\"\nhint = \"${PASSWORD}\"")
+    assertEquals(spaced._1, "password: \"[secret removed]\"\nhint = \"${PASSWORD}\"")
+    assertEquals(SecretFilter.clean("password: \"don't-share-this\"")._1, "password: \"[secret removed]\"")
+    assertEquals(SecretFilter.clean("secret = 'say \"hi\" 42'")._1, "secret = '[secret removed]'")
     assert(clean.endsWith("after"), clean)
     assertEquals(
       removed.map(_.replaceAll(".*, line ", "")).toSet,
@@ -91,6 +96,7 @@ class SentContextTest extends munit.FunSuite:
     assertEquals(SecretFilter.locate(text, "val user", "val name").map(_._3), Some("val name"))
     assertEquals(SecretFilter.locate(text, "val user", "[secret removed]"), None, "a mark that stands for nothing")
     assertEquals(SecretFilter.locate(text + "  val user = \"ann\"\n", "val user", "x"), None, "found twice")
+    assertEquals(SecretFilter.locate("val name = \"banana\"", "ana", "x"), None, "found twice, overlapping")
     // Two settings swapped: each keeps its own value; a changed masked line is refused.
     val two = "val dbPassword = \"first1234\"\nval cachePassword = \"second5678\"\n"
     val cleaned = "val dbPassword = \"[secret removed]\"\nval cachePassword = \"[secret removed]\""

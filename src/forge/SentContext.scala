@@ -187,16 +187,19 @@ object SecretFilter:
 
   private val block =
     """-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)""".r
+  private def quoted(quote: Char): scala.util.matching.Regex =
+    val q = java.util.regex.Pattern.quote(quote.toString)
+    val other = s"[^$quote\\n]"
+    ("""(?i)\b([\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w.-]*["']?""" +
+      s"""\\s*[:=]\\s*)$q(?!\\$$)(?=$other*\\S)$other{4,}$q""").r
+
   private val rules: Vector[(scala.util.matching.Regex, String, String)] = Vector(
     (SecretLook.keys, "an access key", mark),
     ("""(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]+:)[^/\s@$]+@""".r, "a password in an address", "$1" + mark + "@"),
     ("""(?i)\b(bearer\s+)[A-Za-z0-9._~+/=-]{12,}""".r, "an authorization token", "$1" + mark),
-    (
-      ("""(?i)\b([\w.-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[\w.-]*["']?""" +
-        """\s*[:=]\s*)(["'])(?!\$)[^"'\s]{4,}\2""").r,
-      "a quoted password or key",
-      "$1$2" + mark + "$2"
-    ),
+    // One rule for each kind of quote: the other kind may stand inside the value.
+    (quoted('"'), "a quoted password or key", "$1\"" + mark + "\""),
+    (quoted('\''), "a quoted password or key", "$1'" + mark + "'"),
     (
       ("""\b((?:export\s+)?(?:[A-Z][A-Z0-9_]*)?(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY)""" +
         """[A-Z0-9_]*\s*[=:]\s*)(?![$"'])[^\s#]{4,}""").r,
@@ -223,24 +226,26 @@ object SecretFilter:
           found += s"a private key, line ${line(text, m.start)}"
           scala.util.matching.Regex.quoteReplacement(mark)
       )
-      val lines = keyless.split("\n", -1).zipWithIndex.map { (row, index) =>
-        rules.foldLeft(row) { case (now, (pattern, kind, replacement)) =>
-          pattern.replaceAllIn(
-            now,
-            m =>
-              if m.matched.contains(mark) then scala.util.matching.Regex.quoteReplacement(m.matched)
-              else
-                found += s"$kind, line ${index + 1}"
-                // The groups are filled in by hand and the result quoted: a value with `$` in it must not be read as
-                // a reference to a group.
-                scala.util.matching.Regex.quoteReplacement(
-                  "\\$(\\d)".r.replaceAllIn(
-                    replacement,
-                    g => scala.util.matching.Regex.quoteReplacement(Option(m.group(g.group(1).toInt)).getOrElse(""))
-                  )
-                )
-          )
-        }
+      def replaced(part: String, at: Int, rule: (scala.util.matching.Regex, String, String)): String =
+        val (pattern, kind, replacement) = rule
+        pattern.replaceAllIn(
+          part,
+          m =>
+            found += s"$kind, line ${at + 1}"
+            // The groups are filled in by hand and the result quoted: a value with `$` in it must not be read as a
+            // reference to a group.
+            scala.util.matching.Regex.quoteReplacement(
+              "\\$(\\d)".r.replaceAllIn(
+                replacement,
+                g => scala.util.matching.Regex.quoteReplacement(Option(m.group(g.group(1).toInt)).getOrElse(""))
+              )
+            )
+        )
+      // A mark put in by an earlier rule is left alone: later rules see only the text between marks.
+      val lines = keyless.split("\n", -1).zipWithIndex.map { (row, at) =>
+        rules.foldLeft(row)((now, rule) =>
+          now.split(java.util.regex.Pattern.quote(mark), -1).map(replaced(_, at, rule)).mkString(mark)
+        )
       }
       (lines.mkString("\n"), found.result())
 
@@ -303,8 +308,9 @@ object SecretFilter:
       val pattern =
         (parts.map(java.util.regex.Pattern.quote).mkString("([^\n]+?)") +
           (if parts.size > 1 && parts.last.isEmpty then "(?=\\n|\\z)" else "")).r
-      pattern.findAllMatchIn(text).toVector match
-        case Vector(one) =>
+      // Found once: no other match starts after the first one, overlapping ones included ("ana" in "banana").
+      pattern.findFirstMatchIn(text).filterNot(first => pattern.pattern.matcher(text).find(first.start + 1)) match
+        case Some(one) =>
           val values = (1 to one.groupCount).map(one.group).toVector
           // The values of each line of `before`, in their order on it.
           val perLine = before.split("\n", -1).toVector.foldLeft((Vector.empty[(String, Vector[String])], 0)) {
