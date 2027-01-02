@@ -175,3 +175,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-171](aivrelon-171/spec.md) | Archive moves stray files aside; finish without publishing asks first | Merged |
 | [aivrelon-172](aivrelon-172/spec.md) | Run checks on the draft without asking the AI | Merged |
 | [aivrelon-176](aivrelon-176/spec.md) | What the AI saw and project rules (F6, R-0.2) | Ready for review |
+| [aivrelon-173](aivrelon-173/spec.md) | Local AI task from a plain message | Done, not merged |
