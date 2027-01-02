@@ -68,6 +68,7 @@ object Pipeline:
   /** `repo` is owner/name on GitHub, empty when the project has none; `base` is the branch the pull request goes into.
     * `seen` are the review comments already taken as remarks. `publish`: the person allowed the push and the pull
     * request for this branch. `draft`: the local commit of apply whose checks passed and that waits for Publish.
+    * `recheck`: the person asked apply to run the checks on the working copy as it is, without a new answer of the AI.
     */
   case class Run(
     id: String,
@@ -86,7 +87,8 @@ object Pipeline:
     archived: Boolean = false,
     created: Long = 0,
     publish: Boolean = false,
-    draft: String = ""
+    draft: String = "",
+    recheck: Boolean = false
   ):
     def step(stage: Stage): Step = steps.find(_.stage == stage).get
 
@@ -213,6 +215,21 @@ object Pipeline:
       s"a person approved publishing ${run.draft.take(7)}"
     )
 
+  /** Run checks: apply checks the working copy as it is and commits the task's files, without asking the AI. It is for
+    * a draft whose checks never ran, or a working copy the person fixed by hand. A failure ends there: a new answer is
+    * Redo's work, or remarks'.
+    */
+  def check(run: Run): Run =
+    val step = asked(run, Stage.Apply, Set(Status.Failed), "checked")
+    require(run.copy.nonEmpty && step.files.nonEmpty, "There is no work of apply to check: run apply first")
+    require(run.allowTests, "Allow tests first: the checks run the code of the task")
+    require(step.open.isEmpty, "A remark is still open: apply must answer it, so redo apply")
+    note(
+      change(run.copy(recheck = true), Stage.Apply)(_.copy(status = Status.Pending, words = "")),
+      Stage.Apply,
+      "a person asked to run the checks without a new answer"
+    )
+
   /** The stage starts again from its beginning; its remarks are dropped. */
   def redo(run: Run, stage: Stage): Run =
     // Archive is tried again only when it failed, for example over a file left in the working copy.
@@ -223,7 +240,7 @@ object Pipeline:
       "done again"
     )
     // New work for apply makes the approved draft old: it must be checked and approved again.
-    val fresh = if stage == Stage.Apply then run.copy(draft = "") else run
+    val fresh = if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run
     note(
       change(fresh, stage)(step =>
         step.copy(
@@ -246,7 +263,11 @@ object Pipeline:
     require(written.nonEmpty, "Write a remark first")
     // Remarks ask for new work: the draft that waited for Publish is not what will be published any more.
     val more =
-      added(if stage == Stage.Apply then run.copy(draft = "") else run, stage, written.map(text => Remark(0, text)))
+      added(
+        if stage == Stage.Apply then run.copy(draft = "", recheck = false) else run,
+        stage,
+        written.map(text => Remark(0, text))
+      )
     note(
       change(more, stage)(step => step.copy(status = Status.Pending, attempts = step.attempts + 1)),
       stage,
@@ -476,6 +497,7 @@ object Pipeline:
       o.addProperty("created", run.created)
       o.addProperty("publish", run.publish)
       o.addProperty("draft", run.draft)
+      o.addProperty("recheck", run.recheck)
       o
 
     def read(text: String): Run =
@@ -540,5 +562,6 @@ object Pipeline:
         num(o, "created"),
         // A run saved before Publish existed and that has a pull request was published already.
         yes(o, "publish") || !o.has("publish") && num(o, "pull") > 0,
-        str(o, "draft")
+        str(o, "draft"),
+        yes(o, "recheck")
       )

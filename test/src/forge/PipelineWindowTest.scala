@@ -148,6 +148,35 @@ class PipelineWindowTest extends UiSuite:
     assert(Pipeline.Store(root).archived.head.journal.exists(_.text == "approved without publishing abc1234"))
   }
 
+  test("Run checks shows for an apply that failed with work in its copy and waits for Allow tests") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Played()
+    val proposed = Pipeline.drive(Pipeline.create(seven, "o/r"), hands.work(() => false), _ => ())
+    val applied = Pipeline.drive(Pipeline.approve(proposed, Stage.Propose), hands.work(() => false), _ => ())
+    val failed = Pipeline.finished(
+      applied.copy(copy = Some(root), draft = ""),
+      Stage.Apply,
+      Some("Checks were not run"),
+      "",
+      Vector("src/app.txt")
+    )
+    Pipeline.Store(root).save(failed)
+    val view = on(PipelineWindow.content(root, hands, _ => true))
+    shown(view)
+    // Read on the thread of the window, as `waitFor` does.
+    def button = nodes(view).collectFirst { case b: Button if b.getText == "Run checks" => (b.isVisible, b.isDisabled) }
+    waitFor("apply failed")(nodes(view).exists {
+      case label: Label => label.getText.startsWith("Apply failed: Checks were not run") && label.getParent.isVisible
+      case _            => false
+    })
+    assertEquals(on(button), Some(true -> true), "shown, but tests are not allowed yet")
+    on(nodes(view).collectFirst { case box: CheckBox if box.getText.startsWith("Allow tests") => box }.get.fire())
+    waitFor("enabled")(button.contains(true -> false))
+    press(view, "Run checks")
+    waitFor("apply checked again")(hands.done.count(_._1 == Stage.Apply) == 2)
+    assert(Pipeline.Store(root).runs.head.journal.exists(_.text.contains("run the checks without a new answer")))
+  }
+
   test("runs saved before are shown again when the window opens") {
     val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
     val store = Pipeline.Store(root)

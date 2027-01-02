@@ -178,7 +178,9 @@ object PipelineWindow:
     val remarks = Ui.button("Remarks…") {
       remarksBox.setVisible(true); remarksBox.setManaged(true); writing.requestFocus()
     }
-    val gate = VBox(6, asking, Ui.row(publish, approve, redo, remarks), remarksBox)
+    val checks = Ui.button("Run checks")(act(Pipeline.check))
+    val checksTip = "Runs the checks on the working copy as it is and commits the task's files; the AI is not asked"
+    val gate = VBox(6, asking, Ui.row(publish, approve, checks, redo, remarks), remarksBox)
 
     def chosenWaiting: Stage = shown.flatMap(_.current).map(_.stage).getOrElse(chosen)
 
@@ -371,6 +373,17 @@ object PipelineWindow:
       val ready = waiting.exists(_.stage == Stage.Apply) && now.draft.nonEmpty
       publish.setVisible(ready)
       publish.setManaged(ready)
+      // Run checks: for an apply that failed with work in the copy, a draft whose checks never ran among them.
+      val failedApply = failed.exists(_.stage == Stage.Apply) && now.copy.nonEmpty &&
+        now.step(Stage.Apply).files.nonEmpty
+      checks.setVisible(failedApply)
+      checks.setManaged(failedApply)
+      checks.setDisable(!now.allowTests || now.step(Stage.Apply).open.nonEmpty)
+      checks.setTooltip(Tooltip(
+        if !now.allowTests then "Allow tests first: the checks run the code of the task"
+        else if now.step(Stage.Apply).open.nonEmpty then "A remark is still open: redo apply so that it is answered"
+        else checksTip
+      ))
       val finishing = Pipeline.unpublished(now)
       approve.setText(if finishing then "Finish without publishing…" else "Approve")
       approve.getStyleClass.remove("primary-button")

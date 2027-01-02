@@ -343,6 +343,73 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
   }
 
+  test("Run checks checks the draft whose checks never ran without asking the AI; a failure ends there") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val hub = Hub(server)
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    var passing = true
+    var checked = 0
+    val check: Path => (String, Option[Boolean]) = _ =>
+      checked += 1
+      (if passing then "1 of 1 passed" else "1 of 1 failed") -> Some(passing)
+    val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => (), check = check)
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r"))((run, stage) => Pipeline.trust(run, stage, true))
+    val draft = Pipeline.drive(trusted, work, _ => ())
+    val copy = draft.copy.get
+    val commit = git(copy, "rev-parse", "HEAD").trim
+    assert(draft.step(Stage.Apply).words.contains("Allow tests, then Run checks"), draft.step(Stage.Apply).words)
+    intercept[IllegalArgumentException](Pipeline.check(draft))
+    val asked = ai.asked.size
+    assertEquals(checked, 0)
+
+    // A failing check ends apply: no new round of the AI.
+    passing = false
+    val failed = Pipeline.drive(Pipeline.check(draft.copy(allowTests = true)), work, _ => ())
+    assertEquals(failed.step(Stage.Apply).status, Status.Failed, failed.journal.mkString("\n"))
+    assertEquals(
+      failed.step(Stage.Apply).words,
+      "The tests did not pass: 1 of 1 failed. Redo asks the AI for a new answer, or write remarks"
+    )
+    assertEquals((ai.asked.size, checked, failed.recheck, failed.draft), (asked, 1, false, ""))
+    assertEquals(git(copy, "rev-parse", "HEAD").trim, commit)
+
+    // Tests turned off after the button: nothing runs.
+    val off = Pipeline.drive(Pipeline.check(failed).copy(allowTests = false), work, _ => ())
+    assert(off.step(Stage.Apply).words.startsWith("Tests are not allowed, so nothing was checked"), off.toString)
+    assertEquals(checked, 1)
+
+    // Passing: the draft whose checks never ran becomes the checked draft that waits for Publish.
+    passing = true
+    val ready = Pipeline.drive(Pipeline.check(off.copy(allowTests = true)), work, _ => ())
+    val apply = ready.step(Stage.Apply)
+    assertEquals(apply.status, Status.Waiting, ready.journal.mkString("\n"))
+    assert(apply.words.startsWith("Checked without a new answer; the checks passed (1 of 1 passed)"), apply.words)
+    assertEquals((ready.draft, ai.asked.size, checked), (commit, asked, 2))
+    assert(Pipeline.unpublished(ready))
+    assertEquals(hub.opened, Vector.empty)
+    assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+
+    // With publishing on, the pull request opens; its failed check comes back as a remark that waits for Redo.
+    val remarked = Pipeline.drive(
+      Pipeline.check(failed.copy(allowTests = true, publish = true, reviewMinutes = 0)),
+      work,
+      _ => ()
+    )
+    val back = remarked.step(Stage.Apply)
+    assertEquals(back.status, Status.Failed, remarked.journal.mkString("\n"))
+    assert(back.words.startsWith("Remarks came back from the pull request (1). Nothing was asked"), back.words)
+    assertEquals(back.open.map(_.from), Vector("check test"))
+    assertEquals((hub.opened.size, ai.asked.size, checked), (1, asked, 3))
+    assertEquals(git(server, "rev-parse", "refs/heads/issue-7").trim, commit)
+    assertEquals(Files.readString(copy.resolve("src/app.txt")), "three\n")
+  }
+
   test("finishing without publishing keeps the draft on the local branch; archive moves new files aside") {
     val (root, server) = project(remote = true)
     val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
