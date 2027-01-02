@@ -72,12 +72,16 @@ private[forge] trait IdeAiMode:
           }
 
   private def enterAi(home: Path): Unit =
-    val screen = aiScreen.filter(_.root == home).getOrElse {
-      aiScreen.foreach(_.close())
-      val made = AiScreen.Screen(home, aiHands(home))
-      aiScreen = Some(made)
-      made
-    }
+    val screen = aiScreen.filter(_.root == home) match
+      case Some(kept) =>
+        // Kept from before: what changed while IDE mode was in front is read again.
+        kept.refresh()
+        kept
+      case None =>
+        aiScreen.foreach(_.close())
+        val made = AiScreen.Screen(home, aiHands(home))
+        aiScreen = Some(made)
+        made
     if !aiMode then asideLeft = Option(root.getLeft)
     root.setLeft(null)
     root.setCenter(screen.node)

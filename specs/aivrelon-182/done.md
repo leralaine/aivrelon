@@ -49,6 +49,7 @@ Checks that ran:
   preset in New task, the stages of each level shown, a step-by-step task waiting before explore and starting on Start
   explore; one question at a time with the others listed; Fast's assumption in the questions box and the requirements.
 - `scripts/check.sh --all` under the shared lock: passed, 181 suites run, 15 skipped, 307 s.
+  After merging the Codex fixes of aivrelon-173 and aivrelon-174 again: passed, 181 suites, 15 skipped, 314 s.
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:

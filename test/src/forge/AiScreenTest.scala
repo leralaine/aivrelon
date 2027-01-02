@@ -299,3 +299,33 @@ class AiScreenTest extends UiSuite:
     ).getText.contains("Assumed: Everywhere"))
     on(second.close())
   }
+
+  test("Go on with a task another view moved on shows it as it is; coming back lists tasks made elsewhere") {
+    val root = Files.createTempDirectory("aivrelon-ai-screen").toRealPath()
+    val store = Pipeline.Store(root)
+    val first = Pipeline.local("Add search to the settings")
+    store.save(first)
+    val hands = Played()
+    val screen = on(AiScreen.Screen(root, hands))
+    val view = shown(screen.node)
+    waitFor("the task is shown")(said(view, "Add search to the settings"))
+    // The Issue to Pull Request window writes to the same task meanwhile.
+    store.save(Pipeline.message(first, "From the window"))
+    press(view, "Go on")
+    assert(on(said(view, "The task changed in another window")))
+    assertEquals(hands.done, Vector.empty)
+    assert(on(nodes(view).exists {
+      case one: javafx.scene.layout.VBox => one.getAccessibleText == "You: From the window"
+      case _                             => false
+    }))
+    // A task made elsewhere (by /task, say) is listed once the person comes back to AI mode.
+    val other = Pipeline.local("Count to three", branch = "task-count", now = first.created + 1000)
+    store.save(other)
+    on(screen.refresh())
+    waitFor("the new task is listed")(list(view, "Active tasks").getItems.asScala.exists {
+      case run: Pipeline.Run => run.id == other.id
+      case _                 => false
+    })
+    assert(on(said(view, "Add search to the settings")), "the task on screen stays")
+    on(screen.close())
+  }

@@ -332,7 +332,11 @@ object AiScreen:
       tab.getContent.asInstanceOf[VBox].setPadding(Insets(10))
     }
     tabs.setPrefWidth(460)
-    tabs.getSelectionModel.selectedItemProperty.addListener((_, _, _) => shown.foreach(load))
+    // A tab chosen again reads again: the working copy may have changed meanwhile.
+    tabs.getSelectionModel.selectedItemProperty.addListener((_, _, picked) =>
+      Option(picked).foreach(tab => loaded -= tab.getText)
+      shown.foreach(load)
+    )
 
     val node: BorderPane = BorderPane(centre, top, tabs, null, left)
     node.getStyleClass.add("ai-screen")
@@ -393,7 +397,11 @@ object AiScreen:
       show(run)
 
     private def drive(run: Run): Unit =
-      if !closed && !Pipeline.underWay(run) && !run.archived then
+      // Go on with a run another view moved on meanwhile would run and save an older state: it is shown as it is.
+      if !closed && !Pipeline.underWay(run) && store.moved(run) then
+        store.find(run.id).foreach(show)
+        say("The task changed in another window: here it is as it is now. Go on again if it should")
+      else if !closed && !Pipeline.underWay(run) && !run.archived then
         val flag = AtomicBoolean(false)
         stops += run.id -> flag
         val work = hands.work(() => flag.get)
@@ -603,17 +611,34 @@ object AiScreen:
       saver.shutdown()
       stops.values.foreach(_.set(true))
 
+    /** Brought up to date when the person comes back to AI mode: tasks made elsewhere (`/task`, the Issue to Pull
+      * Request window) are listed, the task on screen is read again when another view moved it, and the tabs read the
+      * working copy again, which may have been edited in IDE mode.
+      */
+    def refresh(): Unit =
+      loaded = Map.empty
+      reread()
+
     // The tasks of the project, newest first; the first active one is shown.
-    InBackground(store.runs -> store.archived) {
-      case Success((runs, archived)) =>
-        listing = true
-        try
-          active.getItems.setAll(runs.asJava)
-          finished.getItems.setAll(archived.asJava)
-        finally listing = false
-        if shown.isEmpty then runs.headOption.orElse(archived.headOption).foreach(show)
-      case Failure(problem) => say(InBackground.message(problem))
-    }
+    private def reread(): Unit =
+      InBackground(store.runs -> store.archived) {
+        case Success((runs, archived)) if !closed =>
+          listing = true
+          try
+            active.getItems.setAll(runs.asJava)
+            finished.getItems.setAll(archived.asJava)
+          finally listing = false
+          shown match
+            case None      => runs.headOption.orElse(archived.headOption).foreach(show)
+            case Some(now) =>
+              val saved = (runs ++ archived).find(_.id == now.id).filter(_ =>
+                !Pipeline.underWay(now) && store.moved(now)
+              )
+              show(saved.getOrElse(now))
+        case Failure(problem) => say(InBackground.message(problem))
+        case _                => ()
+      }
+    reread()
     gate.setVisible(false)
     gate.setManaged(false)
     fix.setVisible(false)
