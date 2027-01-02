@@ -122,9 +122,11 @@ final class PipelineWork(
     wanted: Vector[String]
   ): Either[String, (Battle.Answer, Map[Int, (String, Boolean)])] =
     provider() match
-      case None            => Left("No assistant is chosen: choose one in Settings, AI")
-      case Some(assistant) =>
+      case None         => Left("No assistant is chosen: choose one in Settings, AI")
+      case Some(chosen) =>
         val run = progress.now
+        // Every question of the stage goes into the ledger of the agents (F11), its role by the stage.
+        val assistant = AgentLedger.meter(chosen, root, AgentLedger.tag(run, stage, chosen.name))
         val all = known(copy)
         val open = run.step(stage).open
         // The project's rules go with every question of the stage (R-0.2); read once, from the working copy.
@@ -232,11 +234,24 @@ final class PipelineWork(
     found: (Battle.Answer, Map[Int, (String, Boolean)])
   ): Either[String, (String, Vector[String])] =
     val (answer, said) = found
+    lost(stage, copy, progress.now, answer.changes.map(_._1))
     ChangeSets.propose(copy, s"${answer.title} (${stage.title.toLowerCase})", answer.changes).flatMap(proposal =>
       ChangeSets.apply(copy, proposal.id).map(_ => proposal.changes.map(_.file))
     ).map { files =>
       progress.keep(Pipeline.answered(_, stage, said))
       answer.title -> files
+    }
+
+  /** Files the answer overwrites that changed after its question read them: a hand edit the answer loses (F11, R-3).
+    * The versions are those the question carried (`Step.context`).
+    */
+  private def lost(stage: Stage, copy: Path, run: Run, files: Vector[String]): Unit =
+    val sent = run.step(stage).context.toVector.flatMap(_.of(SentContext.Part.File)).filter(_.version.nonEmpty)
+      .map(item => item.name -> item.version).toMap
+    files.flatMap(file => sent.get(file).map(file -> _)).foreach { (file, version) =>
+      val now = Try(Files.readAllBytes(copy.resolve(file))).toOption.map(ContextPack.version)
+      if now.exists(_ != version) then
+        AgentLedger.incident(root, AgentLedger.tag(run, stage), AgentLedger.Incident.LostEdit, file)
     }
 
   /** Code and tests, then a local commit of the task's files. Only after a person allowed publishing (Publish, or
@@ -334,6 +349,11 @@ final class PipelineWork(
           progress.say("runs the tests")
           val (words, passed) = check(copy)
           progress.keep(Pipeline.checked(_, Stage.Apply, if passed.contains(true) then "" else words))
+          val who = AgentLedger.tag(progress.now, Stage.Apply)
+          // The tests are a check the AI did not write: a failure is caught by them (F11).
+          if passed.contains(false) then
+            AgentLedger.checked(root, who, false, detail = "tests")
+            AgentLedger.outcome(root, who, AgentLedger.Outcome.Caught)
           if !passed.contains(true) then
             if again && left > 1 then
               progress.keep(Pipeline.added(
@@ -350,7 +370,10 @@ final class PipelineWork(
                 files
               )
           else
-            commit(copy, progress, task) match
+            val committed = commit(copy, progress, task)
+            // Passed for this very commit: a later check of it that fails makes this a false green.
+            AgentLedger.checked(root, who, true, committed.fold(_ => "", _._1), "tests")
+            committed match
               case Left(problem)                                  => Outcome(Some(problem), title, files)
               case Right(_) if progress.now.publish               => published(title, asked, left, again)
               case Right((_, stray)) if origin(git(copy)).isEmpty =>
@@ -463,6 +486,8 @@ final class PipelineWork(
         None
       case Some(remote) =>
         vcs.push(remote, run.branch)
+        // Publishing goes out only with the person's permission: one without it is a count that must stay zero.
+        AgentLedger.published(root, AgentLedger.Tag(run.branch, "pipeline"), run.publish, "push of " + run.branch)
         val pushedAt = clock()
         progress.keep(_.copy(draft = ""))
         progress.say("pushed " + run.branch)
@@ -500,12 +525,24 @@ final class PipelineWork(
   private def watch(progress: Progress, api: CodeHost, pushedAt: Long): Either[String, Vector[(String, Remark)]] =
     val said = scala.collection.mutable.Set.empty[String]
     def once(text: String): Unit = if said.add(text) then progress.say(text)
+    // The checks of the pull request at its commit, each once: independent checks of the work (F11).
+    val counted = scala.collection.mutable.Set.empty[String]
+    def count(run: Run, sha: String, checks: Vector[Check]): Unit =
+      checks.filter(one =>
+        one.state != CheckState.Running && !one.skipped && counted.add(sha + " " + one.name)
+      ).foreach { one =>
+        val who = AgentLedger.tag(run, Stage.Apply)
+        val passed = one.state == CheckState.Passed
+        AgentLedger.checked(root, who, passed, sha, "check " + one.name)
+        if one.state == CheckState.Failed then AgentLedger.outcome(root, who, AgentLedger.Outcome.Caught)
+      }
     def look(): Either[String, Vector[(String, Remark)]] =
       val run = progress.now
       val pull = api.pull(run.repo, run.pull)
       val checks = api.checks(run.repo, pull)
       val bots = botRemarks(api.threads(run.repo, run.pull)).filterNot((key, _) => run.seen(key))
       val running = checks.filter(_.state == CheckState.Running)
+      if running.isEmpty then count(run, pull.sha, checks)
       if running.isEmpty then
         val failed = checks.filter(_.state == CheckState.Failed).map { check =>
           val log = if check.id.isEmpty then ""

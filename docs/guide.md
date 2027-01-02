@@ -394,6 +394,18 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   `~/.aivrelon/copies` until Delete Copies.
 - **Tools → Agents and Battle** — one task for several assistants. Each answer is tried in a copy; its tests run only if
   you allow it; the chosen one becomes a proposal.
+- **Tools → Return of the Agents** — what each agent cost and brought in a period (7, 30, 90 days or a year), compared
+  by process (assistant, pipeline, battle, arena, workflow, reviewer, swarm), by model or by role: the person's time to
+  an accepted result (from the start of a task to its first accepted result, less the time the agents worked), the
+  share of tasks whose last independent check passed (tests, the checks of the pull request), the clarifications
+  (questions of the AI, remarks and messages of the person), the cost as the providers report it, the rounds, the
+  agents' time and the outcomes: accepted, rejected, reverted later, caught by checks. A provider that reports nothing
+  is "unknown", never zero: Claude reports tokens and cost, Codex its tokens, a local or remote model the `usage` of
+  its answer. Three counts must stay at zero and stand first when one does not: false green statuses (a commit whose
+  checks passed and that a later check failed), lost hand edits (an answer written over a file that changed after its
+  question read it) and publishing without permission. The ledger is `.aivrelon/agents/ledger.jsonl`: names and
+  numbers only, no text of files, questions or answers. Also `--cli <folder> report agents [--days N] [--by
+  process|model|role]`, which ends with 3 while a count is not zero.
 - **Tools → Live Backend Map** — press **Listen** and start your program with OpenTelemetry sending to
   `http://127.0.0.1:4318` (protobuf or JSON over HTTP).
 - **Tools → Workflows** — steps of checks in `workflows/check.workflow`, also `--cli <folder> workflow <file>`. Add

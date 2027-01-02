@@ -153,7 +153,7 @@ object LocalAI:
             key(),
             patience
           )
-          result.complete(CliResult(0, content(data), "", false, false))
+          result.complete(CliResult(0, content(data), "", false, false, Usage.of(data)))
         catch case NonFatal(e) => result.completeExceptionally(e)
         ()
       )

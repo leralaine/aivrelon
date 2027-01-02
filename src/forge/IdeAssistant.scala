@@ -53,7 +53,20 @@ private[forge] trait IdeAssistant:
       case None =>
         appendChat("error", provider + " is not set up on this computer yet.")
         offerAiSetup()
-      case Some(requestModel) =>
+      case Some(chosen) =>
+        // The debug agent's calls and whether its action was taken go into the ledger of the agents (F11).
+        val ledger = project.map(_.root)
+        val who = AgentLedger.Tag(
+          "debug-" + java.lang.Long.toString(System.currentTimeMillis(), 36),
+          "assistant",
+          chosen.name,
+          "debug agent"
+        )
+        ledger.foreach(AgentLedger.started(_, who))
+        def decided(taken: Boolean): Unit = ledger.foreach(
+          AgentLedger.outcome(_, who, if taken then AgentLedger.Outcome.Accepted else AgentLedger.Outcome.Rejected)
+        )
+        val requestModel = ledger.fold(chosen)(AgentLedger.meter(chosen, _, who))
         showAi()
         val request = if inspectOnly then "Analyze the live JVM evidence; inspection only"
         else "Inspect the debugger and choose one safe debug action"
@@ -109,8 +122,12 @@ private[forge] trait IdeAssistant:
                           "Permissions changed. Action skipped."
                         else if action == DebugAgentAction.Inspect ||
                           access.permit("Debug " + action, "Debugger · " + action)
-                        then debuggers(action)
-                        else "Debugger action skipped."
+                        then
+                          decided(true)
+                          debuggers(action)
+                        else
+                          decided(false)
+                          "Debugger action skipped."
                       appendChat("assistant", result.stdout.trim + "\n\n" + outcome)
                       setStatus(outcome)
               )
@@ -531,7 +548,20 @@ private[forge] trait IdeAssistant:
         showAi()
         appendChat("error", provider + " is not set up on this computer yet.")
         offerAiSetup()
-      case Some(requestModel) =>
+      case Some(chosen) =>
+        // One message and what came of it is one task of the assistant in the ledger of the agents (F11).
+        val ledger = project.map(_.root)
+        val who = AgentLedger.Tag(
+          "chat-" + java.lang.Long.toString(System.currentTimeMillis(), 36),
+          "assistant",
+          chosen.name,
+          "assistant"
+        )
+        ledger.foreach(AgentLedger.started(_, who))
+        def judged(accepted: Boolean): Unit = ledger.foreach(
+          AgentLedger.outcome(_, who, if accepted then AgentLedger.Outcome.Accepted else AgentLedger.Outcome.Rejected)
+        )
+        val requestModel = ledger.fold(chosen)(AgentLedger.meter(chosen, _, who))
         restoreChat()
         appendChat("user", userPrompt)
         chatHistory.add(ChatTurn.Role.Person, userPrompt)
@@ -634,8 +664,11 @@ private[forge] trait IdeAssistant:
                   access.permit(task.identity, task.display + "\n\nArguments\n" + task.identity.stripPrefix("Run "))
                 then
                   runs.runAi(project.get.root, task)
+                  judged(true)
                   decided("Started " + task.display + ". Its status and output are in Services.")
-                else note("Command denied: " + task.display)
+                else
+                  judged(false)
+                  note("Command denied: " + task.display)
               case Some(Proposal.Other(argv)) =>
                 shown("Requested command\n" + argv.mkString(" "))
                 otherCommand(argv)
@@ -654,8 +687,11 @@ private[forge] trait IdeAssistant:
                   shown(detail)
                   if access.permit(key, detail) then
                     codeArea.replaceText(start, end, after)
+                    judged(true)
                     decided("Edited " + currentFile.name + " in memory. Review before saving.")
-                  else note("Edit denied.")
+                  else
+                    judged(false)
+                    note("Edit denied.")
 
         // A command the project does not offer: always shown for a decision, in Full automation too.
         def otherCommand(argv: Vector[String]): Unit =
@@ -676,8 +712,11 @@ private[forge] trait IdeAssistant:
                 )
               then
                 runs.runAi(dir, task)
+                judged(true)
                 decided("Started " + task.display + ". Its status and output are in Services.")
-              else note("Command denied: " + task.display)
+              else
+                judged(false)
+                note("Command denied: " + task.display)
 
         // A request to look: inside the project it needs no permission while code access is on; outside it, always.
         def lookFor(look: Proposal, step: Int): Unit =

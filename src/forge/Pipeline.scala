@@ -543,19 +543,23 @@ object Pipeline:
   final class Store(val root: Path):
     private val folder = root.resolve(".aivrelon").resolve("pipelines")
     private val kept = folder.resolve("archive")
-    private var told = Map.empty[String, Vector[Status]]
+    private var told = Map.empty[String, Run]
 
     def save(run: Run): Unit = synchronized {
       val own = root.resolve(".aivrelon")
       if !Files.exists(own.resolve(".gitignore"), LinkOption.NOFOLLOW_LINKS) then
         OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
+      // The run as it was, read before it is written over: the ledger of the agents takes what changed (F11).
+      val was = told.get(run.id).orElse(read(run.id))
       val name = run.id + ".json"
       val where = if run.archived then ".aivrelon/pipelines/archive/" else ".aivrelon/pipelines/"
       OwnFiles.write(root, where + name, Store.json(run).toString).left.foreach(problem =>
         throw IllegalStateException(problem)
       )
       if run.archived then Files.deleteIfExists(folder.resolve(name))
-      val before = told.getOrElse(run.id, read(run.id).map(_.steps.map(_.status)).getOrElse(Vector.empty))
+      val before = told.get(run.id).orElse(read(run.id)).fold(Vector.empty[Status])(_.steps.map(_.status))
+      // What the person decided meanwhile goes into the ledger of the agents, by name and number only.
+      AgentLedger.changes(was, run).foreach(AgentLedger.record(root, _))
       run.steps.zipWithIndex.foreach((step, at) =>
         if before.lift(at).forall(_ != step.status) then
           FlightRecorder.record(
@@ -565,7 +569,7 @@ object Pipeline:
               step.status.word
           )
       )
-      told += run.id -> run.steps.map(_.status)
+      told += run.id -> run
     }
 
     private def all(in: Path): Vector[Run] =

@@ -167,7 +167,10 @@ final class ForgeIde extends Application,
     ServerProcess.report = (program, words) =>
       Platform.runLater(() => appendLog("SERVER", Path.of(program).getFileName.toString + " ended:\n" + words))
     // Files made or removed by other programs meanwhile are seen on coming back.
+    // A call of an AI that no caller tagged goes into the ledger of the project of the window used last (F11).
+    AgentLedger.where = () => project.map(_.root)
     stage.focusedProperty().addListener((_, _, focused) =>
+      if focused then AgentLedger.where = () => project.map(_.root)
       if focused && project.nonEmpty then
         vcs.refresh()
         if search.getText.isEmpty then refreshFileTree()

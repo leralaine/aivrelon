@@ -55,6 +55,11 @@ private[forge] trait IdeViews:
         720
       ).show()
 
+  /** Tools → Return of the Agents: what each process, model and role cost and brought (F11). */
+  private[forge] def showAgents(): Unit = project match
+    case None       => setStatus("Open a project folder first")
+    case Some(open) => ui.window("Return of the Agents", AgentsWindow.content(open.root), 980, 560).show()
+
   /** Kept while the program runs, so that closing the window of the map does not lose what arrived. */
   private[forge] lazy val traces: Traces.Store = Traces.Store()
 

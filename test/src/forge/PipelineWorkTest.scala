@@ -1,5 +1,7 @@
 package forge
 
+import scala.util.chaining.scalaUtilChainingOps
+
 import java.nio.file.{Files, Path}
 import java.util.concurrent.CompletableFuture
 import Pipeline.{Stage, Status}
@@ -160,6 +162,10 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(remarked.contains("2. (from chatgpt-codex-connector[bot]) src/app.txt:1: Say three, not two"), remarked)
     assert(remarked.contains("--- src/app.txt\ntwo"), "the file of a review remark is shown")
     assertEquals(hub.replies.map(_._1), Vector("T1"))
+    // The local checks passed for the commit whose check failed on the pull request: a false green (F11), and the
+    // push had the person's permission.
+    assertEquals(AgentReport.zero(AgentLedger.entries(root), 0, Long.MaxValue).map(_.size), Vector(1, 0, 0))
+    assert(AgentLedger.entries(root).exists(e => e.kind == "published" && e.passed.contains(true)))
     assert(hub.replies.head._2.startsWith("It says three (fixed in "), hub.replies.head._2)
     assertEquals(git(server, "show", "issue-7:src/app.txt"), "three\n")
     assertEquals(git(server, "show", "issue-7:specs/issue-7/done.md"), "Two for now\n")
@@ -309,6 +315,7 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(git(copy, "log", "-1", "--format=%s").trim, "task-count: Count to three")
 
     assert(run.step(Stage.Apply).words.contains("Publish pushes the branch; no pull request is opened"))
+    val draft = run.draft
     // Publish pushes the branch; there is no GitHub, so no pull request. Approving apply then archives the task.
     run = Pipeline.drive(Pipeline.publish(run), work, store.save)
     assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
@@ -324,6 +331,44 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(back.local && back.decisions.map(_.answer) == Vector("Words"))
     assert(back.chat.exists(_.text.startsWith("Publish ")), back.chat)
     assert(back.chat.exists(_.text.startsWith("Archive: ")), back.chat)
+
+    // The ledger of the agents (F11): the task, each question by role, what the person decided, the check, the push.
+    val ledger = AgentLedger.entries(root).filter(_.tag.task == "task-count")
+    assertEquals(ledger.head.kind, "started")
+    val calls = ledger.filter(_.kind == "call")
+    assertEquals(calls.map(_.tag.role).distinct, Vector("explorer", "planner", "implementer"))
+    assert(calls.forall(one => one.tag.agent == "Played" && !one.usage.known), calls)
+    assertEquals(ledger.filter(_.kind == "clarified").map(_.count).sum, 1)
+    assertEquals(
+      ledger.filter(_.kind == "outcome").map(one => one.tag.role -> one.what),
+      Vector("planner" -> "rejected", "planner" -> "accepted", "implementer" -> "accepted")
+    )
+    assertEquals(ledger.filter(_.kind == "checked").map(one => (one.passed, one.version)), Vector((Some(true), draft)))
+    assertEquals(ledger.filter(_.kind == "published").map(_.passed), Vector(Some(true)))
+    val report = AgentReport.of(AgentLedger.entries(root), 0, Long.MaxValue, AgentReport.By.Role)
+    assertEquals(report.zero.map(_.size), Vector(0, 0, 0))
+    assertEquals(report.rows.find(_.key == "implementer").map(_.checksWords), Some("1 of 1 (100%)"))
+  }
+
+  test("an answer that writes over a hand edit made after its question read the file is a lost hand edit") {
+    val (root, _) = project(remote = false)
+    Files.createDirectories(root.resolve("specs/task-lost"))
+    Files.writeString(root.resolve("specs/task-lost/explore.md"), "the first notes\n")
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "notes")
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { _ =>
+      // The person edits the working copy while the AI answers a question that carried the file.
+      scala.util.Using.resource(Files.list(tasks))(_.iterator.next()).pipe(copy =>
+        Files.writeString(copy.resolve("specs/task-lost/explore.md"), "the person's notes\n")
+      )
+      changes("specs/task-lost/explore.md" -> "the AI's notes\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => None, tasks, pause = _ => (), check = passing)
+    Pipeline.drive(Pipeline.local("Count to three", branch = "task-lost"), work, Pipeline.Store(root).save)
+    assert(ai.asked.head.contains("the first notes"), "the question carried the file")
+    val lost = AgentReport.zero(AgentLedger.entries(root), 0, Long.MaxValue)(1)
+    assertEquals(lost.cases, Vector("task-lost · specs/task-lost/explore.md"))
   }
 
   test("a failed check answered without a change fails apply instead of passing it as ready") {

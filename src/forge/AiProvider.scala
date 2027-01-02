@@ -21,12 +21,13 @@ object AiProvider:
     def name: String = kind.displayName + model.fold("")(" · " + _)
     def capabilities: Capabilities =
       Capabilities(files = true, models = if kind == CliKind.Claude then AiModels.usual else Vector.empty)
-    def ask(text: String): AiRequest = CliRunner.prompt(kind, path, text, timeout = patience, model = model)
+    def ask(text: String): AiRequest =
+      AgentLedger.untagged(name, CliRunner.prompt(kind, path, text, timeout = patience, model = model))
 
   final case class Local(profile: LocalModel) extends AiProvider:
     def name: String = profile.name
     def capabilities: Capabilities = Capabilities(files = false, models = Vector.empty)
-    def ask(text: String): AiRequest = LocalAI.prompt(profile, text)
+    def ask(text: String): AiRequest = AgentLedger.untagged(name, LocalAI.prompt(profile, text))
 
   /** The provider with this name: a profile of a local model first, then a program of a maker that is installed. */
   def find(name: String, locals: Seq[LocalModel], chosen: CliKind => Option[String]): Option[AiProvider] =

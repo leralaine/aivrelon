@@ -193,9 +193,9 @@ object Battle:
     )
 
   /** The chosen answer as a proposal of the project: it waits to be read and accepted like any other. */
-  def choose(root: Path, result: Result): Either[String, ChangeSets.Proposal] =
+  def choose(root: Path, result: Result, by: Option[AgentLedger.Tag] = None): Either[String, ChangeSets.Proposal] =
     result.answer.filter(_ => result.problem.isEmpty).toRight("This answer has no changes").flatMap { answer =>
-      ChangeSets.propose(root, s"${answer.title} (${result.name})", answer.changes).flatMap { proposal =>
+      ChangeSets.propose(root, s"${answer.title} (${result.name})", answer.changes, by).flatMap { proposal =>
         // The files were changed since the answer was made: it would silently undo that work.
         val moved =
           proposal.changes.filter(change => result.base.get(change.file).exists(_ != change.before)).map(_.file)
