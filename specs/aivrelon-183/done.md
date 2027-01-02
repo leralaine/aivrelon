@@ -31,7 +31,11 @@ Checks that ran:
 
 - `scripts/check.sh Swarm SwarmView SwarmAgents`: 15 tests passed (SwarmTest 11, SwarmViewTest 2, SwarmAgentsTest 2).
 - `scripts/check.sh Pipeline PipelineWork Guards` after the merges: 49 passed.
-- `scripts/check.sh --all` under the shared lock: see the last line below.
+- `scripts/check.sh --all` under the shared lock: 190 suites, 4 failed, all in suites that use Java preferences or
+  the app window, which this change does not touch: SpeedTest, AppAgentChatRestoreTest and AppProjectAnalysisTest
+  (beforeAll: the project is not opened) and NewWindowTest (session memory). Other sessions ran their checks at the
+  same time. Run alone under the lock right after, they passed: `scripts/check.sh Speed AppAgentChatRestore
+  AppProjectAnalysis NewWindow Swarm SwarmView SwarmAgents`, 25 tests.
 
 Not checked or not done:
 
