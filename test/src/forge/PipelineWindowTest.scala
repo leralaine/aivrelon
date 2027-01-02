@@ -186,3 +186,89 @@ class PipelineWindowTest extends UiSuite:
     waitFor("the run is shown")(gate(view).startsWith("Propose waits for you"))
     assert(disabled(view, "Merge…"), "no pull request yet")
   }
+
+  /** Explore of a local task asks one question; every stage just works. No GitHub is ever asked. */
+  private final class Local extends PipelineWindow.Hands:
+    @volatile var done = Vector.empty[Stage]
+    def repo = throw IllegalStateException("a local task never asks for GitHub")
+    def issues() = throw IllegalStateException("a local task never asks for GitHub")
+    def issue(number: Int) = throw IllegalStateException("a local task never asks for GitHub")
+    def work(stopped: () => Boolean) = new Pipeline.Work:
+      def perform(stage: Stage, progress: Progress): Outcome =
+        done :+= stage
+        if stage == Stage.Explore && progress.now.decisions.isEmpty then
+          progress.keep(Pipeline.ask(_, stage, Vector("Words or digits?" -> Vector("Words", "Digits"))))
+        Outcome(None, stage.title + " done")
+    def refresh(run: Run) = Right(run)
+    def merge(run: Run) = Right(run)
+
+  private def field(view: VBox, name: String) =
+    nodes(view).collectFirst { case f: javafx.scene.control.TextField if f.getAccessibleText == name => f }.get
+  private def dialog(view: VBox) =
+    nodes(view).collectFirst { case area: TextArea if area.getAccessibleText == "Dialog" => area.getText }.get
+
+  test("a task from a message: its question waits for an answer, the dialog shows it all, a message joins it") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Local()
+    val view = on(PipelineWindow.content(root, hands, _ => true))
+    shown(view)
+    press(view, "Start task")
+    waitFor("an empty task is refused")(nodes(view).exists {
+      case label: Label => label.getText == "Write what the task should do first"
+      case _            => false
+    })
+    on(field(view, "Task").setText("Count to three"))
+    press(view, "Start task")
+    waitFor("explore asks")(gate(view).startsWith("Explore waits for your answers: the AI asked 1 question"))
+    assert(disabled(view, "Approve"), "a stage with an open question cannot be approved")
+    assert(
+      on(dialog(view)).contains("You: Count to three\n\nAI: Question 1: Words or digits?\nOptions: Words · Digits")
+    )
+    press(view, "Words")
+    waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))
+    assertEquals(hands.done, Vector(Stage.Explore, Stage.Propose))
+    assert(on(dialog(view)).contains("You: Answer to question 1 (Words or digits?): Words"), on(dialog(view)))
+    on(field(view, "Message").setText("Keep it short"))
+    press(view, "Send")
+    waitFor("the message is kept")(Pipeline.Store(root).runs.headOption.exists(_.chat.lastOption.exists(_.text ==
+      "Keep it short")))
+    val kept = Pipeline.Store(root).runs.head
+    assert(kept.local && kept.decisions.map(_.answer) == Vector("Words"))
+    assert(on(dialog(view)).endsWith("You: Keep it short"))
+  }
+
+  test("a task handed to an open window, or to a new one, starts there") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val first = Local()
+    val view = on(PipelineWindow.content(root, first, _ => true, start = Some("Count to three")))
+    shown(view)
+    waitFor("the task of the opening starts")(gate(view).startsWith("Explore waits for your answers"))
+    assert(on(PipelineWindow.startTask(view, "Count to four")))
+    waitFor("the second task starts in the same window")(Pipeline.Store(root).runs.size == 2 &&
+      gate(view).startsWith("Explore waits"))
+    assertEquals(Pipeline.Store(root).runs.map(_.title).toSet, Set("Count to three", "Count to four"))
+    assert(!on(PipelineWindow.startTask(VBox(), "x")), "not a pipeline window")
+  }
+
+  test("a decision on a run another view moved on is refused, and the run is shown as it is now") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-window").toRealPath()
+    val hands = Played()
+    val proposed = Pipeline.drive(Pipeline.create(seven, "o/r"), hands.work(() => false), _ => ())
+    Pipeline.Store(root).save(proposed)
+    val view = on(PipelineWindow.content(root, hands, _ => true))
+    shown(view)
+    waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))
+    // The AI screen approved propose meanwhile, and apply went on there.
+    Pipeline.Store(root).save(Pipeline.drive(
+      Pipeline.approve(proposed, Stage.Propose),
+      hands.work(() => false),
+      _ => ()
+    ))
+    press(view, "Approve")
+    waitFor("refused and shown anew")(gate(view).contains("Publish pushes it"))
+    assert(on(nodes(view).exists {
+      case label: Label => label.getText.startsWith("The run changed in another window")
+      case _            => false
+    }))
+    assertEquals(hands.done.count(_._1 == Stage.Apply), 1, "nothing ran twice")
+  }

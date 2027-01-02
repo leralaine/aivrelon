@@ -69,5 +69,20 @@ object NewWindow:
   def mainClassOf(javaCommand: String): Option[String] =
     javaCommand.trim.split(' ').headOption.filter(name => name.nonEmpty && !name.endsWith(".jar"))
 
-  def command(java: String, options: Seq[String], classpath: String, mainClass: String, folder: String): Seq[String] =
-    Seq(java) ++ options ++ Seq("-cp", classpath, mainClass, folder)
+  def command(
+    java: String,
+    options: Seq[String],
+    classpath: String,
+    mainClass: String,
+    folder: String,
+    more: Seq[String] = Nil
+  ): Seq[String] =
+    Seq(java) ++ options ++ Seq("-cp", classpath, mainClass, folder) ++ more
+
+  /** The arguments that bring a new window to a file of its folder and to a line: `--open=<file>`, `--line=<n>`. */
+  def at(file: Path, line: Option[Int]): Seq[String] = Seq("--open=" + file) ++ line.map(number => "--line=" + number)
+
+  /** The file and the line that the arguments of a new window ask for. */
+  def at(args: Seq[String]): Option[(Path, Option[Int])] =
+    def value(name: String) = args.collectFirst { case arg if arg.startsWith(name) => arg.stripPrefix(name) }
+    value("--open=").flatMap(file => Try(Path.of(file)).toOption).map(_ -> value("--line=").flatMap(_.toIntOption))
