@@ -303,7 +303,7 @@ object ChangeSets:
     )
     Files.createDirectories(wanted)
     val ignore = own.resolve(".gitignore")
-    if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, "*\n")
+    if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, OwnFiles.ignored)
     wanted
 
   /** The marks of what aivrelon wrote on this computer. A folder can bring proposals and a journal of its own along,

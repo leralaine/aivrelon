@@ -238,7 +238,7 @@ class PipelineTest extends munit.FunSuite:
     run = Pipeline.drive(run, Done(), store.save)
     val back = store.runs
     assertEquals(back, Vector(run))
-    assert(Files.readString(root.resolve(".aivrelon/.gitignore")) == "*\n")
+    assert(Files.readString(root.resolve(".aivrelon/.gitignore")) == OwnFiles.ignored)
     val flight = FlightRecorder.events(root).filter(_.kind == "pipeline").map(_.text)
     assert(flight.contains("#7 explore: passed"), flight)
     assert(flight.contains("#7 propose: waiting"), flight)

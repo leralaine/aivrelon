@@ -186,3 +186,53 @@ class PipelineWindowTest extends UiSuite:
     waitFor("the run is shown")(gate(view).startsWith("Propose waits for you"))
     assert(disabled(view, "Merge…"), "no pull request yet")
   }
+
+  /** The stand-in with a scope to show before the first run. */
+  private final class Scoped(inner: Played) extends PipelineWindow.Hands:
+    @volatile var yes = 0
+    def repo = inner.repo
+    def issues() = inner.issues()
+    def issue(number: Int) = inner.issue(number)
+    def work(stopped: () => Boolean) = inner.work(stopped)
+    def refresh(run: Run) = inner.refresh(run)
+    def merge(run: Run) = inner.merge(run)
+    override def scope() = Some(PipelineWindow.ScopeQuestion(
+      RunScope.Scope(java.nio.file.Path.of("/work")),
+      Vector("Folder: the working copy", "Sandbox: none (test)"),
+      sandboxed = false
+    ))
+    override def accepted(): Unit = yes += 1
+
+  // spec: aivrelon-178/AC-1.1
+  test("allowing tests shows what the checks may do first; yes keeps the scope in the run, no keeps tests off") {
+    val root = Files.createTempDirectory("aivrelon-pipeline-scope").toRealPath()
+    val hands = Scoped(Played())
+    var answer = false
+    var questions = Vector.empty[PipelineWindow.Question]
+    val view = on(PipelineWindow.content(root, hands, question => { questions :+= question; answer }))
+    shown(view)
+    press(view, "Load issues")
+    waitFor("the issues are read")(nodes(view).collectFirst {
+      case box: ComboBox[?] if box.getAccessibleText == "Issue" => box.getValue != null
+    }.contains(true))
+    press(view, "Start")
+    waitFor("propose waits")(gate(view).startsWith("Propose waits for you"))
+    def allow = nodes(view).collectFirst { case box: CheckBox if box.getText.startsWith("Allow tests") => box }.get
+    on(allow.fire())
+    assertEquals(questions.map(_.headline), Vector("What the checks of this task may do"))
+    assert(questions.head.danger && questions.head.action == "Allow without a sandbox", questions.head.toString)
+    assert(questions.head.words.contains("Sandbox: none (test)"), questions.head.words)
+    assert(!on(allow.isSelected))
+    assert(!Pipeline.Store(root).runs.head.allowTests)
+    answer = true
+    on(allow.fire())
+    waitFor("the scope is kept")(Pipeline.Store(root).runs.head.scope.nonEmpty)
+    val kept = Pipeline.Store(root).runs.head
+    assert(kept.allowTests && on(allow.isSelected))
+    assertEquals(kept.scope.map(_.folder), Some(java.nio.file.Path.of("/work")))
+    assertEquals(hands.yes, 1)
+    // Once kept, it is not asked again.
+    on(allow.fire())
+    on(allow.fire())
+    assertEquals(questions.size, 2)
+  }

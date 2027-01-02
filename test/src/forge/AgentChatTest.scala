@@ -154,7 +154,7 @@ final class AgentChatTest extends FunSuite:
       val turns = Vector(ChatTurn(ChatTurn.Role.Person, "hello"), ChatTurn(ChatTurn.Role.Agent, "hi \"there\"\nline"))
       ChatStore.save(root, turns)
       assertEquals(ChatStore.load(root), turns)
-      assertEquals(Files.readString(root.resolve(".aivrelon/.gitignore")), "*\n")
+      assertEquals(Files.readString(root.resolve(".aivrelon/.gitignore")), OwnFiles.ignored)
       val old = ChatStore.ticket()
       ChatStore.save(root, Vector(ChatTurn(ChatTurn.Role.Person, "newer")))
       ChatStore.save(root, turns, old)

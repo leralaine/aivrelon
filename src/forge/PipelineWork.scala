@@ -25,9 +25,23 @@ final class PipelineWork(
   pause: Long => Unit = millis => Thread.sleep(millis),
   stopped: () => Boolean = () => false,
   clock: () => Long = () => System.currentTimeMillis(),
-  check: Path => (String, Option[Boolean]) = copy => Battle.tests(copy)
+  check: (Path, RunScope.Scope) => (String, Option[Boolean]) = null,
+  approvals: Option[Recipes.Approvals] = None,
+  sandbox: RunScope.Sandbox = RunScope.current,
+  queue: Option[TaskQueue] = None,
+  logs: Path = Recipes.logs
 ) extends Pipeline.Work:
   import PipelineWork.*
+
+  /** The checks of a working copy (aivrelon-178): the project's check recipe when it has one, else the tests aivrelon
+    * finds; both inside the scope of the task.
+    */
+  private val checking: (Path, RunScope.Scope) => (String, Option[Boolean]) = Option(check).getOrElse((copy, scope) =>
+    approvals.flatMap(Recipes.check(root, copy, _, sandbox, queue, stopped, logs)) match
+      case Some(Right(result)) => result.words -> Some(result.passed)
+      case Some(Left(problem)) => problem -> None
+      case None                => Battle.tests(copy, scope = Some(scope.in(copy) -> sandbox))
+  )
 
   private def top: Path =
     VersionControl.locate(root).filter(_._2 == Vcs.Git).map(_._1)
@@ -275,9 +289,14 @@ final class PipelineWork(
             title,
             files
           )
+        else if Option(check).isEmpty && approvals.flatMap(Recipes.blocker(root, copy, _)).nonEmpty then
+          Outcome(approvals.flatMap(Recipes.blocker(root, copy, _)), title, files)
         else
-          progress.say("runs the tests")
-          val (words, passed) = check(copy)
+          // What the checks may do was shown to the person when tests were allowed; a run from before that holds
+          // the usual scope: the working copy, no network, the usual variables.
+          val scope = progress.now.scope.getOrElse(Recipes.pipelineScope(root)).in(copy)
+          progress.say(s"runs the checks (${RunScope.summary(scope, sandbox)})")
+          val (words, passed) = checking(copy, scope)
           if !passed.contains(true) then
             if again && left > 1 then
               progress.keep(Pipeline.added(

@@ -27,11 +27,23 @@ object PipelineWindow:
     def refresh(run: Run): Either[String, Run]
     def merge(run: Run): Either[String, Run]
 
+    /** What the checks of a task may do, shown before its first run (aivrelon-178); None asks nothing. */
+    def scope(): Option[ScopeQuestion] = None
+
+    /** The person accepted the scope: the check recipe it shows is approved with it. */
+    def accepted(): Unit = ()
+
+  /** The scope of a task's checks with the words that show it, and whether a sandbox holds it. */
+  case class ScopeQuestion(scope: RunScope.Scope, words: Vector[String], sandboxed: Boolean)
+
   def hands(
     root: Path,
     provider: () => Option[AiProvider],
     host: () => Option[CodeHost] = () => PipelineWork.github(),
-    tasks: Path = PipelineWork.usual
+    tasks: Path = PipelineWork.usual,
+    approvals: Option[Recipes.Approvals] = None,
+    queue: Option[TaskQueue] = None,
+    sandbox: () => RunScope.Sandbox = () => RunScope.current
   ): Hands = new Hands:
     lazy val repo: String = PipelineWork.repo(root)
     private def api =
@@ -44,9 +56,37 @@ object PipelineWindow:
     // The assistant is chosen when the run starts, on the thread of the window, as the settings are read there.
     def work(stopped: () => Boolean) =
       val chosen = provider()
-      PipelineWork(root, () => chosen, host, tasks, stopped = stopped)
+      PipelineWork(
+        root,
+        () => chosen,
+        host,
+        tasks,
+        stopped = stopped,
+        approvals = approvals,
+        sandbox = sandbox(),
+        queue = queue
+      )
     def refresh(run: Run) = PipelineWork(root, provider, host, tasks).refresh(run)
     def merge(run: Run) = PipelineWork(root, provider, host, tasks).merge(run)
+    override def scope() =
+      val held = Recipes.pipelineScope(root)
+      val found = sandbox()
+      val recipe = Recipes.read(root).toOption.flatten.filter(_.get(Recipes.Step.Check).nonEmpty)
+      val approval = recipe.filter(book => approvals.exists(one => !one.approved(root, book))).map(_ =>
+        s"Allowing also approves the check recipe of ${Recipes.file}, as it stands now."
+      )
+      Some(ScopeQuestion(
+        held,
+        ("The checks run in the task's working copy under " + tasks + ".") +:
+          (RunScope.describe(held, found)
+            .drop(1) ++ approval),
+        found.available
+      ))
+    override def accepted() =
+      for
+        book <- Recipes.read(root).toOption.flatten
+        approve <- approvals
+      do approve.approve(root, book)
 
   /** What the window asks before a step that cannot be taken back: the dialog's headline, its text and the button that
     * says yes.
@@ -187,8 +227,36 @@ object PipelineWindow:
     val allow = CheckBox("Allow tests (they run the code of the task)")
     allow.setOnAction { _ =>
       val allowed = allow.isSelected
-      setting(_.copy(allowTests = allowed))
+      if !allowed then setting(_.copy(allowTests = false))
+      else
+        shown.foreach(run =>
+          scoped(run.copy(allowTests = true)) match
+            case Some(held) => setting(_.copy(allowTests = true, scope = held.scope))
+            case None       => allow.setSelected(false)
+        )
     }
+
+    /** The run with the scope of its checks, asked for once before the first run (aivrelon-178). None when the person
+      * said no: then nothing runs the code of the task.
+      */
+    def scoped(run: Run): Option[Run] =
+      if !run.allowTests || run.scope.nonEmpty then Some(run)
+      else
+        hands.scope() match
+          case None        => Some(run)
+          case Some(asked) =>
+            val yes = confirm(Question(
+              "What the checks of this task may do",
+              asked.words.mkString("\n"),
+              if asked.sandboxed then "Allow tests" else "Allow without a sandbox",
+              danger = !asked.sandboxed
+            ))
+            if yes then
+              hands.accepted()
+              Some(run.copy(scope = Some(asked.scope)))
+            else
+              say("Tests stay off: nothing runs the code of the task")
+              None
     val minutes = Spinner[Integer](0, 120, 10)
     minutes.setEditable(true)
     minutes.setPrefWidth(80)
@@ -270,7 +338,12 @@ object PipelineWindow:
         if shown.forall(_.id == next.id) then show(next)
         else runs.getItems.replaceAll(one => if one.id == next.id then steer(next) else one)
 
-    def drive(run: Run): Unit =
+    def drive(asked: Run): Unit =
+      // A run from before scopes existed shows its scope before its checks run.
+      val held = scoped(asked)
+      if held.isEmpty then setting(_.copy(allowTests = false))
+      else if held.exists(_.scope != asked.scope) then keep(held.get)
+      val run = held.getOrElse(asked.copy(allowTests = false))
       if !closed && !Pipeline.underWay(run) && !run.archived then
         val flag = AtomicBoolean(false)
         stops += run.id -> flag
