@@ -121,7 +121,7 @@ object ArenaWindow:
         )
     def begin(): Unit = brief().fold(said.setText, run(_, None))
     def waiting(action: Arena.Record => Unit): Unit = record match
-      case Some(now) if now.state == Arena.State.Waiting && running.isEmpty => action(now)
+      case Some(now) if Arena.undecided(root, now) && running.isEmpty => action(now)
       case Some(_) if running.isEmpty => said.setText("This verdict was already decided.")
       case _                          => said.setText("There is no verdict yet.")
     def changed(edit: Arena.Record => Either[String, Arena.Record]): Unit = waiting(now =>

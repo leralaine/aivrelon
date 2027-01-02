@@ -157,8 +157,15 @@ class ArenaTest extends munit.FunSuite:
     assert(loading.contains("The judge's pick.") && loading.contains("- AC-1.1. A test shows: Read the file"), loading)
     assert(Files.readString(root.resolve("specs/loading/arena.md")).contains("## Answers"))
     assertEquals(Arena.load(root, record.id).map(_.state), Right(Arena.State.Approved))
-    assert(Arena.approve(root, done).isLeft, "a verdict is approved once")
-    assertEquals(Arena.approve(root, record).toOption.map(_.tasks), Some(Vector("saving-at-once-2", "loading-2")))
+    assert(
+      Arena.approve(root, record).isLeft,
+      "the kept record is decided: a window that still shows it cannot approve"
+    )
+
+    assertEquals(
+      Arena.approve(root, record.copy(id = "another")).toOption.map(_.tasks),
+      Some(Vector("saving-at-once-2", "loading-2"))
+    )
   }
 
   test("AC-3.1 aivrelon-181 the person edits and removes points before approving") {
@@ -197,6 +204,8 @@ class ArenaTest extends munit.FunSuite:
       claims = record.claims.map(one => one.copy(claim = one.claim.copy(file = home + "/notes.txt")))
     )
     assert(!Arena.markdown(Arena.cleaned(named)).contains(home), "no name of the person in a path")
+    val keyed = record.copy(brief = record.brief.copy(files = Vector("a/token=abc123secretvalue/c.json")))
+    assert(!Arena.markdown(Arena.cleaned(keyed)).contains("abc123secretvalue"), "no key in a file of the brief")
     assertEquals(Arena.load(root, record.id), Right(record))
     assertEquals(Arena.list(root), Vector(record.id))
     val journal = FlightRecorder.events(root).map(_.text)

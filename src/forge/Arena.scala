@@ -554,6 +554,10 @@ object Arena:
         ChangeSets.apply(root, proposal.id, reviewed = Some(proposal)).map(_ => names)
       )
 
+  /** The verdict waits for the person here and in its record: another window or `--cli` may have decided it since. */
+  def undecided(root: Path, record: Record): Boolean =
+    record.state == State.Waiting && load(root, record.id).forall(_.state == State.Waiting)
+
   /** Builds nothing unless the verdict waits for the person; `tasks` makes them (the specifications until local tasks
     * come).
     */
@@ -563,7 +567,7 @@ object Arena:
     now: Long = System.currentTimeMillis(),
     tasks: (Path, Record, Long) => Either[String, Vector[String]] = specTasks
   ): Either[String, Record] =
-    if record.state != State.Waiting then Left("This verdict was already decided")
+    if !undecided(root, record) then Left("This verdict was already decided")
     else
       // The tasks are made from the record as it is kept, so that no secret reaches a file that may be committed.
       tasks(root, cleaned(record), now).flatMap { made =>
@@ -584,6 +588,7 @@ object Arena:
     val c = FlightRecorder.clean
     def brief(one: Brief) = one.copy(
       title = c(one.title),
+      files = one.files.map(c),
       questions = one.questions.map(c),
       stances = one.stances.map(stance => stance.copy(words = c(stance.words))),
       rejected = one.rejected.map(c)

@@ -36,3 +36,13 @@ Not checked:
 
 - A real arena with Claude, Codex or Kimi: the tests use stand-in contestants and judges.
 - The window on screen (tested invisibly on `UiSuite`).
+
+Review (ChatGPT Codex, four rounds): fixed reading claims outside the copy, premises that are no holding claim,
+secrets in edited points and in claim and brief file names, local models for `--cli`, and approving a verdict that
+another window or `--cli` already decided. Left, as minor:
+
+- Two programs that approve the same verdict at the very same moment are not locked against each other: each checks
+  the kept record first, so only a race of milliseconds makes two sets of tasks (they get different folder names and
+  can be taken back from the journal of changes).
+- A brief kept with a cleaned file name (one that holds something like a key) cannot be rejected from `--cli`: the run
+  again names a file the project does not have, and says so.
