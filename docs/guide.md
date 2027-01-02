@@ -448,6 +448,12 @@ proof stays while only other parts of a linked file change; a change in the part
 and its body) makes it out of date and names the line. The decisions about the linked files (proposals made, applied,
 rejected and taken back) are listed beside each criterion.
 
+In a test file the mark names the tests in its part: put it above the test (its annotations included) or above the
+class to name all of its tests. A criterion keeps the result of its own tests: Verified when they all passed, Failed,
+Skipped when one was skipped, and Unknown ("File checked, result for this criterion unknown") when the file ran but none
+of its results is a test the mark names. The report says how many criteria are verified, for example "1 of 2 verified".
+A run written by an older version has no results per test and shows Unknown until its tests run again.
+
 ## Scala
 
 Code → Check Scala Project compiles the project (scala-cli for `project.scala` and files with `//> using`, sbt for

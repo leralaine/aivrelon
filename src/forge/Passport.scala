@@ -8,18 +8,26 @@ import scala.jdk.CollectionConverters.*
 import scala.util.Try
 
 /** The passport of a feature: for every acceptance criterion the code and tests that name it, and what the last run of
-  * those tests proved. A code or test file names a criterion with `spec: <feature>/AC-1.2` in any line.
-  * `specs/<feature>/verification.json` keeps the runs.
+  * those tests proved. A code or test file names a criterion with `spec: <feature>/AC-1.2` in any line; the mark names
+  * the part it stands on or above, and in a test file the tests inside that part. `specs/<feature>/verification.json`
+  * keeps the runs, with the result of every test of each criterion.
   */
 object Passport:
   enum State(val title: String):
     case Verified extends State("Verified")
     case Failed extends State("Failed")
+    case Skipped extends State("Skipped")
+
+    /** The test files ran, but which of their results are the criterion's could not be told. */
+    case Unknown extends State("Unknown")
     case Stale extends State("Out of date")
     case NotRun extends State("Not run")
     case NoTest extends State("No test")
 
   case class Link(file: String, line: Int)
+
+  /** One test of a criterion after a run, by the name the runner gave it (with its parameter, if it has one). */
+  case class Outcome(file: String, name: String, state: TestState)
   case class Run(
     criterion: String,
     text: String,
@@ -32,7 +40,13 @@ object Passport:
     /** For each linked file, the sum of the parts of it that name the criterion: a change elsewhere in the file keeps
       * the proof. Runs written before 1.6 have none, and then the whole file counts.
       */
-    parts: Map[String, String] = Map.empty
+    parts: Map[String, String] = Map.empty,
+    /** The tests of the criterion and their results. Runs written before aivrelon-168 counted whole files and have
+      * none.
+      */
+    tests: Option[Vector[Outcome]] = None,
+    /** Linked test files that gave results, none of which could be told to be a test of this criterion. */
+    unknown: Vector[String] = Vector.empty
   )
   case class Item(
     criterion: Specs.Criterion,
@@ -59,25 +73,63 @@ object Passport:
 
   /** The lines that belong to a mark: the declaration it stands on or above, and everything inside it. */
   def region(lines: Vector[String], line: Int): Vector[String] =
+    val (from, until) = span(lines, line)
+    lines.slice(from, until)
+
+  /** Where the part of a mark lies: from its first line to the one after its last, counted from 0. */
+  private def span(lines: Vector[String], line: Int): (Int, Int) =
     val at = (line - 1).max(0).min((lines.size - 1).max(0))
-    if lines.isEmpty then Vector.empty
+    if lines.isEmpty then (0, 0)
     else
       def indent(text: String) = text.takeWhile(_.isWhitespace).length
       def note(text: String) =
         val bare = text.trim
         bare.isEmpty || Vector("//", "#", "*", "/*", "--", "<!--", "\"\"\"").exists(bare.startsWith)
+      val closing = Vector("}", ")", "]", "end")
+      // The last line of what starts at `head`: the lines under it that are deeper, and its closing bracket.
+      def last(head: Int) =
+        val width = indent(lines(head))
+        val body = (head + 1 until lines.size).takeWhile(i =>
+          lines(i).isBlank || indent(lines(i)) > width ||
+            indent(lines(i)) == width && closing.exists(lines(i).trim.startsWith)
+        )
+        // A blank line at the end belongs to what comes next.
+        body.reverse.dropWhile(i => lines(i).isBlank).headOption.getOrElse(head)
       // The mark may end a line of code, or stand on a line of its own above the code.
       val own = mark.replaceAllIn(lines(at), "").replaceAll("(//|#|--|/\\*|<!--).*$", "").trim.nonEmpty
-      val head = if own then at else (at + 1 until lines.size).find(i => !note(lines(i))).getOrElse(at)
-      val width = indent(lines(head))
-      val closing = Vector("}", ")", "]", "end")
-      val body = (head + 1 until lines.size).takeWhile(i =>
-        lines(i).isBlank || indent(lines(i)) > width ||
-          indent(lines(i)) == width && closing.exists(lines(i).trim.startsWith)
-      )
-      // A blank line at the end belongs to what comes next.
-      val end = body.reverse.dropWhile(i => lines(i).isBlank).headOption.getOrElse(head)
-      lines.slice(at, end + 1)
+      val first = if own then at else (at + 1 until lines.size).find(i => !note(lines(i))).getOrElse(at)
+      // Annotations and decorators (`@Test`, `@pytest.mark...`) belong to the declaration under them, unless the
+      // declaration stands on the same line (`@Test void pays() {}`): then the part ends with it.
+      def annotationsOnly(text: String) =
+        val rest = text.trim.replaceAll("""^(@[\w.]+(\([^()]*\))?\s*)+""", "")
+        rest.isEmpty || rest.startsWith("(") || note(rest)
+      def declaration(head: Int): Int =
+        if !lines(head).trim.startsWith("@") || !annotationsOnly(lines(head)) then head
+        else
+          (last(head) + 1 until lines.size).find(i => !note(lines(i))).filter(next =>
+            indent(lines(next)) == indent(lines(head))
+          ).fold(head)(declaration)
+      (at, last(declaration(first)) + 1)
+
+  /** Whether a result of a test file is a test that the marks at `marks` of its `lines` name: its name stands in the
+    * part of a mark, or the line the runner gave lies in it. The name is the last piece of the runner's, whole or
+    * without the parameter the runner adds (`pays(int)[1]`, `test_pay[2-3]`).
+    */
+  private[forge] def names(lines: Vector[String], marks: Vector[Int], result: TestResult): Boolean =
+    val spans = marks.map(span(lines, _))
+    val whole = result.name.split(" > ").lastOption.getOrElse("").trim
+    val bare = whole.replaceAll("""(\([^()]*\))?(\[[^\[\]]*\])?$""", "").trim
+    def word(c: Char) = c.isLetterOrDigit || c == '_'
+    def stands(text: String, name: String) =
+      name.nonEmpty &&
+        Iterator.iterate(text.indexOf(name))(at => text.indexOf(name, at + 1)).takeWhile(_ >= 0).exists(at =>
+          (at == 0 || !word(name.head) || !word(text(at - 1))) &&
+            (at + name.length == text.length || !word(name.last) || !word(text(at + name.length)))
+        )
+    spans.exists((from, until) =>
+      val text = lines.slice(from, until).mkString("\n")
+      Vector(whole, bare).distinct.exists(stands(text, _)) || result.line.exists(line => line > from && line <= until)
+    )
 
   /** The sum of the parts of a file that the links name. */
   private def partSum(root: Path, file: String, at: Vector[Int]): String =
@@ -133,12 +185,32 @@ object Passport:
             State.Stale -> "The criterion was changed after the run"
           else if changed.nonEmpty then State.Stale -> ("Changed after the run: " + changed.map(places).mkString(", "))
           else if last.files.keySet != files.toSet then State.Stale -> "A linked file is gone"
-          else if last.failed > 0 then State.Failed -> s"${last.failed} failed"
-          else if last.passed == 0 then State.NotRun -> "Every test of it was skipped"
           else
-            val skipped = if last.skipped > 0 then s", ${last.skipped} skipped" else ""
-            val outside = if elsewhere.isEmpty then "" else s"; ${elsewhere.mkString(", ")} changed only elsewhere"
-            State.Verified -> s"${last.passed} passed$skipped$outside"
+            last.tests match
+              case None =>
+                State.Unknown -> "The run counted whole files, not the tests of this criterion; run its tests again"
+              case Some(tests) =>
+                def named(state: TestState) =
+                  val all = tests.filter(_.state == state).map(_.name)
+                  if all.size <= 3 then all.mkString(", ")
+                  else all.take(3).mkString(", ") + s" and ${all.size - 3} more"
+                val passed = tests.count(_.state == TestState.Passed)
+                val failed = tests.count(_.state == TestState.Failed)
+                val skipped = tests.count(_.state == TestState.Skipped)
+                if failed > 0 then State.Failed -> s"$failed failed: ${named(TestState.Failed)}"
+                else if last.unknown.nonEmpty then
+                  State.Unknown ->
+                    ("File checked, result for this criterion unknown: no test of " +
+                      last.unknown.mkString(", ") + " stands in the part a mark names")
+                else if skipped > 0 then
+                  State.Skipped ->
+                    (s"$skipped skipped: ${named(TestState.Skipped)}" +
+                      (if passed > 0 then s"; $passed passed" else ""))
+                else if passed == 0 then State.NotRun -> "No test of it ran"
+                else
+                  val outside =
+                    if elsewhere.isEmpty then "" else s"; ${elsewhere.mkString(", ")} changed only elsewhere"
+                  State.Verified -> s"$passed passed: ${named(TestState.Passed)}$outside"
 
   /** Runs the tests that name criteria of the feature and writes down what they proved. */
   def verify(
@@ -164,6 +236,10 @@ object Passport:
         val partsBefore =
           feature.items.map(item => item.criterion.id -> parts(project.root, item.code ++ item.tests)).toMap
         def beforeParts(item: Item) = partsBefore.getOrElse(item.criterion.id, Map.empty)
+        // The marks were found in these lines, so the tests they name are looked for in them too.
+        val lines = files.map(file =>
+          file -> Try(Files.readString(project.root.resolve(file)).linesIterator.toVector).getOrElse(Vector.empty)
+        ).toMap
         val tried = feature.items.filter(_.tests.nonEmpty).map(_.criterion.id).toSet
         def others = stored(feature.file.getParent).filterNot(old => tried(old.criterion))
         // A runner that cannot even start throws instead of answering; that is a failed run too.
@@ -177,19 +253,26 @@ object Passport:
             project.root
           ).result()).toOption.filter(_.exit == 0).fold("")(_.output.trim)
           val runs = feature.items.filter(_.tests.nonEmpty).flatMap { item =>
-            val wanted = item.tests.map(link => project.root.resolve(link.file).normalize()).toSet
-            val own = results.filter(_.file.exists(file => wanted(file.normalize())))
+            val byFile = item.tests.groupMap(_.file)(_.line).toVector.sortBy(_._1).map((file, marks) =>
+              val path = project.root.resolve(file).normalize()
+              (file, marks, results.filter(_.file.exists(_.normalize() == path)))
+            )
+            // Only the tests that the marks name are the criterion's; the others of the file prove something else.
+            val mine = byFile.map((file, marks, all) => (file, all, all.filter(names(lines(file), marks, _))))
+            val tests = mine.flatMap((file, _, own) => own.map(result => Outcome(file, result.name, result.state)))
             // A linked file of tests that gave nothing was not run, so the criterion is not proved.
-            Option.when(wanted.forall(file => own.exists(_.file.exists(_.normalize() == file))))(Run(
+            Option.when(byFile.forall(_._3.nonEmpty))(Run(
               item.criterion.id,
               ChangeSets.hash(item.criterion.text.getBytes(UTF_8)),
               (item.code ++ item.tests).map(link => link.file -> before(link.file)).toMap,
               revision,
               Instant.now.toString,
-              own.count(_.state == TestState.Passed),
-              own.count(_.state == TestState.Failed),
-              own.count(_.state == TestState.Skipped),
-              beforeParts(item)
+              tests.count(_.state == TestState.Passed),
+              tests.count(_.state == TestState.Failed),
+              tests.count(_.state == TestState.Skipped),
+              beforeParts(item),
+              Some(tests),
+              mine.filter(_._3.isEmpty).map(_._1)
             ))
           }
           // An earlier proof of a criterion that could not be proved now does not stay.
@@ -215,6 +298,10 @@ object Passport:
       Set("proposed", "applied", "rejected", "taken back")(event.kind) && event.text.split(", ").exists(files)
     ).reverse
 
+  /** How many criteria of the feature are proved: "1 of 2 verified". */
+  def summary(feature: Feature): String =
+    s"${feature.items.count(_.state == State.Verified)} of ${feature.items.size} verified"
+
   def markdown(feature: Feature): String =
     val rows = feature.items.map { item =>
       def places(links: Vector[Link]) =
@@ -228,7 +315,7 @@ object Passport:
     (Vector(
       s"# Feature passport: ${feature.name}",
       "",
-      s"${feature.items.size} criteria: ${counts.mkString(", ")}.",
+      s"${feature.items.size} criteria, ${summary(feature)}: ${counts.mkString(", ")}.",
       "",
       "| Criterion | Text | State | Code | Tests | Last run |",
       "| --- | --- | --- | --- | --- | --- |"
@@ -260,7 +347,15 @@ object Passport:
             number("skipped"),
             Option(one.getAsJsonObject("parts")).fold(Map.empty[String, String])(_.entrySet.asScala.map(entry =>
               entry.getKey -> entry.getValue.getAsString
-            ).toMap)
+            ).toMap),
+            Option(one.getAsJsonArray("tests")).map(_.asScala.toVector.map(_.getAsJsonObject).map(test =>
+              Outcome(
+                test.get("file").getAsString,
+                test.get("name").getAsString,
+                TestState.valueOf(test.get("state").getAsString)
+              )
+            )),
+            Option(one.getAsJsonArray("unknown")).fold(Vector.empty[String])(_.asScala.toVector.map(_.getAsString))
           )
         }
       }.getOrElse(Vector.empty)
@@ -285,6 +380,20 @@ object Passport:
       Vector("passed" -> run.passed, "failed" -> run.failed, "skipped" -> run.skipped).foreach((name, value) =>
         one.addProperty(name, Integer.valueOf(value))
       )
+      run.tests.foreach { tests =>
+        val list = JsonArray()
+        tests.foreach { test =>
+          val each = JsonObject()
+          each.addProperty("file", test.file)
+          each.addProperty("name", test.name)
+          each.addProperty("state", test.state.toString)
+          list.add(each)
+        }
+        one.add("tests", list)
+        val unknown = JsonArray()
+        run.unknown.foreach(unknown.add)
+        one.add("unknown", unknown)
+      }
       list.add(one)
     }
     val all = JsonObject()

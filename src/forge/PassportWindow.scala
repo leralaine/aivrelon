@@ -46,8 +46,14 @@ object PassportWindow:
         val decided = Passport.decisions(root, item).take(12).map(event =>
           s"  ${FlightRecorder.when(event)}  ${event.kind}: ${event.text}"
         )
+        val results = item.run.map(_.tests) match
+          case None              => "  not run"
+          case Some(None)        => "  not kept: the run counted whole files"
+          case Some(Some(Seq())) => "  none told apart"
+          case Some(Some(tests)) =>
+            tests.map(test => s"  ${test.state.toString.toLowerCase}  ${test.file}: ${test.name}").mkString("\n")
         detail.setText(
-          s"${item.requirement}\n${item.criterion.id} ${item.criterion.text}\n${item.state.title}: ${item.why}\nCode:\n${places(item.code)}\nTests:\n${places(item.tests)}\nDecisions about these files:\n" +
+          s"${row.feature.name}: ${Passport.summary(row.feature)}\n${item.requirement}\n${item.criterion.id} ${item.criterion.text}\n${item.state.title}: ${item.why}\nCode:\n${places(item.code)}\nTests:\n${places(item.tests)}\nResults of its tests in the last run:\n$results\nDecisions about these files:\n" +
             (if decided.isEmpty then "  none in the journal of the last month" else decided.mkString("\n"))
         )
       }
