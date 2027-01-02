@@ -256,9 +256,19 @@ have their own permissions.
 Use Available commands to inspect commands and add a trusted executable with
 exact arguments. Command arguments are stored and shared with the model, so keep
 credentials out of them. The model may propose one structured action per chat
-response. Ordinary text and unrecognized commands are never executed.
+response. Ordinary text is never executed. A command that is not among the
+available ones is always shown for a decision, in Full automation too; Partial
+automation can remember it by its exact arguments.
 Edits affect only the current buffer. Review and save explicitly.
 Command output appears under Services. It is not automatically sent back to the model.
+
+The assistant keeps the dialog of the open project and sends it with every message,
+so the model remembers what was said, also after a restart or with another model: it is kept
+in the project's `.aivrelon/chat.json`, which Git ignores. **New chat** (+ in the panel's header)
+starts over; another project has a dialog of its own. In every mode, Plan only included, the model may ask aivrelon
+to read a file, list a folder or search the project, up to 12 times for one message.
+Inside the project this needs no permission while code access is on. A path outside the
+project, or a link that leads out of it, is read only after you allow it.
 
 ## Run files and services
 
@@ -380,11 +390,16 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   window, and its answer waits in Proposals until you accept it.
 - **Tools → Issue to Pull Request** — a GitHub issue becomes a pull request in stages, one after another: explore
   writes `specs/<branch>/explore.md`, propose `spec.md` and `tasks.md`, apply the code, its tests and `done.md`, then
-  commits, pushes and opens the pull request; failed checks and review comments of bots come back as remarks. Archive
-  removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes on**; by
-  default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the AI must
-  answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a sign-in to
-  GitHub (the Pull Requests tab) and an assistant; the code of apply is pushed, so start only from an issue you trust.
+  commits in the working copy only the files the stages wrote (any other changed file is left out and named). Without
+  **Allow tests** apply fails with "Checks were not run" and the work stays a local draft. When the checks passed,
+  apply waits with the local commit, also when the AI goes on: **Publish** pushes that commit and opens the pull
+  request, and from then on failed checks and review comments of bots come back as remarks and later rounds push. If
+  the commit or the task's files changed after you pressed Publish, nothing is pushed and Publish is asked again.
+  Archive removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes
+  on**; by default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the
+  AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
+  sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
+  apply, so start only from an issue you trust.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes
@@ -436,6 +451,12 @@ Feature Passport shows each criterion with its code, its tests and what the last
 proof stays while only other parts of a linked file change; a change in the part a mark names (the declaration under it
 and its body) makes it out of date and names the line. The decisions about the linked files (proposals made, applied,
 rejected and taken back) are listed beside each criterion.
+
+In a test file the mark names the tests in its part: put it above the test (its annotations included) or above the
+class to name all of its tests. A criterion keeps the result of its own tests: Verified when they all passed, Failed,
+Skipped when one was skipped, and Unknown ("File checked, result for this criterion unknown") when the file ran but none
+of its results is a test the mark names. The report says how many criteria are verified, for example "1 of 2 verified".
+A run written by an older version has no results per test and shows Unknown until its tests run again.
 
 ## Scala
 

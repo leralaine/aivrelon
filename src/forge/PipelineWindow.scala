@@ -13,7 +13,8 @@ import scala.util.{Failure, Success, Try}
 import Pipeline.{Run, Stage, Status}
 
 /** Tools → Issue to Pull Request: a feature made from a GitHub issue, drawn as its stages one after another. Each stage
-  * has its switch; a stage that waits has Approve, Redo and Remarks. Merging is a button of its own and asks first.
+  * has its switch; a stage that waits has Approve, Redo and Remarks, and apply with a checked local commit has Publish.
+  * Merging is a button of its own and asks first.
   */
 object PipelineWindow:
   /** GitHub, the AI and the working copies for the window; a test gives stand-ins. */
@@ -126,6 +127,8 @@ object PipelineWindow:
     val asking = Ui.label("", "window-title wrap")
     val approve = Ui.button("Approve", "primary-button")(act(Pipeline.approve(_, chosenWaiting)))
     val redo = Ui.button("Redo")(act(Pipeline.redo(_, chosenWaiting)))
+    val publish = Ui.button("Publish", "primary-button")(act(Pipeline.publish))
+    publish.setTooltip(Tooltip("Pushes the checked local commit and opens the pull request; later rounds push too"))
     val writing = TextArea()
     writing.setPromptText("One remark per paragraph: leave an empty line between remarks")
     writing.setPrefRowCount(4)
@@ -153,7 +156,7 @@ object PipelineWindow:
     val remarks = Ui.button("Remarks…") {
       remarksBox.setVisible(true); remarksBox.setManaged(true); writing.requestFocus()
     }
-    val gate = VBox(6, asking, Ui.row(approve, redo, remarks), remarksBox)
+    val gate = VBox(6, asking, Ui.row(publish, approve, redo, remarks), remarksBox)
 
     def chosenWaiting: Stage = shown.flatMap(_.current).map(_.stage).getOrElse(chosen)
 
@@ -309,6 +312,11 @@ object PipelineWindow:
         Option.when(step.words.nonEmpty)(step.words) ++
         Option.when(step.files.nonEmpty)("Files: " + step.files.mkString(", ")) ++
         Option.when(remarks.nonEmpty)("Remarks:\n" + remarks.mkString("\n")) ++
+        Option.when(step.stage == Stage.Apply)(
+          if run.publish then "Publishing: allowed, apply pushes the branch"
+          else if run.draft.nonEmpty then s"Publishing: not started, the checked commit ${run.draft.take(7)} is local"
+          else "Publishing: not started, nothing is pushed"
+        ) ++
         Option.when(step.stage == Stage.Apply && run.pull > 0)(s"Pull request #${run.pull}: ${run.pullUrl}"))
         .mkString("\n\n")
 
@@ -333,10 +341,17 @@ object PipelineWindow:
       val decide = waiting.orElse(failed)
       gate.setVisible(decide.nonEmpty)
       gate.setManaged(decide.nonEmpty)
+      val ready = waiting.exists(_.stage == Stage.Apply) && now.draft.nonEmpty
+      publish.setVisible(ready)
+      publish.setManaged(ready)
       decide.foreach { step =>
         asking.setText(
           if step.status == Status.Failed then s"${step.stage.title} failed: ${step.words}"
           else if step.stage.waitsBefore then s"${step.stage.title} waits for your approval before it starts"
+          else if ready then
+            "Apply waits for you: the checks passed and the work is committed locally, nothing is pushed. Publish " +
+              "pushes it and opens the pull request; or approve it without publishing, have it done again, or write " +
+              "remarks"
           else s"${step.stage.title} waits for you: approve it, have it done again, or write remarks"
         )
         approve.setDisable(step.status != Status.Waiting)
@@ -432,9 +447,10 @@ object PipelineWindow:
       Ui.row(go, halt, copy, pull, merge, Ui.space(), allow, Ui.label("Bots' review, minutes:", "muted"), minutes),
       journal,
       Ui.label(
-        "Stages: explore writes explore.md, propose spec.md and tasks.md, apply the code, tests and done.md and opens " +
-          "the pull request, archive puts the working copy and the branch away. The code of apply is pushed, so the " +
-          "checks of the repository run it: start only from an issue whose text you trust.",
+        "Stages: explore writes explore.md, propose spec.md and tasks.md, apply the code, tests and done.md and " +
+          "commits them in the working copy, archive puts the working copy and the branch away. Without Allow tests " +
+          "the work stays a local draft. Publish pushes a checked commit and opens the pull request, so the checks " +
+          "of the repository run its code: start only from an issue whose text you trust.",
         "muted wrap"
       ),
       note

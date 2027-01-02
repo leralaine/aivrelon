@@ -57,9 +57,15 @@ final class AiAccess(val prefs: Preferences):
     case AccessMode.Plan    => AccessDecision.Deny
     case AccessMode.Ask     => AccessDecision.Ask
     case AccessMode.Full    => AccessDecision.Allow
-    case AccessMode.Partial =>
-      if grants.exists { case (_, x) => x == g || x == g.copy(scope = "*") } then AccessDecision.Allow
-      else AccessDecision.Ask
+    case AccessMode.Partial => if remembered(g) then AccessDecision.Allow else AccessDecision.Ask
+
+  /** For what is asked about in every mode, Plan only and Full automation included: reading outside the project and
+    * commands that are not available. Only Partial automation reuses a remembered answer.
+    */
+  def decideAsking(g: Grant): AccessDecision =
+    if mode(g.scope) == AccessMode.Partial && remembered(g) then AccessDecision.Allow else AccessDecision.Ask
+
+  private def remembered(g: Grant): Boolean = grants.exists { case (_, x) => x == g || x == g.copy(scope = "*") }
 
 object PlatformTools:
   val windows = System.getProperty("os.name").startsWith("Windows")
@@ -183,6 +189,14 @@ enum Proposal:
   case Run(task: AiTask)
   case Edit(before: String, after: String)
 
+  /** A command that is not among the available ones: the person always decides on it. */
+  case Other(argv: Vector[String])
+
+  /** Requests to look: a file, a folder, or a text in the project's files. */
+  case Read(path: String)
+  case Folder(path: String)
+  case Search(text: String)
+
 object Proposals:
   def tasks(root: Path): Vector[AiTask] =
     val common = Vector(
@@ -226,23 +240,31 @@ object Proposals:
         edit
       ).mkString("\n")
 
-  def parse(raw: String, available: Vector[AiTask], canEdit: Boolean): Option[Proposal] =
+  /** `others`: a command that is not available becomes `Other`. Requests to look are understood in every mode. */
+  def parse(raw: String, available: Vector[AiTask], canEdit: Boolean, others: Boolean = false): Option[Proposal] =
     def string(j: com.google.gson.JsonElement): String =
-      require(j.isJsonPrimitive && j.getAsJsonPrimitive.isString)
+      require(j != null && j.isJsonPrimitive && j.getAsJsonPrimitive.isString)
       j.getAsString
-    val text = raw.trim
+    val text = AgentChat.unfenced(raw)
     if !text.startsWith("{") || text.length > 64000 then None
     else
       Try {
         val obj = JsonParser.parseString(text).getAsJsonObject
         val fields = obj.keySet().asScala.toSet
+        def named(field: String): Option[String] =
+          Option.when(fields == Set("aivrelon", field))(string(obj.get(field))).filter(_.trim.nonEmpty)
         string(obj.get("aivrelon")) match
           case "run" if fields == Set("aivrelon", "argv") =>
             val args = obj.getAsJsonArray("argv").iterator.asScala.map(string).toVector
-            available.find(_.argv == args).map(Proposal.Run.apply)
+            available.find(_.argv == args).map(Proposal.Run.apply).orElse(
+              Option.when(others && args.nonEmpty && args.head.trim.nonEmpty)(Proposal.Other(args))
+            )
           case "edit" if canEdit && fields == Set("aivrelon", "before", "after") =>
             val a = string(obj.get("before"))
             val b = string(obj.get("after"))
             Option.when(a.nonEmpty && a != b)(Proposal.Edit(a, b))
-          case _ => None
+          case "read"   => named("path").map(Proposal.Read.apply)
+          case "list"   => named("path").map(Proposal.Folder.apply)
+          case "search" => named("text").map(Proposal.Search.apply)
+          case _        => None
       }.toOption.flatten
