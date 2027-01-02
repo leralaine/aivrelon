@@ -399,3 +399,23 @@ class OpenSpecTest extends munit.FunSuite:
     assertEquals(feature(root, "auth").criteria.find(_.title == "Wrong password").map(_.id), once)
     assertEquals(feature(root, "auth").criteria.find(_.title == "Wrong password").map(_.id), once)
   }
+
+  test("a scenario heading in a fenced example is no scenario") {
+    val example = auth.replace(
+      "The system SHALL end the session on sign out.\n",
+      "The system SHALL end the session on sign out.\n\n```markdown\n#### Scenario: Not one\n- **WHEN** shown\n```\n"
+    )
+    val block = OpenSpec.parseSpec("spec.md", example).blocks.find(_.name == "Sign out").get
+    assertEquals(block.scenarios.map(_.name), Vector("Sign out"))
+    assert(block.body.contains("#### Scenario: Not one"), block.body)
+  }
+
+  test("a rename to a name with a dollar or a backslash keeps it as written") {
+    val rename =
+      "## RENAMED Requirements\n- FROM: `### Requirement: Sign out`\n- TO: `### Requirement: Charge $5 at C:\\temp`\n"
+    val root = project("openspec/changes/rename/specs/auth/spec.md" -> rename)
+    assert(feature(root, "auth").criteria.exists(_.title == "Sign out"))
+    assert(OpenSpec.archive(root, "rename", LocalDate.of(2027, 1, 2)).isRight)
+    val spec = Files.readString(root.resolve("openspec/specs/auth/spec.md"))
+    assert(spec.contains("### Requirement: Charge $5 at C:\\temp\n"), spec)
+  }

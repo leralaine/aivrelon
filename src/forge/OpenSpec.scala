@@ -36,8 +36,12 @@ object OpenSpec extends SpecFormats.Adapter:
     * from which change it comes.
     */
   case class Block(name: String, lines: Vector[String], file: String, line: Int, origin: String = ""):
+    /** Whether line `i` heads a scenario: a heading inside a fenced example is none. */
+    private def scenarioAt(i: Int): Boolean = !fenced(i) && scenarioHead.matches(lines(i))
+    private lazy val fenced: Vector[Boolean] = OpenSpec.lines(lines.mkString("\n")).map(_._2)
+
     def scenarios: Vector[Scenario] =
-      val heads = lines.indices.filter(i => scenarioHead.matches(lines(i))).toVector
+      val heads = lines.indices.filter(scenarioAt).toVector
       heads.zipWithIndex.map { (head, n) =>
         val end = heads.lift(n + 1).getOrElse(lines.size)
         val body = lines.slice(head + 1, end).map(_.trim).filter(_.nonEmpty)
@@ -47,10 +51,19 @@ object OpenSpec extends SpecFormats.Adapter:
 
     /** The words of the requirement before its first scenario. */
     def body: String =
-      lines.drop(1).takeWhile(l => !scenarioHead.matches(l)).map(_.trim).filter(_.nonEmpty).mkString(" ")
+      lines.indices.drop(1).takeWhile(i => !scenarioAt(i)).map(lines(_).trim).filter(_.nonEmpty).mkString(" ")
     def text: String = lines.mkString("\n")
     def renamed(to: String): Block =
-      copy(name = to, lines = lines.updated(0, lines.head.replaceFirst("(###\\s*Requirement:\\s*).*", "$1" + to)))
+      copy(
+        name = to,
+        lines = lines.updated(
+          0,
+          lines.head.replaceFirst(
+            "(###\\s*Requirement:\\s*).*",
+            "$1" + java.util.regex.Matcher.quoteReplacement(to)
+          )
+        )
+      )
 
   /** A main spec: what stands before its requirements, the requirements, and what comes after them. */
   case class Spec(head: Vector[String], blocks: Vector[Block], tail: Vector[String]):

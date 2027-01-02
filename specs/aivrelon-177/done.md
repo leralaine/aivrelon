@@ -78,6 +78,10 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   that text left the proof fresh — a criterion's checked text now holds its requirement's body too, and Passport
   hashes that. Both fixed with tests; checked with `scripts/check.sh OpenSpecTest KiroTest SpecKitTest
   SpecAdaptersTest PassportTest PipelineWorkTest`.
+- Codex, round 5 (commit 20c3ee1): a rename to a name with `$` or `\` went through a regex replacement and failed or
+  lost the backslash — the name is now quoted; a `#### Scenario:` line in a fenced example inside a requirement was
+  read as a scenario — scenarios and the requirement's text now skip fenced lines. Both fixed with tests; checked with
+  `scripts/check.sh OpenSpecTest SpecAdaptersTest PassportTest PipelineWorkTest`.
 
 ## Not checked or not done
 
