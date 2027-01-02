@@ -499,12 +499,13 @@ final class PipelineWork(
       if start.guards.allowed && start.guards.decision.nonEmpty then
         val allowed = start.guards.decision
         progress.keep(run => run.copy(guards = run.guards.copy(allowed = false)))
-        // Only what the person saw is allowed: a check weakened since waits again.
-        val seen = allowed.map(one => one.criterion -> one.file).toSet
-        val since = progress.now.guards.lock.toVector.flatMap(lock =>
-          Guards.weaker(lock, copy, known(copy)).filterNot(one => seen(one.criterion -> one.file))
-        )
-        if since.nonEmpty then undecided("", allowed ++ since)
+        // Only what the person saw is allowed: a weakening that differs from it (another one, or the same test changed
+        // again, which changes its diff) waits for a new decision.
+        val now = progress.now.guards.lock.toVector.flatMap(Guards.weaker(_, copy, known(copy)))
+        val since = now.filterNot(allowed.contains)
+        if since.nonEmpty then
+          val pairs = now.map(one => one.criterion -> one.file).toSet
+          undecided("", now ++ allowed.filterNot(one => pairs(one.criterion -> one.file)))
         else if !progress.now.allowTests then
           commit(copy, progress, task).fold(
             problem => Outcome(Some(problem), "", files),

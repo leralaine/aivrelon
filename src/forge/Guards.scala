@@ -143,13 +143,23 @@ object Guards:
       )
     )
 
-  /** The lock with the parts that came after it: a criterion a test now names, a test file that now names one. Their
-    * tests are `new`: that they fail on the base version is expected.
+  /** The lock with the parts that came after it: a criterion a test now names, a test file that now names one, and a
+    * test added to a part already locked. Their tests are `new`: that they fail on the base version is expected. A part
+    * that lost something against its lock keeps its lock: that is for the person to decide.
     */
   def extend(lock: Lock, copy: Path, files: Vector[String]): Lock =
     val words = criteria(copy).toMap
     val now = linked(copy, files)
     val known = lock.checks.map(one => one.criterion -> one.file).toSet
+    val grown = lock.checks.map(locked =>
+      now.get(locked.criterion).flatMap(_.get(locked.file)).filter(_ => locked.file.nonEmpty).fold(locked) { marks =>
+        val text = body(lines(copy, locked.file), marks)
+        if text == locked.body || compare(locked, Some(text), exists = true).nonEmpty then locked
+        else
+          val more = names(text).filterNot(name => locked.tests.exists(test => short(test.name) == name))
+          locked.copy(tests = locked.tests ++ more.map(Test(_, "new")), body = text)
+      }
+    )
     val added = now.toVector.sortBy(_._1).flatMap((id, byFile) =>
       byFile.toVector.sortBy(_._1).filterNot((file, _) => known(id -> file)).map((file, marks) =>
         Locked(
@@ -163,10 +173,10 @@ object Guards:
     )
     val fresh = words.keys.toVector.sorted.filterNot(id => lock.checks.exists(_.criterion == id) || now.contains(id))
       .map(id => Locked(id, words(id), "", Vector.empty, ""))
-    if added.isEmpty && fresh.isEmpty then lock
+    if added.isEmpty && fresh.isEmpty && grown == lock.checks then lock
     else
       val tested = added.map(_.criterion).toSet
-      lock.copy(checks = lock.checks.filterNot(one => one.file.isEmpty && tested(one.criterion)) ++ added ++ fresh)
+      lock.copy(checks = grown.filterNot(one => one.file.isEmpty && tested(one.criterion)) ++ added ++ fresh)
 
   private val skipping =
     """@Ignore\b|@Ignored\b|@Disabled\b|@Skip\w*|\[Ignore\]|\bSkip\s*=|\.skip\b|\.ignore\b|\.only\s*\(|\.todo\s*\(|\bxit\s*\(|\bxtest\s*\(|\bxdescribe\s*\(|pytest\.mark\.(?:skip|xfail)|unittest\.skip|\bt\.Skip|#\[ignore\]|\bpending\s*\(|\bassume\w*\s*\(|\bignore\s*\(""".r

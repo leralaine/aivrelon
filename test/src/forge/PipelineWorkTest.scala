@@ -602,8 +602,20 @@ class PipelineWorkTest extends munit.FunSuite:
     intercept[IllegalArgumentException](Pipeline.approve(run, Stage.Apply))
     intercept[IllegalArgumentException](Pipeline.publish(run))
 
+    // The test is weakened further while the decision waits: allowing what was shown does not allow that.
+    val weaker =
+      payTest.replace("    assertEquals(got, 3)\n", "").replace("test(\"counts\")", "test(\"counts\".ignore)")
+    Files.writeString(copy.resolve("test/PayTest.scala"), weaker)
+    val again = Pipeline.drive(Pipeline.allowWeaker(run), work, _ => ())
+    assertEquals(again.step(Stage.Apply).status, Status.Waiting, again.journal.mkString("\n"))
+    assertEquals(again.guards.decision.map(_.kind).toSet, Set(Guards.Weaker.Assertion, Guards.Weaker.Skipped))
+    assertEquals(git(copy, "log", "-1", "--format=%s").trim, "pay", "nothing was committed")
+    Files.writeString(copy.resolve("test/PayTest.scala"), payTest.replace("    assertEquals(got, 3)\n", ""))
+    val shownAgain = Pipeline.drive(Pipeline.allowWeaker(again), work, _ => ())
+    assertEquals(shownAgain.guards.decision.map(_.kind), Vector(Guards.Weaker.Assertion), "undone by hand: asked again")
+
     // The person allows it: checked, committed, and the criterion's record names the commit.
-    val allowed = Pipeline.drive(Pipeline.allowWeaker(run), work, _ => ())
+    val allowed = Pipeline.drive(Pipeline.allowWeaker(shownAgain), work, _ => ())
     assertEquals(allowed.step(Stage.Apply).status, Status.Waiting, allowed.journal.mkString("\n"))
     val head = git(copy, "rev-parse", "HEAD").trim
     assertEquals(allowed.draft, head)

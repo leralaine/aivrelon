@@ -137,6 +137,24 @@ class GuardsTest extends munit.FunSuite:
     assertEquals(Guards.skippedNow(before, root, names, skipped), Vector.empty)
   }
 
+  // spec: aivrelon-180/AC-1.1
+  test("a test added to a part already locked is locked too, and weakening it later is caught") {
+    val whole = "// spec: pay/AC-1.2\nclass RefuseTest:\n  test(\"a\") {\n    assert(true)\n  }\n"
+    val root = folder(names(0) -> requirements, "test/RefuseTest.scala" -> whole)
+    val files = Vector(names(0), "test/RefuseTest.scala")
+    val lock = Guards.lock(root, files, None, "abc", 5)
+    val added = whole + "\n  test(\"b\") {\n    assertEquals(Pay.refused, 0)\n  }\n"
+    write(root, "test/RefuseTest.scala", added)
+    val more = Guards.extend(lock, root, files)
+    val part = more.checks.find(_.criterion == "pay/AC-1.2").get
+    assertEquals(part.tests, Vector(Guards.Test("a", "not run"), Guards.Test("b", "new")))
+    assert(part.body.contains("assertEquals(Pay.refused, 0)"), part.body)
+    write(root, "test/RefuseTest.scala", added.replace("assertEquals(Pay.refused, 0)", "assertEquals(Pay.refused, 1)"))
+    assertEquals(Guards.weaker(more, root, files).map(_.kind), Vector(Weaker.Expected))
+    // A part that lost something keeps its lock when extended.
+    assertEquals(Guards.extend(more, root, files), more)
+  }
+
   // spec: aivrelon-180/AC-2.2
   test("an allowed weaker check is locked as it is now and recorded with its commit") {
     val root = project
