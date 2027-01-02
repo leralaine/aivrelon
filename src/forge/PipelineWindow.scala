@@ -125,7 +125,17 @@ object PipelineWindow:
     VBox.setVgrow(journal, Priority.ALWAYS)
 
     val asking = Ui.label("", "window-title wrap")
-    val approve = Ui.button("Approve", "primary-button")(act(Pipeline.approve(_, chosenWaiting)))
+    // With a checked draft waiting, approving ends the run without Publish: the person is asked first.
+    val approve = Ui.button("Approve", "primary-button") {
+      shown.foreach { run =>
+        if !Pipeline.unpublished(run) || confirm(
+            s"Commit ${run.draft.take(7)} is not pushed and no pull request is opened. Archive removes the working " +
+              s"copy; the commit stays on the local branch ${run.branch} of this project, and you can push it later " +
+              "with Git."
+          )
+        then act(Pipeline.approve(_, chosenWaiting))
+      }
+    }
     val redo = Ui.button("Redo")(act(Pipeline.redo(_, chosenWaiting)))
     val publish = Ui.button("Publish", "primary-button")(act(Pipeline.publish))
     publish.setTooltip(Tooltip("Pushes the checked local commit and opens the pull request; later rounds push too"))
@@ -344,13 +354,20 @@ object PipelineWindow:
       val ready = waiting.exists(_.stage == Stage.Apply) && now.draft.nonEmpty
       publish.setVisible(ready)
       publish.setManaged(ready)
+      val finishing = Pipeline.unpublished(now)
+      approve.setText(if finishing then "Finish without publishing…" else "Approve")
+      approve.getStyleClass.remove("primary-button")
+      if !finishing then approve.getStyleClass.add("primary-button")
+      approve.setTooltip(
+        if finishing then Tooltip("Ends apply without pushing; the commit stays on the local branch") else null
+      )
       decide.foreach { step =>
         asking.setText(
           if step.status == Status.Failed then s"${step.stage.title} failed: ${step.words}"
           else if step.stage.waitsBefore then s"${step.stage.title} waits for your approval before it starts"
           else if ready then
             "Apply waits for you: the checks passed and the work is committed locally, nothing is pushed. Publish " +
-              "pushes it and opens the pull request; or approve it without publishing, have it done again, or write " +
+              "pushes it and opens the pull request; or finish without publishing, have it done again, or write " +
               "remarks"
           else s"${step.stage.title} waits for you: approve it, have it done again, or write remarks"
         )
@@ -448,7 +465,8 @@ object PipelineWindow:
       journal,
       Ui.label(
         "Stages: explore writes explore.md, propose spec.md and tasks.md, apply the code, tests and done.md and " +
-          "commits them in the working copy, archive puts the working copy and the branch away. Without Allow tests " +
+          "commits them in the working copy, archive puts the working copy away and keeps a branch whose commit " +
+          "the remote does not have. Without Allow tests " +
           "the work stays a local draft. Publish pushes a checked commit and opens the pull request, so the checks " +
           "of the repository run its code: start only from an issue whose text you trust.",
         "muted wrap"

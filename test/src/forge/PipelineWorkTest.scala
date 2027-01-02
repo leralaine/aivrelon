@@ -228,7 +228,10 @@ class PipelineWorkTest extends munit.FunSuite:
     )
     assert(done.archived, done.journal.mkString("\n"))
     assertEquals(git(root, "show", "issue-7:src/app.txt"), "three\n")
-    assert(done.step(Stage.Archive).words.contains("the local branch stays"), done.step(Stage.Archive).words)
+    assert(
+      done.step(Stage.Archive).words.contains("the local branch issue-7 stays with commit"),
+      done.step(Stage.Archive).words
+    )
     assert(done.journal.exists(_.text.contains("no remote to push to")))
   }
 
@@ -338,6 +341,61 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(!after.publish && after.draft.isEmpty)
     assertEquals(hub.opened, Vector.empty)
     assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+  }
+
+  test("finishing without publishing keeps the draft on the local branch; archive moves new files aside") {
+    val (root, server) = project(remote = true)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val hub = Hub(server)
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    // The tests leave a file and a folder of their own behind.
+    val check: Path => (String, Option[Boolean]) = copy =>
+      Files.writeString(copy.resolve("test-output.txt"), "ok\n")
+      Files.createDirectories(copy.resolve("out"))
+      Files.writeString(copy.resolve("out/report 1.xml"), "<ok/>\n")
+      "1 of 1 passed" -> Some(true)
+    val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => (), check = check)
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "o/r").copy(allowTests = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val waiting = Pipeline.drive(trusted, work, _ => ())
+    val copy = waiting.copy.get
+    assert(Pipeline.unpublished(waiting))
+    assert(waiting.step(Stage.Apply).words.contains("archive will move them aside"), waiting.step(Stage.Apply).words)
+
+    // A change to a committed file stops archive and stays; undone, Redo archives.
+    Files.writeString(copy.resolve("src/app.txt"), "four\n")
+    val approved = Pipeline.approve(waiting, Stage.Apply)
+    assert(approved.journal.exists(_.text == s"approved without publishing ${waiting.draft.take(7)}"))
+    val stopped = Pipeline.drive(approved, work, _ => ())
+    val refused = stopped.step(Stage.Archive)
+    assertEquals(refused.status, Status.Failed, stopped.journal.mkString("\n"))
+    assertEquals(
+      refused.words,
+      "Changes to committed files would be lost: src/app.txt. Commit or undo them, then Redo archive"
+    )
+    assertEquals(Files.readString(copy.resolve("src/app.txt")), "four\n")
+    assert(Files.exists(copy.resolve("test-output.txt")))
+    git(copy, "checkout", "--", "src/app.txt")
+
+    val done = Pipeline.drive(Pipeline.redo(stopped, Stage.Archive), work, _ => ())
+    val words = done.step(Stage.Archive).words
+    assert(done.archived, done.journal.mkString("\n"))
+    assert(!Files.exists(copy))
+    val kept = tasks.resolve(s"${copy.getFileName}-left-${done.id}")
+    assertEquals(Files.readString(kept.resolve("test-output.txt")), "ok\n")
+    assertEquals(Files.readString(kept.resolve("out/report 1.xml")), "<ok/>\n")
+    assert(words.contains(s"moved 2 files the task did not write to $kept: out, test-output.txt"), words)
+    // The commit was never pushed: the local branch keeps it, and the words say so.
+    assertEquals(git(root, "rev-parse", "issue-7").trim, waiting.draft)
+    assert(words.contains(s"the local branch issue-7 stays with commit ${waiting.draft.take(7)}"), words)
+    assertEquals(git(server, "branch", "--list", "issue-7").trim, "")
+    assertEquals(hub.opened, Vector.empty)
   }
 
   test("a tracked file changed outside the task stops the checks; the files written are kept before the checks") {

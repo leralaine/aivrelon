@@ -395,7 +395,11 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   apply waits with the local commit, also when the AI goes on: **Publish** pushes that commit and opens the pull
   request, and from then on failed checks and review comments of bots come back as remarks and later rounds push. If
   the commit or the task's files changed after you pressed Publish, nothing is pushed and Publish is asked again.
-  Archive removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes
+  **Finish without publishing…** (Approve while a checked commit waits) asks first, then ends apply without pushing.
+  Archive removes the working copy (in `~/.aivrelon/tasks`); it deletes the local branch only when the remote has its
+  last commit, and otherwise names the branch and the commit for you to push or delete. New files nobody committed
+  are moved to `~/.aivrelon/tasks/<copy>-left-<run id>`, never deleted; changes to committed files stop archive until
+  you commit or undo them. Each stage has the switch **AI goes
   on**; by default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the
   AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
   sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of

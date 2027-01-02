@@ -2,7 +2,7 @@ package forge
 
 import com.google.gson.JsonParser
 import java.nio.charset.StandardCharsets.UTF_8
-import java.nio.file.{Files, Path}
+import java.nio.file.{Files, LinkOption, Path}
 import java.util.concurrent.TimeUnit
 import scala.jdk.CollectionConverters.*
 import scala.util.Try
@@ -317,6 +317,31 @@ final class PipelineWork(
     vcs.invoke("status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames").split('\u0000').toVector
       .filter(_.length > 3).filterNot(tracked && _.startsWith("??")).map(_.drop(3)).distinct
 
+  /** Moves the new files of the copy that are not ignored into `<copy>-left-<run id>` beside it, with their paths. A
+    * folder nobody committed moves whole. Nothing is overwritten, a link moves as a link, and a move that fails half
+    * way leaves the rest for Redo. Gives the words about it, empty when there was nothing.
+    */
+  private def aside(copy: Path, run: Run): String =
+    val left = git(copy).invoke("status", "--porcelain=v1", "-z", "--no-renames").split('\u0000').toVector
+      .filter(_.startsWith("?? ")).map(_.drop(3).stripSuffix("/")).distinct
+    if left.isEmpty then ""
+    else
+      val base = copy.toAbsolutePath.normalize
+      val kept = base.resolveSibling(s"${base.getFileName}-left-${run.id}")
+      left.foreach { name =>
+        val from = base.resolve(name).normalize
+        val to = kept.resolve(name).normalize
+        require(
+          from.startsWith(base) && from != base && to.startsWith(kept),
+          "A file outside the working copy: " + name
+        )
+        require(!Files.exists(to, LinkOption.NOFOLLOW_LINKS), s"$to already exists: move it away, then Redo archive")
+        Files.createDirectories(to.getParent)
+        Files.move(from, to)
+      }
+      s"; moved ${left.size} ${if left.size == 1 then "file" else "files"} the task did not write to $kept: " +
+        named(left)
+
   /** Commits the task's files that changed and nothing else. Gives the commit and the changed files left out. */
   private def commit(copy: Path, progress: Progress, task: Vector[String])
     : Either[String, (String, Vector[String])] = Try {
@@ -429,15 +454,21 @@ final class PipelineWork(
         if stopped() then Left("stopped") else look()
     Try(look()).toEither.left.map(Pipeline.said).flatten
 
-  /** The working copy and the local branch go; the pull request and the remote branch stay on GitHub. */
+  /** The working copy goes; the local branch too when the remote has its last commit. The pull request and the remote
+    * branch stay on GitHub. New files nobody committed are moved aside, never deleted: one may be the person's work.
+    */
   private def archive(progress: Progress): Outcome = Try {
     val run = progress.now
     val vcs = git(top)
     val removed = run.copy.filter(copy => Files.exists(copy)).map { copy =>
-      val left = git(copy).invoke("status", "--porcelain").trim
-      require(left.isEmpty, "The working copy has changes that are not committed:\n" + left.take(500))
+      val changed = dirty(git(copy), tracked = true)
+      require(
+        changed.isEmpty,
+        s"Changes to committed files would be lost: ${named(changed)}. Commit or undo them, then Redo archive"
+      )
+      val moved = aside(copy, run)
       vcs.invoke("worktree", "remove", "--force", copy.toString)
-      "the working copy is removed"
+      "the working copy is removed" + moved
     }
     progress.keep(_.copy(copy = None))
     val remote = origin(vcs)
@@ -452,7 +483,9 @@ final class PipelineWork(
                 vcs.invoke("rev-parse", s"refs/remotes/$name/${run.branch}").trim =>
             vcs.invoke("branch", "-D", run.branch)
             "the local branch is deleted, it lives on " + name
-          case _ => "the local branch stays: the remote does not have its last commit"
+          case _ =>
+            s"the local branch ${run.branch} stays with commit ${vcs.invoke("rev-parse", "--short", local).trim}, " +
+              "which the remote does not have: push it or delete it yourself"
     Outcome(None, (removed.toVector :+ branch :+ "the journal is in .aivrelon/pipelines/archive").mkString("; "))
   }.fold(problem => Outcome(Some(Pipeline.said(problem)), ""), identity)
 
@@ -494,7 +527,8 @@ object PipelineWork:
 
   /** The words about files that changed in the copy but were left out of the commit. */
   def leftOut(stray: Vector[String]): String =
-    if stray.isEmpty then "" else "; left out of the commit, the task did not write them: " + named(stray)
+    if stray.isEmpty then ""
+    else "; left out of the commit, the task did not write them: " + named(stray) + "; archive will move them aside"
 
   /** owner/name of the project on GitHub, empty when its remote is elsewhere or there is none. */
   def repo(root: Path): String = Try {
