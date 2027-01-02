@@ -171,4 +171,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-167](aivrelon-167/spec.md) | Pipeline: keep checks apart from publishing | Merged |
 | [aivrelon-168](aivrelon-168/spec.md) | Passport: verdict per test, not per file | Merged |
 | [aivrelon-169](aivrelon-169/spec.md) | Left panel: show tool names | Merged |
-| [aivrelon-170](aivrelon-170/spec.md) | Verify passes only when every criterion is proved | Ready for review |
+| [aivrelon-170](aivrelon-170/spec.md) | Verify passes only when every criterion is proved | Merged |
