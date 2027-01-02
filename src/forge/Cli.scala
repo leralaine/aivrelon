@@ -21,9 +21,11 @@ object Cli:
     |  propose <file>  save changes of several files, from JSON, for a person to accept in the window
     |  proposals       proposals that wait
     |  show <id>       what a proposal would change
-    |  passport [feature]   criteria of features, what is linked to them and what is proved
+    |  passport [feature]   criteria of features, what is linked to them and what is proved;
+    |                  ends with 3 when the stored result of one failed
     |  report <feature>     the passport of a feature as Markdown
-    |  verify <feature> --allow-run   run the tests that name its criteria and write down the result
+    |  verify <feature> --allow-run [--allow-unproved]   run the tests that name its criteria and write down the result;
+    |                  ends with 3 unless every criterion is verified (with --allow-unproved: when one failed)
     |  test [--changed] --allow-run   run the tests of the project; with --changed only those the changes need
     |  workflow <file> [--allow-run] [--approve <step>]...   run the steps of a workflow; ends with 3 when one did not pass
     |""".stripMargin + PullCli.usage
@@ -53,8 +55,10 @@ object Cli:
         )
       case _ => errors.println(usage); 2
 
-  /** `partial` says that not the whole project was read, so there may be more than these rows. */
-  private case class Found(rows: Vector[Row], partial: Boolean = false)
+  /** `partial` says that not the whole project was read, so there may be more than these rows. `notes` go to the
+    * errors, also with `--json`.
+    */
+  private[forge] case class Found(rows: Vector[Row], partial: Boolean = false, notes: Vector[String] = Vector.empty)
 
   private def print(found: Found, json: Boolean, out: PrintStream, errors: PrintStream): Unit =
     val rows = found.rows
@@ -78,6 +82,7 @@ object Cli:
       shown.foreach(row => out.println(row.text))
       if rows.size > most then errors.println(s"Only the first $most are shown.")
       if found.partial then errors.println("Not all files of the project were read, so the answer may be incomplete.")
+    found.notes.foreach(errors.println)
 
   /** Changes as JSON: `{"title": "...", "changes": [{"file": "a/B.java", "content": "..."}]}`, `content` null deletes.
     */
@@ -243,10 +248,13 @@ object Cli:
           project.truncated
         ))
       case ("verify", name +: options) =>
-        require(options == Vector("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
+        options.find(option => !Set("--allow-run", "--allow-unproved")(option)).foreach(option =>
+          throw IllegalArgumentException("Unknown option " + option)
+        )
+        require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         require(features(project).exists(_.name == name), "No feature " + name)
         val feature = Passport.verify(project, name).fold(problem => throw IllegalArgumentException(problem), identity)
-        Some(Found(feature.items.map(item => passportRow(feature, item))))
+        Some(verdict(feature, options.contains("--allow-unproved")))
       case ("test", options) if options.forall(Set("--changed", "--allow-run")) =>
         require(options.contains("--allow-run"), "Tests run the code of the project. Add --allow-run to permit it.")
         Some(Found(tests(project, options.contains("--changed"))))
@@ -298,7 +306,24 @@ object Cli:
       )
     }
 
-  private def passportRow(feature: Passport.Feature, item: Passport.Item): Row =
+  /** What `verify` answers. A script reads the end code: 0 must mean that every criterion is proved, so a skipped test,
+    * a mark that reaches no test or a criterion without a test fails it, unless `allowUnproved` keeps only Failed.
+    */
+  private[forge] def verdict(feature: Passport.Feature, allowUnproved: Boolean): Found =
+    val open = feature.items.filter(_.state != Passport.State.Verified)
+    val failing: Passport.State => Boolean =
+      if allowUnproved then _ == Passport.State.Failed else _ != Passport.State.Verified
+    val note = Option.when(open.nonEmpty)(
+      s"${Passport.summary(feature)}; not proved" + (if allowUnproved then " (allowed by --allow-unproved)" else "") +
+        ": " + open.map(item => s"${item.criterion.id} ${item.state.title}").mkString(", ")
+    )
+    Found(feature.items.map(item => passportRow(feature, item, failing)), notes = note.toVector)
+
+  private def passportRow(
+    feature: Passport.Feature,
+    item: Passport.Item,
+    failing: Passport.State => Boolean = _ == Passport.State.Failed
+  ): Row =
     Row(
       s"${feature.name} ${item.criterion.id}  ${item.state.title}: ${item.why}  ${item.criterion.text}",
       Vector(
@@ -307,7 +332,8 @@ object Cli:
         "state" -> item.state.toString,
         "why" -> item.why,
         "text" -> item.criterion.text,
-        "failed" -> (item.state == Passport.State.Failed),
+        "failed" -> failing(item.state),
+        "proved" -> (item.state == Passport.State.Verified),
         "code" -> item.code.map(link => s"${link.file}:${link.line}").mkString(" "),
         "tests" -> item.tests.map(link => s"${link.file}:${link.line}").mkString(" ")
       )
