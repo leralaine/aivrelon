@@ -252,9 +252,19 @@ have their own permissions.
 Use Available commands to inspect commands and add a trusted executable with
 exact arguments. Command arguments are stored and shared with the model, so keep
 credentials out of them. The model may propose one structured action per chat
-response. Ordinary text and unrecognized commands are never executed.
+response. Ordinary text is never executed. A command that is not among the
+available ones is always shown for a decision, in Full automation too; Partial
+automation can remember it by its exact arguments.
 Edits affect only the current buffer. Review and save explicitly.
 Command output appears under Services. It is not automatically sent back to the model.
+
+The assistant keeps the dialog of the open project and sends it with every message,
+so the model remembers what was said, also after a restart or with another model: it is kept
+in the project's `.aivrelon/chat.json`, which Git ignores. **New chat** (+ in the panel's header)
+starts over; another project has a dialog of its own. In every mode, Plan only included, the model may ask aivrelon
+to read a file, list a folder or search the project, up to 12 times for one message.
+Inside the project this needs no permission while code access is on. A path outside the
+project, or a link that leads out of it, is read only after you allow it.
 
 ## Run files and services
 
@@ -376,11 +386,16 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   window, and its answer waits in Proposals until you accept it.
 - **Tools → Issue to Pull Request** — a GitHub issue becomes a pull request in stages, one after another: explore
   writes `specs/<branch>/explore.md`, propose `spec.md` and `tasks.md`, apply the code, its tests and `done.md`, then
-  commits, pushes and opens the pull request; failed checks and review comments of bots come back as remarks. Archive
-  removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes on**; by
-  default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the AI must
-  answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a sign-in to
-  GitHub (the Pull Requests tab) and an assistant; the code of apply is pushed, so start only from an issue you trust.
+  commits in the working copy only the files the stages wrote (any other changed file is left out and named). Without
+  **Allow tests** apply fails with "Checks were not run" and the work stays a local draft. When the checks passed,
+  apply waits with the local commit, also when the AI goes on: **Publish** pushes that commit and opens the pull
+  request, and from then on failed checks and review comments of bots come back as remarks and later rounds push. If
+  the commit or the task's files changed after you pressed Publish, nothing is pushed and Publish is asked again.
+  Archive removes the working copy (in `~/.aivrelon/tasks`) and the local branch. Each stage has the switch **AI goes
+  on**; by default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the
+  AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
+  sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
+  apply, so start only from an issue you trust.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

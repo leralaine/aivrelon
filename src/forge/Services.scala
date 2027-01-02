@@ -299,14 +299,18 @@ object AiContext:
     debug: Option[String] = None
   )
 
-  def buildPrompt(userPrompt: String, parts: Parts): String =
-    val sections = Seq(
+  def buildPrompt(
+    userPrompt: String,
+    parts: Parts
+  ): String = (Seq(userPrompt.trim) ++ sections(parts)).mkString("\n\n---\n\n")
+
+  def sections(parts: Parts): Seq[String] =
+    Seq(
       parts.activeCode.map(code => s"ACTIVE FILE CODE:\n$code"),
       parts.database.map(data => s"DATABASE SNAPSHOT (read-only):\n$data"),
       parts.terminal.map(output => s"RECENT TERMINAL OUTPUT (read-only):\n$output"),
       parts.debug.map(output => s"DEBUG SESSION SNAPSHOT (read-only):\n$output")
     ).flatten
-    (Seq(userPrompt.trim) ++ sections).mkString("\n\n---\n\n")
 
 enum DebugState:
   case Idle, Running, Paused, Finished, Stopped

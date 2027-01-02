@@ -209,7 +209,7 @@ private[forge] trait IdeProjects:
     def askAi(title: String, prompt: String)(done: String => Unit): Unit = askReviewAi(title, prompt)(done)
 
   private[forge] def askReviewAi(title: String, prompt: String)(done: String => Unit): Unit =
-    if activeAi.nonEmpty then setStatus("Wait for a response or press Stop")
+    if aiBusy then setStatus("Wait for a response or press Stop")
     else
       val provider = state.provider.get()
       showAi()
@@ -741,6 +741,7 @@ private[forge] trait IdeProjects:
     imports.readProject(next)
     readNodes()
     access.refresh()
+    restoreChat()
     next.foreach(p => recent.touch(p.root))
     projectPathInput.setText(next.map(_.root.toString).getOrElse(sys.props("user.dir")))
     showProjectTool()
