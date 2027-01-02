@@ -245,22 +245,45 @@ object SecretFilter:
       (lines.mkString("\n"), found.result())
 
   /** `answered` with the secrets of `original` put back: a line the AI gave back as it saw it, mark included, gets its
-    * value again. A line it changed keeps the mark, and the caller refuses it.
+    * value again. Lines that look the same once cleaned but held different values are given back in their order, and
+    * only when the answer has as many of them as the original; otherwise they keep the mark, and the caller refuses the
+    * answer rather than guess which value goes where.
     */
   def restore(original: String, answered: String): String =
-    val lines = original.split("\n", -1).toVector.flatMap { line =>
-      val (clean, removed) = this.clean(line)
-      Option.when(removed.nonEmpty)(clean -> line)
-    }
-    val blocks = block.findAllMatchIn(original).map { m =>
+    // A private key spans lines: it is given back whole, and its lines are not taken one by one.
+    val spans = block.findAllMatchIn(original).map { m =>
       val start = original.lastIndexOf('\n', m.start - 1) + 1
       val end = Some(original.indexOf('\n', m.end)).filter(_ >= 0).getOrElse(original.length)
+      (start, end)
+    }.toVector
+    val blocks = spans.map((start, end) =>
       val whole = original.substring(start, end)
       this.clean(whole)._1 -> whole
-    }.toVector
-    val known = (lines ++ blocks).toMap
-    answered.split("\n", -1).map(line => if line.contains(mark) then known.getOrElse(line, line) else line)
-      .mkString("\n")
+    )
+    val starts = original.split("\n", -1).toVector.scanLeft(0)(_ + _.length + 1)
+    val lines = original.split("\n", -1).toVector.zip(starts).flatMap { (line, at) =>
+      val (clean, removed) = this.clean(line)
+      Option.when(removed.nonEmpty && !spans.exists((start, end) => at >= start && at <= end))(clean -> line)
+    }
+    val known = (lines ++ blocks).groupMap(_._1)(_._2)
+    val rows = answered.split("\n", -1).toVector
+    val wanted = rows.filter(_.contains(mark)).groupMapReduce(identity)(_ => 1)(_ + _)
+    val used = scala.collection.mutable.Map.empty[String, Int].withDefaultValue(0)
+    rows.map { line =>
+      if !line.contains(mark) then line
+      else
+        known.get(line) match
+          case Some(values) if values.distinct.size == 1   => values.head
+          case Some(values) if wanted(line) == values.size =>
+            val at = used(line)
+            used(line) = at + 1
+            values(at)
+          case _ => line
+    }.mkString("\n")
+
+  /** How many marks a text holds: more after `restore` than its file had means a secret was not put back. */
+  def marks(text: String): Int =
+    Iterator.iterate(text.indexOf(mark))(at => text.indexOf(mark, at + mark.length)).takeWhile(_ >= 0).size
 
 /** Facts and assumptions of a plan: the AI writes `Fact: … (path:line)` for what it found in the project and
   * `Assumption: …` for what it assumed. A fact is proved when its file is in the project and has that line.

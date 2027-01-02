@@ -66,6 +66,16 @@ class SentContextTest extends munit.FunSuite:
     assertEquals(SecretFilter.restore(text, answered), text.replace("after", "after, changed"))
   }
 
+  test("lines that look alike once cleaned get their own values back, or keep the mark when it is not clear") {
+    val original = "db:\n  password: \"first1234\"\ncache:\n  password: \"second5678\"\n"
+    val (clean, _) = SecretFilter.clean(original)
+    assertEquals(SecretFilter.restore(original, clean), original)
+    val fewer = clean.replace("cache:\n  password: \"[secret removed]\"\n", "")
+    val back = SecretFilter.restore(original, fewer)
+    assert(back.contains("[secret removed]") && !back.contains("second5678"), back)
+    assertEquals(SecretFilter.marks("a [secret removed] b [secret removed]"), 2)
+  }
+
   test("a list goes to JSON and back; an unknown part is dropped, not the list") {
     val context = SentContext(
       Vector(

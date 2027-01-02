@@ -23,7 +23,9 @@ What changed (requirements in `requirements.md`):
   private key blocks, passwords in addresses, bearer tokens, quoted secrets, secret variables and settings by
   `[secret removed]` in every part, the dialog included. The list names each removal by kind and line. A pipeline
   answer that gives back a line with the mark unchanged gets the value back (`SecretFilter.restore`); one that changed
-  such a line goes back to the AI, so a secret is never overwritten by the mark.
+  such a line goes back to the AI, so a secret is never overwritten by the mark. Lines that look alike once cleaned
+  but held different values come back in their order, only when the answer keeps as many of them; otherwise the
+  answer goes back too. A mark the file already had as its own text is not taken for a lost secret.
 - R-5 (R-6.4). Every pipeline question carries "Where the task stands", built from the run alone: stages the person
   approved (with the time), cleared stages, the person's remarks and how they were settled, and the first check that
   did not pass, with "go on from this check" first. The last failed check is kept in `Step.failed`, through Redo and a
@@ -45,4 +47,6 @@ Not checked or left for later:
 - Decisions of a local task (aivrelon-173, not merged yet) are not in "Where the task stands": when it lands, its
   `run.decisions` should be added to `PipelineWork.standing` and its dialog (`run.chat`) recorded as a `Dialog` part.
 - The Battle, the arena and `--cli`/`--mcp` do not send project rules; F6 names the assistant and the pipeline.
+- A new file whose own text says `[secret removed]` is refused by the pipeline (it cannot tell that mark from a lost
+  secret); an existing file that says it can be edited.
 - Criteria are those of the task's own `specs/<branch>/requirements.md`; the assistant has no task and sends none.

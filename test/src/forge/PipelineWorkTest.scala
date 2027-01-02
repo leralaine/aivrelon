@@ -530,7 +530,9 @@ class PipelineWorkTest extends munit.FunSuite:
       "CLAUDE.md" -> "@AGENTS.md\n",
       "specs/issue-7/requirements.md" -> "## R-1 Count\n\n- AC-1.1 app.txt says three\n",
       "big.txt" -> big,
-      "src/config.env" -> "API_KEY=abcd1234wxyz\n"
+      "src/config.env" -> "API_KEY=abcd1234wxyz\n",
+      // The file already says the marker in its own words: keeping that text is no unresolved secret.
+      "specs/issue-7/explore.md" -> "The filter writes [secret removed].\n"
     )
     val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
     val ai = Played { asked =>
@@ -538,8 +540,10 @@ class PipelineWorkTest extends munit.FunSuite:
         """{"read": ["big.txt", "src/config.env"]}"""
       else if asked.contains("Explore.") then
         changes(
-          "specs/issue-7/explore.md" ->
-            "- Fact: the count is in src/app.txt:1\n- Fact: the window shows it (src/app.txt:40)\n- Assumption: one file\n"
+          "specs/issue-7/explore.md" -> (
+            "The filter writes [secret removed].\n- Fact: the count is in src/app.txt:1\n" +
+              "- Fact: the window shows it (src/app.txt:40)\n- Assumption: one file\n"
+          )
         )()
       else changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
     }
