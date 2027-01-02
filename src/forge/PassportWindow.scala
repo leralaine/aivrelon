@@ -10,7 +10,16 @@ import scala.jdk.CollectionConverters.*
   * their diff, and what the format could not carry over is named.
   */
 object PassportWindow:
-  private case class Row(feature: Passport.Feature, item: Passport.Item)
+  /** A criterion of a feature, or the feature alone when none of its criteria is left but something is to be seen:
+    * edits made outside (a removal), what the format cannot carry over, or a record that cannot be read.
+    */
+  private[forge] case class Row(feature: Passport.Feature, item: Option[Passport.Item])
+
+  private[forge] def rows(feature: Passport.Feature): Vector[Row] =
+    val source = feature.source
+    if feature.items.nonEmpty then feature.items.map(item => Row(feature, Some(item)))
+    else if source.edits.nonEmpty || source.losses.nonEmpty || source.broken.nonEmpty then Vector(Row(feature, None))
+    else Vector.empty
 
   /** What the window says about the format of the project, and the formats the person may choose from (none when
     * nothing is to be chosen).
@@ -53,9 +62,14 @@ object PassportWindow:
           super.updateItem(row, empty)
           setText(if empty then null
           else
-            val edited =
-              if row.feature.source.edits.exists(_.id == row.item.criterion.id) then "  · edited outside" else ""
-            s"${row.item.state.title}  ·  ${row.feature.name} ${row.item.criterion.id}  ${row.item.criterion.title}$edited")
+            row.item match
+              case Some(item) =>
+                val edited =
+                  if row.feature.source.edits.exists(_.id == item.criterion.id) then "  · edited outside" else ""
+                s"${item.state.title}  ·  ${row.feature.name} ${item.criterion.id}  ${item.criterion.title}$edited"
+              case None =>
+                val edited = if row.feature.source.edits.nonEmpty then "  · edited outside" else ""
+                s"No criterion left  ·  ${row.feature.name}$edited")
     )
     VBox.setVgrow(list, Priority.ALWAYS)
     val detail = TextArea()
@@ -107,7 +121,7 @@ object PassportWindow:
         use.setManaged(choices.nonEmpty)
         val found = done.map(_._2)
         list.getItems.setAll(found.getOrElse(Vector.empty).flatMap(feature =>
-          feature.items.map(Row(feature, _))
+          rows(feature)
         ).asJava)
         list.getSelectionModel.select(index.max(0))
         if list.getItems.isEmpty then
@@ -116,11 +130,15 @@ object PassportWindow:
           )
       }
     list.getSelectionModel.selectedItemProperty.addListener((_, _, now) =>
-      Option(now).map(_.item.criterion.origin).filter(changes.getItems.contains).foreach(
+      Option(now).flatMap(_.item).map(_.criterion.origin).filter(changes.getItems.contains).foreach(
         changes.getSelectionModel.select
       )
-      Option(now).foreach { row =>
-        val item = row.item
+      Option(now).filter(_.item.isEmpty).foreach(row =>
+        detail.setText(
+          s"${row.feature.name}: no criterion is left in ${row.feature.source.document}\n" + outside(row.feature.source)
+        )
+      )
+      Option(now).flatMap(row => row.item.map(row -> _)).foreach { (row, item) =>
         def places(links: Vector[Passport.Link]) =
           if links.isEmpty then "  none" else links.map(link => s"  ${link.file}:${link.line}").mkString("\n")
         val decided = root.fold(Vector.empty[FlightRecorder.Event])(Passport.decisions(_, item)).take(12).map(event =>
@@ -141,12 +159,14 @@ object PassportWindow:
       }
     )
     def show(links: Passport.Item => Vector[Passport.Link]): Unit =
-      selected.flatMap(row => links(row.item).headOption) match
+      selected.flatMap(_.item).flatMap(item => links(item).headOption) match
         case Some(link) => open(link.file, link.line)
         case None       => said.setText("Nothing is linked there.")
     list.setOnMouseClicked(event =>
       if event.getButton == MouseButton.PRIMARY && event.getClickCount == 2 then
-        selected.foreach(row => open(row.item.criterion.file, row.item.criterion.line))
+        selected.foreach(row =>
+          row.item.fold(open(row.feature.source.document, 1))(item => open(item.criterion.file, item.criterion.line))
+        )
     )
     val buttons = Ui.row(
       Ui.button("Open Code")(show(_.code)),

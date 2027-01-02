@@ -403,3 +403,16 @@ class SpecAdaptersTest extends munit.FunSuite:
     assert(run.left.exists(_.contains("cannot be read")), run.toString)
     assertEquals(Files.readString(record), conflict)
   }
+
+  test("F5 AC-5.2.2: a feature whose last criterion was removed outside keeps a row, with the removal to see") {
+    val root = project(samples(1))
+    feature(root, "pay")
+    Files.writeString(
+      root.resolve("openspec/specs/pay/spec.md"),
+      "# pay Specification\n\n## Purpose\n\nTaking money.\n\n## Requirements\n"
+    )
+    val pay = Passport.read(Project.scan(root)).find(_.name == "pay").get
+    assertEquals(pay.items, Vector.empty)
+    assertEquals(PassportWindow.rows(pay).map(_.item), Vector(None))
+    assert(PassportWindow.outside(pay.source).contains("removed AC-1.1"), PassportWindow.outside(pay.source))
+  }

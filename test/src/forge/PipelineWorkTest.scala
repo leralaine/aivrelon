@@ -675,6 +675,34 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(feature.file, copy.resolve("openspec/changes/issue-7/specs/count/spec.md"))
   }
 
+  test("F5: with a record of identities that cannot be read, Apply asks no AI for tests that would link to it") {
+    val (bare, _) = project(remote = false)
+    val root = withFiles(
+      bare,
+      "openspec/specs/count/spec.md" ->
+        "# count Specification\n\n## Purpose\n\nCounting.\n\n## Requirements\n\n### Requirement: Count\nThe app SHALL say one.\n\n#### Scenario: One\n- **WHEN** it starts\n- **THEN** it says one\n",
+      ".aivrelon/specs/openspec/count/identity.json" -> "<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> other\n"
+    )
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("openspec/changes/issue-7/explore.md" -> "app.txt holds it\n")()
+      else if asked.contains("Propose.") then
+        changes(
+          "openspec/changes/issue-7/proposal.md" -> "## Why\n\nThree.\n\n## What Changes\n\n- Count to three\n",
+          "openspec/changes/issue-7/tasks.md" -> "## 1. Count\n\n- [ ] 1.1 Say three\n",
+          "openspec/changes/issue-7/specs/count/spec.md" ->
+            "## MODIFIED Requirements\n\n### Requirement: Count\nThe app SHALL say three.\n\n#### Scenario: One\n- **WHEN** it starts\n- **THEN** it says three\n"
+        )()
+      else changes("src/app.txt" -> "three\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => None, tasks, pause = _ => (), check = passing)
+    var run = Pipeline.create(issue, "").copy(allowTests = true)
+    run = Pipeline.drive(Pipeline.trust(run, Stage.Propose, true), work, _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Failed, run.journal.mkString("\n"))
+    assert(run.journal.mkString("\n").contains("cannot be read"), run.journal.mkString("\n"))
+    assert(!ai.asked.exists(_.contains("Apply.")), "no AI is asked to apply")
+  }
+
   test("F5 R-5.1: in a Kiro project propose writes the spec under .kiro/specs, and nothing else hidden") {
     val (bare, _) = project(remote = false)
     val root = withFiles(bare, ".kiro/steering/tech.md" -> "Say numbers in words.\n", ".kiro/specs/.keep" -> "")

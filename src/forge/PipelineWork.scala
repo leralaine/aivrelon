@@ -128,69 +128,74 @@ final class PipelineWork(
     allowed: String => Boolean,
     wanted: Vector[String]
   ): Either[String, (Battle.Answer, Map[Int, (String, Boolean)])] =
-    provider() match
-      case None            => Left("No assistant is chosen: choose one in Settings, AI")
-      case Some(assistant) =>
-        val run = progress.now
-        val all = known(copy)
-        val open = run.step(stage).open
-        val first = (all.filter(_.startsWith(place.folder + "/")) ++ open.map(_.path).filter(all.contains)).distinct
-        def problem(answer: Battle.Answer, said: Map[Int, (String, Boolean)]): Option[String] =
-          val outside = answer.changes.map(_._1).filterNot(allowed)
-          val dotted = answer.changes.map(_._1).filter(ChangeSets.hidden)
-          // A file the stage must write may be rewritten, never deleted: null content for it is no answer.
-          val deleted = wanted.filter(file => answer.changes.exists(change => change._1 == file && change._2.isEmpty))
-          val missing = wanted.filterNot(file =>
-            deleted.contains(file) || answer.changes.exists(_._1 == file) || Files.isRegularFile(copy.resolve(file))
-          )
-          val unanswered =
-            open.filterNot(one => said.get(one.id).exists((words, fixed) => words.trim.nonEmpty && fixed))
-          // The one requirements document of the task must be one that the adapter of the project's format reads.
-          val unread =
-            if stage != Stage.Propose then None
+    // With a record of identities that cannot be read, the numbers are not its own: the tests Apply writes would link
+    // to other criteria once it is mended.
+    val broken = if stage == Stage.Apply then PipelineWork.taskFeatures(copy, place).flatMap(_.broken) else Vector.empty
+    if broken.nonEmpty then Left(broken.head)
+    else
+      provider() match
+        case None            => Left("No assistant is chosen: choose one in Settings, AI")
+        case Some(assistant) =>
+          val run = progress.now
+          val all = known(copy)
+          val open = run.step(stage).open
+          val first = (all.filter(_.startsWith(place.folder + "/")) ++ open.map(_.path).filter(all.contains)).distinct
+          def problem(answer: Battle.Answer, said: Map[Int, (String, Boolean)]): Option[String] =
+            val outside = answer.changes.map(_._1).filterNot(allowed)
+            val dotted = answer.changes.map(_._1).filter(ChangeSets.hidden)
+            // A file the stage must write may be rewritten, never deleted: null content for it is no answer.
+            val deleted = wanted.filter(file => answer.changes.exists(change => change._1 == file && change._2.isEmpty))
+            val missing = wanted.filterNot(file =>
+              deleted.contains(file) || answer.changes.exists(_._1 == file) || Files.isRegularFile(copy.resolve(file))
+            )
+            val unanswered =
+              open.filterNot(one => said.get(one.id).exists((words, fixed) => words.trim.nonEmpty && fixed))
+            // The one requirements document of the task must be one that the adapter of the project's format reads.
+            val unread =
+              if stage != Stage.Propose then None
+              else
+                val names = (all ++ answer.changes.map(_._1)).distinct.filterNot(name =>
+                  answer.changes.exists(change => change._1 == name && change._2.isEmpty)
+                )
+                def text(name: String) = answer.changes.find(_._1 == name) match
+                  case Some((_, after)) => after
+                  case None             => Try(Files.readString(copy.resolve(name), UTF_8)).toOption
+                place.check(names, text)
+            if outside.nonEmpty then
+              Some(s"${stage.title} may write only into ${place.folder}/, not ${outside.take(5).mkString(", ")}")
+            else if dotted.nonEmpty then
+              Some("Files whose names begin with a dot cannot be changed: " + dotted.take(5).mkString(", "))
+            else if deleted.nonEmpty then
+              Some(s"${deleted.mkString(", ")} must stay: write its whole new text instead of null, do not delete it")
+            else if missing.nonEmpty then Some("Write " + missing.mkString(", "))
+            else if unanswered.nonEmpty then
+              Some("Answer every remark and fix it, in \"answers\": " + unanswered.map(_.id).mkString(", "))
+            else unread
+          def round(seen: Vector[String], read: Int, repaired: Int, why: Option[String])
+            : Either[String, (Battle.Answer, Map[Int, (String, Boolean)])] =
+            if stopped() then Left("stopped")
             else
-              val names = (all ++ answer.changes.map(_._1)).distinct.filterNot(name =>
-                answer.changes.exists(change => change._1 == name && change._2.isEmpty)
-              )
-              def text(name: String) = answer.changes.find(_._1 == name) match
-                case Some((_, after)) => after
-                case None             => Try(Files.readString(copy.resolve(name), UTF_8)).toOption
-              place.check(names, text)
-          if outside.nonEmpty then
-            Some(s"${stage.title} may write only into ${place.folder}/, not ${outside.take(5).mkString(", ")}")
-          else if dotted.nonEmpty then
-            Some("Files whose names begin with a dot cannot be changed: " + dotted.take(5).mkString(", "))
-          else if deleted.nonEmpty then
-            Some(s"${deleted.mkString(", ")} must stay: write its whole new text instead of null, do not delete it")
-          else if missing.nonEmpty then Some("Write " + missing.mkString(", "))
-          else if unanswered.nonEmpty then
-            Some("Answer every remark and fix it, in \"answers\": " + unanswered.map(_.id).mkString(", "))
-          else unread
-        def round(seen: Vector[String], read: Int, repaired: Int, why: Option[String])
-          : Either[String, (Battle.Answer, Map[Int, (String, Boolean)])] =
-          if stopped() then Left("stopped")
-          else
-            progress.say(s"asks ${assistant.name}" + why.fold("")(_ => " again"))
-            val text = PipelineWork.prompt(run, stage, copy, seen, all, read < reads, why, place)
-            hear(assistant.ask(text)) match
-              case Left(problem) => Left(assistant.name + " did not answer: " + problem)
-              case Right(said)   =>
-                Battle.reply(said, all) match
-                  case Battle.Reply.Read(more) if read < reads =>
-                    round((seen ++ more).distinct, read + 1, repaired, None)
-                  case Battle.Reply.Read(_) => Left("It asked for files again instead of answering")
-                  case Battle.Reply.Broken(problem) if repaired < repairs =>
-                    round(seen, read, repaired + 1, Some(problem))
-                  case Battle.Reply.Broken(problem) => Left(problem)
-                  case Battle.Reply.Changes(answer) =>
-                    val replied = answers(said)
-                    problem(answer, replied) match
-                      case Some(wrong) if repaired < repairs => round(seen, read, repaired + 1, Some(wrong))
-                      case Some(wrong)                       => Left(wrong)
-                      case None                              =>
-                        if run.local && asks(stage) then progress.keep(Pipeline.ask(_, stage, questions(said)))
-                        Right(answer -> replied)
-        round(first, 0, 0, None)
+              progress.say(s"asks ${assistant.name}" + why.fold("")(_ => " again"))
+              val text = PipelineWork.prompt(run, stage, copy, seen, all, read < reads, why, place)
+              hear(assistant.ask(text)) match
+                case Left(problem) => Left(assistant.name + " did not answer: " + problem)
+                case Right(said)   =>
+                  Battle.reply(said, all) match
+                    case Battle.Reply.Read(more) if read < reads =>
+                      round((seen ++ more).distinct, read + 1, repaired, None)
+                    case Battle.Reply.Read(_) => Left("It asked for files again instead of answering")
+                    case Battle.Reply.Broken(problem) if repaired < repairs =>
+                      round(seen, read, repaired + 1, Some(problem))
+                    case Battle.Reply.Broken(problem) => Left(problem)
+                    case Battle.Reply.Changes(answer) =>
+                      val replied = answers(said)
+                      problem(answer, replied) match
+                        case Some(wrong) if repaired < repairs => round(seen, read, repaired + 1, Some(wrong))
+                        case Some(wrong)                       => Left(wrong)
+                        case None                              =>
+                          if run.local && asks(stage) then progress.keep(Pipeline.ask(_, stage, questions(said)))
+                          Right(answer -> replied)
+          round(first, 0, 0, None)
 
   /** Waits for the AI, and cancels the question when the run is stopped. */
   private def hear(request: AiRequest): Either[String, String] =
@@ -714,6 +719,13 @@ object PipelineWork:
            |Files whose names begin with a dot cannot be changed.""".stripMargin
 
   /** The question of a stage: the issue, what earlier stages wrote, the remarks that must be answered and the files. */
+  /** The features of the requirements of this task: in its folder, or changed by its OpenSpec change. */
+  private[forge] def taskFeatures(copy: Path, place: SpecFormats.Layout): Vector[SpecFormats.Feature] =
+    Try(SpecFormats.read(copy, place.format)).getOrElse(Vector.empty).filter(feature =>
+      feature.document.startsWith(place.folder + "/") ||
+        feature.criteria.exists(c => c.origin.nonEmpty && place.folder.endsWith("/" + c.origin))
+    )
+
   def prompt(
     run: Run,
     stage: Stage,
@@ -787,11 +799,7 @@ object PipelineWork:
     val criteria =
       if stage != Stage.Apply then ""
       else
-        val mine = Try(SpecFormats.read(copy, place.format)).getOrElse(Vector.empty).filter(feature =>
-          feature.document.startsWith(place.folder + "/") ||
-            feature.criteria.exists(c => c.origin.nonEmpty && place.folder.endsWith("/" + c.origin))
-        )
-        val lines = mine.flatMap(feature =>
+        val lines = taskFeatures(copy, place).flatMap(feature =>
           feature.criteria.map(c => s"${feature.name}/${c.id} ${c.title}".take(300))
         ).take(200)
         if lines.isEmpty then "" else lines.mkString("\nThe criteria of the task:\n", "\n", "\n")
