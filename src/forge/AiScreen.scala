@@ -56,8 +56,7 @@ object AiScreen:
     private var shown = Option.empty[Run]
     private var closed = false
     private var stops = Map.empty[String, AtomicBoolean]
-    private val wanted = java.util.concurrent.ConcurrentHashMap[String, Run => Run]()
-    private def steer(run: Run): Run = Option(wanted.get(run.id)).fold(run)(_(run))
+    private def steer(run: Run): Run = Pipeline.wished(root)(run)
     private val saver = Threads.single("ai-screen")
 
     /** The id of the task on screen. */
@@ -136,9 +135,10 @@ object AiScreen:
     private val talkScroll = ScrollPane(talk)
     talkScroll.setFitToWidth(true)
     VBox.setVgrow(talkScroll, Priority.ALWAYS)
-    private var talked = ("", -1)
+    // The turns themselves, not their count: once the dialog holds `ChatHistory.most` turns a new one keeps the count.
+    private var talked = ("", Vector.empty[ChatTurn])
     private def dialog(run: Run): Unit =
-      val key = run.id -> run.chat.size
+      val key = run.id -> run.chat
       if key != talked then
         talked = key
         talk.getChildren.setAll(run.chat.map { turn =>
@@ -217,7 +217,7 @@ object AiScreen:
       shown.foreach(run =>
         if Pipeline.underWay(run) then say("Wait until the stage ends: its work would not keep the message")
         else
-          Try(Pipeline.message(run, message.getText)) match
+          Try(Pipeline.message(latest(run), message.getText)) match
             case Failure(problem) => say(Pipeline.said(problem))
             case Success(next)    =>
               message.clear()
@@ -330,12 +330,16 @@ object AiScreen:
           keep(run)
           drive(run)
 
+    /** The run as saved when another view (the AI screen, the pipeline window) went on with it meanwhile: a message or
+      * a setting goes onto that, so the save does not put an older state back.
+      */
+    private def latest(run: Run): Run = if store.moved(run) then store.find(run.id).getOrElse(run) else run
+
     /** A change the person makes while a stage may work: kept, and taken by the stage that works at its next step. */
     private def setting(edit: Run => Run): Unit =
       shown.foreach { run =>
-        val before = Option(wanted.get(run.id)).getOrElse((same: Run) => same)
-        wanted.put(run.id, before.andThen(edit))
-        if Pipeline.underWay(run) then show(edit(run)) else keep(edit(run))
+        Pipeline.wish(root, run, edit)
+        if Pipeline.underWay(run) then show(edit(run)) else keep(edit(latest(run)))
       }
 
     /** A decision of the person, then the stages go on. */

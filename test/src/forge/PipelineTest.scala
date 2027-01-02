@@ -416,3 +416,13 @@ class PipelineTest extends munit.FunSuite:
     assertEquals(store.find(run.id).map(_.chat.last.text), Some("elsewhere"))
     assertEquals(store.find("nothing"), None)
   }
+
+  test("a change made while a stage works is taken by every view of the project, and by no other project") {
+    val (one, two) = (Files.createTempDirectory("aivrelon-pipeline"), Files.createTempDirectory("aivrelon-pipeline"))
+    val run = Pipeline.local("Add search")
+    Pipeline.wish(one, run, _.copy(allowTests = true))
+    Pipeline.wish(one, run, _.copy(branch = "task-search"))
+    assert(Pipeline.wished(one)(run).allowTests)
+    assertEquals(Pipeline.wished(one.resolve("."))(run).branch, "task-search")
+    assertEquals(Pipeline.wished(two)(run), run)
+  }

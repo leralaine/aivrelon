@@ -104,6 +104,18 @@ private[forge] trait IdeAiMode:
       pendingJump = Some(file -> line)
       openProject(copy)
 
+  /** The waiting jump into `dir` as arguments of a new window, which opens `dir`: this window no longer waits for it.
+    */
+  private[forge] def jumpElsewhere(dir: Path): Seq[String] =
+    val waiting = pendingJump.filter((file, _) => file.startsWith(dir))
+    pendingJump = None
+    waiting.toSeq.flatMap((file, line) => NewWindow.at(file, line))
+
+  /** A window started with `--open` on a file of `dir` goes there once `dir` is open. */
+  private[forge] def jumpOnOpening(dir: Path, args: Seq[String]): Unit =
+    pendingJump = NewWindow.at(args).map((file, line) => file.toAbsolutePath.normalize -> line)
+      .filter((file, _) => file.startsWith(dir.toAbsolutePath.normalize))
+
   private def openAtLine(file: Path, line: Option[Int]): Unit =
     project.flatMap(_.at(file).toOption) match
       case None        => setStatus("Not a file of the project: " + file)

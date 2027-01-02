@@ -102,8 +102,7 @@ object PipelineWindow:
     // The Stop of each run that works, by its id.
     var stops = Map.empty[String, AtomicBoolean]
     // What the person switched while a stage works: the run that works takes it at its next step.
-    val wanted = java.util.concurrent.ConcurrentHashMap[String, Run => Run]()
-    def steer(run: Run): Run = Option(wanted.get(run.id)).fold(run)(_(run))
+    def steer(run: Run): Run = Pipeline.wished(root)(run)
 
     val note = Ui.label("", "muted wrap")
     def say(text: String): Unit = note.setText(text)
@@ -184,7 +183,7 @@ object PipelineWindow:
       shown.foreach { run =>
         if Pipeline.underWay(run) then say("Wait until the stage ends: its work would not keep the message")
         else
-          Try(Pipeline.message(run, saying.getText)) match
+          Try(Pipeline.message(latest(run), saying.getText)) match
             case Failure(problem) => say(Pipeline.said(problem))
             case Success(next)    =>
               saying.clear()
@@ -322,13 +321,17 @@ object PipelineWindow:
         super.updateItem(item, empty)
         setText(if empty || item == null then null else text(item))
 
+    /** The run as saved when another view (the AI screen, the pipeline window) went on with it meanwhile: a message or
+      * a setting goes onto that, so the save does not put an older state back.
+      */
+    def latest(run: Run): Run = if store.moved(run) then store.find(run.id).getOrElse(run) else run
+
     /** A change the person makes: kept at once, and taken by the stage that works at its next step. */
     def setting(edit: Run => Run): Unit =
       shown.foreach { run =>
-        val before = Option(wanted.get(run.id)).getOrElse((same: Run) => same)
-        wanted.put(run.id, before.andThen(edit))
+        Pipeline.wish(root, run, edit)
         // While a stage works, the run that works saves it: a save from here could put back an older state.
-        if Pipeline.underWay(run) then show(edit(run)) else keep(edit(run))
+        if Pipeline.underWay(run) then show(edit(run)) else keep(edit(latest(run)))
       }
 
     /** A decision on the stage that waits, then the stages go on. */

@@ -497,6 +497,16 @@ object Pipeline:
   private val driven = java.util.concurrent.ConcurrentHashMap.newKeySet[String]()
   def underWay(run: Run): Boolean = driven.contains(run.id)
 
+  /** What the person changed while a stage works (a switch, Allow tests), shared by every view of the project: the
+    * stage that works takes it at its next step, whichever view started the stage.
+    */
+  private val wishes = java.util.concurrent.ConcurrentHashMap[String, Run => Run]()
+  private def wishKey(root: Path, run: Run) = root.toAbsolutePath.normalize.toString + "\u0000" + run.id
+  def wish(root: Path, run: Run, edit: Run => Run): Unit =
+    wishes.merge(wishKey(root, run), edit, (before, after) => before.andThen(after))
+    ()
+  def wished(root: Path)(run: Run): Run = Option(wishes.get(wishKey(root, run))).fold(run)(_(run))
+
   private def going(start: Run, work: Work, save: Run => Unit, stopped: () => Boolean, steer: Run => Run): Run =
     var run = start
     def put(next: Run): Unit = synchronized { run = steer(next); save(run) }

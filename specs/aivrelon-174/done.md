@@ -23,6 +23,12 @@ What changed:
 - Two views of one run: `Pipeline.Store.find` and `moved`; a decision in the AI screen or the Issue to Pull Request
   window on a run the other view moved on is refused, and the run is shown as it is now (found by the JavaFX review
   of this change; this view's own save that has not landed yet is not taken for such a move).
+- The Codex review of PR 45: a message or a setting (Allow tests) saved from one view onto a run the other view moved
+  on now goes onto the saved run (`latest`), so it no longer puts an older state back; a setting made while the other
+  view's stage works reaches that stage (`Pipeline.wish`, shared by the views of one project, replaces each view's own
+  map); the dialog redraws on a new turn once it holds `ChatHistory.most` turns (the key is the turns, not their
+  count); Open in IDE with New window gives the new window `--open=<file> --line=<n>`, and it opens the file at the
+  line once the folder is open (`NewWindow.at`, `jumpOnOpening`).
 - `resources/styles.css`: the switch and the screen's background from the theme's tokens.
 - `docs/guide.md`: an AI mode section.
 
@@ -39,6 +45,9 @@ Checks that ran:
   decisions across two views, AI mode left on after closing the project, a save after the screen closed, a jump left
   waiting after a cancelled opening).
 - `scripts/check.sh --all`: passed, 181 suites run, 15 skipped, 303 s, with no other full run on the machine.
+- After the Codex review: `scripts/check.sh PipelineTest AiScreenTest NewWindowTest PipelineWindowTest AppAiModeTest`
+  passed (AiScreenTest: a message and Allow tests saved onto what another view saved, the new turn of a full dialog
+  shown; PipelineTest: a wish is shared by one project's views and no other project's).
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:
@@ -50,6 +59,6 @@ Not checked or not done:
 - The ideas' "Needs update" state, the choice of process, partial acceptance of changes and a per-criterion check table
   under the stages are not built.
 - Open in IDE on a task whose working copy is not the open project asks This window / New window, as opening any
-  project does; with New window the jump does not reach the other window.
+  project does. The new window's jump is checked by `NewWindowTest` (the arguments) only: no second window was started.
 - The AI screen and the Issue to Pull Request window do not refresh each other live; a decision on an out-of-date
   view is refused instead.

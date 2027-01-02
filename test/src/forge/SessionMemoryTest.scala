@@ -66,6 +66,15 @@ class NewWindowTest extends FunSuite:
     )
   }
 
+  test("A new window gets the file and the line to open, and reads them back") {
+    val file = java.nio.file.Path.of("/p/src/app.txt")
+    val more = NewWindow.at(file, Some(12))
+    assertEquals(NewWindow.command("java", Nil, "a.jar", "forge.Main", "/p", more).takeRight(3), Seq("/p") ++ more)
+    assertEquals(NewWindow.at(Seq("/p") ++ more), Some(file -> Some(12)))
+    assertEquals(NewWindow.at(Seq("/p") ++ NewWindow.at(file, None)), Some(file -> None))
+    assertEquals(NewWindow.at(Seq("/p", "--line=3")), None)
+  }
+
   test("Each project keeps its own tabs, whatever another window saved after it") {
     val prefs = java.util.prefs.Preferences.userRoot().node("aivrelon-test-" + System.nanoTime())
     try

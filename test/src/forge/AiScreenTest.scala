@@ -178,3 +178,36 @@ class AiScreenTest extends UiSuite:
     assert(on(said(view, "Tests are not allowed, so no check runs. Apply has not run")))
     on(screen.close())
   }
+
+  test("a message and a setting go onto what another view saved, and a full dialog still shows the new turn") {
+    val root = Files.createTempDirectory("aivrelon-ai-screen").toRealPath()
+    val store = Pipeline.Store(root)
+    val started = Pipeline.local("Add search to the settings")
+    val full = (1 until ChatHistory.most).foldLeft(started)((run, n) =>
+      Pipeline.talk(run, ChatTurn.Role.Agent, "turn " + n)
+    )
+    store.save(full)
+    val screen = on(AiScreen.Screen(root, Played()))
+    val view = shown(screen.node)
+    waitFor("the task is shown")(said(view, "Add search to the settings"))
+    // The pipeline window writes a message meanwhile: this screen still shows the run without it.
+    store.save(Pipeline.message(full, "From the window"))
+
+    on(area(view, "Message").setText("From the screen"))
+    press(view, "Send")
+    def bubble(text: String) = nodes(view).exists {
+      case one: javafx.scene.layout.VBox => one.getAccessibleText == text
+      case _                             => false
+    }
+    waitFor("both messages are saved")(store.find(started.id).exists(_.chat.map(_.text).takeRight(2) ==
+      Vector("From the window", "From the screen")))
+    assertEquals(store.find(started.id).get.chat.size, ChatHistory.most)
+    waitFor("the dialog shows the new turn")(bubble("You: From the screen") && bubble("You: From the window"))
+
+    store.save(Pipeline.message(store.find(started.id).get, "Again from the window"))
+    on(nodes(view).collectFirst { case box: javafx.scene.control.CheckBox => box }.get.fire())
+    waitFor("the setting is saved onto the latest run")(store.find(started.id).exists(run =>
+      run.allowTests && run.chat.last.text == "Again from the window"
+    ))
+    on(screen.close())
+  }

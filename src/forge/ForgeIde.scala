@@ -264,6 +264,7 @@ final class ForgeIde extends Application,
     fromArgs.orElse(last.map(_.project)) match
       case Some(dir) =>
         restoring = last
+        if fromArgs.nonEmpty then jumpOnOpening(dir, startArgs)
         openProject(dir)
       case None =>
         available.headOption.foreach(openFile)

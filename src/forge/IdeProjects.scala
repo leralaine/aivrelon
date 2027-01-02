@@ -82,7 +82,8 @@ private[forge] trait IdeProjects:
         Vector(ButtonType.CANCEL, newWindow, here)
       )
       if choice == newWindow then
-        openInNewWindow(dir)
+        // A waiting Open in IDE goes with the folder: the new window opens the file at its line.
+        openInNewWindow(dir, jumpElsewhere(dir))
         return
       if choice != here then return
     projectButton.setDisable(true)
@@ -107,11 +108,11 @@ private[forge] trait IdeProjects:
     )
 
   /** Starts one more window of this program on the folder. The current window is not touched. */
-  private[forge] def openInNewWindow(dir: Path): Unit =
+  private[forge] def openInNewWindow(dir: Path, more: Seq[String] = Nil): Unit =
     // The packaged app is started by its launcher. A run from the sources repeats the same java command with the folder added:
     // the JVM options, the class path and the main class of this run are all that is needed.
     val command: Option[Seq[String]] =
-      Option(System.getProperty("jpackage.app-path")).map(app => Seq(app, dir.toString))
+      Option(System.getProperty("jpackage.app-path")).map(app => Seq(app, dir.toString) ++ more)
         .orElse {
           val javaExe = Paths.get(
             System.getProperty("java.home"),
@@ -126,7 +127,8 @@ private[forge] trait IdeProjects:
             java.lang.management.ManagementFactory.getRuntimeMXBean.getInputArguments.asScala.toSeq,
             classpath,
             main,
-            dir.toString
+            dir.toString,
+            more
           )
         }
     command match
@@ -989,8 +991,8 @@ private[forge] trait IdeProjects:
   private[forge] val memoryHistory = MemoryHistory()
   private[forge] val diagnosticsWatcher = Threads.scheduled("memory-monitor")
 
+  private[forge] def startArgs: Vector[String] = Option(getParameters).toVector.flatMap(_.getRaw.asScala)
+
   /** The first argument that is an existing folder, as another window of this program is started with one. */
   private[forge] def startFolder: Option[Path] =
-    Option(
-      getParameters
-    ).toVector.flatMap(_.getRaw.asScala).flatMap(raw => Try(Path.of(raw)).toOption).find(Files.isDirectory(_))
+    startArgs.flatMap(raw => Try(Path.of(raw)).toOption).find(Files.isDirectory(_))
