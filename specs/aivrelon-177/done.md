@@ -54,6 +54,11 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   plugin shown as NeedsApproval) and `AppLocalTaskTest` (the project did not open in time). Both passed when run alone
   on this branch right after, and `AppCatalogTest` passed on `origin/main` and `origin/aivrelon-173`; another
   session's tests were running at the same time, and they share the Java preferences where plugin consents are kept.
+- After the review rounds, `scripts/check.sh --all` on 845acd1 (182 suites): all passed but `ModelCommandTest` (the
+  window did not open in time) and `SettingsTest` (a preference read back); both passed alone right after. Another
+  session ran `check.sh --all` without the shared lock at the same time. The earlier runs of the rounds failed in the
+  same way only in `LaunchTest`, `AppLocalTaskTest`, `AppPackWindowTest` and `PluginTest`, each green alone.
+- Linux CI on GitHub: green on 845acd1.
 
 ## Review
 
@@ -114,6 +119,9 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   second one fails without the fix); checked with `scripts/check.sh PipelineWorkTest OpenSpecTest SpecAdaptersTest`.
 
 ## Not checked or not done
+
+- Codex did not review the last two commits, bfb479f (round 11) and 845acd1 (round 12): the connector answered that
+  its usage limit for reviews was reached. Every thread it opened, 24 in 12 rounds, is answered and resolved.
 
 - Not seen on screen: the Workbench was opened only by `ProposalPassportWindowTest` on `AppSuite`.
 - No real AI and no real OpenSpec, Spec Kit or Kiro program was run; the formats come from their sources and documents.
