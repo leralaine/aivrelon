@@ -55,7 +55,9 @@ Checks:
   `RunScopeTest` ran the real macOS sandbox: a write beside the copy failed and was named.
 - `sandbox-exec` with the profile of aivrelon's check recipe around `scripts/check.sh Recipes`: exit 0 (the warm build
   server and the caches work inside it).
-- `scripts/check.sh` (related suites) and `scripts/check.sh --all` under the shared lock: see below.
+- `scripts/check.sh --all` under the shared lock on b36b13b: exit 0, 182 suites, 15 skipped. (A first run on 8cde42c had
+  one failure in `NewWindowTest`, in session memory kept in Java prefs: another session's tests wrote the prefs at the
+  same time. It passed when run alone, and passed again in the full run above.)
 
 Codex review of 8cde42c (three remarks, all fixed): approval per recipe instead of the whole file; writable folders
 made before the sandbox starts; the task's accepted scope enforced for recipe checks.
