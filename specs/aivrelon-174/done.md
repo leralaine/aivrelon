@@ -48,6 +48,11 @@ Checks that ran:
 - After the Codex review: `scripts/check.sh PipelineTest AiScreenTest NewWindowTest PipelineWindowTest AppAiModeTest`
   passed (AiScreenTest: a message and Allow tests saved onto what another view saved, the new turn of a full dialog
   shown; PipelineTest: a wish is shared by one project's views and no other project's).
+- After the Codex review, `scripts/check.sh --all` under the shared lock: 181 suites, 15 skipped, 304 s; 3 tests
+  failed, all of them Java Preferences writes read back (`ProjectTest` history and local profile, `LaunchTest`
+  services), while test processes of other sessions ran on the machine (and a targeted run of aivrelon-182). None of
+  them touches this change. Run alone again, `ProjectTest` passed; `LaunchTest` failed again while another session's
+  full run was going. Linux CI is the clean full run for this push.
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:
