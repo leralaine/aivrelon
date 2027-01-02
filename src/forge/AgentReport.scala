@@ -116,10 +116,14 @@ object AgentReport:
         }._1
         math.max(0L, at - start - working)
       }
-      // Passed when one of its agents passed every check of the last version it was checked at, each check by its last
-      // result: of a battle, the best contender; of a pipeline, its tests and every check of the pull request.
+      // Passed when every check of the last version it was checked at passed, each check by its last result: of a
+      // pipeline, its tests and every check of the pull request, whichever model made that version. Contenders side by
+      // side (a battle) are judged apart: the task passed when the best of them did.
       val checks = entries.filter(_.kind == "checked")
-      val checked = Option.when(checks.nonEmpty)(checks.groupBy(_.tag.agent).values.exists(passedLast))
+      val checked = Option.when(checks.nonEmpty)(
+        if checks.forall(_.tag.role == "contender") then checks.groupBy(_.tag.agent).values.exists(passedLast)
+        else passedLast(checks)
+      )
       val asked = entries.filter(one => one.kind == "clarified" && one.time >= from).map(_.count).sum
       name -> Task(person, checked, asked)
     }.toMap

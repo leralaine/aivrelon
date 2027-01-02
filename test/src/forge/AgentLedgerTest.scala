@@ -311,3 +311,11 @@ class AgentLedgerTest extends munit.FunSuite:
     val later = AgentReport.of(AgentLedger.entries(root), 0, 100_000, AgentReport.By.Process)
     assertEquals(later.rows.find(_.key == "pipeline").map(_.checksWords), Some("1 of 1 (100%)"))
   }
+
+  test("a pipeline redone with another model is judged by its latest version, whoever made the earlier one") {
+    val root = folder()
+    AgentLedger.checked(root, Tag("issue-3", "pipeline", "Claude", "implementer"), true, "1111111111", "tests", at = 1)
+    AgentLedger.checked(root, Tag("issue-3", "pipeline", "Codex", "implementer"), false, "", "tests", at = 2)
+    val report = AgentReport.of(AgentLedger.entries(root), 0, 10, AgentReport.By.Process)
+    assertEquals(report.rows.find(_.key == "pipeline").map(_.checksWords), Some("0 of 1 (0%)"))
+  }
