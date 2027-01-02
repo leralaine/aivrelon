@@ -30,6 +30,19 @@ Checks:
 - `scripts/check.sh --all` (under the shared lock): 178 suites, one failure, `AppAgentChatTest.beforeAll` ("the
   project is opened" timed out) while other sessions ran tests beside it: the known loss of shared Java preferences.
   All 24 `App*Test` suites then ran alone under the lock: passed. Linux CI on the pushed commit: passed.
+- After the review rounds, `scripts/check.sh --all` again (19b2491, under the lock): 178 suites, seven failures, all
+  in suites that keep shared Java preferences (`AppTabsTest`, `AppFindTest`, `AppPackWindowTest`,
+  `ProposalPassportWindowTest` waiting for "the project is opened", two of `PluginTest`, `SessionMemoryTest`) while
+  other sessions ran tests. Those six suites then ran alone under the lock: passed. Linux CI on 19b2491: passed.
+
+Review (ChatGPT Codex connector), six rounds with findings, all fixed with tests; the seventh (19b2491) found none:
+
+- a test added to a part already locked is locked too; Allow weaker checks allows only the weakening shown;
+- assertions are compared whole over several lines and with chained matchers (`expect(got)` / `.toBe(4)`);
+- a test flaky on the task must pass three runs in a row, each run passing whole, before it counts again; the
+  passport marks a test flaky whether it turned from fail to pass or from pass to fail;
+- the budget is checked after an answer and before the commit; Stop during the second opinion commits nothing;
+- a retry that broke or found a dependency missing gives the kind; an allowed skip is not asked about again.
 
 Not checked, and limits of the approach:
 
