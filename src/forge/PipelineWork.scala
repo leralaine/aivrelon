@@ -68,15 +68,8 @@ final class PipelineWork(
   private def identities(stage: Stage, copy: Path, place: SpecFormats.Layout, run: Run): Vector[String] =
     if stage != Stage.Propose || SpecFormats.adapter(place.format).literal then Vector.empty
     else
-      SpecFormats.remember(
-        copy,
-        place.format,
-        reading =>
-          reading.document.startsWith(place.folder + "/") ||
-            reading.requirements.exists(_.criteria.exists(c =>
-              c.origin.nonEmpty && place.folder.endsWith("/" + c.origin)
-            ))
-      )
+      val mine = PipelineWork.ownCapabilities(copy, place)
+      SpecFormats.remember(copy, place.format, reading => mine(reading.name) || PipelineWork.owns(place, reading))
 
   /** The working copy of the task: made once, from the default branch of the remote when there is one. */
   private def prepare(progress: Progress): Either[String, Path] =
@@ -721,10 +714,23 @@ object PipelineWork:
   /** The question of a stage: the issue, what earlier stages wrote, the remarks that must be answered and the files. */
   /** The features of the requirements of this task: in its folder, or changed by its OpenSpec change. */
   private[forge] def taskFeatures(copy: Path, place: SpecFormats.Layout): Vector[SpecFormats.Feature] =
+    val mine = ownCapabilities(copy, place)
     Try(SpecFormats.read(copy, place.format)).getOrElse(Vector.empty).filter(feature =>
-      feature.document.startsWith(place.folder + "/") ||
+      mine(feature.name) || feature.document.startsWith(place.folder + "/") ||
         feature.criteria.exists(c => c.origin.nonEmpty && place.folder.endsWith("/" + c.origin))
     )
+
+  /** Whether a reading is of this task: its document is in the task's folder, or a criterion comes from its change. */
+  private[forge] def owns(place: SpecFormats.Layout, reading: SpecFormats.Reading): Boolean =
+    reading.document.startsWith(place.folder + "/") ||
+      reading.requirements.exists(_.criteria.exists(c => c.origin.nonEmpty && place.folder.endsWith("/" + c.origin)))
+
+  /** The capabilities an OpenSpec change of this task has a delta for, also one that only renames or removes, and one
+    * another active change shows last.
+    */
+  private[forge] def ownCapabilities(copy: Path, place: SpecFormats.Layout): Set[String] =
+    if place.format != SpecFormats.Format.OpenSpec then Set.empty
+    else Try(OpenSpec.deltas(copy, place.folder.split('/').last).map(_._1).toSet).getOrElse(Set.empty)
 
   def prompt(
     run: Run,

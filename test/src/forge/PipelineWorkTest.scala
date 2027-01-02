@@ -675,6 +675,36 @@ class PipelineWorkTest extends munit.FunSuite:
     assertEquals(feature.file, copy.resolve("openspec/changes/issue-7/specs/count/spec.md"))
   }
 
+  test("F5: a task that only renames keeps the record of its capability, though another change shows it last") {
+    val (bare, _) = project(remote = false)
+    val root = withFiles(
+      bare,
+      "openspec/specs/count/spec.md" ->
+        "# count Specification\n\n## Purpose\n\nCounting.\n\n## Requirements\n\n### Requirement: Count\nThe app SHALL say one.\n\n#### Scenario: One\n- **WHEN** it starts\n- **THEN** it says one\n",
+      "openspec/changes/zz-later/specs/count/spec.md" ->
+        "## ADDED Requirements\n\n### Requirement: Stop\nThe app SHALL stop.\n\n#### Scenario: Stopped\n- **WHEN** asked\n- **THEN** it stops\n"
+    )
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("openspec/changes/issue-7/explore.md" -> "app.txt holds it\n")()
+      else if asked.contains("Propose.") then
+        changes(
+          "openspec/changes/issue-7/proposal.md" -> "## Why\n\nA clearer name.\n\n## What Changes\n\n- Rename\n",
+          "openspec/changes/issue-7/tasks.md" -> "## 1. Name\n\n- [ ] 1.1 Rename\n",
+          "openspec/changes/issue-7/specs/count/spec.md" ->
+            "## RENAMED Requirements\n- FROM: `### Requirement: Count`\n- TO: `### Requirement: Counting`\n"
+        )()
+      else changes("src/app.txt" -> "one\n", "openspec/changes/issue-7/done.md" -> "done\n")()
+    }
+    val work = PipelineWork(root, () => Some(ai), () => None, tasks, pause = _ => (), check = passing)
+    var run = Pipeline.create(issue, "").copy(allowTests = true)
+    run = Pipeline.drive(Pipeline.trust(run, Stage.Propose, true), work, _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
+    val copy = run.copy.get
+    val proposed = git(copy, "log", "--name-only", "--format=").linesIterator.toVector
+    assert(proposed.contains(".aivrelon/specs/openspec/count/identity.json"), proposed.toString)
+  }
+
   test("F5: with a record of identities that cannot be read, Apply asks no AI for tests that would link to it") {
     val (bare, _) = project(remote = false)
     val root = withFiles(

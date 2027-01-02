@@ -108,6 +108,10 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   `Problems.noteOnce`; a criterion of a Kiro bugfix spec was read by its first line only — indented lines go on it as
   in the requirements. Both fixed with tests; checked with `scripts/check.sh KiroTest OpenSpecTest SpecAdaptersTest
   SpecKitTest PassportTest`.
+- Codex, round 12 (commit b570697): a change through aivrelon wrote a new delta over one that could not be read — it
+  now refuses it; a task whose change only renamed or removed, on a capability another change showed last, left its
+  record out of its commit — the task's capabilities now come from its own delta files. Both fixed with tests (the
+  second one fails without the fix); checked with `scripts/check.sh PipelineWorkTest OpenSpecTest SpecAdaptersTest`.
 
 ## Not checked or not done
 

@@ -485,3 +485,15 @@ class OpenSpecTest extends munit.FunSuite:
     assert(again.left.exists(_.contains("changes/cart/specs/other/spec.md cannot be read")), again.toString)
     assertEquals(Files.readString(spec), auth)
   }
+
+  test("a change through aivrelon refuses a delta of the task that cannot be read, and leaves it as it is") {
+    val root = project()
+    val id = feature(root, "auth").criteria.find(_.title == "Sign out").get.id
+    val delta = root.resolve("openspec/changes/later/specs/auth/spec.md")
+    Files.createDirectories(delta.getParent)
+    val broken = Array[Byte](0xc3.toByte, 0x28, 0x0a)
+    Files.write(delta, broken)
+    val done = SpecFormats.change(root, "auth", id, "- **WHEN** the person logs out\n- **THEN** it ends", Some("later"))
+    assert(done.left.exists(_.contains("cannot be read")), done.toString)
+    assertEquals(Files.readAllBytes(delta).toVector, broken.toVector)
+  }

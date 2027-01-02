@@ -473,7 +473,11 @@ object OpenSpec extends SpecFormats.Adapter:
         changed <- replaced(block)
         fresh = if source == requirement then changed else changed.renamed(requirement)
         name = s"openspec/changes/$change/specs/${reading.name}/spec.md"
-        _ <- SpecFormats.text(root.resolve(name)) match
+        // A delta that cannot be read is not missing: a new one would write over its other changes.
+        now <- SpecFormats.contents(root.resolve(name)).left.map(problem =>
+          s"$name cannot be read: ${Problems.text(problem)}"
+        )
+        _ <- now match
           case None =>
             val proposal = s"openspec/changes/$change/proposal.md"
             val made =
