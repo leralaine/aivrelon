@@ -349,6 +349,17 @@ object PipelineWindow:
         Option.when(step.stage == Stage.Apply && run.pull > 0)(s"Pull request #${run.pull}: ${run.pullUrl}"))
         .mkString("\n\n")
 
+    // What the last question of the chosen stage carried (F6), rebuilt only when it changes so that an open list stays.
+    val contextBox = VBox(4)
+    contextBox.setAccessibleText("Context of the chosen stage")
+    var contextShown = Option.empty[(String, Stage, Option[SentContext])]
+    def showContext(run: Run): Unit =
+      val now = (run.id, chosen, run.step(chosen).context)
+      if !contextShown.contains(now) then
+        contextShown = Some(now)
+        contextBox.getChildren.clear()
+        now._3.foreach(ContextView.toggle(_, contextBox))
+
     def show(run: Run): Unit =
       val now = steer(run)
       shown = Some(now)
@@ -360,6 +371,7 @@ object PipelineWindow:
         Option.when(at > 0)(Ui.label("→", "workflow-arrow"): Node).toVector :+ box(now, step)
       ).asJava)
       detail.setText(about(now, now.step(chosen)))
+      showContext(now)
       journal.setText(now.journal.takeRight(200).map(one =>
         s"${FlightRecorder.when(FlightRecorder.Event(one.time, "", ""))} ${one.stage}: ${one.text}"
       ).mkString("\n"))
@@ -491,6 +503,7 @@ object PipelineWindow:
       scroll,
       gate,
       detail,
+      contextBox,
       Ui.row(go, halt, copy, pull, merge, Ui.space(), allow, Ui.label("Bots' review, minutes:", "muted"), minutes),
       journal,
       Ui.label(

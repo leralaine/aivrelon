@@ -270,6 +270,18 @@ to read a file, list a folder or search the project, up to 12 times for one mess
 Inside the project this needs no permission while code access is on. A path outside the
 project, or a link that leads out of it, is read only after you allow it.
 
+**What the AI saw.** Every request of the assistant and of the pipeline carries the project's rules: `AGENTS.md`, and
+`CLAUDE.md` with the files it includes by `@path` (inside the project, five levels deep). Rules longer than 40,000
+characters keep their beginning and end with a mark, never dropped silently; an include that is missing or leads out
+of the project is named. Before anything goes out, what looks like a password, a key or a token is replaced by
+`[secret removed]`. Under each answer, **Context · …** opens the list of what its request carried: the rules, the files
+with their version (Git's blob id of the text sent), the part of the dialog, the terminal output and other parts you
+allowed, each marked when it was shortened, left out (with the reason) or had secrets removed (their kind and line,
+never the value). The list is kept with the answer in `.aivrelon/chat.json`. Actions you approved (a command, an
+edit, a reading outside the project) stay in every later request, also when the dialog grew past its limit or you
+changed the model. When an answer marks `Fact: … (path:line)` and `Assumption: …`, they are listed under it: a fact
+whose file and line are in the project opens there, one that is not is shown as unproved.
+
 ## Run files and services
 
 Drag the edges of the project pane, AI assistant or console to resize them.
@@ -407,6 +419,11 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
   sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
   apply, so start only from an issue you trust.
+  Every question of a stage carries the project's rules, where the task stands (the stages you approved, the remarks
+  answered and the last check that did not pass, kept through Redo and a restart) and the task's criteria from
+  `specs/<branch>/requirements.md`; a file that does not fit is left out with a mark, never cut. **Context · …** under
+  the stage's text lists what its last question carried. Explore and propose mark facts with their place and
+  assumptions; the stage's words say how many facts were proved.
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

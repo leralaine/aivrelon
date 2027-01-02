@@ -1,0 +1,48 @@
+# aivrelon-176: done
+
+What changed (requirements in `requirements.md`):
+
+- R-1 (roadmap R-0.2). `ProjectRules` finds `AGENTS.md` and `CLAUDE.md` with its `@path` includes (outside code, inside
+  the project, five levels, each file once; the top of the Git repository when the project folder has none). They go
+  with every request of the assistant (chat and debug agent) and of every pipeline stage, first after the instructions.
+  Above 40,000 characters each file keeps a fair share, its beginning and end with a mark; a missing include, one that
+  leads out of the project or into the home folder is named in the request and in the list.
+- R-2 (R-6.1). `SentContext` is the list of what one request carried; `ContextPack` builds the request text and the
+  list together. Each part has its kind, name, version (Git's blob id of the text), size and fit (whole, shortened,
+  left out) with the reason. The assistant keeps it with every answer in `.aivrelon/chat.json`; readings of files keep
+  the file and its version, so the list names the files read in the dialog and marks those whose reading fell out of
+  the dialog. A pipeline stage keeps the list of its last question in the run (`Step.context`). `ContextView` is one
+  reusable component: the **Context · …** button under an answer, and under the stage's text in the Issue to Pull
+  Request window. The pipeline no longer drops a file that does not fit silently: it is left out with a mark in the
+  question and in the list, never cut (the AI writes whole files back).
+- R-3 (R-6.2). The assistant and the Explore and Propose stages are told to write `Fact: … (path:line)` and
+  `Assumption: …`. `PlanMarks` reads them and proves a fact by its file and line in the project. Under an answer they
+  are listed (a proved fact opens its place, an unproved one says why); a stage's words and journal say how many facts
+  were proved, which were not, and how many assumptions.
+- R-4 (R-6.3). `SecretFilter` (the patterns of aivrelon-105's `SecretLook` and the Flight Recorder) replaces keys,
+  private key blocks, passwords in addresses, bearer tokens, quoted secrets, secret variables and settings by
+  `[secret removed]` in every part, the dialog included. The list names each removal by kind and line. A pipeline
+  answer that gives back a line with the mark unchanged gets the value back (`SecretFilter.restore`); one that changed
+  such a line goes back to the AI, so a secret is never overwritten by the mark.
+- R-5 (R-6.4). Every pipeline question carries "Where the task stands", built from the run alone: stages the person
+  approved (with the time), cleared stages, the person's remarks and how they were settled, and the first check that
+  did not pass, with "go on from this check" first. The last failed check is kept in `Step.failed`, through Redo and a
+  restart, and cleared when a check passes. The assistant keeps the actions the person approved ("Approved: …" turns)
+  in every request, also past the dialog's limits (up to 50 beyond the last 200 messages are kept in the file).
+
+Checks:
+
+- `scripts/check.sh ProjectRulesTest SentContextTest AgentChatTest PipelineTest PipelineWorkTest PipelineWindowTest`
+  — passed.
+- `scripts/check.sh AppContextViewTest AppAgentChatTest AppAgentChatRestoreTest` — passed (one earlier run of the three
+  together failed in `AppAgentChatRestoreTest.beforeAll`, "the project is opened", while other sessions ran their full
+  suites; it passed alone and together on the next runs).
+- `scripts/check.sh --all` — see the PR.
+
+Not checked or left for later:
+
+- The real window was not opened (AGENTS.md rule 5); the Context view was checked on `AppSuite` and by its text.
+- Decisions of a local task (aivrelon-173, not merged yet) are not in "Where the task stands": when it lands, its
+  `run.decisions` should be added to `PipelineWork.standing` and its dialog (`run.chat`) recorded as a `Dialog` part.
+- The Battle, the arena and `--cli`/`--mcp` do not send project rules; F6 names the assistant and the pipeline.
+- Criteria are those of the task's own `specs/<branch>/requirements.md`; the assistant has no task and sends none.
