@@ -178,4 +178,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-178](aivrelon-178/spec.md) | Run scope, project recipes and Build and restart | Ready for review |
 | [aivrelon-179](aivrelon-179/spec.md) | Changes by meaning: accept a group, reject another | Ready for review |
 | [aivrelon-180](aivrelon-180/spec.md) | Locked criteria and limits of automatic fixing (F1, F8) | Ready for review |
-| [aivrelon-183](aivrelon-183/spec.md) | Swarm: one feature split between many agents | In progress |
+| [aivrelon-183](aivrelon-183/spec.md) | Swarm: one feature split between many agents (F10) | Ready for review |

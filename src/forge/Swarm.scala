@@ -112,7 +112,8 @@ object Swarm:
           named = words("criteria")
           _ <- Either.cond(named.forall(criterion(_).nonEmpty), (), s"Subtask $id names a criterion the feature lacks")
           bad = files.filter(file =>
-            file.isEmpty || file.startsWith("/") || file.contains(":") || file.split('/').exists(p => p == ".." || p.startsWith("."))
+            file.isEmpty || file.startsWith("/") || file.contains(":") ||
+              file.split('/').exists(p => p == ".." || p.startsWith("."))
           )
           _ <- Either.cond(bad.isEmpty, (), s"Subtask $id names files outside the project: ${bad.mkString(", ")}")
           _ <- Either.cond(!kind.writes || files.nonEmpty, (), s"Subtask $id writes but names no file")
@@ -183,6 +184,11 @@ object Swarm:
   case class Supply(workers: Int = 3, tokens: Long = 200, minutes: Long = 60):
     require(workers >= 1 && workers <= 16, "Between 1 and 16 workers at once")
     require(tokens >= 1 && minutes >= 1, "A supply needs tokens and minutes")
+
+  object Supply:
+    /** The supply of a task's limits (F8): its thousands of tokens and its minutes. */
+    def of(limits: Guards.Limits, workers: Int = 3): Supply =
+      Supply(workers, limits.tokens.toLong.max(1), limits.minutes.toLong.max(1))
 
   enum State(val title: String):
     case Pending extends State("Waiting")
@@ -263,8 +269,8 @@ object Swarm:
       Some(s"the supply of ${board.supply.minutes} minutes is spent")
     else None
 
-  /** The parts that may start now: waiting, with every need done, sharing no file with a running part or with one
-    * that starts before them, within the workers of the supply.
+  /** The parts that may start now: waiting, with every need done, sharing no file with a running part or with one that
+    * starts before them, within the workers of the supply.
     */
   def ready(board: Board): Vector[Part] =
     val done = board.parts.filter(_.state == State.Done).map(_.id).toSet
@@ -301,13 +307,20 @@ object Swarm:
         Option.when(conflict.nonEmpty)(
           "A merge stopped on a conflict in: " + conflict.mkString(", ") + ". Resolve the conflict marks in them."
         ) ++ Vector("The board:") ++ listed("Subtasks:", others)((id, role, state) => s"  $id ($role): $state") ++
-        listed("Facts:", facts)(one => s"  - ${one.text} (${one.by}${if one.source.isEmpty then "" else ", " + one.source})") ++
+        listed("Facts:", facts)(one =>
+          s"  - ${one.text} (${one.by}${if one.source.isEmpty then "" else ", " + one.source})"
+        ) ++
         listed("Decisions of the person:", decisions)(one => s"  - ${one.question}: ${one.answer}")).mkString("\n")
 
   /** What a worker brings back: words about it, facts for the board, findings of a reviewer, and the tokens it spent.
     * The files it wrote are in its copy.
     */
-  case class Report(words: String, facts: Vector[Fact] = Vector.empty, findings: Vector[Guards.Finding] = Vector.empty, tokens: Long = 0)
+  case class Report(
+    words: String,
+    facts: Vector[Fact] = Vector.empty,
+    findings: Vector[Guards.Finding] = Vector.empty,
+    tokens: Long = 0
+  )
 
   /** One worker of a role. It changes files only in `brief.copy`, and is told to stop by `stopped`. */
   trait Worker:
@@ -331,7 +344,9 @@ object Swarm:
       if !Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS) then Vector.empty
       else
         scala.util.Using.resource(Files.list(folder))(_.iterator.asScala.toVector)
-          .filter(file => file.getFileName.toString.endsWith(".json") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+          .filter(file =>
+            file.getFileName.toString.endsWith(".json") && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+          )
           .flatMap(file => Try(Store.read(Files.readString(file, UTF_8))).toOption)
           .sortBy(-_.created)
     }
@@ -478,7 +493,9 @@ object Swarm:
         ),
         objects("facts").map(f => Fact(str(f, "text"), str(f, "by"), str(f, "source"), num(f, "time"))),
         objects("decisions").map(d => Decision(str(d, "question"), str(d, "answer"), num(d, "time"))),
-        objects("findings").map(f => Guards.Finding(str(f, "criterion"), str(f, "file"), str(f, "reproduce"), str(f, "problem"))),
+        objects("findings").map(f =>
+          Guards.Finding(str(f, "criterion"), str(f, "file"), str(f, "reproduce"), str(f, "problem"))
+        ),
         Option(o.getAsJsonObject("check")).map(c =>
           Check(
             str(c, "revision"),
@@ -513,5 +530,6 @@ object Swarm:
         s"Findings of the reviewers (${board.findings.size}):" +: board.findings.map(one =>
           s"  ${one.criterion} in ${one.file}: ${one.problem}"
         )
-    (Vector(s"Integration branch ${board.branch} at ${board.revision.take(10)}", check, "Parts:") ++ parts.map("  " + _) ++
+    (Vector(s"Integration branch ${board.branch} at ${board.revision.take(10)}", check, "Parts:") ++
+      parts.map("  " + _) ++
       findings ++ Vector("Publishing stays a step of its own.")).mkString("\n")

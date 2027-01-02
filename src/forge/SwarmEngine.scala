@@ -40,8 +40,10 @@ final class SwarmEngine(
 
   private def git(folder: Path) = VersionControl(folder, Vcs.Git)
 
-  /** Told after every change of a board, on the thread that made it. */
-  def listen(listener: Board => Unit): Unit = lock.synchronized { listeners :+= listener }
+  /** Told after every change of a board, on the thread that made it. Gives what ends the listening. */
+  def listen(listener: Board => Unit): () => Unit =
+    lock.synchronized { listeners :+= listener }
+    () => lock.synchronized { listeners = listeners.filterNot(_ eq listener) }
 
   def board(id: String): Option[Board] = lock.synchronized {
     boards.get(id).orElse(store.read(id).map { found =>
@@ -66,10 +68,15 @@ final class SwarmEngine(
   // ---------------------------------------------------------------- the plan
 
   /** The coordinator splits the feature into subtasks. With fewer than two independent ones, the board holds one
-    * subtask for one agent and says so. `task` is the local task the swarm works for: its decisions and the scope of its
-    * checks come with it.
+    * subtask for one agent and says so. `task` is the local task the swarm works for: its decisions and the scope of
+    * its checks come with it.
     */
-  def plan(feature: String, supply: Supply, task: Option[Pipeline.Run] = None, branch: String = ""): Either[String, Board] =
+  def plan(
+    feature: String,
+    supply: Supply,
+    task: Option[Pipeline.Run] = None,
+    branch: String = ""
+  ): Either[String, Board] =
     for
       spec <- Specs.read(root).find(_.name == feature).toRight(s"No feature $feature in specs/")
       _ <- Either.cond(spec.requirements.exists(_.criteria.nonEmpty), (), s"$feature has no criteria to split by")
@@ -78,7 +85,8 @@ final class SwarmEngine(
       rules = projectRules(root)
       (said, tokens) <- coordinator(Swarm.coordination(spec, tasksText, files, rules))
       plan <- Swarm.plan(spec, said)
-      name = if branch.isBlank then s"swarm-$feature-${java.lang.Long.toString(clock(), 36).takeRight(4)}" else branch.trim
+      name =
+        if branch.isBlank then s"swarm-$feature-${java.lang.Long.toString(clock(), 36).takeRight(4)}" else branch.trim
       _ <- Either.cond(
         name.matches("[A-Za-z0-9][A-Za-z0-9._/-]{0,99}") && !name.contains("..") && !name.endsWith(".lock"),
         (),
@@ -107,7 +115,11 @@ final class SwarmEngine(
       )
       lock.synchronized { boards += id -> made }
       store.save(made)
-      FlightRecorder.record(root, "swarm", s"$id planned: ${made.parts.size} parts" + (if made.swarmed then "" else ", one agent"))
+      FlightRecorder.record(
+        root,
+        "swarm",
+        s"$id planned: ${made.parts.size} parts" + (if made.swarmed then "" else ", one agent")
+      )
       made
 
   private def known(folder: Path): Vector[String] =
@@ -122,7 +134,8 @@ final class SwarmEngine(
       case text                          => text
 
   /** A new supply, for the next start. */
-  def supply(id: String, supply: Supply): Board = update(id)(board => Swarm.note(board.copy(supply = supply), s"supply: $supply"))
+  def supply(id: String, supply: Supply): Board =
+    update(id)(board => Swarm.note(board.copy(supply = supply), s"supply: $supply"))
 
   // ---------------------------------------------------------------- running
 
@@ -159,7 +172,8 @@ final class SwarmEngine(
               spent = board.spent,
               reached = "",
               parts = board.parts.map(part =>
-                if part.state == State.Left || part.state == State.Stopped then part.copy(state = State.Pending, words = "")
+                if part.state == State.Left || part.state == State.Stopped then
+                  part.copy(state = State.Pending, words = "")
                 else part
               )
             ),
@@ -176,21 +190,26 @@ final class SwarmEngine(
               update(id)(board =>
                 val waiting = board.parts.filterNot(one => one.state == State.Done || one.state == State.Dropped)
                 Swarm.note(
-                  board.copy(parts = board.parts.map(part =>
-                    if part.state != State.Pending then part
-                    else
-                      val open = part.subtask.needs.filterNot(need => board.part(need).exists(_.state == State.Done))
-                      part.copy(words = if open.isEmpty then part.words else "waits for " + open.mkString(", "))
-                  )),
-                  s"stopped with ${waiting.size} parts not in: " + waiting.map(one => s"${one.id} ${one.state.title.toLowerCase}").mkString(", ")
+                  board.copy(parts =
+                    board.parts.map(part =>
+                      if part.state != State.Pending then part
+                      else
+                        val open = part.subtask.needs.filterNot(need => board.part(need).exists(_.state == State.Done))
+                        part.copy(words = if open.isEmpty then part.words else "waits for " + open.mkString(", "))
+                    )
+                  ),
+                  s"stopped with ${waiting.size} parts not in: " +
+                    waiting.map(one => s"${one.id} ${one.state.title.toLowerCase}").mkString(", ")
                 )
               )
       finally
-        lock.synchronized {
+        val told = lock.synchronized {
           driving -= id
           stopping -= id
           lock.notifyAll()
+          listeners
         }
+        board(id).foreach(ended => told.foreach(_(ended)))
 
   private enum Step:
     case Start(parts: Vector[Part])
@@ -203,9 +222,12 @@ final class SwarmEngine(
       val step = lock.synchronized {
         val now = board(id).get
         if stopping(id) then
-          val stopped = now.copy(parts = now.parts.map(part =>
-            if part.state == State.Pending then part.copy(state = State.Stopped, words = "not started: stopped") else part
-          ))
+          val stopped = now.copy(parts =
+            now.parts.map(part =>
+              if part.state == State.Pending then part.copy(state = State.Stopped, words = "not started: stopped")
+              else part
+            )
+          )
           if stopped != now then saveLocked(stopped)
           if now.running.isEmpty then Step.End else Step.Wait
         else
@@ -214,7 +236,8 @@ final class SwarmEngine(
               val left = now.copy(
                 reached = why,
                 parts = now.parts.map(part =>
-                  if part.state == State.Pending then part.copy(state = State.Left, words = "not started: " + why) else part
+                  if part.state == State.Pending then part.copy(state = State.Left, words = "not started: " + why)
+                  else part
                 )
               )
               if left != now then saveLocked(Swarm.note(left, s"no new workers: $why; ${left.left.size} subtasks left"))
@@ -223,9 +246,11 @@ final class SwarmEngine(
               val go = Swarm.ready(now)
               if go.nonEmpty then
                 val ids = go.map(_.id).toSet
-                saveLocked(now.copy(parts = now.parts.map(part =>
-                  if ids(part.id) then part.copy(state = State.Running, words = "working") else part
-                )))
+                saveLocked(now.copy(parts =
+                  now.parts.map(part =>
+                    if ids(part.id) then part.copy(state = State.Running, words = "working") else part
+                  )
+                ))
                 Step.Start(go)
               else if now.running.isEmpty then Step.End
               else Step.Wait
@@ -271,7 +296,10 @@ final class SwarmEngine(
         entry.foreach(one =>
           queue.foreach(_.finish(
             one,
-            outcome.fold(_ => if flag.get then TaskQueue.State.Stopped else TaskQueue.State.Failed, _ => TaskQueue.State.Done)
+            outcome.fold(
+              _ => if flag.get then TaskQueue.State.Stopped else TaskQueue.State.Failed,
+              _ => TaskQueue.State.Done
+            )
           ))
         )
         finish(id, part, outcome, seconds, flag.get)
@@ -291,7 +319,10 @@ final class SwarmEngine(
       outcome match
         case Left((problem, _)) =>
           val state = if stopped then State.Stopped else State.Failed
-          Swarm.note(set(_.copy(state = state, words = problem.take(500)))(costed), s"${part.id} ${state.title.toLowerCase}: ${problem.take(200)}")
+          Swarm.note(
+            set(_.copy(state = state, words = problem.take(500)))(costed),
+            s"${part.id} ${state.title.toLowerCase}: ${problem.take(200)}"
+          )
         case Right(done) =>
           val facts = done.report.facts.map(fact => fact.copy(by = by, time = clock()))
           val withFacts = costed.copy(facts = costed.facts ++ facts, findings = costed.findings ++ done.report.findings)
@@ -302,10 +333,18 @@ final class SwarmEngine(
             fixer match
               case Some(_) =>
                 val fixId = "fix-" + part.id
-                val subtask = Subtask(fixId, s"Resolve the conflict of ${part.id}", Role.Fixer, part.subtask.criteria, done.conflict, Vector.empty)
+                val subtask = Subtask(
+                  fixId,
+                  s"Resolve the conflict of ${part.id}",
+                  Role.Fixer,
+                  part.subtask.criteria,
+                  done.conflict,
+                  Vector.empty
+                )
                 val fixPart = Part(subtask, fixes = part.id)
                 val added =
-                  if marked.part(fixId).nonEmpty then marked.copy(parts = marked.parts.map(one => if one.id == fixId then fixPart else one))
+                  if marked.part(fixId).nonEmpty then
+                    marked.copy(parts = marked.parts.map(one => if one.id == fixId then fixPart else one))
                   else marked.copy(parts = marked.parts :+ fixPart)
                 Swarm.note(
                   set(_.copy(state = State.Conflict, words = s"conflict in $files: goes to the fixer $fixId"))(added),
@@ -313,12 +352,16 @@ final class SwarmEngine(
                 )
               case None if part.fixes.nonEmpty =>
                 // The fixer's own merge met another conflict: the part it fixes waits for the person.
-                val failed = set(_.copy(state = State.Failed, words = s"its merge met another conflict in $files"))(marked)
+                val failed =
+                  set(_.copy(state = State.Failed, words = s"its merge met another conflict in $files"))(marked)
                 Swarm.note(
-                  failed.copy(parts = failed.parts.map(one =>
-                    if one.id == part.fixes then one.copy(words = s"conflict: waits for you (the fixer ${part.id} met another in $files)")
-                    else one
-                  )),
+                  failed.copy(parts =
+                    failed.parts.map(one =>
+                      if one.id == part.fixes then
+                        one.copy(words = s"conflict: waits for you (the fixer ${part.id} met another in $files)")
+                      else one
+                    )
+                  ),
                   s"${part.id} met another conflict in $files; ${part.fixes} waits for the person"
                 )
               case None =>
@@ -331,13 +374,26 @@ final class SwarmEngine(
           else
             val words = (if done.report.words.isBlank then "done" else done.report.words.take(300)) +
               (if done.changed.isEmpty then "" else s" (${done.changed.size} files merged)")
-            val merged = set(_.copy(state = State.Done, words = words, branch = done.branch, commit = done.commit, changed = done.changed))(withFacts)
+            val merged = set(_.copy(
+              state = State.Done,
+              words = words,
+              branch = done.branch,
+              commit = done.commit,
+              changed = done.changed
+            ))(withFacts)
             val fixedToo =
               if part.fixes.isEmpty then merged
-              else merged.copy(parts = merged.parts.map(one =>
-                if one.id == part.fixes then one.copy(state = State.Done, words = s"merged by the fixer ${part.id}") else one
-              ))
-            Swarm.note(fixedToo, s"${part.id} done" + (if done.commit.isEmpty then "" else s", merged ${done.commit.take(7)}"))
+              else
+                merged.copy(parts =
+                  merged.parts.map(one =>
+                    if one.id == part.fixes then one.copy(state = State.Done, words = s"merged by the fixer ${part.id}")
+                    else one
+                  )
+                )
+            Swarm.note(
+              fixedToo,
+              s"${part.id} done" + (if done.commit.isEmpty then "" else s", merged ${done.commit.take(7)}")
+            )
     }
     FlightRecorder.record(root, "swarm", s"$id ${part.id}: " + outcome.fold(_._1.take(120), _ => "done"))
 
@@ -353,11 +409,14 @@ final class SwarmEngine(
             if now.base.nonEmpty then now.base
             else Try(vcs.invoke("symbolic-ref", "--short", "HEAD").trim).getOrElse(vcs.invoke("rev-parse", "HEAD").trim)
           Files.createDirectories(tasks)
-          val target = tasks.resolve((root.getFileName.toString + "-" + now.branch).replaceAll("[^A-Za-z0-9._-]", "-")).normalize
+          val target =
+            tasks.resolve((root.getFileName.toString + "-" + now.branch).replaceAll("[^A-Za-z0-9._-]", "-")).normalize
           require(!Files.exists(target), "Something is already at " + target)
           if exists(vcs, "refs/heads/" + now.branch) then vcs.invoke("worktree", "add", target.toString, now.branch)
           else vcs.invoke("worktree", "add", "--no-track", "-b", now.branch, target.toString, base)
-          update(id)(board => Swarm.note(board.copy(copy = Some(target), base = base), s"integration branch ${board.branch} from $base"))
+          update(id)(board =>
+            Swarm.note(board.copy(copy = Some(target), base = base), s"integration branch ${board.branch} from $base")
+          )
           target
         }.toEither.left.map(Problems.text)
 
@@ -365,7 +424,11 @@ final class SwarmEngine(
     Try(vcs.invoke("rev-parse", "--verify", "--quiet", ref)).isSuccess
 
   private def conflicted(vcs: VersionControl): Vector[String] =
-    Try(vcs.invoke("diff", "--name-only", "--diff-filter=U")).getOrElse("").linesIterator.map(_.trim).filter(_.nonEmpty).toVector
+    Try(vcs.invoke(
+      "diff",
+      "--name-only",
+      "--diff-filter=U"
+    )).getOrElse("").linesIterator.map(_.trim).filter(_.nonEmpty).toVector
 
   private val marks = "(?m)^(<<<<<<<|=======|>>>>>>>)( |$)".r
 
@@ -378,15 +441,21 @@ final class SwarmEngine(
     workers(subtask.role).toRight(s"No worker for the role ${subtask.role.title}" -> 0L).flatMap { worker =>
       val integration = now.copy.get
       val branch = s"swarm/${now.id}/${part.id}"
-      val copy = tasks.resolve(s"${root.getFileName}-swarm-${now.id}-${part.id}".replaceAll("[^A-Za-z0-9._-]", "-")).normalize
+      val copy =
+        tasks.resolve(s"${root.getFileName}-swarm-${now.id}-${part.id}".replaceAll("[^A-Za-z0-9._-]", "-")).normalize
       val vcs = git(root)
       // A part tried again starts afresh: its old copy and branch go.
-      Problems.ignore("an old copy of a part tried again may be gone already")(vcs.invoke("worktree", "remove", "--force", copy.toString))
+      Problems.ignore("an old copy of a part tried again may be gone already")(vcs.invoke(
+        "worktree",
+        "remove",
+        "--force",
+        copy.toString
+      ))
       if exists(vcs, "refs/heads/" + branch) then vcs.invoke("branch", "-D", branch)
       val head = git(integration).invoke("rev-parse", "HEAD").trim
       vcs.invoke("worktree", "add", "--no-track", "-b", branch, copy.toString, head)
       val work = git(copy)
-      try
+      val outcome = try
         val fixing = now.part(part.fixes).filter(_ => part.fixes.nonEmpty)
         val conflict = fixing.fold(Vector.empty[String]) { fixed =>
           // The merge of the part is left in progress, with its marks, for the fixer to resolve.
@@ -403,7 +472,8 @@ final class SwarmEngine(
           one -> spec.flatMap(_.requirements.flatMap(_.criteria).find(_.id == one)).fold("")(_.text)
         )
         val changes =
-          if subtask.role == Role.Reviewer then Try(work.invoke("diff", now.base + "..HEAD")).getOrElse("").take(100_000)
+          if subtask.role == Role.Reviewer then
+            Try(work.invoke("diff", now.base + "..HEAD")).getOrElse("").take(100_000)
           else ""
         val brief = Brief(now.feature, subtask, criteria, now.facts, decisions(now), others, conflict, copy, changes)
         worker.work(brief, stopped).flatMap { report =>
@@ -413,30 +483,40 @@ final class SwarmEngine(
             val after = work.invoke("write-tree").trim
             val changed =
               if after == before then Vector.empty
-              else work.invoke("diff", "--name-only", before, after).linesIterator.map(_.trim).filter(_.nonEmpty).toVector
+              else
+                work.invoke("diff", "--name-only", before, after).linesIterator.map(_.trim).filter(_.nonEmpty).toVector
             val refused = changed.flatMap(Swarm.refused(subtask.role, subtask, _))
-            val marked = conflict.filter(file => Try(Files.readString(copy.resolve(file))).toOption.exists(marks.findFirstIn(_).nonEmpty))
-            if refused.nonEmpty then Left(("Refused, nothing of it is merged: " + refused.mkString("; ")) -> report.tokens)
+            val marked = conflict.filter(file =>
+              Try(Files.readString(copy.resolve(file))).toOption.exists(marks.findFirstIn(_).nonEmpty)
+            )
+            if refused.nonEmpty then
+              Left(("Refused, nothing of it is merged: " + refused.mkString("; ")) -> report.tokens)
             else if marked.nonEmpty then Left(("Conflict marks are left in " + marked.mkString(", ")) -> report.tokens)
             else if changed.isEmpty && fixing.isEmpty then
               Right(Finished(report, "", Vector.empty, Vector.empty, ""))
             else
-              work.invoke("commit", "--no-verify", "-m", s"${now.branch}: ${subtask.id} (${subtask.role.title}): ${subtask.title}")
+              work.invoke(
+                "commit",
+                "--no-verify",
+                "-m",
+                s"${now.branch}: ${subtask.id} (${subtask.role.title}): ${subtask.title}"
+              )
               val commit = work.invoke("rev-parse", "HEAD").trim
-              merge(now, branch).map { conflict =>
-                if conflict.isEmpty then
-                  fixing.foreach(fixed =>
-                    Problems.ignore("the branch of a part its fixer merged is in the integration branch")(
-                      vcs.invoke("branch", "-D", fixed.branch)
-                    )
-                  )
-                Finished(report, commit, changed, conflict, branch)
-              }.left.map(_ -> report.tokens)
+              merge(now, branch).map(conflict => Finished(report, commit, changed, conflict, branch))
+                .left.map(_ -> report.tokens)
         }
       finally
         Problems.ignore("the copy of a part goes when it is done; a left copy is removed on the next try")(
           vcs.invoke("worktree", "remove", "--force", copy.toString)
         )
+      // A merged branch is in the integration branch, and so is the branch of a part its fixer merged.
+      outcome.foreach(done =>
+        if done.commit.nonEmpty && done.conflict.isEmpty then
+          (branch +: now.part(part.fixes).filter(_ => part.fixes.nonEmpty).map(_.branch).toVector).foreach(merged =>
+            Problems.ignore("deleting a merged branch is tidiness")(vcs.invoke("branch", "-D", merged))
+          )
+      )
+      outcome
     }
 
   /** Merges a branch into the integration branch. Right: the files of a conflict, empty when it was merged. */
@@ -445,19 +525,21 @@ final class SwarmEngine(
     Try(integration.invoke("merge", "--no-ff", "-m", s"${now.branch}: merge $branch", branch)).fold(
       problem =>
         val files = conflicted(integration)
-        Problems.ignore("no merge may be in progress when it failed before it began")(integration.invoke("merge", "--abort"))
-        if files.nonEmpty then Right(files) else Left("The merge failed: " + Problems.text(problem).take(300)),
-      _ =>
-        Problems.ignore("a merged branch is kept in the integration branch; deleting it is tidiness")(
-          git(root).invoke("branch", "-D", branch)
-        )
-        Right(Vector.empty)
+        Problems.ignore("no merge may be in progress when it failed before it began")(integration.invoke(
+          "merge",
+          "--abort"
+        ))
+        if files.nonEmpty then Right(files) else Left("The merge failed: " + Problems.text(problem).take(300))
+      ,
+      _ => Right(Vector.empty)
     )
   }
 
   /** The decisions of the person: those of the swarm and the answered questions of its local task. */
   private def decisions(board: Board): Vector[Decision] =
-    board.decisions ++ task(board).toVector.flatMap(_.decisions.filterNot(_.open).map(one => Decision(one.question, one.answer, one.time)))
+    board.decisions ++ task(board).toVector.flatMap(_.decisions.filterNot(_.open).map(one =>
+      Decision(one.question, one.answer, one.time)
+    ))
 
   private def task(board: Board): Option[Pipeline.Run] =
     Option.when(board.task.nonEmpty) {
@@ -467,8 +549,26 @@ final class SwarmEngine(
 
   // ---------------------------------------------------------------- checks, approval, publishing
 
+  /** The checks run again by the person: never beside a run of the same swarm. */
+  def recheck(id: String): Either[String, Board] =
+    val mine = lock.synchronized {
+      if driving(id) then false
+      else
+        driving += id
+        true
+    }
+    if !mine then Left("The swarm still runs")
+    else
+      try Right(integrate(id))
+      finally
+        val told = lock.synchronized {
+          driving -= id
+          listeners
+        }
+        board(id).foreach(ended => told.foreach(_(ended)))
+
   /** The checks and the Passport on the integration copy, inside the scope of the task's checks. */
-  def integrate(id: String): Board =
+  private def integrate(id: String): Board =
     val now = board(id).get
     now.copy.fold(update(id)(Swarm.note(_, "no integration copy to check"))) { copy =>
       val revision = git(copy).invoke("rev-parse", "HEAD").trim
@@ -485,7 +585,16 @@ final class SwarmEngine(
     }
 
   private def checked(copy: Path, scope: RunScope.Scope, id: String): (String, Option[Boolean]) =
-    approvals.flatMap(Recipes.check(root, copy, _, sandbox, queue, () => lock.synchronized(stopping(id)), logs, Some(scope))) match
+    approvals.flatMap(Recipes.check(
+      root,
+      copy,
+      _,
+      sandbox,
+      queue,
+      () => lock.synchronized(stopping(id)),
+      logs,
+      Some(scope)
+    )) match
       case Some(Right(result)) => result.words -> Some(result.passed)
       case Some(Left(problem)) => problem -> None
       case None                => Battle.tests(copy, scope = Some(scope -> sandbox))
@@ -496,16 +605,19 @@ final class SwarmEngine(
       Passport.summary(found) -> (found.items.nonEmpty && found.items.forall(_.state == Passport.State.Verified))
     )
 
-  private def head(board: Board): String = board.copy.fold("")(copy => Try(git(copy).invoke("rev-parse", "HEAD").trim).getOrElse(""))
+  private def head(board: Board): String =
+    board.copy.fold("")(copy => Try(git(copy).invoke("rev-parse", "HEAD").trim).getOrElse(""))
 
   /** What stands before the one approval, if anything. */
   def unapprovable(board: Board): Option[String] =
     if running(board.id) then Some("The swarm still runs")
     else if board.approved > 0 then Some("Approved already")
     else if !board.finished then
-      Some("Parts are not in: " + board.parts.filterNot(one => one.state == State.Done || one.state == State.Dropped).map(_.id).mkString(", "))
+      Some("Parts are not in: " +
+        board.parts.filterNot(one => one.state == State.Done || one.state == State.Dropped).map(_.id).mkString(", "))
     else if board.check.isEmpty then Some("The integration branch is not checked yet")
-    else if board.check.exists(_.revision != head(board)) then Some("The integration branch changed since its checks: run them again")
+    else if board.check.exists(_.revision != head(board)) then
+      Some("The integration branch changed since its checks: run them again")
     else if !board.check.exists(_.passed.contains(true)) then Some("The checks did not pass: " + board.check.get.words)
     else None
 
@@ -514,7 +626,9 @@ final class SwarmEngine(
     val now = board(id).get
     unapprovable(now).toLeft {
       FlightRecorder.record(root, "swarm", s"$id approved by the person at ${now.revision.take(7)}")
-      update(id)(board => Swarm.note(board.copy(approved = clock()), "approved by the person:\n" + Swarm.approval(board)))
+      update(id)(board =>
+        Swarm.note(board.copy(approved = clock()), "approved by the person:\n" + Swarm.approval(board))
+      )
     }
 
   /** Publishing, after the approval: the integration branch is pushed to the remote of the project. */
@@ -551,11 +665,14 @@ final class SwarmEngine(
       )
     yield update(id)(board =>
       Swarm.note(
-        decided(board, s"Conflict of $part", "merged by the person").copy(parts = board.parts.map(one =>
-          if one.id == part then one.copy(state = State.Done, words = "merged by the person")
-          else if one.fixes == part && one.state != State.Done then one.copy(state = State.Dropped, words = "the person merged it")
-          else one
-        )),
+        decided(board, s"Conflict of $part", "merged by the person").copy(parts =
+          board.parts.map(one =>
+            if one.id == part then one.copy(state = State.Done, words = "merged by the person")
+            else if one.fixes == part && one.state != State.Done then
+              one.copy(state = State.Dropped, words = "the person merged it")
+            else one
+          )
+        ),
         s"$part merged by the person"
       )
     )
@@ -565,16 +682,29 @@ final class SwarmEngine(
     val now = board(id).get
     now.part(part).filter(one => Set(State.Failed, State.Stopped, State.Left, State.Conflict)(one.state))
       .toRight(s"$part cannot be tried again now").flatMap { found =>
-        if found.state == State.Conflict && workers(Role.Fixer).isEmpty then Left("No fixer can take the conflict: merge it yourself")
+        if found.state == State.Conflict && workers(Role.Fixer).isEmpty then
+          Left("No fixer can take the conflict: merge it yourself")
         else
           Right(update(id)(board =>
             val fixId = "fix-" + part
             val parts =
-              if found.state != State.Conflict then board.parts.map(one => if one.id == part then one.copy(state = State.Pending, words = "") else one)
+              if found.state != State.Conflict then
+                board.parts.map(one => if one.id == part then one.copy(state = State.Pending, words = "") else one)
               else
-                val fixPart = Part(Subtask(fixId, s"Resolve the conflict of $part", Role.Fixer, found.subtask.criteria, found.changed, Vector.empty), fixes = part)
+                val fixPart = Part(
+                  Subtask(
+                    fixId,
+                    s"Resolve the conflict of $part",
+                    Role.Fixer,
+                    found.subtask.criteria,
+                    found.changed,
+                    Vector.empty
+                  ),
+                  fixes = part
+                )
                 if board.part(fixId).isEmpty then board.parts :+ fixPart
-                else board.parts.map(one => if one.id == fixId then one.copy(state = State.Pending, words = "") else one)
+                else
+                  board.parts.map(one => if one.id == fixId then one.copy(state = State.Pending, words = "") else one)
             Swarm.note(decided(board.copy(parts = parts), s"Try $part again", "yes"), s"$part tried again")
           ))
       }
@@ -582,13 +712,17 @@ final class SwarmEngine(
   /** The person leaves a part out; the approval lists it as dropped. */
   def drop(id: String, part: String): Either[String, Board] =
     val now = board(id).get
-    now.part(part).filterNot(one => one.state == State.Running || one.state == State.Done).toRight(s"$part cannot be dropped now")
+    now.part(
+      part
+    ).filterNot(one => one.state == State.Running || one.state == State.Done).toRight(s"$part cannot be dropped now")
       .map(_ =>
         update(id)(board =>
           Swarm.note(
-            decided(board, s"Drop $part", "dropped").copy(parts = board.parts.map(one =>
-              if one.id == part then one.copy(state = State.Dropped, words = "dropped by the person") else one
-            )),
+            decided(board, s"Drop $part", "dropped").copy(parts =
+              board.parts.map(one =>
+                if one.id == part then one.copy(state = State.Dropped, words = "dropped by the person") else one
+              )
+            ),
             s"$part dropped by the person"
           )
         )

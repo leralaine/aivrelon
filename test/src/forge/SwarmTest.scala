@@ -48,7 +48,9 @@ class SwarmTest extends munit.FunSuite:
   private def split(parts: (String, String, Vector[String], Vector[String], Vector[String])*): String =
     def list(items: Vector[String]) = items.map(quoted).mkString("[", ", ", "]")
     parts.map((id, role, criteria, files, needs) =>
-      s"""{"id": "$id", "title": "Part $id", "role": "$role", "criteria": ${list(criteria)}, "files": ${list(files)}, "needs": ${list(needs)}}"""
+      s"""{"id": "$id", "title": "Part $id", "role": "$role", "criteria": ${list(criteria)}, "files": ${list(
+          files
+        )}, "needs": ${list(needs)}}"""
     ).mkString("""{"subtasks": [""", ", ", "]}")
 
   private val three = split(
@@ -97,7 +99,8 @@ class SwarmTest extends munit.FunSuite:
       check = (copy, scope) =>
         checked.add(copy)
         assert(scope.folder.startsWith(copy), s"the checks run in the scope of the integration copy: $scope")
-        (if passed then "3 of 3 passed" else "1 of 3 passed") -> Some(passed),
+        (if passed then "3 of 3 passed" else "1 of 3 passed") -> Some(passed)
+      ,
       passport = (_, feature) => Right(s"$feature: 3 of 3 verified" -> true)
     )
 
@@ -130,7 +133,10 @@ class SwarmTest extends munit.FunSuite:
     assertEquals(show(root, "src/a.txt"), "a\n", "the project itself is not touched")
     // The checks and the Passport ran on the integration copy, at its last commit.
     assertEquals(checked.asScala.toVector, Vector(copy))
-    assertEquals(done.check.map(c => (c.revision, c.passed, c.proved)), Some((git(copy, "rev-parse", "HEAD").trim, Some(true), true)))
+    assertEquals(
+      done.check.map(c => (c.revision, c.passed, c.proved)),
+      Some((git(copy, "rev-parse", "HEAD").trim, Some(true), true))
+    )
     assertEquals(done.parts.map(_.tokens), Vector.fill(3)(100L))
     assertEquals(done.spent, 1300L, "the coordinator's tokens and the workers'")
     // Each worker had its own copy, none of them the project or the integration copy.
@@ -176,9 +182,12 @@ class SwarmTest extends munit.FunSuite:
     val swarm = engine(root, chained, role => Option.when(role == Role.Implementer)(crew.worker))
     val planned = swarm.plan("feat", Supply(workers = 3)).toOption.get
     assert(!planned.swarmed)
-    assertEquals(planned.parts.map(p => (p.id, p.subtask.role, p.subtask.criteria, p.subtask.files)), Vector(
-      ("whole", Role.Implementer, Vector("AC-1.1", "AC-1.2", "AC-1.3"), Vector("src/a.txt", "test/CTest.txt"))
-    ))
+    assertEquals(
+      planned.parts.map(p => (p.id, p.subtask.role, p.subtask.criteria, p.subtask.files)),
+      Vector(
+        ("whole", Role.Implementer, Vector("AC-1.1", "AC-1.2", "AC-1.3"), Vector("src/a.txt", "test/CTest.txt"))
+      )
+    )
     assert(planned.journal.exists(_.startsWith("one agent does the task")), planned.journal)
     val done = swarm.run(planned.id)
     assertEquals(crew.briefs.size, 1)
@@ -191,12 +200,15 @@ class SwarmTest extends munit.FunSuite:
   private val fixer: Swarm.Worker = (brief, _) =>
     brief.conflict.foreach { file =>
       val text = show(brief.copy, file)
-      val kept = text.linesIterator.filterNot(line => line.startsWith("<<<<<<<") || line.startsWith("=======") || line.startsWith(">>>>>>>"))
+      val kept = text.linesIterator.filterNot(line =>
+        line.startsWith("<<<<<<<") || line.startsWith("=======") || line.startsWith(">>>>>>>")
+      )
       Files.writeString(brief.copy.resolve(file), kept.mkString("", "\n", "\n"))
     }
     Right(Report("kept both sides", tokens = 10))
 
-  /** A worker of `a` that, while it works, sees the person commit another text of src/a.txt to the integration branch. */
+  /** A worker of `a` that, while it works, sees the person commit another text of src/a.txt to the integration branch.
+    */
   private def racing(crew: Crew, swarm: => SwarmEngine, id: => String): Unit =
     crew.extra = brief =>
       if brief.subtask.id == "a" then
@@ -223,11 +235,18 @@ class SwarmTest extends munit.FunSuite:
     // One worker at a time: the person's commit never meets a merge of another part.
     id = swarm.plan("feat", Supply(workers = 1)).toOption.get.id
     val done = swarm.run(id)
-    assertEquals(done.parts.map(p => p.id -> p.state), Vector("a", "b", "c", "fix-a").map(_ -> State.Done), done.journal.mkString("\n"))
+    assertEquals(
+      done.parts.map(p => p.id -> p.state),
+      Vector("a", "b", "c", "fix-a").map(_ -> State.Done),
+      done.journal.mkString("\n")
+    )
     assertEquals(done.part("a").get.words, "merged by the fixer fix-a")
     val fix = done.part("fix-a").get
     assertEquals((fix.subtask.role, fix.subtask.files, fix.fixes), (Role.Fixer, Vector("src/a.txt"), "a"))
-    assert(done.journal.exists(_.contains("a met a conflict in src/a.txt; the merge was stopped and goes to fix-a")), done.journal)
+    assert(
+      done.journal.exists(_.contains("a met a conflict in src/a.txt; the merge was stopped and goes to fix-a")),
+      done.journal
+    )
     assertEquals(show(done.copy.get, "src/a.txt"), "the person's a\na done\n")
     assertEquals(git(done.copy.get, "status", "--porcelain").trim, "", "no merge is left half done")
     assert(done.check.nonEmpty, "checked once every part was in")
@@ -295,7 +314,10 @@ class SwarmTest extends munit.FunSuite:
     assert(Swarm.refused(Role.Implementer, planned.part("a").get.subtask, "src/c.txt").nonEmpty, "outside its files")
     assert(Swarm.refused(Role.Fixer, planned.part("a").get.subtask, ".aivrelon/x").nonEmpty)
     assertEquals(Swarm.refused(Role.TestWriter, planned.part("t").get.subtask, "test/ATest.txt"), None)
-    assertEquals(Role.values.toVector.map(_.title), Vector("explorer", "implementer", "test writer", "reviewer", "fixer"))
+    assertEquals(
+      Role.values.toVector.map(_.title),
+      Vector("explorer", "implementer", "test writer", "reviewer", "fixer")
+    )
   }
 
   // spec: aivrelon-183/AC-3.1
@@ -307,11 +329,19 @@ class SwarmTest extends munit.FunSuite:
       ("b", "implementer", Vector("AC-1.2"), Vector("src/b.txt"), Vector.empty)
     )
     val explorer: Swarm.Worker = (_, _) =>
-      Right(Report("my own dialog: I looked around for a while", Vector(Fact("a.txt holds one line", "", "src/a.txt:1", 0)), tokens = 7))
+      Right(Report(
+        "my own dialog: I looked around for a while",
+        Vector(Fact("a.txt holds one line", "", "src/a.txt:1", 0)),
+        tokens = 7
+      ))
     val crew = Crew()
     val store = Pipeline.Store(root)
     val task = Pipeline.decide(
-      Pipeline.ask(Pipeline.local("Make the three parts", branch = "task-three"), Pipeline.Stage.Explore, Vector("Words or digits?" -> Vector("Words", "Digits"))),
+      Pipeline.ask(
+        Pipeline.local("Make the three parts", branch = "task-three"),
+        Pipeline.Stage.Explore,
+        Vector("Words or digits?" -> Vector("Words", "Digits"))
+      ),
       1,
       "Words"
     )
@@ -328,7 +358,10 @@ class SwarmTest extends munit.FunSuite:
     val planned = swarm.plan("feat", Supply(), task = Some(task)).toOption.get
     assertEquals(planned.task, task.id)
     val done = swarm.run(planned.id)
-    assertEquals(done.facts.map(f => (f.text, f.by, f.source)), Vector(("a.txt holds one line", "look (explorer)", "src/a.txt:1")))
+    assertEquals(
+      done.facts.map(f => (f.text, f.by, f.source)),
+      Vector(("a.txt holds one line", "look (explorer)", "src/a.txt:1"))
+    )
     val brief = crew.briefs.asScala.find(_.subtask.id == "a").get
     assert(brief.text.contains("a.txt holds one line (look (explorer), src/a.txt:1)"), brief.text)
     assert(brief.text.contains("Words or digits?: Words"), brief.text)
@@ -348,7 +381,11 @@ class SwarmTest extends munit.FunSuite:
     val swarm = engine(root, three, role => Option.when(role == Role.Implementer)(worker))
     val planned = swarm.plan("feat", Supply(workers = 2, tokens = 100)).toOption.get
     val done = swarm.run(planned.id)
-    assertEquals(done.parts.map(p => p.id -> p.state), Vector("a" -> State.Done, "b" -> State.Done, "c" -> State.Left), done.journal.mkString("\n"))
+    assertEquals(
+      done.parts.map(p => p.id -> p.state),
+      Vector("a" -> State.Done, "b" -> State.Done, "c" -> State.Left),
+      done.journal.mkString("\n")
+    )
     assert(done.reached.startsWith("the supply of 100k tokens is spent"), done.reached)
     assertEquals(done.left.map(_.id), Vector("c"))
     assert(done.part("c").get.words.startsWith("not started: the supply of 100k tokens"), done.part("c").get.words)
@@ -382,13 +419,18 @@ class SwarmTest extends munit.FunSuite:
     val planned = swarm.plan("feat", Supply(workers = 1)).toOption.get
     swarm.start(planned.id)
     assert(begun.await(10, TimeUnit.SECONDS))
+    assertEquals(swarm.recheck(planned.id).left.toOption, Some("The swarm still runs"))
     val entry = queue.now.find(_.kind == "swarm").get
     assertEquals(entry.title, "Swarm feat: a (implementer)")
     swarm.stop(planned.id)
     val until = System.nanoTime() + 10_000_000_000L
     while swarm.running(planned.id) && System.nanoTime() < until do Thread.sleep(20)
     val done = swarm.board(planned.id).get
-    assertEquals(done.parts.map(_.state), Vector(State.Stopped, State.Stopped, State.Stopped), done.journal.mkString("\n"))
+    assertEquals(
+      done.parts.map(_.state),
+      Vector(State.Stopped, State.Stopped, State.Stopped),
+      done.journal.mkString("\n")
+    )
     assertEquals(done.part("b").get.words, "not started: stopped")
     assertEquals(queue.now.find(_.kind == "swarm").map(_.state), Some(TaskQueue.State.Stopped))
   }
@@ -406,7 +448,9 @@ class SwarmTest extends munit.FunSuite:
     assertEquals(swarm.publish(planned.id).left.toOption, Some("Approve the whole first"))
     val done = swarm.run(planned.id)
     val words = Swarm.approval(done)
-    Vector("a", "b", "c").foreach(id => assert(words.contains(s"$id (implementer): Part $id — Done, serves AC-1."), words))
+    Vector("a", "b", "c").foreach(id =>
+      assert(words.contains(s"$id (implementer): Part $id — Done, serves AC-1."), words)
+    )
     assert(words.contains("checks: 3 of 3 passed; Passport: feat: 3 of 3 verified"), words)
     assert(words.contains("Publishing stays a step of its own."), words)
     val approved = swarm.approve(done.id).toOption.get
@@ -427,7 +471,8 @@ class SwarmTest extends munit.FunSuite:
       Specs.parse("specs/feat/requirements.md", requirements)._1,
       Vector.empty
     )
-    def plan(parts: (String, String, Vector[String], Vector[String], Vector[String])*) = Swarm.plan(feature, split(parts*))
+    def plan(parts: (String, String, Vector[String], Vector[String], Vector[String])*) =
+      Swarm.plan(feature, split(parts*))
     val good = plan(
       ("a", "implementer", Vector("feat/AC-1.1", "AC-1.2"), Vector("src/a/"), Vector.empty),
       ("b", "Test Writer", Vector("AC-1.3"), Vector("test/b/BTest.txt"), Vector("a"))
@@ -436,7 +481,8 @@ class SwarmTest extends munit.FunSuite:
     assertEquals(good.subtasks.map(_.role), Vector(Role.Implementer, Role.TestWriter))
     assert(good.subtasks.head.may("src/a/deep/x.txt") && !good.subtasks.head.may("src/ab.txt"))
     assertEquals(good.independent.map(_.id), Vector("a"))
-    def refused(parts: (String, String, Vector[String], Vector[String], Vector[String])*) = plan(parts*).left.toOption.get
+    def refused(parts: (String, String, Vector[String], Vector[String], Vector[String])*) =
+      plan(parts*).left.toOption.get
     val all = Vector("AC-1.1", "AC-1.2", "AC-1.3")
     assert(refused(("a", "implementer", Vector("AC-9.9"), Vector("x"), Vector.empty)).contains("lacks"))
     assert(refused(("a", "implementer", Vector("AC-1.1"), Vector("x"), Vector.empty)).contains("serves AC-1.2, AC-1.3"))

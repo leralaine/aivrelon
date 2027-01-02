@@ -450,6 +450,20 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   **Second opinion** names another assistant that reviews a risky change (one that touches a file naming a criterion,
   keeps an allowed weaker check, or spans more than ten files). Only a finding with a criterion, a file and a way to
   reproduce it is shown, and it waits for you; its silence or agreement is never taken as proof.
+- **Tools → Swarm** — one feature of `specs/` split between many small agents. **Plan** asks the assistant, as the
+  coordinator, to split the feature by its tasks and criteria into subtasks; each names its role (explorer,
+  implementer, test writer, reviewer), the criteria it serves, the files it may change and what it needs first. With
+  fewer than two independent subtasks no swarm is offered: one agent does the whole task. **Start** runs the workers,
+  each in a working copy and branch of its own, as many at once as the supply allows (workers at once, thousands of
+  tokens, minutes); two subtasks that may change one file never run together, and each shows in the Tasks panel, where
+  it can be stopped. A role limits what is taken from a worker: an explorer and a reviewer change nothing, a test
+  writer only test files, and nobody a file outside its subtask. Workers share one board in the task store
+  (`.aivrelon/pipelines/swarm/`): facts with their source, your decisions and the state of each subtask, never each
+  other's dialogs. A spent supply starts no new worker, lets the running ones finish and names the subtasks left.
+  Each finished subtask is merged at once into the integration branch; a conflict stops that merge and goes to a fixer,
+  or waits for you (**Merged** after you merged it by hand, **Try Again**, **Drop**). When every part is in, the checks
+  (the check recipe, else the tests found, inside the scope of the task) and the Passport run on the integration
+  branch. **Approve…** lists every part and needs passed checks; **Publish…** pushes the integration branch, apart.
 - **Tools → Project Recipes** — the project's own commands for start a task, check, check everything, format and build,
   kept in `.aivrelon/recipes.toml` in Git. Without the file it proposes what `AGENTS.md` or `README` name; a file you
   have not approved, or one that changed since, is shown whole and nothing of it runs. A run goes to the Tasks panel,

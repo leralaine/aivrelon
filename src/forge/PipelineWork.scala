@@ -44,8 +44,8 @@ final class PipelineWork(
     run.scope.map(_.in(copy)).getOrElse(Recipes.pipelineScope(root).in(copy))
 
   /** The checks of a working copy, inside the scope of the task: the project's check recipe when it has one, else the
-    * tests aivrelon finds (aivrelon-178). A run of chosen test files (the lock, flaky tests run again) runs those tests,
-    * as a recipe cannot name them.
+    * tests aivrelon finds (aivrelon-178). A run of chosen test files (the lock, flaky tests run again) runs those
+    * tests, as a recipe cannot name them.
     */
   private def trial(copy: Path, run: Run, files: Option[Vector[String]]): Guards.Trial =
     if tests != null then tests(copy, files)
@@ -390,7 +390,9 @@ final class PipelineWork(
             title,
             files
           )
-        else if Option(check).isEmpty && approvals.flatMap(Recipes.blocker(root, copy, _, progress.now.scope.map(_.in(copy)))).nonEmpty then
+        else if Option(check).isEmpty &&
+          approvals.flatMap(Recipes.blocker(root, copy, _, progress.now.scope.map(_.in(copy)))).nonEmpty
+        then
           Outcome(approvals.flatMap(Recipes.blocker(root, copy, _, progress.now.scope.map(_.in(copy)))), title, files)
         else
           val scope = scoped(copy, progress.now)

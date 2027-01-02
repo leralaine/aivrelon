@@ -279,6 +279,7 @@ private[forge] trait IdeMenus:
           item("Live Backend Map…")(showTraces()),
           item("Workflows…")(showWorkflows()),
           item("Issue to Pull Request…")(showPipeline()),
+          item("Swarm…")(showSwarm()),
           item("Project Recipes…")(showRecipes()),
           Line
         ) ++ LanguageSupport.all.flatMap(one => one.diagnostics.download.map(one.language -> _)).map((language, help) =>

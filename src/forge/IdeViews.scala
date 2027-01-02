@@ -150,6 +150,50 @@ private[forge] trait IdeViews:
       window.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN, _ => pipelineWindows -= open.root)
       window.show()
 
+  /** Tools → Swarm (roadmap F10): one feature split between many agents, each in a working copy of its own. One engine
+    * and one window for a project, so that two windows never drive one swarm. The AI screen places `SwarmView` with the
+    * same engine.
+    */
+  private var swarmWindows = Map.empty[Path, Stage]
+  private var swarmEngines = Map.empty[Path, SwarmEngine]
+  private[forge] def swarmEngine(root: Path): SwarmEngine =
+    swarmEngines.getOrElse(
+      root, {
+        val provider = () => Option.when(state.aiEnabled.get())(providerAction(state.provider.get())).flatten
+        val made = SwarmEngine(
+          root,
+          _ => Some(SwarmAgents.Assistant(provider)),
+          SwarmAgents.coordinator(provider),
+          approvals = Some(recipeApprovals),
+          queue = Some(taskQueue)
+        )
+        swarmEngines += root -> made
+        made
+      }
+    )
+  private[forge] def showSwarm(): Unit = project match
+    case None                                                          => setStatus("Open a project folder first")
+    case Some(open) if swarmWindows.get(open.root).exists(_.isShowing) => swarmWindows(open.root).toFront()
+    case Some(open)                                                    =>
+      val engine = swarmEngine(open.root)
+      val view = SwarmView(
+        engine,
+        SwarmView.Hooks(confirm =
+          (headline, words, action, danger) => ui.confirm(headline, words, action, danger = danger)
+        )
+      )
+      view.show(engine.store.boards.headOption)
+      val window = ui.window("Swarm", view.node, 1000, 720)
+      window.initModality(javafx.stage.Modality.NONE)
+      swarmWindows += open.root -> window
+      window.addEventHandler(
+        javafx.stage.WindowEvent.WINDOW_HIDDEN,
+        _ =>
+          view.close()
+          swarmWindows -= open.root
+      )
+      window.show()
+
   /** The recipe files the person approved (aivrelon-178): a command in a file runs only after that. */
   private[forge] lazy val recipeApprovals = Recipes.Approvals(preferences.node("recipes"))
 

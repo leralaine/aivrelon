@@ -83,9 +83,9 @@ object Pipeline:
     * request for this branch. `draft`: the local commit of apply whose checks passed and that waits for Publish.
     * `recheck`: the person asked apply to run the checks on the working copy as it is, without a new answer of the AI.
     * `local`: made from a message of the person, not from an issue (see `local`); `decisions` are its questions and
-    * answers, `chat` the dialog about the run.
-    * `scope`: what the checks of the task may do, as the person saw it before the first run (aivrelon-178).
-    * `guards`: the locked criteria, a weaker check waiting for the person, the limits and what was spent (F1, F8).
+    * answers, `chat` the dialog about the run. `scope`: what the checks of the task may do, as the person saw it before
+    * the first run (aivrelon-178). `guards`: the locked criteria, a weaker check waiting for the person, the limits and
+    * what was spent (F1, F8).
     */
   case class Run(
     id: String,
