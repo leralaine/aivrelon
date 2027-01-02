@@ -25,9 +25,23 @@ final class PipelineWork(
   pause: Long => Unit = millis => Thread.sleep(millis),
   stopped: () => Boolean = () => false,
   clock: () => Long = () => System.currentTimeMillis(),
-  check: Path => (String, Option[Boolean]) = copy => Battle.tests(copy)
+  check: (Path, RunScope.Scope) => (String, Option[Boolean]) = null,
+  approvals: Option[Recipes.Approvals] = None,
+  sandbox: RunScope.Sandbox = RunScope.current,
+  queue: Option[TaskQueue] = None,
+  logs: Path = Recipes.logs
 ) extends Pipeline.Work:
   import PipelineWork.*
+
+  /** The checks of a working copy (aivrelon-178): the project's check recipe when it has one, else the tests aivrelon
+    * finds; both inside the scope of the task.
+    */
+  private val checking: (Path, RunScope.Scope) => (String, Option[Boolean]) = Option(check).getOrElse((copy, scope) =>
+    approvals.flatMap(Recipes.check(root, copy, _, sandbox, queue, stopped, logs, Some(scope))) match
+      case Some(Right(result)) => result.words -> Some(result.passed)
+      case Some(Left(problem)) => problem -> None
+      case None                => Battle.tests(copy, scope = Some(scope.in(copy) -> sandbox))
+  )
 
   private def top: Path =
     VersionControl.locate(root).filter(_._2 == Vcs.Git).map(_._1)
@@ -260,6 +274,10 @@ final class PipelineWork(
       /** The guard, the checks and the commit of the working copy as it is. With `again` a failure of the tests gives
         * the AI another round; without it (Run checks) the failure ends apply.
         */
+      // What the checks may do, as the person accepted it when tests were allowed; a run from before that holds
+      // the scope of the project's check as it is now.
+      def held(copy: Path): Option[RunScope.Scope] = progress.now.scope.map(_.in(copy))
+
       def checked(title: String, asked: Vector[Remark], left: Int, again: Boolean): Outcome =
         // The checks run on the working copy, the commit takes only the task's files: a change outside the task
         // would be tested but not committed, so the draft would be called checked without being so.
@@ -275,9 +293,12 @@ final class PipelineWork(
             title,
             files
           )
+        else if Option(check).isEmpty && approvals.flatMap(Recipes.blocker(root, copy, _, held(copy))).nonEmpty then
+          Outcome(approvals.flatMap(Recipes.blocker(root, copy, _, held(copy))), title, files)
         else
-          progress.say("runs the tests")
-          val (words, passed) = check(copy)
+          val scope = held(copy).getOrElse(Recipes.pipelineScope(root).in(copy))
+          progress.say(s"runs the checks (${RunScope.summary(scope, sandbox)})")
+          val (words, passed) = checking(copy, scope)
           if !passed.contains(true) then
             if again && left > 1 then
               progress.keep(Pipeline.added(

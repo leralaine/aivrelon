@@ -343,6 +343,11 @@ With JDK 25 and [Scala CLI](https://scala-cli.virtuslab.org/install) already ins
 The build does not change the Java of the system. Pushing a tag such as `v1.4.0` makes GitHub build, check and publish
 for all three systems; see [releases](releases.md).
 
+With a checkout of aivrelon open, **Build → Build and Restart aivrelon…** asks first, then runs the build recipe of
+`.aivrelon/recipes.toml` (`./build.sh`, or `build.cmd` on Windows) beside the window and starts the new build. This window
+stays until the new one has shown its own; when the build or the start fails, you go on working here and the Output tab
+says why. The menu item is there only for a checkout of aivrelon.
+
 ## Included
 
 - Independent Swift, C++, Java, Kotlin, Go, Rust, Python, Database, Docker and AI modules.
@@ -406,7 +411,13 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
   on**; by default propose and apply wait for you. A stage that waits has **Approve**, **Redo** and **Remarks…**: the
   AI must answer and fix every remark before it may ask again. **Merge…** is yours alone and asks first. It needs a
   sign-in to GitHub (the Pull Requests tab) and an assistant; tests and the checks after Publish run the code of
-  apply, so start only from an issue you trust.
+  apply, so start only from an issue you trust. **Allow tests** first shows what the checks may do (their folder,
+  commands, network and variables, and the sandbox that holds them) and keeps it with the task; apply runs the
+  project's check recipe when it has one ([recipes](recipes.md)), else the tests it finds.
+- **Tools → Project Recipes** — the project's own commands for start a task, check, check everything, format and build,
+  kept in `.aivrelon/recipes.toml` in Git. Without the file it proposes what `AGENTS.md` or `README` name; a file you
+  have not approved, or one that changed since, is shown whole and nothing of it runs. A run goes to the Tasks panel,
+  where it can be stopped, and shows the end of its output with a link to the whole log; see [recipes](recipes.md).
 - **View → Start Page** — open, create or clone a project.
 
 ## Speed, large projects and freezes

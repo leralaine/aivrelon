@@ -77,7 +77,7 @@ object ChatStore:
       written.put(root, ticket)
       val own = root.resolve(".aivrelon")
       if !Files.exists(own.resolve(".gitignore"), java.nio.file.LinkOption.NOFOLLOW_LINKS) then
-        OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
+        OwnFiles.write(root, ".aivrelon/.gitignore", OwnFiles.ignored)
       // No more than is ever sent, twice over: the file is read on the window's thread when the project opens. Each
       // message is shortened before it is counted, as the transcript does: a long reading counted whole left out
       // everything before it.

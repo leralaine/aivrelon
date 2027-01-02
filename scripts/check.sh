@@ -68,7 +68,9 @@ if [ "$suites" = "--all" ]; then
   "$SC" test . --jvm system --suppress-outdated-dependency-warning >"$LOG" 2>&1
 else
   # shellcheck disable=SC2086
-  "$SC" test . --jvm system --suppress-outdated-dependency-warning -- $suites >"$LOG" 2>&1
+  # -v names every test in the log ("  + name 0.01s" under "forge.Suite:"): the check recipe of .aivrelon/recipes.toml
+  # reads the names from there for the Feature Passport. It goes to munit, not to scala-cli, so the build stays warm.
+  "$SC" test . --jvm system --suppress-outdated-dependency-warning -- $suites -v >"$LOG" 2>&1
 fi
 rc=$?
 set -e
@@ -80,7 +82,7 @@ if grep -q 'Error compiling project' "$LOG"; then
 fi
 # Compile errors, then each failed test with the lines that explain it. JavaFX CSS warnings and the like stay in the log.
 sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | grep -E '^\[error\]' | head -40 || true
-sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | grep -E -A8 '^==> X' | grep -vE '^(WARNING|[A-Z][a-z]{2} [0-9]+, [0-9]{4} |Test run |==> i |forge\.[A-Za-z0-9_]+: finished|--$)' | head -80 || true
+sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | grep -E -A8 '^==> X' | grep -vE '^(WARNING|[A-Z][a-z]{2} [0-9]+, [0-9]{4} |Test run |==> i |forge\.[A-Za-z0-9_]+: finished|forge\.[A-Za-z0-9_]+:$|forge\..* started$|  \+ |--$)' | head -80 || true
 ran=$(sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | grep -E 'finished: ' | grep -vc ' 0 total' || true)
 skipped=$(sed "s/${ESC}\[[0-9;]*m//g" "$LOG" | grep -c '^==> s' || true)
 echo "exit=$rc suites_run=$ran skipped=$skipped time=$(( $(date +%s) - start ))s log=$LOG"

@@ -55,7 +55,7 @@ object FlightRecorder:
       )
       Files.createDirectories(target.getParent)
       val ignore = own.resolve(".gitignore")
-      if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, "*\n")
+      if !Files.exists(ignore, LinkOption.NOFOLLOW_LINKS) then Files.writeString(ignore, OwnFiles.ignored)
       // The window, --cli and --mcp are separate programs: one must not shorten the file while another adds to it.
       val lock = target.resolveSibling("events.lock")
       require(!Files.isSymbolicLink(lock), "A link stands where aivrelon keeps its files")

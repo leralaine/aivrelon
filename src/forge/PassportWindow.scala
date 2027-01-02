@@ -9,8 +9,16 @@ import scala.jdk.CollectionConverters.*
 object PassportWindow:
   private case class Row(feature: Passport.Feature, item: Passport.Item)
 
-  /** `scan` reads the project afresh, so that the states are those of the files now. */
-  def content(scan: () => Project, open: (String, Int) => Unit, say: String => Unit, saved: () => Boolean): VBox =
+  /** `scan` reads the project afresh, so that the states are those of the files now. `tests` runs the tests of the
+    * chosen files with the project's check recipe when its pattern names them (aivrelon-178), None for the found ones.
+    */
+  def content(
+    scan: () => Project,
+    open: (String, Int) => Unit,
+    say: String => Unit,
+    saved: () => Boolean,
+    tests: () => Option[Vector[String] => Either[String, Vector[TestResult]]] = () => None
+  ): VBox =
     val list = ListView[Row]()
     list.setCellFactory(_ =>
       new ListCell[Row]:
@@ -77,7 +85,8 @@ object PassportWindow:
       // The tests read the disk, so the edits go there first.
       Ui.button("Run Its Tests", "primary-button")(selected.filter(_ => saved()).foreach { row =>
         said.setText("Running the tests of " + row.feature.name + "...")
-        InBackground(Passport.verify(scan(), row.feature.name)) { done =>
+        val runner = tests()
+        InBackground(Passport.verify(scan(), row.feature.name, tests = runner.orNull)) { done =>
           said.setText(done.fold(InBackground.message, _.fold(identity, _ => "The run is written down.")))
           refresh()
         }

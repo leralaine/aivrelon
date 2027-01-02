@@ -79,7 +79,7 @@ class PipelineWorkTest extends munit.FunSuite:
     override def merge(repo: String, pull: PullRequest) = { merged = true; "merge" }
 
   /** Tests of the copy that pass, as a stand-in for the real run of its tests. */
-  private val passing: Path => (String, Option[Boolean]) = _ => "1 of 1 passed" -> Some(true)
+  private val passing: (Path, RunScope.Scope) => (String, Option[Boolean]) = (_, _) => "1 of 1 passed" -> Some(true)
 
   private def bot(id: String, text: String) = ReviewThread(
     id,
@@ -235,6 +235,83 @@ class PipelineWorkTest extends munit.FunSuite:
     assert(done.journal.exists(_.text.contains("no remote to push to")))
   }
 
+  /** A project whose check recipe passes when src/app.txt says three; committed, so the working copy has it. */
+  private def withRecipe(): (Path, Recipes.Approvals) =
+    assume(!PlatformTools.windows, "the recipe is a shell script")
+    val (root, _) = project(remote = false)
+    Files.writeString(root.resolve("check.sh"), "#!/bin/sh\necho checking\ngrep -q three src/app.txt || exit 1\n")
+    root.resolve("check.sh").toFile.setExecutable(true)
+    Files.createDirectories(root.resolve(".aivrelon"))
+    Files.writeString(root.resolve(".aivrelon/.gitignore"), OwnFiles.ignored)
+    Files.writeString(root.resolve(Recipes.file), "[check]\ncommand = [\"./check.sh\"]\n")
+    git(root, "add", "--all")
+    git(root, "commit", "-m", "recipes")
+    root -> Recipes.Approvals(java.util.prefs.Preferences.userRoot().node("aivrelon-test-pipeline-" +
+      java.util.UUID.randomUUID()))
+
+  // spec: aivrelon-178/AC-4.2
+  test("apply runs the project's check recipe in the working copy instead of the tests it finds") {
+    val (root, approvals) = withRecipe()
+    approvals.approve(root, Recipes.read(root).toOption.flatten.get)
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else if asked.contains("did not pass") then
+        changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")(1 -> "Says three now")
+      else changes("src/app.txt" -> "two\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "").copy(allowTests = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val work = PipelineWork(
+      root,
+      () => Some(ai),
+      () => None,
+      tasks,
+      approvals = Some(approvals),
+      sandbox = RunScope.Sandbox.Missing("test"),
+      logs = tasks.resolveSibling(tasks.getFileName.toString + "-logs")
+    )
+    val run = Pipeline.drive(trusted, work, _ => ())
+    assert(run.archived, run.journal.mkString("\n"))
+    // The first answer failed the recipe by its exit code; the AI heard it, and the second passed.
+    assert(ai.asked.exists(_.contains("the check recipe failed (exit 1)")), ai.asked.last)
+    assert(run.journal.exists(_.text.contains("runs the checks (writes in")), run.journal.mkString("\n"))
+    assertEquals(git(root, "show", "issue-7:src/app.txt"), "three\n")
+  }
+
+  // spec: aivrelon-178/AC-3.1
+  test("a check recipe the person has not approved stops apply without running it or asking the AI again") {
+    val (root, approvals) = withRecipe()
+    val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
+    val ai = Played { asked =>
+      if asked.contains("Explore.") then changes("specs/issue-7/explore.md" -> "x\n")()
+      else if asked.contains("Propose.") then
+        changes("specs/issue-7/spec.md" -> "x\n", "specs/issue-7/tasks.md" -> "x\n")()
+      else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
+    }
+    val trusted = Stage.values.foldLeft(Pipeline.create(issue, "").copy(allowTests = true))((run, stage) =>
+      Pipeline.trust(run, stage, true)
+    )
+    val logs = tasks.resolveSibling(tasks.getFileName.toString + "-logs")
+    val work = PipelineWork(
+      root,
+      () => Some(ai),
+      () => None,
+      tasks,
+      approvals = Some(approvals),
+      sandbox = RunScope.Sandbox.Missing("test"),
+      logs = logs
+    )
+    val run = Pipeline.drive(trusted, work, _ => ())
+    assertEquals(run.step(Stage.Apply).status, Status.Failed)
+    assert(run.step(Stage.Apply).words.contains("is not approved"), run.step(Stage.Apply).words)
+    assertEquals(ai.asked.count(_.contains("Apply.")), 1)
+    assert(!Files.exists(logs))
+  }
+
   test("a failed check answered without a change fails apply instead of passing it as ready") {
     val (root, server) = project(remote = true)
     val tasks = Files.createTempDirectory("aivrelon-pipeline-tasks").toRealPath()
@@ -312,7 +389,7 @@ class PipelineWorkTest extends munit.FunSuite:
       else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
     }
     // The tests leave a file of their own behind.
-    val check: Path => (String, Option[Boolean]) = copy =>
+    val check: (Path, RunScope.Scope) => (String, Option[Boolean]) = (copy, _) =>
       Files.writeString(copy.resolve("test-output.txt"), "ok\n")
       "1 of 1 passed" -> Some(true)
     val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => (), check = check)
@@ -355,7 +432,7 @@ class PipelineWorkTest extends munit.FunSuite:
     }
     var passing = true
     var checked = 0
-    val check: Path => (String, Option[Boolean]) = _ =>
+    val check: (Path, RunScope.Scope) => (String, Option[Boolean]) = (_, _) =>
       checked += 1
       (if passing then "1 of 1 passed" else "1 of 1 failed") -> Some(passing)
     val work = PipelineWork(root, () => Some(ai), () => Some(hub), tasks, pause = _ => (), check = check)
@@ -421,7 +498,7 @@ class PipelineWorkTest extends munit.FunSuite:
       else changes("src/app.txt" -> "three\n", "specs/issue-7/done.md" -> "x\n")()
     }
     // The tests leave a file and a folder of their own behind.
-    val check: Path => (String, Option[Boolean]) = copy =>
+    val check: (Path, RunScope.Scope) => (String, Option[Boolean]) = (copy, _) =>
       Files.writeString(copy.resolve("test-output.txt"), "ok\n")
       Files.createDirectories(copy.resolve("out"))
       Files.writeString(copy.resolve("out/report 1.xml"), "<ok/>\n")
@@ -485,7 +562,7 @@ class PipelineWorkTest extends munit.FunSuite:
     }
     var latest = Option.empty[Pipeline.Run]
     var checked = Vector.empty[Vector[String]]
-    val check: Path => (String, Option[Boolean]) = _ =>
+    val check: (Path, RunScope.Scope) => (String, Option[Boolean]) = (_, _) =>
       checked :+= latest.fold(Vector.empty[String])(_.step(Stage.Apply).files)
       "1 of 1 passed" -> Some(true)
     val work = PipelineWork(root, () => Some(ai), () => Some(Hub(server)), tasks, pause = _ => (), check = check)
