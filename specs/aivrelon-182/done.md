@@ -27,13 +27,20 @@ What changed:
 
   `PipelineWork.questions` reads the new form and the old one. The prompt asks the AI to study the project first, to
   ask only such questions, the most important first, and at Fast to give a default it stands by.
-- The level of the project: `.aivrelon/pipelines/level` (`Store.level`, `Store.keepLevel`). In the AI screen, New task
+- The level of the project: a setting per project folder (`Settings.level`, read and kept through `Pipeline.Levels`). In the AI screen, New task
   has a level chooser preset to the project's level, with the stages of the chosen level (`Pipeline.plan`,
   `AiScreen.planText`) and "Keep this level for the project". **Level** at the top changes the level of the task on
   screen. The Issue to Pull Request window has "Level of a new run" with the same keep box.
 - Both views draw questions with `PipelineWindow.questionNodes`: the question to answer now, with its kind, its options
   with what each would change and the default; the others under "Waiting after it"; the assumptions, each with a field
   for another answer.
+- After the Codex review of PR 52:
+  - the project's level went from a file of the project to `Settings` (AGENTS.md: a setting only through `Settings`);
+  - a change made while a stage works is named (`Pipeline.wish(root, run, what, edit)`), so a newer level, switch
+    or Allow tests replaces the older one instead of being replayed; before, a level changed back and forth kept a
+    step-by-step task from ever waiting before explore;
+  - changing a decision or an assumption that later stages already went by makes those stages go again (archive
+    aside) and drops the checked draft, so Publish cannot push work made from the old answer.
 - `docs/guide.md`: the levels in the AI mode section, and questions in the local-task paragraph.
 
 Checks that ran:
@@ -50,6 +57,9 @@ Checks that ran:
   explore; one question at a time with the others listed; Fast's assumption in the questions box and the requirements.
 - `scripts/check.sh --all` under the shared lock: passed, 181 suites run, 15 skipped, 307 s.
   After merging the Codex fixes of aivrelon-173 and aivrelon-174 again: passed, 181 suites, 15 skipped, 314 s.
+- After the Codex fixes of PR 52: `scripts/check.sh PipelineTest PipelineWorkTest AiScreenTest PipelineWindowTest
+  AppAiModeTest AppLocalTaskTest` under the shared lock passed (24, 11, 7, 7, 2 and 1 tests: the level as a setting,
+  a level changed back and forth, an assumption changed after a checked draft).
 - `scripts/format.sh --test`: clean.
 
 Not checked or not done:

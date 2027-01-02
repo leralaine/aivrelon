@@ -79,7 +79,7 @@ private[forge] trait IdeAiMode:
         kept
       case None =>
         aiScreen.foreach(_.close())
-        val made = AiScreen.Screen(home, aiHands(home))
+        val made = AiScreen.Screen(home, aiHands(home), Pipeline.Levels.of(preferences, home))
         aiScreen = Some(made)
         made
     if !aiMode then asideLeft = Option(root.getLeft)

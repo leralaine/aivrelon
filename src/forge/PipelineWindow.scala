@@ -64,8 +64,9 @@ object PipelineWindow:
     open: Path => Unit = _ => (),
     browse: String => Unit = _ => (),
     every: javafx.util.Duration = javafx.util.Duration.seconds(60),
-    start: Option[String] = None
-  ): VBox = View(root, hands, confirm, open, browse, every, start).whole
+    start: Option[String] = None,
+    levels: Pipeline.Levels = Pipeline.Levels.held()
+  ): VBox = View(root, hands, confirm, open, browse, every, start, levels).whole
 
   private final class TaskStarter(val task: String => Unit)
   private val starter = "aivrelon.pipeline.start"
@@ -145,7 +146,8 @@ object PipelineWindow:
     open: Path => Unit,
     browse: String => Unit,
     every: javafx.util.Duration,
-    start: Option[String]
+    start: Option[String],
+    levels: Pipeline.Levels
   ):
     val store = Pipeline.Store(root)
     var shown = Option.empty[Run]
@@ -181,8 +183,8 @@ object PipelineWindow:
     message.setAccessibleText("Task")
     HBox.setHgrow(message, Priority.ALWAYS)
     // The level of control of a new run, the project's unless the person chooses another.
-    val level = AiScreen.levels("Level of control")
-    level.setValue(store.level)
+    val level = AiScreen.levelChooser("Level of control")
+    level.setValue(levels.level)
     val keepLevel = CheckBox("Keep for the project")
     keepLevel.setAccessibleText("Keep the level for the project")
     val plan = Ui.label("", "muted wrap")
@@ -196,10 +198,10 @@ object PipelineWindow:
     )
     plan.setTooltip(Tooltip(AiScreen.planText(level.getValue)))
     def chosenLevel(): Pipeline.Control =
-      val chosen = Option(level.getValue).getOrElse(store.level)
+      val chosen = Option(level.getValue).getOrElse(levels.level)
       if keepLevel.isSelected then
         saver.execute(() =>
-          Try(store.keepLevel(chosen)).failed.foreach(problem =>
+          Try(levels.keep(chosen)).failed.foreach(problem =>
             Platform.runLater(() => say("The level of the project is not kept: " + InBackground.message(problem)))
           )
         )
@@ -342,14 +344,15 @@ object PipelineWindow:
     val allow = CheckBox("Allow tests (they run the code of the task)")
     allow.setOnAction { _ =>
       val allowed = allow.isSelected
-      setting(_.copy(allowTests = allowed))
+      setting("allow tests")(_.copy(allowTests = allowed))
     }
     val minutes = Spinner[Integer](0, 120, 10)
     minutes.setEditable(true)
     minutes.setPrefWidth(80)
     minutes.setAccessibleText("Minutes to wait for the review of bots")
     minutes.valueProperty.addListener((_, _, value) =>
-      if shown.exists(_.reviewMinutes != value.intValue) then setting(_.copy(reviewMinutes = value.intValue))
+      if shown.exists(_.reviewMinutes != value.intValue) then
+        setting("review minutes")(_.copy(reviewMinutes = value.intValue))
     )
     val go = Ui.button("Run", "primary-button")(shown.foreach(drive))
     val halt = Ui.button("Stop")(shown.flatMap(run => stops.get(run.id)).foreach(_.set(true)))
@@ -392,9 +395,9 @@ object PipelineWindow:
     def latest(run: Run): Run = if store.moved(run) then store.find(run.id).getOrElse(run) else run
 
     /** A change the person makes: kept at once, and taken by the stage that works at its next step. */
-    def setting(edit: Run => Run): Unit =
+    def setting(what: String)(edit: Run => Run): Unit =
       shown.foreach { run =>
-        Pipeline.wish(root, run, edit)
+        Pipeline.wish(root, run, what, edit)
         // While a stage works, the run that works saves it: a save from here could put back an older state.
         if Pipeline.underWay(run) then show(edit(run)) else keep(edit(latest(run)))
       }
@@ -478,7 +481,7 @@ object PipelineWindow:
       trusted.setDisable(run.archived)
       trusted.setOnAction { _ =>
         val on = trusted.isSelected
-        setting(Pipeline.trust(_, step.stage, on))
+        setting("trust " + step.stage.title)(Pipeline.trust(_, step.stage, on))
       }
       val card = VBox(4, title, state, trusted)
       card.getStyleClass.add("workflow-step")

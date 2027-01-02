@@ -141,7 +141,8 @@ private[forge] trait IdeViews:
       question => ui.confirm(question.headline, question.words, question.action, danger = question.danger),
       copy => openProject(copy),
       url => getHostServices.showDocument(url),
-      start = task
+      start = task,
+      levels = Pipeline.Levels.of(preferences, home)
     )
     val window = ui.window("Issue to Pull Request", view, 900, 760)
     // Stages may take long: the editor stays usable beside the window.

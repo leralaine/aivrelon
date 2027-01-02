@@ -19,7 +19,7 @@ What changes:
 
   `Run.control` holds the level. `Pipeline.control(run, level)` sets it and the trust of the stages that have not
   passed. The level is saved with the run; old files read as Approved.
-- R2 The level is a setting of the project (`.aivrelon/pipelines/level`, `Store.level` and `Store.keepLevel`) and a
+- R2 The level is a setting of the project (`Settings.level`, through `Pipeline.Levels`) and a
   task may override it: a new task takes the project's level; the New task box of the AI screen and the task row of the
   Issue to Pull Request window choose a level for the new task, and may keep it as the project's level.
 - R3 Each level shows its stages before the task starts (`Pipeline.plan(level)`: every stage with what happens at that

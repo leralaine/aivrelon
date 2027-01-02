@@ -100,6 +100,10 @@ object Settings:
   def darkness(theme: String, original: Int): Setting[Int] =
     Setting(("darkness." + theme).take(Preferences.MAX_KEY_LENGTH), original)
 
+  /** The level of control that a new task of a project takes (`Pipeline.Control`), chosen for the project. */
+  def level(root: java.nio.file.Path): Setting[String] =
+    Setting("level." + Integer.toHexString(root.toAbsolutePath.normalize.toString.hashCode), "Approved")
+
   /** The file that runs a project, chosen once. */
   def main(root: java.nio.file.Path): Setting[String] =
     Setting("main." + Integer.toHexString(root.toString.hashCode), "")

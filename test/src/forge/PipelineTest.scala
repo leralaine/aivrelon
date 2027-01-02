@@ -357,6 +357,9 @@ class PipelineTest extends munit.FunSuite:
     // An answer may change later; the journal keeps the old one.
     run = Pipeline.decide(run, 2, "Yes")
     assert(run.journal.exists(_.text == "decision 2 changed, it was: No"), run.journal.mkString("\n"))
+    // Propose went by the old answer: it is done again.
+    assertEquals(run.step(Stage.Propose).status, Status.Pending)
+    run = Pipeline.drive(run, Asking(Vector.empty), _ => ())
     assertEquals(run.step(Stage.Propose).status, Status.Waiting)
 
     // Remarks, messages and approvals go into the dialog too.
@@ -427,11 +430,25 @@ class PipelineTest extends munit.FunSuite:
   test("a change made while a stage works is taken by every view of the project, and by no other project") {
     val (one, two) = (Files.createTempDirectory("aivrelon-pipeline"), Files.createTempDirectory("aivrelon-pipeline"))
     val run = Pipeline.local("Add search")
-    Pipeline.wish(one, run, _.copy(allowTests = true))
-    Pipeline.wish(one, run, _.copy(branch = "task-search"))
+    Pipeline.wish(one, run, "allow tests", _.copy(allowTests = true))
+    Pipeline.wish(one, run, "branch", _.copy(branch = "task-search"))
     assert(Pipeline.wished(one)(run).allowTests)
     assertEquals(Pipeline.wished(one.resolve("."))(run).branch, "task-search")
     assertEquals(Pipeline.wished(two)(run), run)
+    Pipeline.wish(one, run, "allow tests", _.copy(allowTests = false))
+    assert(!Pipeline.wished(one)(run).allowTests, "the newer change of a name replaces the older")
+  }
+
+  test("a level changed back and forth is not replayed: step by step still waits before explore") {
+    val root = Files.createTempDirectory("aivrelon-pipeline")
+    val start = Pipeline.local("Add search", level = Pipeline.Control.StepByStep)
+    Pipeline.wish(root, start, "level", Pipeline.control(_, Pipeline.Control.Approved))
+    Pipeline.wish(root, start, "level", Pipeline.control(_, Pipeline.Control.StepByStep))
+    val work = Leveled()
+    val run = Pipeline.drive(start, work, _ => (), steer = Pipeline.wished(root))
+    assertEquals(work.done, Vector.empty)
+    assertEquals(run.waitsToStart.map(_.stage), Some(Stage.Explore))
+    assertEquals(Pipeline.wished(root)(run).waitsToStart.map(_.stage), Some(Stage.Explore))
   }
 
   /** Explore asks a question that matters and one that does not; every stage writes a file; apply waits for Publish, as
@@ -478,9 +495,17 @@ class PipelineTest extends munit.FunSuite:
     )
     assert(run.journal.exists(_.text == "1 assumptions"), run.journal.mkString("\n"))
     assert(run.journal.exists(_.text.startsWith("question not asked, it is not about behaviour")))
-    val changed = Pipeline.decide(run, 1, "Yes")
+    // A checked draft made by the old assumption: changing it makes propose and apply go again, and drops the draft.
+    val changed = Pipeline.decide(run.copy(draft = "abc1234"), 1, "Yes")
     assertEquals(changed.decisions.map(one => (one.answer, one.assumed)), Vector(("Yes", false)))
     assert(changed.journal.exists(_.text == "assumption 1 changed, it was: No"))
+    assertEquals(changed.draft, "")
+    assertEquals(changed.current.map(_.stage), Some(Stage.Propose))
+    assertEquals(changed.step(Stage.Apply).status, Status.Pending)
+    assert(changed.journal.exists(_.text == "decision 1 changed: propose and apply to be done again"))
+    val redone = Pipeline.drive(changed, work, _ => ())
+    assertEquals(work.done, Vector(Stage.Explore, Stage.Propose, Stage.Apply, Stage.Propose, Stage.Apply))
+    assertEquals(redone.waiting.map(_.stage), Some(Stage.Apply))
   }
 
   test("Approved waits for the answer to a question and for the acceptance of the requirements") {
@@ -567,10 +592,19 @@ class PipelineTest extends munit.FunSuite:
   test("the level of a project, the level of a run, a change of level and old files") {
     val root = Files.createTempDirectory("aivrelon-pipeline").toRealPath()
     val store = Pipeline.Store(root)
-    assertEquals(store.level, Pipeline.Control.Approved)
-    store.keepLevel(Pipeline.Control.StepByStep)
-    assertEquals(Pipeline.Store(root).level, Pipeline.Control.StepByStep)
-    assertEquals(store.runs, Vector.empty)
+    // The level of a project is a setting, one per folder.
+    val prefs = java.util.prefs.Preferences.userRoot().node("aivrelon-test-" + java.util.UUID.randomUUID())
+    try
+      val other = Files.createTempDirectory("aivrelon-pipeline")
+      assertEquals(Pipeline.Levels.of(prefs, root).level, Pipeline.Control.Approved)
+      Pipeline.Levels.of(prefs, root).keep(Pipeline.Control.StepByStep)
+      assertEquals(Pipeline.Levels.of(prefs, root).level, Pipeline.Control.StepByStep)
+      assertEquals(Settings.level(root)(prefs), "StepByStep")
+      assertEquals(Pipeline.Levels.of(prefs, other).level, Pipeline.Control.Approved)
+    finally prefs.removeNode()
+    val held = Pipeline.Levels.held()
+    held.keep(Pipeline.Control.Fast)
+    assertEquals(held.level, Pipeline.Control.Fast)
     val run = Pipeline.ask(
       Pipeline.local("Add search", level = Pipeline.Control.Fast),
       Stage.Explore,

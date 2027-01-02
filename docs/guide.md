@@ -119,7 +119,7 @@ level:
 - **Step by step**: every stage waits for you before it starts (**Start explore**, …) and again after its work. Apply
   makes one round and tries nothing again by itself.
 
-A new task takes the project's level (`.aivrelon/pipelines/level`). New task, and the Issue to Pull Request window
+A new task takes the project's level (a setting of the project). New task, and the Issue to Pull Request window
 for its new runs, may choose another one and keep it as the project's level. **Level** at the top changes the level of
 the task on screen. Publishing is always a step of its own, and merging stays yours.
 

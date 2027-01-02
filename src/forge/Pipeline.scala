@@ -57,6 +57,24 @@ object Pipeline:
   object Control:
     def named(name: String): Option[Control] = Control.values.find(one => one.toString == name || one.title == name)
 
+  /** The level of control of a project: what a new task takes unless the person chooses another for it. */
+  trait Levels:
+    def level: Control
+    def keep(level: Control): Unit
+
+  object Levels:
+    /** Kept in the settings (`Settings.level`), one per project folder. */
+    def of(preferences: java.util.prefs.Preferences, root: Path): Levels = new Levels:
+      private val setting = Settings.level(root)
+      def level: Control = Control.named(setting(preferences)).getOrElse(Control.Approved)
+      def keep(level: Control): Unit = setting.update(preferences, level.toString)
+
+    /** Held in memory only, for a view whose choice nobody keeps, and for tests. */
+    def held(start: Control = Control.Approved): Levels = new Levels:
+      @volatile private var now = start
+      def level: Control = now
+      def keep(level: Control): Unit = now = level
+
   /** What each stage does at a level, as the person reads it before the task starts. */
   def plan(level: Control): Vector[(Stage, String)] = Stage.values.toVector.map { stage =>
     val how = level match
@@ -445,9 +463,35 @@ object Pipeline:
     val ready = decided.current.exists(_.stage == one.stage) && step.status == Status.Waiting && step.trusted &&
       Set(Stage.Explore, Stage.Propose)(one.stage) && step.open.isEmpty &&
       !decided.questions.exists(_.stage == one.stage)
-    if ready then
+    if !one.open then again(decided, one)
+    else if ready then
       note(change(decided, one.stage)(_.copy(status = Status.Passed)), one.stage, "passed: every question is answered")
     else decided
+
+  /** A decision or an assumption that later stages already went by has changed: their work follows the old answer, so
+    * they are done again, and the checked draft is dropped so that nothing of the old answer is published. Archive is
+    * left as it is: it comes after them anyway.
+    */
+  private def again(run: Run, changed: Decision): Run =
+    val later = run.steps.filter(step =>
+      step.stage.ordinal > changed.stage.ordinal && step.stage != Stage.Archive &&
+        (step.status != Status.Pending || step.attempts > 0)
+    )
+    if later.isEmpty then run
+    else
+      val names = later.map(_.stage.title.toLowerCase).mkString(" and ")
+      val reset = later.foldLeft(run.copy(draft = "", recheck = false))((was, step) =>
+        change(was, step.stage)(_.copy(
+          status = Status.Pending,
+          words = s"to be done again: decision ${changed.id} changed",
+          cleared = false
+        ))
+      )
+      note(
+        talk(reset, ChatTurn.Role.Aivrelon, s"Decision ${changed.id} changed, so $names will be done again."),
+        changed.stage,
+        s"decision ${changed.id} changed: $names to be done again"
+      )
 
   /** A message of the person about the run: it goes into the dialog, which the next question to the AI carries. */
   def message(run: Run, text: String): Run =
@@ -663,15 +707,17 @@ object Pipeline:
   private val driven = java.util.concurrent.ConcurrentHashMap.newKeySet[String]()
   def underWay(run: Run): Boolean = driven.contains(run.id)
 
-  /** What the person changed while a stage works (a switch, Allow tests), shared by every view of the project: the
-    * stage that works takes it at its next step, whichever view started the stage.
+  /** What the person changed while a stage works (a switch, Allow tests, the level), shared by every view of the
+    * project: the stage that works takes it at its next step, whichever view started the stage. Each change is named
+    * (`what`): a newer one of the same name replaces the older, which is never applied again.
     */
-  private val wishes = java.util.concurrent.ConcurrentHashMap[String, Run => Run]()
+  private val wishes = java.util.concurrent.ConcurrentHashMap[String, Vector[(String, Run => Run)]]()
   private def wishKey(root: Path, run: Run) = root.toAbsolutePath.normalize.toString + "\u0000" + run.id
-  def wish(root: Path, run: Run, edit: Run => Run): Unit =
-    wishes.merge(wishKey(root, run), edit, (before, after) => before.andThen(after))
+  def wish(root: Path, run: Run, what: String, edit: Run => Run): Unit =
+    wishes.merge(wishKey(root, run), Vector(what -> edit), (before, after) => before.filterNot(_._1 == what) ++ after)
     ()
-  def wished(root: Path)(run: Run): Run = Option(wishes.get(wishKey(root, run))).fold(run)(_(run))
+  def wished(root: Path)(run: Run): Run =
+    Option(wishes.get(wishKey(root, run))).fold(run)(_.foldLeft(run)((was, one) => one._2(was)))
 
   private def going(start: Run, work: Work, save: Run => Unit, stopped: () => Boolean, steer: Run => Run): Run =
     var run = start
@@ -747,21 +793,6 @@ object Pipeline:
     def runs: Vector[Run] = synchronized(all(folder))
     def archived: Vector[Run] = synchronized(all(kept))
 
-    /** The level of control of the project: what a new task takes unless the person chooses another for it. */
-    def level: Control = synchronized {
-      val file = folder.resolve("level")
-      if !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) then Control.Approved
-      else Try(Files.readString(file, UTF_8).trim).toOption.flatMap(Control.named).getOrElse(Control.Approved)
-    }
-
-    def keepLevel(level: Control): Unit = synchronized {
-      val own = root.resolve(".aivrelon")
-      if !Files.exists(own.resolve(".gitignore"), LinkOption.NOFOLLOW_LINKS) then
-        OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
-      OwnFiles.write(root, ".aivrelon/pipelines/level", level.toString + "\n").left.foreach(problem =>
-        throw IllegalStateException(problem)
-      )
-    }
     private def read(id: String): Option[Run] = (runs ++ archived).find(_.id == id)
 
     /** The run as saved now, active or archived: one file, read to see whether another view changed it. */

@@ -228,9 +228,9 @@ class AiScreenTest extends UiSuite:
 
   test("a new task takes the project's level and shows its stages; step by step, explore waits before it starts") {
     val root = Files.createTempDirectory("aivrelon-ai-screen").toRealPath()
-    Pipeline.Store(root).keepLevel(Pipeline.Control.StepByStep)
+    val levels = Pipeline.Levels.held(Pipeline.Control.StepByStep)
     val hands = Played()
-    val screen = on(AiScreen.Screen(root, hands))
+    val screen = on(AiScreen.Screen(root, hands, levels))
     val view = shown(screen.node)
     press(view, "New task")
     assertEquals(on(levelBox(view, "Level of control").getValue), Pipeline.Control.StepByStep)

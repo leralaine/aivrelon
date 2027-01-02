@@ -61,7 +61,7 @@ object AiScreen:
 
   val process = "Process: the built-in one, explore → propose → apply → archive"
 
-  final class Screen(val root: Path, hands: Hands):
+  final class Screen(val root: Path, hands: Hands, levels: Pipeline.Levels = Pipeline.Levels.held()):
     private val store = Pipeline.Store(root)
     private var shown = Option.empty[Run]
     private var closed = false
@@ -81,11 +81,11 @@ object AiScreen:
     private val stages = HBox(8)
     stages.setAlignment(Pos.CENTER_LEFT)
     // The level of control of the task on screen: the person may change it while the task goes.
-    private val level = levels("Level of the task")
+    private val level = levelChooser("Level of the task")
     private var leveling = false
     level.valueProperty.addListener((_, _, chosen) =>
       if !leveling && chosen != null then
-        shown.filter(_.control != chosen).foreach(_ => setting(Pipeline.control(_, chosen)))
+        shown.filter(_.control != chosen).foreach(_ => setting("level")(Pipeline.control(_, chosen)))
     )
     private val top = VBox(6, title, Ui.row(Ui.label(process, "muted"), Ui.label("Level:", "muted"), level), stages)
     top.setPadding(Insets(10, 12, 10, 12))
@@ -121,7 +121,7 @@ object AiScreen:
     asking.setWrapText(true)
     asking.setAccessibleText("New task")
     // The level of the new task, the project's unless the person chooses another, with its stages shown before the start.
-    private val newLevel = levels("Level of control")
+    private val newLevel = levelChooser("Level of control")
     private val plan = Ui.label("", "muted wrap")
     plan.setAccessibleText("Stages of the level")
     newLevel.valueProperty.addListener((_, _, chosen) => Option(chosen).foreach(one => plan.setText(planText(one))))
@@ -142,7 +142,7 @@ object AiScreen:
       newBox.setVisible(on)
       newBox.setManaged(on)
       if on then
-        newLevel.setValue(store.level)
+        newLevel.setValue(levels.level)
         keepLevel.setSelected(false)
         asking.requestFocus()
     showNew(false)
@@ -305,7 +305,7 @@ object AiScreen:
     private val allow = CheckBox("Allow tests (they run the code of the task)")
     allow.setOnAction(_ =>
       val on = allow.isSelected
-      setting(_.copy(allowTests = on))
+      setting("allow tests")(_.copy(allowTests = on))
     )
     private val checkWords = Ui.label("", "wrap")
     checkWords.setAccessibleText("Last check")
@@ -343,13 +343,13 @@ object AiScreen:
 
     /** A local task from the person's message; it starts at once. */
     def startTask(text: String): Unit =
-      val chosen = Option(newLevel.getValue).getOrElse(store.level)
+      val chosen = Option(newLevel.getValue).getOrElse(levels.level)
       Try(Pipeline.local(text, level = chosen)) match
         case Failure(problem) => say(Pipeline.said(problem))
         case Success(run)     =>
           if keepLevel.isSelected then
             saver.execute(() =>
-              Try(store.keepLevel(chosen)).failed.foreach(problem =>
+              Try(levels.keep(chosen)).failed.foreach(problem =>
                 Platform.runLater(() => say("The level of the project is not kept: " + InBackground.message(problem)))
               )
             )
@@ -364,9 +364,9 @@ object AiScreen:
     private def latest(run: Run): Run = if store.moved(run) then store.find(run.id).getOrElse(run) else run
 
     /** A change the person makes while a stage may work: kept, and taken by the stage that works at its next step. */
-    private def setting(edit: Run => Run): Unit =
+    private def setting(what: String)(edit: Run => Run): Unit =
       shown.foreach { run =>
-        Pipeline.wish(root, run, edit)
+        Pipeline.wish(root, run, what, edit)
         if Pipeline.underWay(run) then show(edit(run)) else keep(edit(latest(run)))
       }
 
@@ -669,7 +669,7 @@ object AiScreen:
     questionsBox.setManaged(false)
 
   /** A chooser of the level of control. */
-  private[forge] def levels(name: String): ComboBox[Control] =
+  private[forge] def levelChooser(name: String): ComboBox[Control] =
     val box = ComboBox[Control]()
     box.getItems.setAll(Control.values*)
     def cell = new ListCell[Control]:
