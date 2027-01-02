@@ -27,7 +27,9 @@ What changed (criteria in `requirements.md`, marks `spec: aivrelon-180/AC-N.M` o
 Checks:
 
 - `scripts/check.sh GuardsTest PipelineWorkTest PipelineTest PassportTest PipelineWindowTest`: all passed.
-- `scripts/check.sh --all`: see the commit's PR; filled in below when it ran.
+- `scripts/check.sh --all` (under the shared lock): 178 suites, one failure, `AppAgentChatTest.beforeAll` ("the
+  project is opened" timed out) while other sessions ran tests beside it: the known loss of shared Java preferences.
+  All 24 `App*Test` suites then ran alone under the lock: passed. Linux CI on the pushed commit: passed.
 
 Not checked, and limits of the approach:
 
