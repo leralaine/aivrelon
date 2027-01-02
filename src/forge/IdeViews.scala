@@ -115,14 +115,14 @@ private[forge] trait IdeViews:
   private var pipelineWindows = Map.empty[Path, (Stage, javafx.scene.Node)]
   private[forge] def showPipeline(task: Option[String] = None): Unit = project match
     case None => setStatus("Open a project folder first")
-    // A linked working copy shows the tasks of its main checkout, as AI mode does: one list of tasks for both.
-    case Some(open) if java.nio.file.Files.isRegularFile(open.root.resolve(".git")) =>
+    // A linked working copy shows the tasks of its main checkout, as AI mode does: one list of tasks for both. Finding
+    // it reads the disk, so it is done beside the window.
+    case Some(open) =>
       InBackground(AiScreen.home(open.root)) {
         case scala.util.Success(home) if project.exists(_.root == open.root) => pipelineAt(home, task)
         case scala.util.Failure(problem)                                     => setStatus(InBackground.message(problem))
         case _                                                               => ()
       }
-    case Some(open) => pipelineAt(open.root, task)
 
   private def pipelineAt(home: Path, task: Option[String]): Unit =
     pipelineWindows.get(home).filter(_._1.isShowing) match
