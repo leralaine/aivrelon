@@ -17,6 +17,9 @@ What changed:
   stays the name alone, so the tests and screen readers that find buttons by it are unchanged.
 - The rail still scrolls in a short window; the width does not change how it scrolls.
 - `docs/guide.md`: the setting, under Appearance.
+- After the review of PR 39: the name of the selected tool takes `-forge-on-accent` (in Prism `-forge-accent-text`),
+  like its icon, so it stays legible on the accent, for example Contrast with Lime. `AppRailNamesTest` checks that the
+  selected name's colour differs from the others; without the rule it fails.
 
 Checks:
 

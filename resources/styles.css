@@ -186,6 +186,8 @@
     -fx-min-width: 160px; -fx-pref-width: 160px; -fx-max-width: 160px; -fx-padding: 0 8px;
     -fx-graphic-text-gap: 9px; -fx-text-overrun: ellipsis;
 }
+/* The name of the selected tool stands on the accent, like its icon. */
+.nav-rail.named .nav-button.selected { -fx-text-fill: -forge-on-accent; }
 .glass-panel { -fx-background-color: -forge-panel; -fx-border-color: -forge-highlight -forge-border transparent -forge-border; -fx-effect: dropshadow(gaussian, -forge-shadow, 20, 0, 0, 5); }
 .side-content { -fx-background-radius: 14px 0 0 0; -fx-border-radius: 14px 0 0 0; }
 .pane-header { -fx-min-height: 46px; -fx-pref-height: 46px; -fx-padding: 0 8px 0 14px; -fx-border-color: transparent transparent -forge-border transparent; }
@@ -371,6 +373,7 @@
 .prism .nav-button { -fx-min-width: 34px; -fx-pref-width: 34px; -fx-min-height: 34px; -fx-pref-height: 34px; }
 .prism .nav-rail.named { -fx-min-width: 168px; -fx-pref-width: 168px; }
 .prism .nav-rail.named .nav-button { -fx-min-width: 156px; -fx-pref-width: 156px; -fx-max-width: 156px; }
+.prism .nav-rail.named .nav-button.selected { -fx-text-fill: -forge-accent-text; }
 .prism .nav-button.selected { -fx-background-color: -forge-selection; -fx-border-color: -forge-border; }
 .prism .nav-button.selected .line-icon { -fx-stroke: -forge-accent-text; }
 .prism .nav-button.selected .plugin-mark { -fx-text-fill: -forge-accent-text; }

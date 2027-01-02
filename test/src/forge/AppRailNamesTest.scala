@@ -39,6 +39,16 @@ class AppRailNamesTest extends AppSuite:
       .foreach(name => assert(named.contains(name), s"$name in $named"))
     assert(on(ide.navRail.getStyleClass.contains("named")))
     assert(width > narrow + 50, s"$width after $narrow")
+    // The selected tool's name stands on the accent and takes the colour its icon takes, not the usual text colour.
+    val (selected, usual) = on {
+      ide.navRail.applyCss()
+      val all = rail
+      (
+        all.find(_.getStyleClass.contains("selected")).get.getTextFill,
+        all.find(!_.getStyleClass.contains("selected")).get.getTextFill
+      )
+    }
+    assertNotEquals(selected, usual)
 
     // Read back from the preferences, as the next start does.
     val again = IdeState()
