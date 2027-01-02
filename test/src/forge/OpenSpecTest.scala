@@ -419,3 +419,17 @@ class OpenSpecTest extends munit.FunSuite:
     val spec = Files.readString(root.resolve("openspec/specs/auth/spec.md"))
     assert(spec.contains("### Requirement: Charge $5 at C:\\temp\n"), spec)
   }
+
+  test("requirements whose names differ only in case keep their identities when they swap places") {
+    def req(name: String, what: String) =
+      s"### Requirement: $name\nThe system SHALL $what.\n\n#### Scenario: $name works\n- **WHEN** $what\n- **THEN** done\n"
+    val (upper, lower) = (req("Admin", "let admins in"), req("admin", "log admin actions"))
+    def spec(reqs: String*) = "# auth Specification\n\n## Purpose\n\nAdmins.\n\n## Requirements\n\n" +
+      reqs.mkString("\n")
+    val root = project("openspec/specs/auth/spec.md" -> spec(upper, lower))
+    val ids = feature(root, "auth").criteria.map(c => c.title -> c.id).toMap
+    Files.writeString(root.resolve("openspec/specs/auth/spec.md"), spec(lower, upper))
+    val now = feature(root, "auth")
+    assertEquals(now.criteria.map(c => c.title -> c.id).toMap, ids)
+    assertEquals(now.edits, Vector.empty)
+  }

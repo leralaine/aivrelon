@@ -355,7 +355,10 @@ object SpecFormats:
     val (x, y) = (words(a), words(b))
     if x.isEmpty && y.isEmpty then 1.0 else (x & y).size.toDouble / (x | y).size
 
-  private def normal(key: String) = key.trim.replaceAll("\\s+", " ").toLowerCase
+  private def normal(key: String) = exact(key).toLowerCase
+
+  /** A key as written, but for spaces: OpenSpec tells `Admin` from `admin`, so the same case counts first. */
+  private def exact(key: String) = key.trim.replaceAll("\\s+", " ")
 
   /** Pairs old and new items: by each rule in turn, then by likeness above `least`, then, with `last`, the one left on
     * each side.
@@ -408,8 +411,8 @@ object SpecFormats:
     def keptAll(r: KeptRequirement) = r.title + "\n" + r.criteria.filterNot(_.gone).map(_.text).mkString("\n")
     // A rename counts only while the record still has the old name and not yet the new one: once taken, a new
     // requirement under the old name is a new requirement.
-    val renamedTo = reading.renamed.map((from, to) => normal(from) -> normal(to)).filterNot((_, to) =>
-      old.exists(r => !r.gone && normal(r.key) == to)
+    val renamedTo = reading.renamed.map((from, to) => exact(from) -> exact(to)).filterNot((_, to) =>
+      old.exists(r => !r.gone && exact(r.key) == to)
     )
     val (reqPairs, reqGone, _) =
       if literal then
@@ -427,8 +430,9 @@ object SpecFormats:
           old,
           reading.requirements,
           Vector[(KeptRequirement, FoundRequirement) => Boolean](
-            (a, b) => renamedTo.get(normal(a.key)).contains(normal(b.key)),
-            (a, b) => stable && normal(a.key) == normal(b.key) && !renamedTo.contains(normal(a.key)),
+            (a, b) => renamedTo.get(exact(a.key)).contains(exact(b.key)),
+            (a, b) => stable && exact(a.key) == exact(b.key) && !renamedTo.contains(exact(a.key)),
+            (a, b) => stable && normal(a.key) == normal(b.key) && !renamedTo.contains(exact(a.key)),
             (a, b) => keptAll(a) == all(b)
           ),
           (a, b) => likeness(keptAll(a), all(b)),
@@ -546,6 +550,8 @@ object SpecFormats:
       // Where names are kept, the same name counts before the same text: two scenarios may have the same steps.
       (if stable then
          Vector[(Kept, Found) => Boolean](
+           (a, b) => exact(a.key) == exact(b.key) && a.text == b.checked,
+           (a, b) => exact(a.key) == exact(b.key),
            (a, b) => normal(a.key) == normal(b.key) && a.text == b.checked,
            (a, b) => normal(a.key) == normal(b.key)
          )
