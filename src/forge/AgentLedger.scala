@@ -46,7 +46,7 @@ object Usage:
     )
 
   /** What the output of a program or the body of an answer reports: the whole text as JSON, else the last JSON line
-    * that reports something, else Codex's "tokens used" line. Unknown when it reports nothing; never fails.
+    * that reports something, else Codex's "tokens used" line of its log. Unknown when it reports nothing; never fails.
     */
   def read(stdout: String, stderr: String): Usage =
     def json(text: String): Option[JsonObject] =
@@ -56,7 +56,8 @@ object Usage:
       json(stdout).map(of).filter(_.known).orElse(
         stdout.linesIterator.flatMap(json).map(of).filter(_.known).toVector.lastOption
       ).orElse(
-        codex.findAllMatchIn(stderr + "\n" + stdout).toVector.lastOption.flatMap(found =>
+        // From the log only: the words of an answer may say "tokens used" too.
+        codex.findAllMatchIn(stderr).toVector.lastOption.flatMap(found =>
           found.group(1).replace(",", "").toLongOption.map(n => Usage(total = Some(n)))
         )
       ).getOrElse(unknown)

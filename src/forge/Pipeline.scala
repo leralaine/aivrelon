@@ -549,8 +549,9 @@ object Pipeline:
       val own = root.resolve(".aivrelon")
       if !Files.exists(own.resolve(".gitignore"), LinkOption.NOFOLLOW_LINKS) then
         OwnFiles.write(root, ".aivrelon/.gitignore", "*\n")
-      // The run as it was, read before it is written over: the ledger of the agents takes what changed (F11).
-      val was = told.get(run.id).orElse(read(run.id))
+      // The run as it is on the disk, read before it is written over: the ledger of the agents takes what changed
+      // (F11). From the disk, not from `told`: another window may have saved it meanwhile.
+      val was = stored(run.id)
       val name = run.id + ".json"
       val where = if run.archived then ".aivrelon/pipelines/archive/" else ".aivrelon/pipelines/"
       OwnFiles.write(root, where + name, Store.json(run).toString).left.foreach(problem =>
@@ -585,6 +586,11 @@ object Pipeline:
     def runs: Vector[Run] = synchronized(all(folder))
     def archived: Vector[Run] = synchronized(all(kept))
     private def read(id: String): Option[Run] = (runs ++ archived).find(_.id == id)
+
+    /** The saved run of this id, read from its own file only. */
+    private def stored(id: String): Option[Run] =
+      Vector(folder, kept).map(_.resolve(id + ".json")).find(Files.isRegularFile(_, LinkOption.NOFOLLOW_LINKS))
+        .flatMap(file => Try(Store.read(Files.readString(file, UTF_8))).toOption)
 
   object Store:
     def json(run: Run): JsonObject =

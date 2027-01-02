@@ -42,6 +42,7 @@ class AgentLedgerTest extends munit.FunSuite:
     assertEquals(Usage.read("The answer", "OpenAI Codex\n--------\ntokens used\n12,345\n").total, Some(12345L))
     assertEquals(Usage.read("The answer", "[2026] tokens used: 987").total, Some(987L))
     assertEquals(Usage.read("Just text", "some log"), Usage.unknown)
+    assertEquals(Usage.read("The tokens used: 5 in this answer", ""), Usage.unknown)
     assertEquals(Usage.read("{broken", ""), Usage.unknown)
     assert(!Usage.unknown.known && Usage.unknown.tokens.isEmpty, "nothing reported is unknown, not zero")
   }

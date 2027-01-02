@@ -46,7 +46,10 @@ Checks that ran:
 
 - `scripts/check.sh AgentLedgerTest AppAgentsTest PipelineWorkTest PipelineTest CliTest ChangeSetsTest BattleTest
   WorkflowTest ServicesTest AppContextViewTest` — green.
-- `scripts/check.sh --all` under the shared lock — see the PR.
+- `scripts/check.sh --all` under the shared lock: 183 suites, 3 failures. `LiveAiTest` expected Claude's old text
+  format (updated). `AppAppearanceTest` (beforeAll: the project did not open) and `SettingsTest` (a value read back)
+  are the shared Java preferences of parallel runs: `scripts/check.sh LiveAiTest AgentLedgerTest PipelineWorkTest
+  PipelineTest SettingsTest AppAppearanceTest` alone afterwards — green.
 
 Not checked or not done:
 

@@ -11,7 +11,8 @@ class LiveAiTest extends munit.FunSuite:
     assertEquals(CliKind.Claude.answer(live), "the answer")
     assertEquals(CliKind.Claude.answer("plain words"), "plain words")
     assert(CliKind.Claude.promptCommand("claude", live = true).contains("stream-json"))
-    assert(CliKind.Claude.promptCommand("claude").contains("text"))
+    // JSON, so that Claude reports the tokens and the cost of the answer (aivrelon-184).
+    assert(CliKind.Claude.promptCommand("claude").contains("json"))
   }
 
   test("a long live answer of Claude is not cut") {
