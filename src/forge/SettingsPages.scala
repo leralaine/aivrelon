@@ -346,6 +346,11 @@ private[forge] final class SettingsPages(
         "muted small wrap"
       ),
       settingRow("Interface size", sizeChoice()),
+      settingRow("Left panel", SettingsPages.linkedCheck(state.railNames, SettingsPages.railNames)),
+      label(
+        "The panel gets wider and every tool shows its name next to its icon. The tooltip says what the tool does.",
+        "muted small wrap"
+      ),
       section("Liquid Glass", "How much of the colours behind shines through the panels"),
       settingRow("Glass", level(state.glass, "Flat", "Glass", "Liquid Glass")),
       label("Notepad always uses flat panels. Text keeps its contrast at every level.", "muted small wrap"),
@@ -481,6 +486,9 @@ private[forge] object SettingsPages:
   )
 
   /** A check box that follows a setting. */
+  /** The words of the setting that puts names on the left rail, on the Appearance page and in the setup window. */
+  val railNames = "Show tool names on the left panel"
+
   def linkedCheck(property: javafx.beans.property.SimpleBooleanProperty, title: String): CheckBox =
     val check = CheckBox(title)
     check.setSelected(property.get())

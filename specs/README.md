@@ -167,3 +167,4 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-161](aivrelon-161/spec.md) | Debugging as a component of the window (R1 2.1) | Merged |
 | [aivrelon-162](aivrelon-162/spec.md) | Running as a component of the window (R1 2.1) | Merged |
 | [aivrelon-163](aivrelon-163/spec.md) | Project analysis as a component of the window (R1 2.1) | Done, not merged |
+| [aivrelon-169](aivrelon-169/spec.md) | Left panel: show tool names | Ready for review |

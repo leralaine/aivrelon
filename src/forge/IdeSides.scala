@@ -166,6 +166,7 @@ private[forge] trait IdeSides:
         navButton("Workflows", "workflow", false, () => showWorkflows())
       )
     navRail.getChildren.add(navButton("Settings", "settings", false, () => openConstructor()))
+    nameButtons()
     if (sideMode == "database" && !state.databaseEnabled.get()) || (sideMode == "docker" && !state.dockerEnabled.get())
     then showSide("project")
     else if sideMode.startsWith(panelPrefix) && panelNode(sideMode).isEmpty then showSide("project")
@@ -194,9 +195,33 @@ private[forge] trait IdeSides:
   private[forge] def navButton(tooltip: String, glyph: String, selected: Boolean, action: () => Unit): Button =
     val result = button("", if selected then "nav-button selected" else "nav-button", action)
     result.setGraphic(icon(glyph))
-    result.setTooltip(Tooltip(tooltip))
+    result.setTooltip(Tooltip(RailTools.tooltip(tooltip)))
     result.setAccessibleText(tooltip)
     result
+
+  /** With the names on, every button of the rail shows its name next to its icon; the name is the accessible text,
+    * which a plugin's button sets to its title. Off, the buttons are icons only, as before (aivrelon-169).
+    */
+  private def nameButtons(): Unit =
+    val named = state.railNames.get()
+    if named then { if !navRail.getStyleClass.contains("named") then navRail.getStyleClass.add("named") }
+    else navRail.getStyleClass.remove("named")
+    navRail.getChildren.asScala.foreach {
+      case button: Button =>
+        val name = Option(button.getAccessibleText).getOrElse("").linesIterator.nextOption().getOrElse("")
+        button.setText(if named then name else "")
+        // Icons differ in width; in a box of one width every name starts at the same place. The rail makes its
+        // buttons anew at every refresh, so nothing has to take the box off again.
+        if named && button.getGraphic != null && !button.getGraphic.isInstanceOf[StackPane] then
+          val holder = StackPane(button.getGraphic)
+          holder.setMinWidth(24)
+          holder.setPrefWidth(24)
+          button.setGraphic(holder)
+        button.setContentDisplay(if named then ContentDisplay.LEFT else ContentDisplay.GRAPHIC_ONLY)
+        button.setAlignment(if named then Pos.CENTER_LEFT else Pos.CENTER)
+        button.setMnemonicParsing(false)
+      case _ => ()
+    }
 
   private[forge] def showSide(mode: String): Unit =
     sideMode = mode
