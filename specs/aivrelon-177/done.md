@@ -96,6 +96,10 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   index — the Passport adds the file to the index before it opens it. Both fixed with tests; checked with
   `scripts/check.sh SpecAdaptersTest OpenSpecTest KiroTest SpecKitTest PassportTest PipelineWorkTest
   ProposalPassportWindowTest`.
+- Codex, round 9 (commit 741507e): Apply told the AI the numbers of a feature whose record could not be read — it now
+  stops before asking; a feature with no criterion left dropped out of the Workbench, so its removal could not be
+  seen or taken — it keeps a row of its own. Both fixed with tests; checked with `scripts/check.sh PipelineWorkTest
+  SpecAdaptersTest OpenSpecTest KiroTest SpecKitTest PassportTest PipelineTest ProposalPassportWindowTest`.
 
 ## Not checked or not done
 
