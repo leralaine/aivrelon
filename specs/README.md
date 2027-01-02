@@ -167,5 +167,5 @@ The branch had the same name in the repositories for Mac, Windows and Linux. The
 | [aivrelon-161](aivrelon-161/spec.md) | Debugging as a component of the window (R1 2.1) | Merged |
 | [aivrelon-162](aivrelon-162/spec.md) | Running as a component of the window (R1 2.1) | Merged |
 | [aivrelon-163](aivrelon-163/spec.md) | Project analysis as a component of the window (R1 2.1) | Done, not merged |
-| [aivrelon-166](aivrelon-166/spec.md) | Agent chat: dialog history, permission requests, reading in plan mode | Ready for review |
-| [aivrelon-167](aivrelon-167/spec.md) | Pipeline: keep checks apart from publishing | Done, not merged |
+| [aivrelon-166](aivrelon-166/spec.md) | Agent chat: dialog history, permission requests, reading in plan mode | Merged |
+| [aivrelon-167](aivrelon-167/spec.md) | Pipeline: keep checks apart from publishing | Merged |
