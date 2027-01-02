@@ -433,3 +433,35 @@ class OpenSpecTest extends munit.FunSuite:
     assertEquals(now.criteria.map(c => c.title -> c.id).toMap, ids)
     assertEquals(now.edits, Vector.empty)
   }
+
+  test("an archive that fails after writing the specs puts them back, and the change stays active") {
+    val rename =
+      "## RENAMED Requirements\n- FROM: `### Requirement: Sign out`\n- TO: `### Requirement: Log out`\n\n" +
+        "## ADDED Requirements\n\n### Requirement: Sign out\nThe system SHALL sign out everywhere.\n\n" +
+        "#### Scenario: Everywhere\n- **WHEN** the person signs out\n- **THEN** every session ends\n"
+    val added = "## ADDED Requirements\n\n### Requirement: Cart\nThe system SHALL keep a cart.\n\n" +
+      "#### Scenario: Kept\n- **WHEN** an item is added\n- **THEN** it is in the cart\n"
+    val root = project(
+      "openspec/changes/move/specs/auth/spec.md" -> rename,
+      "openspec/changes/move/specs/cart/spec.md" -> added
+    )
+    // A file where the archive folder should be: nothing can be moved there.
+    Files.writeString(root.resolve("openspec/changes/archive"), "not a folder")
+    val failed = OpenSpec.archive(root, "move", LocalDate.of(2027, 1, 2))
+    assert(failed.left.exists(_.startsWith("Not archived")), failed.toString)
+    assertEquals(Files.readString(root.resolve("openspec/specs/auth/spec.md")), auth)
+    assert(!Files.exists(root.resolve("openspec/specs/cart/spec.md")))
+    assert(Files.isDirectory(root.resolve("openspec/changes/move")))
+    // The archive folder locked: the specs are written, then the move fails, and they are put back.
+    Files.delete(root.resolve("openspec/changes/archive"))
+    val archive = Files.createDirectories(root.resolve("openspec/changes/archive"))
+    assume(archive.toFile.setWritable(false), "the folder can be made read-only")
+    try
+      val locked = OpenSpec.archive(root, "move", LocalDate.of(2027, 1, 2))
+      assert(locked.left.exists(_.startsWith("Not archived")), locked.toString)
+      assertEquals(Files.readString(root.resolve("openspec/specs/auth/spec.md")), auth)
+      assert(!Files.exists(root.resolve("openspec/specs/cart/spec.md")))
+    finally archive.toFile.setWritable(true)
+    assert(OpenSpec.archive(root, "move", LocalDate.of(2027, 1, 2)).isRight)
+    assert(Files.readString(root.resolve("openspec/specs/auth/spec.md")).contains("### Requirement: Log out"))
+  }

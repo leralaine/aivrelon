@@ -537,16 +537,32 @@ object OpenSpec extends SpecFormats.Adapter:
         if errors.nonEmpty then Left("Not archived:\n" + errors.mkString("\n"))
         else if Files.exists(target) then Left("The archive has " + name + " already")
         else
+          // The specs as they were, to put back when a later step fails: a half-applied change could not be applied
+          // again (a rename and an add of the old name would find both names there).
+          val files = results.collect { case (capability, Right((spec, _))) =>
+            s"openspec/specs/$capability/spec.md" -> spec.render
+          }
+          val before = files.map((file, _) => file -> SpecFormats.text(root.resolve(file)))
+          var written = Vector.empty[String]
           Try {
-            val written = results.collect { case (capability, Right((spec, _))) =>
-              val file = s"openspec/specs/$capability/spec.md"
-              SpecFormats.write(root, file, spec.render).fold(problem => throw IllegalStateException(problem), identity)
-              file
-            }
             Files.createDirectories(target.getParent)
+            files.foreach { (file, text) =>
+              SpecFormats.write(root, file, text).fold(problem => throw IllegalStateException(problem), identity)
+              written :+= file
+            }
             Files.move(folder, target)
             written ++ results.flatMap(_._2.toOption.toVector.flatMap(_._2)).map("warning: " + _)
-          }.toEither.left.map(Problems.text)
+          }.toEither.left.map { problem =>
+            val undone = before.filter((file, _) => written.contains(file)).flatMap { (file, was) =>
+              Try(was match
+                case Some(text) =>
+                  SpecFormats.write(root, file, text).fold(why => throw IllegalStateException(why), identity)
+                case None => Files.deleteIfExists(root.resolve(file))).failed.toOption.map(failed =>
+                s"$file could not be put back: ${Problems.text(failed)}"
+              )
+            }
+            (("Not archived: " + Problems.text(problem)) +: undone).mkString("\n")
+          }
 
   /** The name of the change of a task: OpenSpec names changes in lower case. */
   def changeName(task: String): String = SpecFormats.folderName(task).toLowerCase
