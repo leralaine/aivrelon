@@ -43,9 +43,16 @@ What changed:
 Checks:
 
 - `scripts/check.sh Workflow ChangeGroups ChangeGroupsView LineDiff ChangeSets ProposalPassportWindow Battle Mcp Cli`:
-  exit 0. New: `ChangeGroupsTest` (6), `LineDiffTest` (5), `ChangeGroupsViewTest` (1), one more `WorkflowTest`.
+  exit 0. New: `ChangeGroupsTest` (8), `LineDiffTest` (5), `ChangeGroupsViewTest` (1), one more `WorkflowTest`.
 - `scripts/check.sh --all`: 180 suites; the one failure was `AppFindTest` waiting for its project in `beforeAll`
   while other runs loaded the machine; `scripts/check.sh AppFind` alone: exit 0, 5 tests. A second full run follows.
+
+Review (Codex, PR 47):
+
+- Prepare Again now puts the answer against the texts it sent (`snapshot`, `again(seen)`): an edit saved while the
+  question was out moves under the answer or keeps the group in conflict, never reverted.
+- Rejecting a group that an undecided group needs marks that group ("it needs …, which was rejected"), so it is not
+  accepted later without a word. The refusal says "must be prepared again, or rejected" with the reason.
 
 Not checked:
 

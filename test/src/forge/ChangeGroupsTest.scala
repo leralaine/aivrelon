@@ -172,8 +172,10 @@ class ChangeGroupsTest extends munit.FunSuite:
     assertEquals(split.group(id(split, "Showing the result")).get.conflict, None)
     assertEquals(read(root, "src/Search.scala"), handEdited)
     assertEquals(
-      ChangeGroups.decide(root, split.id, Set(synonymsGroup.id), Set.empty),
-      Left("\"Search by synonyms\" touches your edit: prepare it again, or reject it")
+      ChangeGroups.decide(root, split.id, Set(synonymsGroup.id), Set.empty).left.map(_.startsWith(
+        "\"Search by synonyms\" must be prepared again, or rejected: src/Search.scala was edited by hand near line 3"
+      )),
+      Left(true)
     )
     val after = ChangeGroups.decide(root, split.id, Set(id(split, "Showing the result")), Set.empty).toOption.get
     assertEquals(read(root, "src/Search.scala"), withTop(handEdited))
@@ -290,4 +292,53 @@ class ChangeGroupsTest extends munit.FunSuite:
         Vector("Show")
       ))
     )
+  }
+
+  // spec: aivrelon-179/AC-7.2.1
+  test("an edit saved while the group is prepared again stays: the answer is put against the texts it was shown") {
+    val root = project()
+    val split = ChangeGroups.propose(root, "Synonyms", wanted(), named).toOption.get
+    val group = id(split, "Search by synonyms")
+    def answer(search: String) =
+      val made = com.google.gson.JsonObject()
+      made.addProperty("title", "again")
+      val changes = com.google.gson.JsonArray()
+      val one = com.google.gson.JsonObject()
+      one.addProperty("file", "src/Search.scala")
+      one.addProperty("content", search)
+      changes.add(one)
+      made.add("changes", changes)
+      made.toString
+    // Apart from the answer's lines: the edit moves under it and stays.
+    val seen = ChangeGroups.snapshot(root, split, group)
+    val apart = search.replace("  // results\n", "  // results, by hand\n")
+    Files.writeString(root.resolve("src/Search.scala"), apart)
+    val moved = ChangeGroups.again(root, split.id, group, answer(withSynonyms(search)), seen).toOption.get
+    assertEquals(moved.group(group).get.conflict, None)
+    // On the answer's line: the group stays in conflict, and accepting it is refused.
+    val seenAgain = ChangeGroups.snapshot(root, moved, group)
+    val onIt = apart.replace("    Vector(query)\n", "    Vector(query.trim)\n")
+    Files.writeString(root.resolve("src/Search.scala"), onIt)
+    val kept = ChangeGroups.again(root, split.id, group, answer(withSynonyms(apart)), seenAgain).toOption.get
+    assert(kept.group(group).get.conflict.exists(_.contains("edited by hand near line 3")), kept)
+    assert(ChangeGroups.decide(root, split.id, Set(group), Set.empty).isLeft)
+    assertEquals(read(root, "src/Search.scala"), onIt)
+  }
+
+  // spec: aivrelon-179/AC-7.1.1
+  test("rejecting what an undecided group needs marks that group, so it is never accepted without a word") {
+    val root = project()
+    val split = ChangeGroups.propose(
+      root,
+      "Synonyms",
+      Vector(
+        "src/Synonyms.scala" -> Some(synonyms),
+        "test/SynonymsTest.scala" -> Some("class SynonymsTest:\n  Synonyms.of(\"x\")\n")
+      )
+    ).toOption.get
+    val left = ChangeGroups.decide(root, split.id, Set.empty, Set(id(split, "Code in src"))).toOption.get.left.get
+    val tests = left.group(id(split, "Tests")).get
+    assert(tests.conflict.exists(_.contains("it needs \"Code in src\", which was rejected")), tests)
+    assert(ChangeGroups.decide(root, split.id, Set(tests.id), Set.empty).left.exists(_.contains("which was rejected")))
+    assert(!Files.exists(root.resolve("test/SynonymsTest.scala")))
   }

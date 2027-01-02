@@ -181,7 +181,10 @@ object ChangeGroups:
     else if (accept & reject).nonEmpty then Left("A group is both accepted and rejected")
     else if unknown.nonEmpty then Left("No group " + unknown.mkString(", "))
     else if stale.nonEmpty then
-      Left(stale.map(title).mkString(", ") + " touches your edit: prepare it again, or reject it")
+      Left(stale.map(group =>
+        s"${title(group)} must be prepared again, or rejected: " +
+          split.group(group).flatMap(_.conflict).getOrElse("")
+      ).mkString("; "))
     else if busy.nonEmpty then Left("Save or close first, there are unsaved edits in: " + busy.mkString(", "))
     else if !despite && (missing.nonEmpty || lost.nonEmpty) then
       Left((missing.map((one, other, why) => s"${title(one.id)} needs ${title(other.id)} ($why)") ++ lost)
@@ -251,10 +254,23 @@ object ChangeGroups:
       )
     )
     val left = groups.map(_.id).toSet
+    // A need met by an accepted group is done; one whose group was rejected cannot be met any more: the group that
+    // needs it is to be prepared again (or rejected), so that it is never accepted without a word.
+    val lost = (one: Group) =>
+      one.needs.filter(need => reject(need.group)).flatMap(need => split.group(need.group).map(_.title))
     split.copy(
       parts = parts,
-      groups = groups.map(one => one.copy(needs = one.needs.filter(need => left(need.group))))
-        .filter(one => parts.exists(_.hunks.exists(_.group == one.id)) || one.stale.nonEmpty)
+      groups = groups.map { one =>
+        val gone = lost(one)
+        one.copy(
+          needs = one.needs.filter(need => left(need.group)),
+          conflict =
+            if gone.isEmpty then one.conflict
+            else
+              Some(one.conflict.fold("")(_ + "; ") + gone.map(title => s"it needs \"$title\", which was rejected")
+                .mkString("; "))
+        )
+      }.filter(one => parts.exists(_.hunks.exists(_.group == one.id)) || one.stale.nonEmpty)
     )
 
   /** Puts a remark on a line of the group's own text of a file. The group is then to be prepared again. */
@@ -279,10 +295,13 @@ object ChangeGroups:
   /** The question that asks the assistant to prepare one group again: the files as they are now, with the hand edits,
     * why the group is prepared again, and what it changed before.
     */
-  def againPrompt(root: Path, split: Split, group: String): String =
+  def againPrompt(root: Path, split: Split, group: String, seen: Option[Map[String, Option[String]]] = None)
+    : String =
     val one = split.group(group).getOrElse(throw IllegalArgumentException("No group " + group))
-    val files = split.files(group)
-    val texts = files.map(file => s"--- $file\n" + now(root, file).getOrElse("(there is no such file now)\n"))
+    val shownTexts = seen.getOrElse(snapshot(root, split, group))
+    val texts = split.files(group).map(file =>
+      s"--- $file\n" + shownTexts.get(file).flatten.getOrElse("(there is no such file now)\n")
+    )
     val remarks = one.remarks.map(remark => s"- ${remark.file}:${remark.line}: \"${remark.quote}\": ${remark.text}")
     s"""You proposed changes to this project. One part of them must be prepared again.
        |Answer with JSON only, without other words:
@@ -305,19 +324,27 @@ object ChangeGroups:
   def prepareAgain(root: Path, id: String, group: String, provider: AiProvider, job: Option[Jobs.Job] = None)
     : Either[String, Split] =
     refresh(root, id).flatMap { split =>
-      val request = provider.ask(againPrompt(root, split, group))
+      // The answer is written against these texts: an edit saved while the question is out is told by them.
+      val seen = snapshot(root, split, group)
+      val request = provider.ask(againPrompt(root, split, group, Some(seen)))
       job.foreach(_.onCancel(() => request.cancel()))
       Try(request.result.get(15, TimeUnit.MINUTES)).toEither.left.map(Problems.text).flatMap(result =>
         if result.cancelled || result.timedOut || result.exitCode != 0 then
           Left(provider.name + " did not answer: " + result.combinedOutput.takeRight(300))
-        else again(root, id, group, result.stdout)
+        else again(root, id, group, result.stdout, seen)
       )
     }
 
+  /** The files of a group as they are now, as the assistant is shown them. */
+  def snapshot(root: Path, split: Split, group: String): Map[String, Option[String]] =
+    split.files(group).map(file => file -> now(root, file)).toMap
+
   /** Puts an answer of the assistant in place of the group's hunks in the files it names. Hunks of other groups that
-    * the new ones touch leave those groups, which are then prepared again too.
+    * the new ones touch leave those groups, which are then prepared again too. `seen` are the texts the assistant was
+    * shown: a hand edit saved since then stays, and the hunks of the answer that touch it keep the group in conflict.
     */
-  def again(root: Path, id: String, group: String, said: String): Either[String, Split] =
+  def again(root: Path, id: String, group: String, said: String, seen: Map[String, Option[String]] = Map.empty)
+    : Either[String, Split] =
     locked(refresh(root, id).flatMap(split =>
       Battle.parse(said).flatMap(answer =>
         ChangeSets.attempt {
@@ -326,13 +353,38 @@ object ChangeGroups:
           var next = split.next
           var stale = Map.empty[String, Vector[Hunk]]
           def leave(hunk: Hunk) = stale += hunk.group -> (stale.getOrElse(hunk.group, Vector.empty) :+ hunk)
+          var mine = Vector.empty[(Hunk, String)]
           val answered = changes.map(_.file).toSet
           val touched = changes.flatMap { change =>
             val current = now(root, change.file)
             val before = split.parts.find(_.file == change.file)
             val others = before.fold(Vector.empty[Hunk])(_.hunks.filterNot(_.group == group))
-            val made = part(change.file, current, change.after, next)
-            next += made.hunks.size
+            val base = seen.getOrElse(change.file, current)
+            val written = part(change.file, base, change.after, next)
+            next += written.hunks.size
+            // Against the text the answer was written for; an edit saved meanwhile is moved over or is a conflict.
+            val made =
+              if base == current then written
+              else
+                (base, current) match
+                  case (Some(was), Some(text)) if !written.deletes =>
+                    val hand = LineDiff.edits(LineDiff.lines(was), LineDiff.lines(text))
+                    written.copy(
+                      base = current,
+                      hunks = written.hunks.flatMap(hunk =>
+                        LineDiff.move(hunk.edit, hand) match
+                          case Some(edit) => Some(hunk.copy(edit = edit))
+                          case None       =>
+                            val near = hand.find(LineDiff.touch(_, hunk.edit)).fold(hunk.edit.start)(_.start) + 1
+                            mine :+= (hunk.copy(group = group), s"${change.file} was edited by hand near line $near")
+                            None
+                      )
+                    )
+                  case _ =>
+                    written.hunks.foreach(hunk =>
+                      mine :+= (hunk.copy(group = group), s"${change.file} was changed by hand while it was prepared")
+                    )
+                    Part(change.file, current, false, Vector.empty)
             val fresh = made.hunks.map(_.copy(group = group))
             val kept =
               if made.deletes || before.exists(_.deletes) then
@@ -350,7 +402,13 @@ object ChangeGroups:
           }
           val parts = split.parts.filterNot(part => answered(part.file)) ++ touched
           val groups = split.groups.map { other =>
-            if other.id == group then other.copy(remarks = Vector.empty, conflict = None, stale = Vector.empty)
+            if other.id == group then
+              other.copy(
+                remarks = Vector.empty,
+                conflict =
+                  Option.when(mine.nonEmpty)((mine.map(_._2).distinct :+ "the hand edit stays").mkString("; ")),
+                stale = mine.map(_._1)
+              )
             else
               stale.get(other.id).fold(other)(more =>
                 other.copy(
