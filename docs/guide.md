@@ -410,8 +410,9 @@ The four tools stand apart at the bottom of the rail on the left, above Settings
 
   **Locked criteria.** Before its first answer apply locks every criterion of `specs/*/requirements.md` with the parts
   of test files that name it (`spec: <feature>/AC-N.M`) and, with Allow tests, their result on the base version; a
-  test that comes later is locked as new. An answer that removes such a test, skips or ignores it, removes an
-  assertion or changes an expected value is not checked or committed: apply waits with **Needs your decision** and
+  test that comes later is locked as new. Only additions pass: an answer that removes such a test, skips or ignores
+  it, removes or changes an assertion or any other line of it, or a run that leaves it out, is not committed: apply
+  waits with **Needs your decision** and
   shows the diff of each test beside its criterion. **Allow weaker checks** (it asks first) checks and commits the work
   and records your approval with the commit; Redo or remarks ask the AI again. The details list test files apart from
   code files.

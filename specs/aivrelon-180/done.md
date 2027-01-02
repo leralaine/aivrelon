@@ -35,7 +35,7 @@ Checks:
   `ProposalPassportWindowTest` waiting for "the project is opened", two of `PluginTest`, `SessionMemoryTest`) while
   other sessions ran tests. Those six suites then ran alone under the lock: passed. Linux CI on 19b2491: passed.
 
-Review (ChatGPT Codex connector), six rounds with findings, all fixed with tests; the seventh (19b2491) found none:
+Review (ChatGPT Codex connector): seven rounds with findings, all fixed with tests:
 
 - a test added to a part already locked is locked too; Allow weaker checks allows only the weakening shown;
 - assertions are compared whole over several lines and with chained matchers (`expect(got)` / `.toBe(4)`);
@@ -43,12 +43,16 @@ Review (ChatGPT Codex connector), six rounds with findings, all fixed with tests
   passport marks a test flaky whether it turned from fail to pass or from pass to fail;
 - the budget is checked after an answer and before the commit; Stop during the second opinion commits nothing;
 - a retry that broke or found a dependency missing gives the kind; an allowed skip is not asked about again.
+- only additions to a locked test pass (a changed input line waits too), and a run that leaves a locked test out
+  waits for the person.
 
 Not checked, and limits of the approach:
 
-- The guard reads the text of the marked parts: an assertion is a line with `assert…`, `expect…`, `should…`,
-  `verify…`, `must…`, `fail…`, `intercept`, `Errorf`/`Fatal`. An expected value kept in a variable on another line
-  (Go's `want := 3`) is not seen when it changes; a moved test counts as removed and waits for the person.
+- The guard reads the text of the marked parts. Only additions pass: a removed test, a new skip, an assertion removed
+  or changed (over several lines and chained matchers), or any other line changed or gone (`val want = 4`) waits for
+  the person. A moved or reformatted test counts too and waits for the person.
+- A locked test counts as left out by a run only when its name came from a run on the base version (tests allowed at
+  the lock); names read from declarations are not compared with a runner's names, which may differ.
 - Tokens are estimated from characters; the assistants do not report them.
 - F4 does not exist yet: `Pipeline.create` takes its level by name and the window starts every task as "Approved".
 - The Changes tab of the AI screen is being built in another session: `Guards.split` is there for it; here the

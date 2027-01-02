@@ -97,6 +97,9 @@ class GuardsTest extends munit.FunSuite:
     assertEquals(changed.map(_.kind), Vector(Weaker.Expected))
     assertEquals(changed.head.detail, "assertEquals(got, 4) → assertEquals(got, 5)")
 
+    // A value the assertion uses, changed on its own line, needs the person too.
+    val input = after(test.replace("val got = Pay.double(2)", "val got = Pay.double(3)"))
+    assertEquals(input.map(one => one.kind -> one.detail), Vector(Weaker.Changed -> "val got = Pay.double(2)"))
     assertEquals(
       after(test.replace("test(\"doubles\")", "test(\"doubles\".ignore)")).map(_.kind),
       Vector(Weaker.Skipped)
@@ -153,6 +156,18 @@ class GuardsTest extends munit.FunSuite:
     assertEquals(Guards.skippedNow(lock, root, names, skipped).map(_.kind), Vector(Weaker.Skipped))
     val before = Guards.lock(root, names, Some(skipped), "abc", 5)
     assertEquals(Guards.skippedNow(before, root, names, skipped), Vector.empty)
+    // A run with results that leaves the locked test out: it did not run; a run without results tells nothing.
+    val other = Vector(result(root, "other", TestState.Passed, 9))
+    assertEquals(
+      Guards.missingNow(lock, root, names, other).map(one => one.kind -> one.detail),
+      Vector(Weaker.Removed -> "PayTest > doubles did not run")
+    )
+    assertEquals(Guards.missingNow(lock, root, names, Vector.empty), Vector.empty)
+    assertEquals(Guards.missingNow(lock, root, names, base), Vector.empty)
+    val absent = Guards.allow(lock, root, names, Guards.missingNow(lock, root, names, other), "c0ffee", 9)
+    assertEquals(Guards.missingNow(absent, root, names, other), Vector.empty)
+    // Names taken from the declarations (no run at the lock) are never counted as missing.
+    assertEquals(Guards.missingNow(Guards.lock(root, names, None, "abc", 5), root, names, other), Vector.empty)
     // Allowed once, the same skip is not asked about again; the record keeps the base result.
     val allowed = Guards.allow(lock, root, names, Guards.skippedNow(lock, root, names, skipped), "c0ffee", 9)
     assertEquals(allowed.checks.head.tests, Vector(Guards.Test("PayTest > doubles", "passed; skip allowed")))

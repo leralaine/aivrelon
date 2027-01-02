@@ -366,9 +366,12 @@ final class PipelineWork(
             case None          =>
               val lock = progress.now.guards.lock.getOrElse(Guards.Lock("", clock(), Vector.empty))
               val granted = allowed.map(one => one.criterion -> one.file).toSet
-              val skipped = Guards.skippedNow(lock, copy, known(copy), verdict.trial.results).filterNot(one =>
-                granted(one.criterion -> one.file)
-              )
+              val all = known(copy)
+              val results = verdict.trial.results
+              val skipped = (Guards.skippedNow(lock, copy, all, results) ++ Guards.missingNow(lock, copy, all, results))
+                .filterNot(one =>
+                  granted(one.criterion -> one.file)
+                )
               if skipped.nonEmpty then undecided(title, skipped)
               else passed(title, asked, left, again, verdict, allowed)
 

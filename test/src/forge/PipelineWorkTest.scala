@@ -663,6 +663,22 @@ class PipelineWorkTest extends munit.FunSuite:
     )
     assertEquals(run.step(Stage.Apply).status, Status.Waiting, run.journal.mkString("\n"))
     assertEquals(run.guards.decision.map(_.kind), Vector(Guards.Weaker.Skipped))
+
+    // A run that no longer finds the locked test, its text unchanged, waits too.
+    val (root2, server2, tasks2) = paying()
+    val dropped: (Path, Option[Vector[String]]) => Guards.Trial = (copy, files) =>
+      if files.nonEmpty then results(TestState.Passed)(copy, files)
+      else
+        val other = TestResult(Some(copy.resolve("test/OtherTest.scala")), "other", TestState.Passed, 1, "", Some(1))
+        Guards.Trial("1 of 1 passed", Some(true), Vector(other))
+    val left = Pipeline.drive(
+      trustedRun(),
+      PipelineWork(root2, () => Some(ai), () => Some(Hub(server2)), tasks2, pause = _ => (), tests = dropped),
+      _ => ()
+    )
+    assertEquals(left.step(Stage.Apply).status, Status.Waiting, left.journal.mkString("\n"))
+    assertEquals(left.guards.decision.map(_.detail), Vector("PayTest > counts did not run"))
+    assertEquals(left.draft, "")
   }
 
   // spec: aivrelon-180/AC-5.1

@@ -42,6 +42,9 @@ object Guards:
     case Assertion extends Weaker("assertion removed")
     case Expected extends Weaker("expected value changed")
 
+    /** Another line of a locked test changed or went: an expected value may live in it (`val want = 4`). */
+    case Changed extends Weaker("a line of the test changed")
+
   /** A locked check that an answer weakened, with the diff of the test from the lock to now. */
   case class Weakening(criterion: String, text: String, file: String, kind: Weaker, detail: String, diff: String)
 
@@ -241,7 +244,12 @@ object Guards:
               one(Weaker.Expected, s"$line → $to")
             )
           )
-          gone ++ skips.toVector ++ asserts
+          // Only additions are safe: any other line that changed or went may hold what the test expects.
+          val changed = Option.when(gone.isEmpty && skips.isEmpty && asserts.isEmpty) {
+            val kept = text.linesIterator.map(plain).filter(_.nonEmpty).toVector
+            locked.body.linesIterator.map(plain).filter(_.nonEmpty).toVector.diff(kept)
+          }.filter(_.nonEmpty).map(lost => one(Weaker.Changed, lost.take(3).mkString(" | ")))
+          gone ++ skips.toVector ++ asserts ++ changed.toVector
 
   /** The locked checks that the copy weakens now. */
   def weaker(lock: Lock, copy: Path, files: Vector[String]): Vector[Weakening] =
@@ -275,6 +283,36 @@ object Guards:
   private def skippedBefore(test: Test): Boolean = test.base == "skipped" || test.base.endsWith(allowedSkip)
   private val allowedSkip = "; skip allowed"
 
+  /** A test whose result on the base version came from a run: its name is the runner's own. */
+  private def ranBefore(test: Test): Boolean =
+    !skippedBefore(test) && (test.base.startsWith("passed") || test.base.startsWith("failed"))
+
+  private val absent = " did not run"
+
+  /** Locked tests that ran on the base version and that a run with results left out: a change of the build or of how
+    * tests are found can drop a test without touching its text. A run without results (a stand-in) tells nothing.
+    */
+  def missingNow(lock: Lock, copy: Path, files: Vector[String], found: Vector[TestResult]): Vector[Weakening] =
+    if found.isEmpty then Vector.empty
+    else
+      val now = linked(copy, files)
+      lock.checks.filter(_.file.nonEmpty).flatMap { locked =>
+        val mine = results(copy, locked.file, found)
+        val gone =
+          locked.tests.filter(ranBefore).filterNot(test => mine.exists(one => short(one.name) == short(test.name)))
+        val after = now.get(locked.criterion).flatMap(_.get(locked.file)).fold("")(body(lines(copy, locked.file), _))
+        gone.map(test =>
+          Weakening(
+            locked.criterion,
+            locked.text,
+            locked.file,
+            Weaker.Removed,
+            test.name + absent,
+            LocalHistory.diff(locked.body, after)
+          )
+        )
+      }
+
   /** The lock after the person allowed `found` in `commit`: the parts are locked as they are now, and the records of
     * their criteria say so. A test whose skip was allowed keeps its base result and notes the skip, so that it is not
     * asked about again.
@@ -291,8 +329,10 @@ object Guards:
           case Some(marks) =>
             val text = body(lines(copy, locked.file), marks)
             val kept = names(text)
+            // A test that ran skipped, or did not run at all, is noted the same way.
             val skips = found.filter(one =>
-              one.kind == Weaker.Skipped && one.criterion == locked.criterion && one.file == locked.file
+              (one.kind == Weaker.Skipped || one.kind == Weaker.Removed && one.detail.endsWith(absent)) &&
+                one.criterion == locked.criterion && one.file == locked.file
             )
             // A skip names its test, or (as `assume(false)`) none: then every test of the part may be skipped.
             def skipped(test: Test) =
