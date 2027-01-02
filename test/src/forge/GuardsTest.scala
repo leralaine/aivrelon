@@ -152,6 +152,10 @@ class GuardsTest extends munit.FunSuite:
     assertEquals(Guards.skippedNow(lock, root, names, skipped).map(_.kind), Vector(Weaker.Skipped))
     val before = Guards.lock(root, names, Some(skipped), "abc", 5)
     assertEquals(Guards.skippedNow(before, root, names, skipped), Vector.empty)
+    // Allowed once, the same skip is not asked about again; the record keeps the base result.
+    val allowed = Guards.allow(lock, root, names, Guards.skippedNow(lock, root, names, skipped), "c0ffee", 9)
+    assertEquals(allowed.checks.head.tests, Vector(Guards.Test("PayTest > doubles", "passed; skip allowed")))
+    assertEquals(Guards.skippedNow(allowed, root, names, skipped), Vector.empty)
   }
 
   // spec: aivrelon-180/AC-1.1
@@ -255,6 +259,10 @@ class GuardsTest extends munit.FunSuite:
     assertEquals(asked, Some(Vector("t/PayTest.scala")))
     val real = Guards.judge(root, failed, _ => failed)
     assertEquals((real.failure, real.flaky), (Some(Failure.Code), Vector.empty))
+    // A retry that finds a dependency missing tells the kind, with its log.
+    val missing = Trial("the run broke", Some(false), log = "Could not resolve dependencies for project", broke = true)
+    val infra = Guards.judge(root, failed, _ => missing)
+    assertEquals((infra.failure, infra.trial.log), (Some(Failure.Dependency), missing.log))
     val passed = Trial("1 of 1 passed", Some(true))
     assertEquals(Guards.judge(root, passed, _ => fail("a passing run is not run again")).failure, None)
   }
