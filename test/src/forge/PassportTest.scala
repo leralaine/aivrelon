@@ -22,6 +22,52 @@ class PassportTest extends munit.FunSuite:
 
   private def states(root: Path) = Passport.read(Project.scan(root)).head.items.map(_.state)
 
+  /** The end code, the answer and the errors of the command line. */
+  private def cli(root: Path, words: String*): (Int, String, String) =
+    val (out, errors) = (java.io.ByteArrayOutputStream(), java.io.ByteArrayOutputStream())
+    val code = Cli.main(root.toString +: words.toVector, java.io.PrintStream(out), java.io.PrintStream(errors))
+    (code, out.toString, errors.toString)
+
+  test("verify fails unless every criterion is proved; --allow-unproved fails only on Failed") {
+    import Passport.State.*
+    val root = project()
+    def test(name: String, state: TestState) =
+      TestResult(Some(root.resolve("src/test/java/PayTest.java")), "PayTest > " + name, state, 1, "", None)
+    def verified(results: TestResult*) =
+      Passport.verify(Project.scan(root), "pay", tests = _ => Right(results.toVector)).toOption.get
+    def failing(found: Cli.Found) = found.rows.filter(_.fields.contains("failed" -> true)).map(_.fields.head)
+    val skipped = verified(test("pays", TestState.Passed), test("refuses", TestState.Skipped))
+    assertEquals(skipped.items.map(_.state), Vector(Verified, Skipped, NoTest))
+    val strict = Cli.verdict(skipped, allowUnproved = false)
+    assertEquals(strict.rows.map(_.fields.contains("failed" -> true)), Vector(false, true, true))
+    assertEquals(strict.rows.map(_.fields.contains("proved" -> true)), Vector(true, false, false))
+    assertEquals(strict.notes, Vector("1 of 3 verified; not proved: AC-1.2 Skipped, AC-1.3 No test"))
+    assertEquals(failing(Cli.verdict(skipped, allowUnproved = true)), Vector())
+    assert(Cli.verdict(skipped, allowUnproved = true).notes.head.contains("allowed by --allow-unproved"))
+    // A mark whose file ran but holds no result of the test it names proves nothing.
+    val unknown = verified(test("pays", TestState.Passed))
+    assertEquals(unknown.items.map(_.state), Vector(Verified, Unknown, NoTest))
+    assertEquals(failing(Cli.verdict(unknown, allowUnproved = false)).size, 2)
+    val failed = verified(test("pays", TestState.Failed), test("refuses", TestState.Skipped))
+    assertEquals(failing(Cli.verdict(failed, allowUnproved = true)), Vector("feature" -> "pay"))
+    assertEquals(
+      Cli.verdict(failed, allowUnproved = true).rows.map(_.fields.contains("failed" -> true)),
+      Vector(true, false, false)
+    )
+    // With every criterion proved nothing fails and nothing is said.
+    val spec = root.resolve("specs/pay/requirements.md")
+    Files.writeString(spec, Files.readString(spec).replace("- AC-1.3 No test yet\n", ""))
+    val all = verified(test("pays", TestState.Passed), test("refuses", TestState.Passed))
+    assertEquals(Cli.verdict(all, allowUnproved = false), Cli.Found(Cli.verdict(all, false).rows))
+    assertEquals(failing(Cli.verdict(all, allowUnproved = false)), Vector())
+    // The options: in any order, the permission to run first, nothing unknown.
+    assertEquals(cli(root, "verify", "pay", "--allow-unproved")._1, 1)
+    assert(cli(root, "verify", "pay", "--allow-unproved")._3.contains("--allow-run"))
+    val unknownOption = cli(root, "verify", "pay", "--allow-run", "--strikt")
+    assertEquals(unknownOption._1, 1)
+    assert(unknownOption._3.contains("Unknown option --strikt"), unknownOption._3)
+  }
+
   test("a criterion is verified by its tests until its text or a linked file changes") {
     import Passport.State.*
     val root = project()
@@ -287,6 +333,8 @@ class PassportTest extends munit.FunSuite:
     val old = Passport.read(Project.scan(root)).head.items
     assertEquals(old.map(_.state), Vector(Unknown, Unknown))
     assert(old(0).why.contains("counted whole files"), old(0).why)
+    // The passport shows what is stored and fails only on Failed, so an old run does not turn it red.
+    assertEquals(cli(root, "passport", "shop")._1, 0)
   }
 
   test("a parameterised test and a failed line inside the part belong to the criterion") {

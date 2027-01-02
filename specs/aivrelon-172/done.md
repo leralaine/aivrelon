@@ -1,6 +1,6 @@
 # aivrelon-172: done
 
-Built on aivrelon-171 (PR 41): merge that first.
+Built on aivrelon-171 (PR 41, merged before this one).
 
 What changed:
 

@@ -465,6 +465,13 @@ Skipped when one was skipped, and Unknown ("File checked, result for this criter
 of its results is a test the mark names. The report says how many criteria are verified, for example "1 of 2 verified".
 A run written by an older version has no results per test and shows Unknown until its tests run again.
 
+On the command line, `aivrelon --cli <folder> verify <feature> --allow-run` runs the tests and ends with 0 only when
+every criterion is Verified. Failed, Skipped, Unknown, Not run, Out of date and No test end it with 3, and a line on the
+errors names them: "1 of 3 verified; not proved: AC-1.2 Skipped, AC-1.3 No test". `--allow-unproved` ends it with 3 only
+when a criterion failed. `passport` and `report` show what is stored and run nothing: `passport` ends with 3 only when a
+stored result failed, `report` always with 0. All three end with 1 on an error (a missing `--allow-run`, an unknown option, a
+build that did not finish) and with 2 on a command they do not know.
+
 ## Scala
 
 Code → Check Scala Project compiles the project (scala-cli for `project.scala` and files with `//> using`, sbt for
