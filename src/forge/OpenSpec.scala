@@ -453,8 +453,12 @@ object OpenSpec extends SpecFormats.Adapter:
         _ <- if validName(change) && change != "archive" then Right(()) else Left("Not a name for a change: " + change)
         spec <-
           SpecFormats.text(root.resolve(found.file)).map(parseSpec(found.file, _)).toRight("Cannot read " + found.file)
-        block <- spec.blocks.find(_.name == requirement).toRight(s"\"$requirement\" is not in ${found.file}")
-        fresh <- replaced(block)
+        // A requirement an active change renames stands in the spec under its old name; it is written under the new.
+        source = reading.renamed.collectFirst { case (from, to) if to.trim == requirement => from.trim }
+          .getOrElse(requirement)
+        block <- spec.blocks.find(_.name == source).toRight(s"\"$requirement\" is not in ${found.file}")
+        changed <- replaced(block)
+        fresh = if source == requirement then changed else changed.renamed(requirement)
         name = s"openspec/changes/$change/specs/${reading.name}/spec.md"
         _ <- SpecFormats.text(root.resolve(name)) match
           case None =>

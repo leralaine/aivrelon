@@ -67,6 +67,11 @@ open: kiro.dev/docs/specs pages of 2026-11 and 2026-12, and files written by Kir
   a slash (`feature/login`) made nested, moving feature folders — the task's folder is now one name (`feature-login`,
   in lower case for an OpenSpec change). Both fixed with tests; checked with `scripts/check.sh OpenSpecTest SpecKitTest
   SpecAdaptersTest KiroTest PipelineWorkTest PipelineTest`.
+- Codex, round 3 (commit cc36f3e): a Kiro or Spec Kit criterion that goes on in indented lines was read by its first
+  line only, so an edit there was not found and the old proof stayed — the indented lines are now part of it, and a
+  change through aivrelon replaces them all; a scenario of a requirement an active change renames could not be
+  changed through the adapter — it is found under its old name and written under the new. Both fixed with tests;
+  checked with `scripts/check.sh OpenSpecTest KiroTest SpecKitTest SpecAdaptersTest PipelineWorkTest PassportTest`.
 
 ## Not checked or not done
 

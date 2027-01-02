@@ -88,3 +88,25 @@ class KiroTest extends munit.FunSuite:
     assert(layout.check(Vector.empty, _ => Some("### Requirement 1: A\n")).exists(_.contains("Acceptance Criteria")))
     assert(layout.check(Vector.empty, _ => Some(good.replace("SHALL", "does"))).exists(_.contains("EARS")))
   }
+
+  test("a criterion that goes on in indented lines is read whole, and an edit there is found") {
+    val text =
+      "### Requirement 1: A\n\n#### Acceptance Criteria\n\n1. WHEN the file is saved,\n   THE Editor SHALL keep the cursor\n2. THE Editor SHALL beep\n"
+    val root = project(".kiro/specs/save/requirements.md" -> text)
+    val first = SpecFormats.read(root).head
+    assertEquals(
+      first.criteria.map(_.text),
+      Vector("WHEN the file is saved, THE Editor SHALL keep the cursor", "THE Editor SHALL beep")
+    )
+    assertEquals(first.problems, Vector.empty)
+    Files.writeString(
+      root.resolve(".kiro/specs/save/requirements.md"),
+      text.replace("keep the cursor", "keep the selection")
+    )
+    assertEquals(SpecFormats.read(root).head.edits.map(e => e.kind -> e.id), Vector("changed" -> "AC-1.1"))
+    assert(SpecFormats.change(root, "save", "AC-1.1", "WHEN saved, THE Editor SHALL keep the cursor").isRight)
+    assertEquals(
+      Files.readString(root.resolve(".kiro/specs/save/requirements.md")),
+      "### Requirement 1: A\n\n#### Acceptance Criteria\n\n1. WHEN saved, THE Editor SHALL keep the cursor\n2. THE Editor SHALL beep\n"
+    )
+  }

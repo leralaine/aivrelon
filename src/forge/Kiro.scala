@@ -66,12 +66,15 @@ object Kiro extends SpecFormats.Adapter:
           case _ if row.trim.startsWith("#")                          => criteria = false
           case numbered(number, words) if criteria                    =>
             val last = requirements.last
-            if !ears(words) then
-              problems :+= SpecFormats.warning(file, line, s"${last.key}.$number is not in EARS: it has no SHALL")
             requirements = requirements.init :+
               last.copy(criteria = last.criteria :+ Found(s"${last.key}.$number", words, words, file, line))
+          case _ if criteria =>
+            SpecFormats.goesOn(requirements, row, line).foreach(more => requirements = more)
           case _ => ()
     }
+    requirements.flatMap(_.criteria).filterNot(c => ears(c.text)).foreach(c =>
+      problems :+= SpecFormats.warning(file, c.line, s"${c.key} is not in EARS: it has no SHALL")
+    )
     if requirements.isEmpty && text.trim.nonEmpty then
       losses :+= Loss(file, 1, "no \"### Requirement N\" heading, so nothing of it is read as a criterion")
     Reading(name, file, requirements, losses, problems)
@@ -134,7 +137,8 @@ object Kiro extends SpecFormats.Adapter:
             Some(line.substring(0, line.indexOf(number) + number.length) + " " + SpecFormats.oneLine(text))
           case numbered(number, _) if found.key.endsWith("." + number) =>
             Some(line.substring(0, line.indexOf(number + ".") + number.length + 1) + " " + SpecFormats.oneLine(text))
-          case _ => None
+          case _ => None,
+      found.span
     )
 
   override def rules(root: Path): Vector[(String, String)] =

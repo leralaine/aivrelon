@@ -342,3 +342,26 @@ class OpenSpecTest extends munit.FunSuite:
   test("a branch with a slash is one change folder, in lower case") {
     assertEquals(OpenSpec.layout(project(), "Feature/Login").folder, "openspec/changes/feature-login")
   }
+
+  test("a scenario of a requirement the change renames is changed under its new name") {
+    val rename = "## RENAMED Requirements\n- FROM: `### Requirement: Sign out`\n- TO: `### Requirement: Log out`\n"
+    val root = project("openspec/changes/rename/specs/auth/spec.md" -> rename)
+    val out = feature(root, "auth").criteria.find(_.title == "Sign out").get
+    val done = SpecFormats.change(
+      root,
+      "auth",
+      out.id,
+      "- **WHEN** the person logs out\n- **THEN** the session ends",
+      Some("rename")
+    )
+    assert(done.isRight, done.toString)
+    val delta = Files.readString(root.resolve("openspec/changes/rename/specs/auth/spec.md"))
+    assert(delta.contains("### Requirement: Log out") && delta.contains("the person logs out"), delta)
+    assertEquals(
+      feature(root, "auth").criteria.find(_.title == "Sign out").map(c => c.id -> c.text),
+      Some(
+        out.id -> "- **WHEN** the person logs out\n- **THEN** the session ends"
+      )
+    )
+    assert(OpenSpec.archive(root, "rename", LocalDate.of(2027, 1, 2)).isRight)
+  }

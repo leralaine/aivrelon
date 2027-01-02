@@ -30,7 +30,16 @@ object SpecFormats:
     * a path of them); `title` is what is shown; `text` is what is checked, and its change makes the checks out of date.
     * `origin` is the change of OpenSpec it comes from, empty when it comes from the document itself.
     */
-  case class Found(key: String, title: String, text: String, file: String, line: Int, origin: String = "")
+  case class Found(
+    key: String,
+    title: String,
+    text: String,
+    file: String,
+    line: Int,
+    origin: String = "",
+    /** How many lines of the document it takes: an item of a list may go on in indented lines. */
+    span: Int = 1
+  )
   case class FoundRequirement(
     key: String,
     title: String,
@@ -664,14 +673,28 @@ object SpecFormats:
       )
 
   /** Puts one line of a file in place of another, when `edit` can make it. */
-  private[forge] def replaceLine(root: Path, file: String, line: Int, edit: String => Option[String])
+  /** Puts one line in place of the `span` lines of a criterion from `line`, when `edit` can make it of the first. */
+  private[forge] def replaceLine(root: Path, file: String, line: Int, edit: String => Option[String], span: Int = 1)
     : Either[String, Unit] =
     for
       now <- text(root.resolve(file)).toRight("Cannot read " + file)
       lines = now.split("\n", -1).toVector
-      _ <- if line < 1 || line > lines.size then Left(s"$file has no line $line") else Right(())
+      _ <- if line < 1 || line + span - 1 > lines.size then Left(s"$file has no line $line") else Right(())
       changed <- edit(lines(line - 1)).toRight(s"$file:$line is not the criterion any more: read it again")
-      _ <- write(root, file, lines.updated(line - 1, changed).mkString("\n"))
+      _ <- write(root, file, (lines.take(line - 1) ++ Vector(changed) ++ lines.drop(line - 1 + span)).mkString("\n"))
     yield ()
+
+  /** An indented line right under the last criterion goes on with it: its words are part of what is checked. */
+  private[forge] def goesOn(requirements: Vector[FoundRequirement], row: String, line: Int)
+    : Option[Vector[FoundRequirement]] =
+    for
+      last <- requirements.lastOption
+      criterion <- last.criteria.lastOption
+      if row.nonEmpty && row.head.isWhitespace && !row.isBlank && criterion.line + criterion.span == line
+    yield
+      val words = criterion.text + " " + row.trim
+      requirements.init :+ last.copy(criteria =
+        last.criteria.init :+ criterion.copy(title = words, text = words, span = criterion.span + 1)
+      )
 
   private[forge] def oneLine(text: String): String = text.trim.replaceAll("\\s*\n\\s*", " ")

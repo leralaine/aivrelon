@@ -73,7 +73,7 @@ object SpecKit extends SpecFormats.Adapter:
             criterion(key, words, line)
           case bullet if sub.startsWith("edge cases") && bullet.trim.startsWith("-") =>
             losses :+= Loss(file, line, "an edge case is a question, not a criterion: " + bullet.trim.take(200))
-          case _ => ()
+          case _ => SpecFormats.goesOn(requirements, row, line).foreach(more => requirements = more)
     }
     // The numbers FR-001 and SC-001 are names: one used twice is told.
     requirements.flatMap(_.criteria).filter(c => c.key.startsWith("FR-") || c.key.startsWith("SC-"))
@@ -133,7 +133,8 @@ object SpecKit extends SpecFormats.Adapter:
             Some(line.substring(0, line.indexOf("**" + key + "**") + key.length + 4) + ": " + SpecFormats.oneLine(text))
           case scenario(number, _) if found.key.endsWith("/" + number) =>
             Some(line.substring(0, line.indexOf(number + ".") + number.length + 1) + " " + SpecFormats.oneLine(text))
-          case _ => None
+          case _ => None,
+      found.span
     )
 
   override def rules(root: Path): Vector[(String, String)] =
